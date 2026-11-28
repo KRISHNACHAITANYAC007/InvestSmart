@@ -58,7 +58,7 @@ function Portfolio() {
     return (
         <div className="portfolio-page">
             <div className="portfolio-header">
-                <div className="page-heading-actions"><h1>Portfolio</h1><button className="market-refresh-button" disabled={refreshing} onClick={() => refresh(true)}>{refreshing ? "Refreshing..." : "Refresh prices"}</button></div>
+                <div className="page-heading-actions"><h1>Portfolio</h1><Link to="/reports">Paper-money reports</Link><button className="market-refresh-button" disabled={refreshing} onClick={() => refresh(true)}>{refreshing ? "Refreshing..." : "Refresh prices"}</button></div>
                 <p>Track your investments and holdings.</p>
             </div>
 

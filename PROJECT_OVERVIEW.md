@@ -1,6 +1,6 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (28 November 2026): the approved C1 report API is implemented and passed 90 focused/regression tests. It returns only signed-in-user evidence, hides internal identifiers, preserves decimal strings and unknown amounts, and keeps saved financial records unchanged. Existing request limits and no-store protection pass. Report pages/exports and complete account totals remain unfinished. No retained database was changed and no live AI model is connected.
+Current checkpoint (28 November 2026): the protected report page is implemented using the tested C1 API. It supports manual UTC ranges, cancellation, exact amounts, unavailable states, alternative cash-change views and local row paging. All 63 frontend API/auth/markup tests, lint and build passed. Browser layout/interaction/device acceptance and exports remain unfinished. No retained database was changed and no live AI model is connected.
 
 Updated: 2026-11-27. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

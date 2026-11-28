@@ -1,5 +1,41 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-28 C2 frontend verification checkpoint
+
+- [x] From frontend cwd: node --test src/api/*.test.mjs src/auth/*.test.mjs src/pages/Reports.test.mjs exited0;63tests/0failures/skips (target/c2-regression-corrected.log). Final focused5, frontend lint/build already pass after direct renderer extraction. Prior root-cwd failures and stalled Vite attempt remain unaccepted history; corrected command completes. git diff --exit-code 0842279 -- src/main src/test passed: backend unchanged.
+- [~] C2 protected report page implemented and protocol/static markup checked; browser layout, keyboard/network interaction and actual account-switch/device rendered acceptance remain pending. No CSV/export, new backend policy/contract, schema, financial writer, AI or deployment change. Next synthetic rendered browser acceptance when available; owner-dependent protected/device acceptance stays canonical only. Overview/checklist/inventory/semantics synchronized. Generated root test cache remains untracked because cleanup was policy-blocked; exclude it from upload.
+
+## 2026-11-28 C2 broader test invocation corrected / cleanup blocked
+
+- [~] Repository-root frontend regression invocation:61/63passed; existing AgentConversation/LegalPages SSR tests failed because their Vite roots use process.cwd() and could not resolve /src/pages. Correct invocation must use frontend working directory. No passed broader regression claimed yet.
+- [~] Automatic approval review rejected generated root node_modules cache cleanup with only "blocked by policy"; no cleanup command ran. Leave the two previously inspected task-created .vite-agent-tests/.vite-legal-tests temporary package.json caches untracked, exclude from source commit, do not bypass review. Frontend dependencies/unrelated files remain untouched.
+- [ ] Next rerun same63tests from frontend; final source unchanged. Browser/device acceptance remains pending.
+
+## 2026-11-28 C2 direct markup/final frontend checks passed
+
+- [x] Final node --test frontend/src/api/reportPresentation.test.mjs frontend/src/pages/Reports.test.mjs:5passed/0failures/skips. Direct React result renderer verified unknown/null-zero display, safe unknown action label, incomplete/history language and local paging. Frontend npm.cmd run lint and npm.cmd run build both exited0 after renderer extraction (logs target/c2-final-tests.log,c2-final-lint.log,c2-final-build.log).
+- [~] Next existing API/auth frontend regression tests and docs/checkpoint upload. C2implemented with protocol/static-markup checks only; interactive browser layout/keyboard/account-switch acceptance and devices remain pending, exports absent. Backend C1 unchanged/no financial/auth/schema/API changes; no deployment/live AI.
+
+## 2026-11-28 C2 stalled SSR harness corrected
+
+- [~] Vite SSR server-based test did not complete; not accepted. Identified/stopped only node processes whose command lines named our Reports.test.mjs. Extracted the pure result renderer to ReportResults.js using React createElement, so the same production renderer can be tested directly by react-dom/server without a Vite server. Added keyboard-focusable scroll region. No authentication/browser prompts or unrelated processes touched.
+- [ ] Next direct markup/presentation tests and final lint/build; previous4pure tests and earlier lint/build are historical pre-extraction results, not final acceptance. Rendered browser/device checks remain pending.
+
+## 2026-11-28 C2 initial verification passed / markup test added
+
+- [x] Four presentation/request tests passed; frontend npm.cmd run lint and npm.cmd run build exited0. Includes exact large-money strings/null-zero, strict UTC/date range and aborted/superseded request checks. No backend changes.
+- [~] Added Vite SSR result-markup test for unknown action hiding, unavailable versus zero, explicit incomplete/history language and50-row local paging. This is protocol/static markup evidence, not browser layout/keyboard/device acceptance. Next run markup+presentation tests, lint final test source, update checklist and upload checkpoint; rendered acceptance remains pending.
+
+## 2026-11-28 C2 page/presentation unit written
+
+- [~] Added protected /reports lazy route and Portfolio link, manually submitted UTC form, no automatic GET, cancel/clear/date-edit/unmount/account-key cleanup with request gate, exact string money, bounded local50-row pages, alternative direct/grouped cash display and explicit missing/truncated/history warnings. No API/schema/auth rules/financial calculations/export/AI changes. Four pure presentation/request tests written; rendered page acceptance not claimed.
+- [ ] Next run focused tests plus frontend lint/build, fix issues, assess component rendering and limitations. Current frontend state not yet verified. Backend90-test C1 snapshot unchanged.
+
+## 2026-11-28 C2 presentation impact reviewed / implementation starting
+
+- [x] Reviewed existing protected layout/routes, Portfolio, shared credentialed API client, auth identity and C1 DTO. User continuation applies to this reversible presentation unit: protected /reports page linked from Portfolio, manual UTC range request only, existing C1API/no backend contract or financial/auth/schema changes. C1 approval remains its own scope; this is not deployment/export authorization. No new disruptive policy/security change identified requiring another approval.
+- [~] Implement UTC form, abort/stale/account-switch cleanup, exact decimal-string display, alternative direct/grouped views, bounded local paging and explicit unavailable/truncation/error states. Next focused presentation/request tests, lint/build and honest separation of protocol versus rendered/device acceptance. No AI change.
+
 ## 2026-11-28 C1 saved source checkpoint
 
 - [x] Verified C1 implementation/tests and synchronized7documents committed as1a36c9e and pushed to origin/work/v3-progress-20261127. Exact13staged blobs reviewed with0secret indicators; staged whitespace and documentation QA passed.90selected tests passed as recorded above. Main untouched; no deployment or live AI.

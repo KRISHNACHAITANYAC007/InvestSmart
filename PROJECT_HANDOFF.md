@@ -1,5 +1,11 @@
 # InvestSmart Project Handoff
 
+## 2026-11-28 continuation source saved locally
+
+- [x] Reviewed37exact staged blobs with node target/github-continuation-review.mjs:0secret indicators; staged whitespace passed. Saved pending Quant/import/session/observation/diagnostics/EMA/RSI/crossover and earlier report-download/helper-hardening source as ac3ec7d on work/v3-progress-20261127. No main/release promotion; generated root node_modules cache remains untracked/excluded.
+- [~] GitHub push pending in this upload unit. Final backend153selected tests passed; earlier frontend78/lint/build and C1/agent compatibility evidence remain scoped, not freshly rerun for documentation. Next bounded execution/cost/risk contract; real backtest/Q2/provider/model/deployment and browser/device acceptance remain unfinished.
+
+
 ## 2026-11-28 Quant diagnostics/EMA/RSI/crossover verified
 
 - [x] Four offline units implemented: combined dataset diagnostics, EMA, RSI and typed SMA/EMA crossover signals. New cases4+6+7+6; total56focused Quant cases, plus existing regressions in final153test selection. No source price/history invented; fixtures explicitly synthetic. Immutable outputs/seed/warmup/ties/gaps/prefix invariance/exact decimals documented in QL02/03/04; personal learning unchanged.

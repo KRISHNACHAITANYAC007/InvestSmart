@@ -72,7 +72,7 @@ Public registration always creates an ordinary user with virtual funds. Verified
 
 The owner uses password plus an authenticator, with single-use recovery codes. Provisioning is an explicit server CLI operation after email verification, never an automatic first-signup promotion. A legacy ADMIN role alone is insufficient; the CLI selects the owner in a separate registry. Admin supports read-only account/investment review and suspension/reactivation/session revocation; it cannot edit balances, rewrite trades or impersonate a user. Security alerts use configurable rules and require human review. Alerts appear in the Admin inbox, with no external alert emails.
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the exact owner bootstrap command, migration sequence, SMTP and HTTPS configuration, monitoring, backup/restore and V2 acceptance checklist. V3 remains deferred until V2 is deployed and accepted.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the exact owner bootstrap command, migration sequence, SMTP and HTTPS configuration, monitoring, backup/restore and V2 acceptance checklist. Deployment is paused while V3 and the newly authorized Quant research roadmap progress; see QUANT_ENGINE_MASTER_PLAN.md. Historical V2 release evidence certifies only its own snapshot.
 
 For Admin on your development machine, follow [Local owner setup](DEPLOYMENT.md#local-owner-setup). The JAR deliberately excludes the ignored local configuration, so the local bootstrap command explicitly loads it externally. Admin appears after verified-email bootstrap and authenticator enrollment; it is not automatically assigned to an existing account.
 

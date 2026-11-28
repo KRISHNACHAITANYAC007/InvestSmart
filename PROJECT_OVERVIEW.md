@@ -1,6 +1,6 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (28 November 2026): the report page now validates complete response fields and the requested range before display. Malformed or contradictory amounts stay out of the renderer. All 68 frontend tests, lint/build and 9 C1 HTTP tests passed; actual owned/uninitialized API JSON passes the production frontend validator. Rendered browser checks remain pending due to denied Chrome access. No backend runtime or retained database change. No live AI model is connected.
+Current checkpoint (28 November 2026): the Quant candle-series foundation and first offline SMA indicator passed 64 selected tests, including existing provider, portfolio, local-AI and wallet regressions. Unified Quant/core/AI planning and learning guides are in place. Detailed repository review and authorized research-data adapters are next; backtesting and automated strategies are not implemented. No live AI model is connected.
 
 Updated: 2026-11-27. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 
@@ -64,3 +64,5 @@ The handoff is the technical history; the work queue tells the next developer wh
 Deployment is **PAUSED BY OWNER DECISION**. M01–M32 remain on hold. Historical release status is **7 PASS / 2 FAIL / 17 BLOCKED**, not a V3 readiness certificate. No purchases, paid AI activation, credential changes or deployment are authorized by this overview.
 
 Keep this file short and update Done/Working on now/Next after meaningful milestones. Use [x] only for evidence-backed completion. Put technical evidence in the handoff and personal study progress in the AI learning roadmap; do not create another owner-dependency checklist here.
+
+Quant research progress and study: [master plan](QUANT_ENGINE_MASTER_PLAN.md), [progress](QUANT_ENGINE_PROGRESS.md), [learning guide](QUANT_ENGINE_LEARNING_GUIDE.md). The initial validator is not a strategy engine or backtester; detailed audit and test verification are still in progress.

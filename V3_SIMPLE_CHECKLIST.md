@@ -1,6 +1,6 @@
 # V3 work checklist - simple words
 
-Current checkpoint (28 November 2026): the report page now validates complete response fields and the requested range before display. Malformed or contradictory amounts stay out of the renderer. All 68 frontend tests, lint/build and 9 C1 HTTP tests passed; actual owned/uninitialized API JSON passes the production frontend validator. Rendered browser checks remain pending due to denied Chrome access. No backend runtime or retained database change. No live AI model is connected.
+Current checkpoint (28 November 2026): the Quant candle-series foundation and first offline SMA indicator passed 64 selected tests, including existing provider, portfolio, local-AI and wallet regressions. Unified Quant/core/AI planning and learning guides are in place. Detailed repository review and authorized research-data adapters are next; backtesting and automated strategies are not implemented. No live AI model is connected.
 
 Updated: 27 November 2026.
 
@@ -160,3 +160,12 @@ A live AI connection is not enabled. Decisions and approvals needed from you sta
 You can say things like “continue the current reporting task,” “explain this item first,” or “focus on the helper screen next.” I will explain any effect on the work order or existing requirements before proceeding with a changed scope.
 
 I will announce each new work unit with **new work !!!!** and explain it in simple words. After meaningful progress, I will update this checklist alongside the short overview and the technical checkpoint. You do not need to understand the stage codes to direct the project.
+
+## Quant Engine - newly authorized work
+
+- [~] Review existing core, market data and AI code together; detailed audit still in progress.
+- [x] Tested the offline candle-series foundation and first moving average; no trading or model calls.
+- [ ] Add verified research datasets, indicators, strategy rules, backtests and honest metrics in dependency order.
+- [ ] Add owned research tools/UI and later explicitly confirmed automated paper runs.
+
+Follow [Quant progress](QUANT_ENGINE_PROGRESS.md) and [your learning guide](QUANT_ENGINE_LEARNING_GUIDE.md). No courses or API setup are required before offline development proceeds. Owner actions remain exclusively in DEPLOYMENT_CHECKLIST.md.

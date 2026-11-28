@@ -1,0 +1,16 @@
+package com.example.investsmart.quant;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class SimpleMovingAverageTests {
+    final Instant at=Instant.parse("2026-11-25T05:00:00Z");
+    QuantCandleSeries series(String... prices){var bars=new ArrayList<QuantCandleSeries.Bar>();for(int i=0;i<prices.length;i++){var close=new BigDecimal(prices[i]);bars.add(new QuantCandleSeries.Bar(at.plusSeconds(60L*i),at.plusSeconds(60L*(i+1)),close,close.multiply(BigDecimal.valueOf(2)),close.divide(BigDecimal.valueOf(2)),close,BigDecimal.ZERO));}return new QuantCandleSeries("SYNTHETIC",Duration.ofMinutes(1),at.plusSeconds(60L*prices.length),bars);}
+    @Test void handCalculatedWindowsAndAvailability(){var output=SimpleMovingAverage.calculate(series("10","12","14","16"),3);assertEquals(SimpleMovingAverage.Status.WARMUP,output.get(0).status());assertNull(output.get(1).value());assertEquals(new BigDecimal("12.000000000000"),output.get(2).value());assertEquals(new BigDecimal("14.000000000000"),output.get(3).value());assertEquals(at.plusSeconds(180),output.get(2).availableAt());assertThrows(UnsupportedOperationException.class,()->output.clear());}
+    @Test void futureExtensionDoesNotChangeEarlierOutputs(){var prefix=SimpleMovingAverage.calculate(series("10","12","14"),2);var extended=SimpleMovingAverage.calculate(series("10","12","14","1000000"),2);assertEquals(prefix,extended.subList(0,3));}
+    @Test void periodOneAndInsufficientHistoryAreExplicit(){assertEquals(new BigDecimal("10.123456789012"),SimpleMovingAverage.calculate(series("10.123456789012"),1).getFirst().value());assertTrue(SimpleMovingAverage.calculate(series("10","12"),3).stream().allMatch(p->p.status()==SimpleMovingAverage.Status.WARMUP&&p.value()==null));}
+    @Test void gapResetsWarmupWithoutInventedValues(){var original=series("10","12","14");var last=original.bars().get(2);var shifted=new QuantCandleSeries.Bar(last.start().plusSeconds(60),last.end().plusSeconds(60),last.open(),last.high(),last.low(),last.close(),last.volume());var input=new QuantCandleSeries("SYNTHETIC",Duration.ofMinutes(1),shifted.end(),List.of(original.bars().get(0),original.bars().get(1),shifted));var result=SimpleMovingAverage.calculate(input,2);assertEquals(new BigDecimal("11.000000000000"),result.get(1).value());assertNull(result.get(2).value());assertEquals(SimpleMovingAverage.Status.WARMUP,result.get(2).status());}
+    @Test void exactSumAndOneRoundingStep(){assertEquals(new BigDecimal("1.333333333333"),SimpleMovingAverage.calculate(series("1","1","2"),3).get(2).value());assertEquals(new BigDecimal("9007199254740993.250000000000"),SimpleMovingAverage.calculate(series("9007199254740993.25","9007199254740993.25"),2).get(1).value());}
+    @Test void invalidPeriodsFailAndInputSnapshotStaysUnchanged(){var input=series("10","12");var hash=input.contentSha256();for(int period:new int[]{0,-1,1001})assertThrows(IllegalArgumentException.class,()->SimpleMovingAverage.calculate(input,period));assertThrows(IllegalArgumentException.class,()->SimpleMovingAverage.calculate(null,2));SimpleMovingAverage.calculate(input,2);assertEquals(hash,input.contentSha256());}
+}

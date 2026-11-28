@@ -1,5 +1,38 @@
 # InvestSmart Project Handoff
 
+## 2026-11-28 Quant candle/SMA foundation verified
+
+- [x] .\mvnw.cmd -q -Dtest=QuantCandleSeriesTests,SimpleMovingAverageTests,UpstoxMarketDataProviderTests,MarketDataServiceHistoryCacheTests,PortfolioAnalysisServiceTests,AgentFoundationTests,PendingCreditPreparedTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0:64tests/0failures/errors/skips. Six candle +six SMA cases, existing provider/history/local-AI/portfolio/policy/wallet regressions. Log target/quant-sma-tests.log; fresh counts target/quant-sma-verification.json. Earlier58-test foundation evidence remains separate. No strategy returns/capacity measured.
+- [x] Offline bounded immutable candle validation and SMA complete within declared synthetic contract only: chronological closed bars, descriptive gaps/no history certification, canonical digest, complete-window mean/warmup/gap reset, exact sum/one-step rounding, bar-end availability and prefix invariance. No Spring bean/API/dependency/schema/provider/model/order integration. Personal QL topics remain Not confirmed.
+- [~] Seven requested Quant docs and unified core/AI/Quant direction synchronized to tested scope. Static inventory is525selected tracked files at initial snapshot, not a complete semantic audit; remaining detailed class/doc/test review must precede actual provider/storage/order integration. Next Q0continued review and Q2 authorized versioned dataset/provenance contract; other indicators/backtests/metrics/jobs/automation remain planned. Existing C2 browser restriction and root generated cache unchanged; all owner dependencies exclusively DEPLOYMENT_CHECKLIST.md. Final doc/staged review/upload next.
+
+## 2026-11-28 SMA learning/architecture checkpoint
+
+- [x] Documented exact SMA formula, rolling algorithm/complexity, one-step12decimal rounding, available-at bar end, prefix invariance and conservative gap warmup reset in Quant learning/architecture/master docs. This is not a calendar-aware daily indicator or measured performance. QL03 personal learning remains Not confirmed. Q1six tests/58selected verification recorded; current SMA suite still running.
+- [~] Next inspect exact results, set only evidenced progress/resume claims, sync main checklist/overview and audit links/working tree. Detailed whole-repository review still in progress; no false global audit completion or live AI/provider activation.
+
+## 2026-11-28 offline SMA implementation/tests written
+
+- [~] Added SimpleMovingAverage pure Java kernel, immutable status/value/time points, bounded1–1000window, exact rolling sum and only final12decimal HALF_EVEN division, O(n) work/O(window) working memory plus bounded output. Complete-window warmup and conservative gap reset are explicit; no model/order/calendar claim. Six independently expected/prefix-invariance/gap/precision/period/immutability tests written.
+- [ ] Next QuantCandleSeriesTests+SimpleMovingAverageTests+existing focused provider/portfolio/AI/wallet regressions. No runtime bean/API/schema/provider requests or new dependencies; user learning not marked complete.
+
+## 2026-11-28 Quant foundation verification recorded / next offline indicator
+
+- [x] Focused .\mvnw.cmd -q -Dtest=QuantCandleSeriesTests,UpstoxMarketDataProviderTests,MarketDataServiceHistoryCacheTests,PortfolioAnalysisServiceTests,AgentFoundationTests,PendingCreditPreparedTests,WalletConcurrencyTests test returned Maven exit0:58tests/0failures/errors/skips. Six new Quant cases plus existing provider/history/portfolio/local-agent/prepared-policy/wallet concurrency regressions; target/quant-foundation-verification.json and target/quant-foundation-tests.log. No live provider/model/account calls. Broad semantic audit remains unfinished.
+- [~] Initial exact SMA kernel is an independent synthetic-data Q3a subunit; authorized-data adapters remain Q2, not skipped for actual research. No existing SMA/EMA/RSI implementation found by word-boundary scan of main Java/frontend sources. Policy: complete-window mean of closes,12decimal HALF_EVEN output, explicit warmup, availability at bar end, reset at noncontiguous input; no guessed calendar coverage or fills. Next implementation/tests and corresponding learning/architecture evidence. No service/API/DB/dependency/financial writer changes.
+
+## 2026-11-28 unified roadmap/learning synchronization
+
+- [x] Linked Quant master/architecture/AI/progress/learning into V3 plan/inventory, overview/checklist and README; corrected obsolete README deployment-first sentence. User's new reasonable-development autonomy recorded without enabling deployment/payments/real orders or erasing old evidence. AI roadmap change log and A02/L03/A03/S01/S02 implications updated; no personal topic completion, provider or Quant tool registration.
+- [~] Quant six-test/provider/AI/accounting regression command still running; first source audit remains explicitly incomplete. Q1 type is not an indicator/backtest/platform completion. Next inspect exact results, fix failures, synchronize tested status and review staged artifacts excluding existing cache.
+
+## 2026-11-28 Quant expansion authorized / initial offline unit written
+
+- [x] User authorized unified Quant/AI/core planning and reasonable independent implementation; no paid services, real-money orders, destructive operations or external deployment. Existing live AI remains unimplemented, while repository has reusable mock/read-only AI foundations; preserve them rather than restart. New permission supersedes earlier need to re-ask for routine architecture/API/schema decisions within this authorized scope; existing security/data-preservation/deployment boundaries remain.
+- [~] Broad static tracked inventory525files/305Java/24Markdown via scripts/audit-quant-repository.mjs; fingerprints/headings target/quant-repository-audit.json. This is not complete semantic review. Key data/provider/AI/calendar/accounting/reporting interfaces inspected; detailed whole-repository review remains in progress. Ignored credentials/scratch/untracked caches untouched.
+- [~] Added seven requested Quant documents: provisional unified phases/Java-first boundaries, controlled AI tools (not registered), progress/evidence, learning guide with stable QL01–08 and canonical owner-action pointer. Added isolated QuantCandleSeries and6test methods: bounded immutable exact OHLCV, closed/asOf/order/interval checks, descriptive gaps/no coverage certification and canonical digest. No Spring bean/API/DB/network/order/AI call. Tests not yet run.
+- [ ] Next focused Quant tests and existing provider/history/portfolio/agent/financial regression tests; update progress/learning evidence and source audit. No implementation/full-audit/release or personal learning completion implied by planning. Resources reviewed: official Upstox V3, NIST assumptions, CFA validation (links in Quant plan). No course enrolment/key/setup needed now.
+
 ## 2026-11-28 response contract source saved / documentation wording corrected
 
 - [x] C2 response hardening and C1synthetic JSON compatibility source committed asa1a5105; exact11staged blobs scanned0secret indicators and whitespace passed. Final application evidence68frontend tests/lint/build +9HTTP tests and actual JSON contract comparison remain valid.

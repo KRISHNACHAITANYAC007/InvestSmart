@@ -1,5 +1,12 @@
 # InvestSmart AI learning roadmap
 
+## Quant integration planning review - 2026-11-28
+
+New authorized direction: quantitative research and existing AI share validated data/tool contracts; preserve current local mock/read-only foundations, with live model integration still planned/off. Quant numerical/risk authority stays outside the LLM; no Quant tools are currently registered. Initial Quant code is offline-only and adds no framework/dependency, endpoint, storage, model call or paper activation. Detailed repository audit continues; Java-first modular placement is provisional.
+
+Affected stable topics: A02 (allowlisted tool execution), L03 (structured schemas), A03 (bounded workflows), S01/S02 (privacy/injection/authorization) should be reviewed with QUANT_ENGINE_AI_INTEGRATION.md and Quant learning topics QL02/QL04/QL07. Beginner data flow: reviewed dataset → deterministic strategy/backtest → versioned result → minimized authorized tool reply → language explanation. Research submission is not persistent paper activation; a model cannot grant confirmation. Best initial resources remain the existing tool/security references, plus official Upstox candle semantics and CFA validation linked in QUANT_ENGINE_LEARNING_GUIDE.md. No learner topic is marked Completed; course study does not block development.
+
+AI Development Change Log2026-11-28: user-authorized unified Quant expansion, proposed controlled research tools and independent numerical foundation; no tool implementation/provider activation/learning completion. Reassess this entry whenever actual integrations or dependencies change. All owner dependencies remain canonical only.
 Created: **2026-11-23**. Last reviewed: **2026-11-24**. Audience: a third-year CS student comfortable with Java, Spring Boot, React, MySQL and Python, beginning AI application development. Central project learning guide; read alongside [V3_DEVELOPMENT_PLAN.md](V3_DEVELOPMENT_PLAN.md).
 
 Your goal is to understand, build, test and maintain AI components independently. You do not need to train a model to build a useful AI application. Learn the small set of concepts needed for the next approved feature, demonstrate them with synthetic data, then return to the project.

@@ -1,0 +1,39 @@
+# InvestSmart Quant Engine — unified working plan
+
+2026-11-28. User-authorized expansion; paper simulation only. This extends the existing core/AI roadmap rather than replacing completed work. Architecture is provisional while detailed repository review continues.
+
+## Repository findings and audit limits
+
+`scripts/audit-quant-repository.mjs` inventories tracked code/schema/document/build files without reading ignored credentials. Initial inventory:525files,305Java files,24Markdown documents; fingerprints/headings in ignored `target/quant-repository-audit.json`. This is a breadth inventory, **not complete line-level semantic review**. Detailed review of remaining classes, documents and tests is ongoing; do not represent the user's exhaustive-audit requirement as finished.
+
+Inspected integration surfaces: MarketDataProvider/MarketDataService/UpstoxMarketDataProvider, MarketPriceHistory, paper policy/trading and settlement calendar boundaries, portfolio analytics, C1 report API, AI configuration/registry and current development/deployment/learning documents. Existing provider parser/chart history is a presentation cache, not yet a reproducible research dataset: LocalDateTime/provenance/adjustment/coverage and available-at semantics require explicit adapters before reuse. Reuse provider transport and listing identity; do not silently promote chart rows into research truth.
+
+Current code contains local mock AI contracts, an allowlisted getMyPortfolio reader and deterministic three-question UI. The user's clarification is respected: **live AI/model integration is planned, not enabled**. Preserve local foundations; no model credentials, inference, unrestricted tools or automated strategy execution are introduced.
+
+## Dependency order and scope
+
+| ID | Milestone | Acceptance |
+| --- | --- | --- |
+| Q0 | Repository audit/unified roadmap | Inventory plus ongoing source-level review, reusable contracts and unresolved limits recorded |
+| Q1 | Offline candle/series contract | Deterministic bounded validation, closed bars, immutable data, exact decimals, ordering/duplicates/gaps tests |
+| Q2 | Authorized immutable dataset adapter | Provider/listing/source/version/adjustment/calendar provenance, fetch time vs available time, content hash, missing coverage; no guessed prices or rights |
+| Q3 | Indicator kernel | SMA/EMA/RSI first; independently calculated fixtures, explicit warmup/seed/rounding, prefix invariance; later MACD/bands/ATR/VWAP/stochastic/momentum/ROC/volume/relative-strength/volatility |
+| Q4 | Safe strategy schema | Versioned allowlisted expressions; typed parameters, costs/risk/frequency bounds, no scripts/eval/arbitrary SQL/HTTP |
+| Q5 | Single-instrument long-only backtest MVP | Separate simulated research ledger, next-bar execution after signal availability, explicit fees/slippage, cash/units/trades/equity, determinism and no look-ahead |
+| Q6 | Metrics and benchmark | Total return/drawdown first; annualization/Sharpe/Sortino/Calmar etc only with explicit frequency, risk-free/minimum-return policy and edge cases |
+| Q7 | Owned jobs/results and minimal Research Lab | Immutable request/data/engine versions, cancellation/limits, owner authorization, managed migration parity and recovery; bounded comparisons, no optimizer promises |
+| Q8 | AI research tools | Structured strategy proposals and owned result explanations after Q2–Q7; citations to computed evidence; model off still usable |
+| Q9 | Automated paper bridge | Explicit activation confirmation; existing PaperTrading/shared user lock/idempotency/journals, risk revalidation, pause/stop, crash/restart and duplicate-order tests |
+| Q10 | Advanced research | Out-of-sample/walk-forward, parameter/cost sensitivity, portfolio correlations/risk contribution/rebalancing and optimization; ML only after baselines and leakage-safe time splits |
+
+Initial MVP: Q1–Q6 offline engine, then a minimal owned research interface. AI can be developed independently against typed contracts; it is not a prerequisite for numerical correctness. No sub-agent/background work is scheduled. Keep unresolved C2 rendered acceptance and other core V3 features visible. Label Quant milestones separately within the unified roadmap; do not announce a completed V4 or silently add all advanced capabilities to V3 launch criteria. Final release bundling remains a later scope review.
+
+## Research integrity
+
+Signal at bar close may fill only at a later eligible bar, with explicit gap/slippage/cost policies. Corporate actions, point-in-time universes, delistings and benchmark availability are never presumed. Index constituents available today cannot establish an historical NIFTY50 universe. Stop/take-profit hits within the same OHLC bar need a disclosed conservative ordering or unavailable result. No missing bars filled with synthetic prices. Research balances never mutate the user's paper wallet. No paid feed, live provider or external deployment is authorized by the plan.
+
+Primary references reviewed: [Upstox historical V3](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/) for provider candle start-time semantics; [CFA model validation](https://rpc.cfainstitute.org/-/media/documents/article/rf-brief/investment-model-validation.pdf) for validation/bias review; [NIST time-series assumptions](https://www.itl.nist.gov/div898/handbook/pmc/section4/pmc442.htm). References do not grant redistribution rights or certify inputs.
+
+All owner actions are tracked only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). No learning completion is inferred from implementation.
+
+Development checkpoint2026-11-28: Q1shape tests passed (6new/58selected total). Q3aoffline SMA kernel can be developed/tested on synthetic Q1series before Q2provider/storage integration; this does not waive provenance requirements. Other indicators, strategies, backtests, metrics and automation remain planned.

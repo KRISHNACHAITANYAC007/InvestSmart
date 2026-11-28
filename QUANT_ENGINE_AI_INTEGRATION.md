@@ -1,0 +1,11 @@
+# AI and Quant integration
+
+No live AI model is connected. Existing local mock/read-only portfolio foundations remain intact. New user authorization permits reasonable future implementation decisions; it does not enable a provider, credentials, paid usage or persistent automated paper trading.
+
+Planned bounded tools: validateStrategy(config), submitBacktest(config,datasetId), getBacktestStatus(jobId), getBacktestResult(jobId), explainSignal(resultId,tradeOrdinal). These are proposals, **not registered/executable tools**. Server-owned identity checks apply to dataset/job/result access; never accept model userId/email. Existing ToolRegistry validates only a bounded string argument map; extend with typed nested-schema validation and authorization rather than pretending that map is a complete strategy validator.
+
+Natural-language text → schema proposal → server structural/semantic validation → user-visible assumptions → bounded research job → deterministic engine result → cited explanation. No arbitrary Python/Java/SQL/eval, tool URL, hidden principal or account credentials. Treat imported news/data/strategy descriptions as untrusted input, not instructions. Bound bars/jobs/steps/tokens/time and redact model-visible results. Tool errors remain structured and secret-safe.
+
+Activation is separate from a backtest or conversational yes: explicit authenticated confirmation binds immutable strategy/risk/data configuration to a paper-only activation; server revalidates permissions, fresh data, calendar, risk and funds through existing financial writers. Emergency suspension and risk limits work when AI is unavailable. No route to real broker execution.
+
+AI learning links: existing A02/L03/S01/S02 topics remain relevant; quantitative dataset integrity and leakage topics are added in the Quant guide. No learner status is marked completed. Provider/data-sharing/budget prerequisites remain exclusively in DEPLOYMENT_CHECKLIST.md.

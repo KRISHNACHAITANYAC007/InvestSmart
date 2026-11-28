@@ -1,0 +1,10 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import ReportResults from '../../frontend/src/pages/ReportResults.js';
+import '../../frontend/src/index.css';
+import '../../frontend/src/styles/ui.css';
+import '../../frontend/src/pages/Reports.css';
+const mode=new URLSearchParams(location.search).get('case')||'complete';
+const unavailable=mode==='unavailable';
+const report={fromInclusive:'2026-11-25T05:00:00Z',toExclusive:'2026-11-26T05:00:00Z',coverage:{initialized:!unavailable,startsBeforeInitialization:false},limits:{rowsTruncated:mode==='truncated',fundingEvidenceTruncated:mode==='truncated'},rows:mode==='empty'?[]:Array.from({length:3},(_,i)=>({ordinal:i+1,occurredAt:'2026-11-25T05:00:00Z',action:i===2?'UNKNOWN':'SETTLED_CREDIT',amount:unavailable?null:i===0?'9007199254740993.25':'0.00'})),directChanges:[],groupedChanges:[{scope:'SELECTED_GROUPED_SETTLED_CHANGE',status:unavailable?'UNAVAILABLE':'VERIFIED_SUPPLIED_CHANGE',change:unavailable?null:'-20.00'},{scope:'SELECTED_GROUPED_RESERVED_CHANGE',status:unavailable?'UNAVAILABLE':'VERIFIED_SUPPLIED_CHANGE',change:unavailable?null:'0.00'}]};
+createRoot(document.getElementById('root')).render(<main className="reports-page"><h1>Synthetic report display check</h1><p>Fixture only: no backend, real account or model connection.</p><ReportResults report={report} mode="grouped" page={0}/></main>);

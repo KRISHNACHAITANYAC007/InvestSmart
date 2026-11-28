@@ -1,5 +1,21 @@
 # InvestSmart Project Handoff
 
+## 2026-11-28 isolated report display fixture ready / rendered check blocked
+
+- [x] node --check scripts/serve-report-results-fixture.mjs passed. Loopback HTTP checks passed8complete/unavailable/empty/truncated x320/960variants, invalid scenario safely falls back without reflecting injected text, and Vite JSX transform returns200. Evidence target/c2-render-fixture-verification.json explicitly renderedAcceptance=false. Stopped only node process running our fixture script; no server intentionally left running.
+- [x] git diff --exit-code c4d9d98 -- frontend/src src/main passed: application/backend unchanged, earlier63frontend/lint/build and90backend evidence remains scoped/historical. New fixture is standalone, not imported into application, with no backend/auth/provider. No browser/API tests claimed from HTTP fixture checks.
+- [~] C2 rendered acceptance blocked by explicit Chrome computer-use denial plus unavailable browser-access host. Enable approved browser control or supply operator-observed results to resume; dependency exclusively in DEPLOYMENT_CHECKLIST.md. Do not bypass permission with another browser driver. Next inspect production renderer desktop/320px and missing/truncated states, then full form/cancel/account-switch interactions separately. UI remains partial; exports/real devices/production capacity/live AI unfinished.
+
+## 2026-11-28 rendered browser permission unavailable
+
+- [ ] CUA inventory reported browser-access host unavailable. Native Chrome selection then explicitly returned "Computer Use was not approved to use Google Chrome". No browser page opened or rendered check completed. Do not retry through another automation channel or bypass permission. Existing markup tests do not replace this missing evidence.
+- [~] Continue independent fixture code QA: restrict fixture scenario query to explicit allowlist (no arbitrary reflected HTML); verify compile/lint/source parity and stop only owned fixture server. Browser acceptance remains pending; operator/browser access dependency stays exclusively DEPLOYMENT_CHECKLIST.md. No protected account/device action or financial change.
+
+## 2026-11-28 synthetic rendered result fixture written
+
+- [~] Added explicit loopback-only Vite fixture runner and renderer entry, loading production ReportResults/CSS with made-up complete/unavailable/empty/truncated cases at960/320iframe viewports. No backend, auth session, user data or model. Browser-access host inventory unavailable; native Chrome UI remains available. Fixture tests result display only, not form/network/account-switch or full-app authentication.
+- [ ] Next inspect fixture via native browser without safety/auth bypass; capture only observed layout states. Browser/device/full interaction acceptance remains partial. No application runtime/financial/schema changes.
+
 ## 2026-11-28 C2 source saved / rendered acceptance next
 
 - [x] C2 presentation/tests and synchronized documentation committed as0fe0933 and pushed to origin/work/v3-progress-20261127. Exact15staged blobs scanned0secret indicators, staged whitespace/docs QA passed;63frontend tests, lint/build pass as above. Backend unchanged. No main/release promotion, public deployment or live AI.

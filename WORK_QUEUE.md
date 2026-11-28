@@ -1,5 +1,10 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-28 C2 source saved / rendered acceptance next
+
+- [x] C2 presentation/tests and synchronized documentation committed as0fe0933 and pushed to origin/work/v3-progress-20261127. Exact15staged blobs scanned0secret indicators, staged whitespace/docs QA passed;63frontend tests, lint/build pass as above. Backend unchanged. No main/release promotion, public deployment or live AI.
+- [~] Resume synthetic rendered browser acceptance of /reports (range submit/cancel/clear, account switch/stale response, unavailable/zero/truncation, desktop/narrow keyboard layout); do not claim physical-device acceptance from markup tests. Root node_modules temporary test caches remain untracked after automatic cleanup review rejected removal with "blocked by policy"; excluded from commit. No bypass attempted. Exports/full-account totals remain unfinished. This documentation checkpoint is part of the same upload unit.
+
 ## 2026-11-28 C2 frontend verification checkpoint
 
 - [x] From frontend cwd: node --test src/api/*.test.mjs src/auth/*.test.mjs src/pages/Reports.test.mjs exited0;63tests/0failures/skips (target/c2-regression-corrected.log). Final focused5, frontend lint/build already pass after direct renderer extraction. Prior root-cwd failures and stalled Vite attempt remain unaccepted history; corrected command completes. git diff --exit-code 0842279 -- src/main src/test passed: backend unchanged.

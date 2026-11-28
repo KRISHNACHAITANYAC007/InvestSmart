@@ -1,5 +1,10 @@
 # InvestSmart Project Handoff
 
+## 2026-11-28 Quant foundation source checkpoint saved
+
+- [x] Unified Quant/core/AI documents, audit tooling and offline candle/SMA foundation committed asad900d4 and pushed to origin/work/v3-progress-20261127. Exact21staged blobs reviewed0secret indicators; staged whitespace/local links passed.64selected tests passed as above; no test rerun for final documentation checkpoint. Existing generated node_modules cache remains untracked/excluded.
+- [~] Resume Q0 detailed source/doc/test review and Q2 versioned authorized dataset/provenance contract. Java-first isolation remains provisional, no complete whole-repository semantic audit claimed. Existing paper accounts/security/reporting/local mock AI preserved; no real orders, provider/model calls, retained DDL or deployment. Quant learning topics await learner confirmation. This checkpoint is part of the same upload unit.
+
 ## 2026-11-28 Quant candle/SMA foundation verified
 
 - [x] .\mvnw.cmd -q -Dtest=QuantCandleSeriesTests,SimpleMovingAverageTests,UpstoxMarketDataProviderTests,MarketDataServiceHistoryCacheTests,PortfolioAnalysisServiceTests,AgentFoundationTests,PendingCreditPreparedTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0:64tests/0failures/errors/skips. Six candle +six SMA cases, existing provider/history/local-AI/portfolio/policy/wallet regressions. Log target/quant-sma-tests.log; fresh counts target/quant-sma-verification.json. Earlier58-test foundation evidence remains separate. No strategy returns/capacity measured.

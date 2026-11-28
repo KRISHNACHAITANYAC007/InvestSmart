@@ -16,12 +16,12 @@ api.defaults.adapter = async config => {
     if (mode === 'delayed') await new Promise(resolve => fixture.pending.push(resolve));
     if (mode === 'error') throw { response: { status: 429, data: { message: 'Synthetic request limit reached.' } } };
     const missing = mode === 'missing';
-    return { status: 200, config, data: { mode: 'LOCAL_DETERMINISTIC', analysis: {
+    return { status: 200, config, data: { topic: JSON.parse(config.data).topic, mode: 'LOCAL_DETERMINISTIC', analysis: {
         status: missing ? 'INCOMPLETE_VALUATION' : 'COMPLETE_EQUITY_VIEW',
         equityValue: missing ? null : '1234.50', equityUnrealizedPnl: missing ? null : '-12.50',
-        largestListings: missing ? [] : [{ instrumentKey: 'SYNTHETIC_LISTING', equityWeightPercent: '100.00' }],
+        largestListings: missing ? [] : [{ instrumentKey: 'SYNTHETIC_LISTING', value: '1234.50', equityWeightPercent: '100.00' }],
         explanation: [missing ? 'Stale evidence: total valuation is unavailable.' : 'Synthetic equity evidence only.', '<img src=x onerror=alert(1)>'],
-        evidence: { readAt: '2026-11-24T08:00:00Z', holdings: [{ instrumentKey: 'SYNTHETIC_LISTING', symbol: 'SYNTHETIC', quantity: 1, value: missing ? null : '1234.50', quoteAt: missing ? null : '2026-11-24T08:00:00Z', availability: missing ? 'UNAVAILABLE_OR_STALE' : 'AVAILABLE' }] }
+        evidence: { readAt: '2026-11-24T08:00:00Z', scope: 'EQUITY_HOLDINGS_ONLY', equityValue: missing ? null : '1234.50', limitations: ['Synthetic fixture only.'], holdings: [{ instrumentKey: 'SYNTHETIC_LISTING', symbol: 'SYNTHETIC', quantity: 1, value: missing ? null : '1234.50', unrealizedPnl: missing ? null : '-12.50', equityWeightPercent: missing ? null : '100.00', quoteAt: missing ? null : '2026-11-24T08:00:00Z', availability: missing ? 'UNAVAILABLE_OR_STALE' : 'AVAILABLE' }] }
     } } };
 };
 function Fixture() {

@@ -4,12 +4,14 @@ import api from "../api/api.js";
 import {reportGate,reportRange,validReport} from "../api/reportPresentation.js";
 import "./Reports.css";
 import ReportResults from "./ReportResults.js";
+import {downloadReport} from "../api/reportDownload.js";
 
 function SessionReports(){
     const [from,setFrom]=useState(""),[to,setTo]=useState(""),[report,setReport]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[mode,setMode]=useState("grouped"),[page,setPage]=useState(0);
     const [gate]=useState(reportGate);
     useEffect(()=>{return ()=>gate.cancel();},[gate]);
     function clear(){gate.cancel();setBusy(false);setReport(null);setError("");setPage(0);}
+    function download(){setError("");try{downloadReport(report,mode);}catch{setError("The download could not be prepared. Try loading the report again.");}}
     async function load(event){event.preventDefault();clear();let params;try{params=reportRange(from,to);}catch(failure){setError(failure.message);return;}
         const request=gate.begin();setBusy(true);
         try{const {data}=await api.get("/reports/journal-period",{params,signal:request.signal});if(!gate.current(request))return;if(!validReport(data,params))throw Error("invalid response");setReport(data);}
@@ -21,7 +23,7 @@ function SessionReports(){
         <p>Use UTC times. Maximum range: 366 days. Up to 1,000 saved rows; changing dates clears the previous result. Reports are not automatically refreshed or saved in this browser.</p>
         <fieldset><legend>Cash-change view</legend>{[["grouped","Count complete charge groups once"],["direct","Direct rows only"]].map(([value,label])=><label key={value}><input type="radio" name="report-mode" value={value} checked={mode===value} onChange={()=>setMode(value)} />{label}</label>)}<p>These are alternative views. Use one at a time; do not add them together.</p></fieldset>
         {busy&&<p role="status">Reading your saved report…</p>}{error&&<p role="alert">{error}</p>}
-        {report&&<><ReportResults report={report} mode={mode} page={page} />{report.rows.length>50&&<nav aria-label="Report rows"><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous rows</button><span> Page {page+1} of {Math.ceil(report.rows.length/50)} </span><button disabled={(page+1)*50>=report.rows.length} onClick={()=>setPage(p=>p+1)}>Next rows</button></nav>}</>}
+        {report&&<><button type="button" className="ui-button" onClick={download}>Download selected view (JSON)</button><p>The file contains private financial information. It includes all loaded rows and the selected cash-change view, with any missing-history or evidence-limit warnings. Clearing this page does not delete saved files.</p><ReportResults report={report} mode={mode} page={page} />{report.rows.length>50&&<nav aria-label="Report rows"><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous rows</button><span> Page {page+1} of {Math.ceil(report.rows.length/50)} </span><button disabled={(page+1)*50>=report.rows.length} onClick={()=>setPage(p=>p+1)}>Next rows</button></nav>}</>}
     </section>;
 }
 export default function Reports(){const {user}=useAuth();return <SessionReports key={user?.id??user?.email??"signed-out"} />;}

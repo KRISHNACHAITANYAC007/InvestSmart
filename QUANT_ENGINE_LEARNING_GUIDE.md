@@ -33,3 +33,85 @@ Independently computed exercises: [10,12,14,16],n=3→[warmup,warmup,12,14]; [1,
 
 Learning QL03 remains Not confirmed. Read arithmetic means/rolling windows before review if useful, but study is not a development gate. Interview: why avoid rounding each term, why expose warmup, what can a prefix test prove/not prove, and why is next-bar execution a separate engine concern? Implementation tests are pending at this checkpoint; only executed evidence can upgrade software status.
 Verification2026-11-28:6candle and6SMA cases passed;64selected tests total with existing regressions, exit0, evidence target/quant-sma-verification.json. QL01/QL03 personal learning remain Not confirmed. No backtest, strategy signal or performance metric is implemented by these tests.
+
+## QL02 incremental implementation: response provenance - 2026-11-28
+
+Personal learning status: Not confirmed. Software verification pending. Source: src/main/java/com/example/investsmart/quant/UpstoxResearchCandleImporter.java; tests: src/test/java/com/example/investsmart/quant/UpstoxResearchCandleImporterTests.java.
+
+What/why: decode a supplied provider-shaped response into immutable exact candles without silently borrowing the chart cache's display assumptions. Prerequisites: JSON arrays/types, BigDecimal, UTC offsets, immutable records and hash functions; about 2-3 hours within QL02's existing estimate, not additional required course time. Best free reference: [official Upstox V3 candle schema](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/).
+
+Example: 09:15+05:30 = 03:45Z; a one-minute bar ends at 03:46Z. Retrieval at 04:00Z does not prove that a revised historical close was published at 03:46Z. Algorithm: bound JSON, validate seven typed fields, parse offsets, require one strict ordering direction, reverse newest-first once, then validate complete series. O(n) bar work plus bounded payload parsing/hashing; no throughput measurement. No data is interpolated.
+
+Two fingerprints answer different questions: SHA256(exact UTF-8 response) detects representation changes; canonical series SHA256 normalizes numeric representation and order after validated reversal. Snapshot fingerprint additionally binds parser version, retrieval time and descriptive origin. None proves authenticity, rights, complete coverage, adjustment policy or point-in-time availability. A label saying provider response is not evidence that a trusted transport fetched it.
+
+Interview questions: Why can two equivalent offset timestamps be duplicates? Why reject mixed order? Why are raw and semantic hashes different? Why does fetchedAt not prevent look-ahead bias? Explain why a successful decoder still cannot enable backtesting. Internship explanation after test verification: introduced an offline bounded provider-response boundary that preserves UTC instants/exact prices and makes missing provenance explicit. No AI/backtest/returns claim.
+
+Learning change log: added QL02 decoder algorithm, trust limits, files, examples and review questions; no learner completion inferred.
+
+QL02 software evidence:8importer tests passed within72selected tests (Maven exit0), including independent UTC and raw SHA256 expectations, invalid/duplicate/open bars, JSON bounds, metadata and unverified trust labels. Personal learning remains Not confirmed.
+
+## QL02 incremental implementation: supplied-session coverage - 2026-11-28
+
+Personal learning status: Not confirmed. Source: src/main/java/com/example/investsmart/quant/ResearchSessionCoverage.java; tests: src/test/java/com/example/investsmart/quant/ResearchSessionCoverageTests.java. Software verification pending. This checks whether bars match an explicit schedule, not whether that schedule is authoritative. Prerequisites: UTC Instant/Duration, sorted sequences, half-open intervals, immutable records; about1-2hours within QL02's existing estimate. Best initial free reference: the official Upstox candle contract linked above for timestamp/start semantics; the algorithm itself is independent of a provider.
+
+For windows [a_i,b_i) and interval d, expected count M=sum((b_i-a_i)/d), requiring exact integer division. Let E be expected starts, A actual starts: missing=E minus A; unexpected=A minus E. Example: windows03:45-03:47 and next-day03:45-03:47 at1minute expect4bars, not1442; the closure is outside supplied windows. Within03:45-03:50, actual03:46/03:48 yields missing03:45/03:47/03:49. A03:45:30 bar is unexpected on a grid anchored at03:45.
+
+Algorithm: two-pointer merge, O(M+N) comparisons after bounded schedule validation, O(number of discrepancies) result memory plus bounded inputs. Missing rows are timestamps only, never interpolated prices. Reject partial last bars because silently rounding an exchange window could change research results; future policies must handle those explicitly. No performance benchmark claimed.
+
+Interview questions: Why can elapsed overnight gaps be legitimate? Why are settlement dates insufficient for intraday coverage? Why report both missing and unexpected bars? What does a perfect schedule match fail to prove? Explain how bounded inputs prevent accidental years of one-second work. Internship explanation after verification: built a deterministic session-grid comparison that detects gaps without inventing market calendars or prices. Do not claim an authoritative exchange calendar, backtester or research-ready dataset. Learning history unchanged.
+
+QL02 software evidence2026-11-28:8supplied-session tests/83selected total passed with0failures/errors/skips; exact expected missing/unexpected timestamps and10000bar boundary independently asserted. No actual exchange-session authority, historical coverage certification or new learner completion.
+
+## QL02 incremental implementation: retrieval vs historical availability - 2026-11-28
+
+Personal learning remains Not confirmed. Source: src/main/java/com/example/investsmart/quant/RetrievalOnlyResearchView.java; tests: src/test/java/com/example/investsmart/quant/RetrievalOnlyResearchViewTests.java. Software verification pending. Prerequisites: immutable snapshots, timestamps and causal/event ordering. About1hour within QL02's existing estimate, not a new study gate. Free source: CFA model-validation reference linked above for evidence/bias review; the exact policy here is our conservative engineering choice.
+
+For retrieved revision S, retrieval time F and decision cutoff T: visible(S,T)=empty if T<F, otherwise the supplied bars. Equality is inclusive. Candle time means the price interval; observation time means when this snapshot was actually recorded. Example: a25November candle downloaded28November is unavailable to a strict25November replay under this policy, even though its candle end is known. FetchedAt is still caller-supplied metadata here, not independently authenticated time.
+
+Later revisions keep distinct snapshot/series fingerprints and cannot modify an already immutable earlier view. Unknown corporate-action adjustment basis is not raw/unadjusted, split-adjusted or total-return-adjusted. A descriptive origin/hash cannot prove publication history, authenticity or data rights. Reconstructed historical research may eventually declare different assumptions; do not confuse it with strict point-in-time evidence.
+
+Algorithm: one cutoff comparison, immutable bounded view and existing fingerprints; series hashing/list validation remains O(number of bars), so do not call total construction O(1). No timing benchmark. Interviews: why is candle close not publication proof? How do revisions cause leakage? What is the difference between reconstruction and known-at replay? What does a hash fail to establish? Internship explanation after verification: added a retrieval-time boundary that avoids backdating observed revisions while preserving uncertainty. No certified historical data/backtester/AI claim.
+
+QL02 software evidence2026-11-28:5retrieval-time cases pass within88selected tests/0failures/errors/skips. Boundary includes nanosecond-before retrieval, exact retrieval, unchanged older snapshot, later revision and origin-label limits. Personal learning remains Not confirmed. No full look-ahead-free backtester or certified publication-time dataset is implemented.
+
+QL02 dataset diagnostics2026-11-28 (verification pending): source ResearchDatasetDiagnostics.java/tests ResearchDatasetDiagnosticsTests.java. Combines immutable evidence instead of scattered flags: unknown calendar expected count is null, observed zero bars before retrieval differs from zero supplied bars, all defects retained. Learn enums, composition, null vs zero and immutable DTOs (about0.5hour within existing QL02 estimate); use existing CFA validation resource. Interview: why does complete grid matching not establish data rights? Why must retrospective diagnostic counts not become historical trading signals? Personal learning Not confirmed; no backtester/AI/benchmark claim.
+
+Diagnostics verification2026-11-28:4new cases in37focused Quant tests passed, Maven exit0; target/quant-diagnostics-verification.json. All datasets remain research-unavailable; no learner completion or backtest integration.
+
+## QL03 offline EMA - 2026-11-28
+
+Personal learning: Not confirmed. Source ExponentialMovingAverage.java; tests ExponentialMovingAverageTests.java. Software verification pending. EMA follows recent closes with greater weight than older observations; it is an indicator, not proof of future returns. For period n, seed the first complete contiguous window with its SMA. Thereafter E_t=(2*C_t+(n-1)*E_previous)/(n+1), equivalent to alpha=2/(n+1). For10,12,14,20,10 at n3: warmup,warmup,12,16,13. This choice of seed is part of our versioned contract.
+
+Numeric policy: exact BigDecimal seed sum; divide seed/each recurrence to24decimal places HALF_EVEN; expose12decimal HALF_EVEN values, keep24decimal state instead of feeding rounded display values back. Do not round alpha first. Reset seed/recurrence at every elapsed-time gap. This conservative rule is not exchange-session-aware and does not consume the new session schedule implicitly. Nominal point time is bar end; actual publication/rights remain Q2 concerns. No signals/orders/model calls.
+
+Prerequisites: weighted mean, recurrence, rational fractions, immutable records and rounding; about1-2hours within QL03's5-8hour estimate. Best free resource: [Fidelity EMA guide](https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/ema), reviewed2026-11-28; seed/rounding/gap limits here are explicit project policies, not universal vendor equivalence. O(bars) arithmetic/O(1) recurrence memory plus output; no speed claim.
+
+Interview: why specify a seed? Why can chart packages disagree despite using EMA? Why preserve more precision internally? Explain prefix invariance and its limits. Internship explanation after verification: implemented a deterministic offline EMA with bounded inputs, explicit warmup and versioned numerical policy. No full indicator-suite/backtest/accuracy achievement claimed.
+
+EMA verification2026-11-28:6new cases passed within43focused Quant tests, exit0; target/quant-ema-verification.json. Software scope is offline EMA only; personal learning unchanged.
+
+## QL03 offline RSI - 2026-11-28
+
+Personal learning: Not confirmed. Source RelativeStrengthIndex.java; tests RelativeStrengthIndexTests.java. Verification pending. RSI compares smoothed upward/downward close changes, not a forecast or buy/sell recommendation. For delta=C_t-C_previous, gain=max(delta,0), loss=max(-delta,0). Seed each average from nchanges, requiring n+1closes. Thereafter G=(G_previous*(n-1)+gain)/n and L=(L_previous*(n-1)+loss)/n. Compute100*G/(G+L), algebraically the ordinary RSI expression but without dividing by zero loss.
+
+Numerical contract: seed/smoothing averages at24decimal HALF_EVEN; output12decimal HALF_EVEN. If G>0,L=0 return100; if G=0,L>0 return0; if bothzero, FLAT_WINDOW/null, not an invented neutral50. Vendor flat-price conventions differ. The zero test is on rounded24decimal state; very old contributions can round away during long flat stretches. Warmup remains distinct from flat undefined. Period1-1000; any elapsed gap resets prior close and all seed/recurrence state. Not implicitly exchange-session-aware.
+
+Example n2 closes10,12,11,13: changes+2,-1,+2; first averages1/.5 ->66.666666666667; next1.5/.25 ->85.714285714286. Long increasing/decreasing fixtures yield100/0; constant prices yield undefined after warmup. BigDecimal differences preserve small changes even above JS's exact integer range.
+
+Prerequisites: differences, nonnegative parts, ratios, recurrence, divide-by-zero cases, state machines; about1-2hours within QL03's estimate. Best free resource: [Fidelity RSI guide](https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/RSI), reviewed2026-11-28, for the basic ratio; exact seed/rounding/undefined policy here is versioned project behavior. O(bars) arithmetic/O(1) recurrence memory plus immutable output; no benchmark.
+
+Interview: why n+1prices for nchanges? Why use a loss magnitude? Why not round money through floating point? Why distinguish no signal/flat/warmup? Explain what prefix invariance does not certify about input data. Internship explanation after verification: implemented deterministic Wilder-style RSI with explicit edge states and bounded exact-decimal arithmetic; no profitable strategy/backtest claim.
+
+RSI verification2026-11-28:7new cases passed within50focused Quant tests, exit0; target/quant-rsi-verification.json. Personal learning remains Not confirmed.
+
+## QL04 first typed signal rule - 2026-11-28
+
+Personal learning: Not confirmed. Source MovingAverageCrossoverSignals.java; tests MovingAverageCrossoverSignalsTests.java. Verification pending. Config is a Java enum SMA/EMA plus periods1<=fast<slow<=1000, not unrestricted scripts. Indicators are computed from a bounded immutable series; no API/JSON strategy parser, costs/risk/order activation or backtester exists in this unit.
+
+Let F,S be the two12decimal indicator outputs. CROSS_UP if previous F<=previous S and current F>current S; CROSS_DOWN if previous F>=previous S and current F<current S. Exact current equality gives NO_CROSS. First complete pair establishes BASELINE rather than inventing a crossing. Warmup or elapsed-time gap clears comparison history. A return above/below after a tie counts as crossing under this explicit versioned convention. Comparisons use rounded12decimal outputs, so smaller differences can be treated as ties; no universal chart-package equivalence is claimed.
+
+Example SMA2/3 closes10,10,10,12,8,8,12 produce warmup,warmup,baseline,up,none,down,up. At the first up: previous F=S=10, current F=11,S=10.666666666667. Point includes those values and nominal bar-end timestamp for explanation. This does not authorize a fill at that already-known close; a future simulator must enforce subsequent execution and actual data/availability assumptions.
+
+Prerequisites: comparisons, enums, immutable DTOs, state machines, two existing moving averages; about1hour within QL04 estimate. Best free reference for averages: Fidelity EMA guide in QL03; crossing/tie/baseline rules here are explicit project policy. O(bars) indicator+comparison work; bounded extra arrays, no benchmark. Interview: why not buy merely because fast>slow at the first complete point? Why reset after a gap? Why separate a crossing from a position/order? Internship explanation after verification: built a typed explainable offline crossover kernel with no arbitrary code execution. Do not claim completed strategy engine or trading automation.
+
+Crossover/final verification2026-11-28:6new crossover cases and all preceding Quant cases passed in153selected backend tests,0failures/errors/skips; target/quant-cross-verification.json. Signal comparisons use12decimal output values, retain explanation inputs and never execute orders. Full Q2/Q4/Q5 integration and personal learning remain incomplete.

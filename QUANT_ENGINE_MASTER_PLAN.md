@@ -37,3 +37,21 @@ Primary references reviewed: [Upstox historical V3](https://upstox.com/developer
 All owner actions are tracked only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). No learning completion is inferred from implementation.
 
 Development checkpoint2026-11-28: Q1shape tests passed (6new/58selected total). Q3aoffline SMA kernel can be developed/tested on synthetic Q1series before Q2provider/storage integration; this does not waive provenance requirements. Other indicators, strategies, backtests, metrics and automation remain planned.
+
+Q2a checkpoint2026-11-28: offline Upstox V3 minute/hour response decoder and immutable fingerprinted snapshot written; verification pending. This is only a provenance boundary, not an authorized research dataset, provider transport, persistence or completed Q2. Remaining Q0 audit and explicit rights/session/adjustment/availability policy precede actual data integration.
+
+Q2a verification:8new importer tests/72selected total passed with0failures/errors/skips. Q2 remains in progress; no authorized provider integration or usable backtester yet.
+
+Priority clarification2026-11-28: owner asks unfinished earlier core/helper work first. Preserve existing Quant foundations, defer further Quant expansion while closing unblocked bounded reporting delivery and local-helper gaps. Basic portfolio AI is independent of Quant; Quant-backed strategy/backtest tools require only their tested numerical/data/permission prerequisites. This does not make every future V3 feature a mandatory live-AI prerequisite. No new duration commitment or provider activation.
+
+Q2b implementation checkpoint2026-11-28: supplied-session schedule and missing/unexpected-bar comparison written; tests pending. Current market-open/settlement-date readers are not historical intraday calendars. This offline contract advances Q2 data quality without enabling data access or certifying supplied schedules. User steered Quant continuation; earlier report/helper/browser work remains unfinished and preserved.
+
+Q2b verified2026-11-28:83selected tests pass, including8new explicit-session cases. No real historical-session adapter or research-ready data is enabled; Q2 remains In progress. Detailed source audit continues.
+
+Q2c written2026-11-28: conservative retrieval-time observation view;5tests pending. Prevents this boundary from exposing retrieved revisions before their recorded fetch time, never equates historical candle close with publication evidence. Original availability/adjustment basis remain unknown. Strict replay and future explicitly assumption-based reconstructed research must stay distinguishable; no backtester is implemented or gated yet.
+
+Q2c verified2026-11-28:88selected tests pass, including5retrieval-boundary/revision/metadata cases. Next consolidate deterministic dataset diagnostics without claiming data rights, authoritative calendars or research readiness.
+
+2026-11-28 incremental offline progress: combined dataset diagnostics4tests, EMA6tests and RSI7tests pass within50focused Quant cases. Typed SMA/EMA crossover signal kernel written, verification pending. Q2 trusted source/session/adjustment/publication and Q4 full strategy/risk/schema remain incomplete. No actual provider/model activation or backtest results.
+
+Verified2026-11-28: combined diagnostics, offline EMA/RSI and typed SMA/EMA crossover signals pass153selected backend tests (56Quant). Q4 is partial, not a full strategy/risk/execution schema. Next execution/cost/risk contract; trusted Q2 data/audit still required for real research. No backtest returns/model/paper automation enabled.

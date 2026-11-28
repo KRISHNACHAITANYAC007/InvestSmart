@@ -1,8 +1,10 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (28 November 2026): the Quant candle-series foundation and first offline SMA indicator passed 64 selected tests, including existing provider, portfolio, local-AI and wallet regressions. Unified Quant/core/AI planning and learning guides are in place. Detailed repository review and authorized research-data adapters are next; backtesting and automated strategies are not implemented. No live AI model is connected.
+Current checkpoint (28 November 2026): combined dataset diagnostics, offline EMA/RSI and typed moving-average crossover signals are implemented and verified. All 153 selected backend tests passed, including existing reporting, local-AI, provider/calendar and wallet checks. Signals do not place orders. Trusted datasets, execution/risk settings, backtesting and live AI remain unfinished; earlier browser/device checks remain open. No live AI model is connected.
 
-Updated: 2026-11-27. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
+Updated: 2026-11-28. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
+
+Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). Current work closes local-helper validation gaps before further Quant expansion; basic portfolio AI has no Quant dependency.
 
 ## What we are building
 

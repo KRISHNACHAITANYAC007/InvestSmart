@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import api from "../api/api.js";
 import { useAuth } from "../context/useAuth.js";
 import "./AgentConversation.css";
-import { agentMoney as money, createAgentRequestGate, appendAgentReply } from "../api/agentPresentation.js";
+import { agentMoney as money, createAgentRequestGate, appendAgentReply, validAgentReply, agentFailureMessage } from "../api/agentPresentation.js";
 
 const questions = [["OVERVIEW", "Explain my equity holdings"], ["UNREALIZED_PNL", "Explain my unrealized P&L"], ["CONCENTRATION", "Where is my equity value concentrated?"]];
 
@@ -28,9 +28,11 @@ function SessionConversation() {
         const controller = gate.current.begin(); setBusy(true); setError("");
         try {
             const { data } = await api.post("/agent/portfolio-analysis", { topic, consent: true }, { signal: controller.signal, timeout: 15000 });
-            if (gate.current.isCurrent(controller)) setMessages(old => appendAgentReply(old, { label, analysis: data.analysis }));
+            if (!gate.current.isCurrent(controller)) return;
+            if (!validAgentReply(data, topic)) throw Error("Invalid portfolio response");
+            setMessages(old => appendAgentReply(old, { label, analysis: data.analysis }));
         } catch (failure) {
-            if (gate.current.isCurrent(controller)) setError(failure.response?.data?.message || "Portfolio analysis is unavailable. Retry when the service is available.");
+            if (gate.current.isCurrent(controller)) setError(agentFailureMessage(failure.response?.status));
         } finally {
             if (gate.current.finish(controller)) setBusy(false);
         }
@@ -39,7 +41,7 @@ function SessionConversation() {
         <h1 id="agent-title">Portfolio companion</h1>
         <p>Local deterministic preview · No external model call. Educational paper simulation, not financial advice.</p>
         <p>These three questions use equity evidence only. Freeform conversation, whole-account analysis, daily causes and order actions are not available here.</p>
-        <label><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /> Allow this view to read my equity portfolio for these questions. No conversation is saved.</label>
+        <label><input type="checkbox" checked={consent} disabled={busy} onChange={e => {if(e.target.checked)setConsent(true);else clear();}} /> Allow this view to read my equity portfolio for these questions. No conversation is saved.</label>
         <div className="agent-questions">{questions.map(([topic, label]) => <button className="ui-button" key={topic} disabled={!consent || busy} onClick={() => ask(topic, label)}>{label}</button>)}</div>
         <div className="agent-questions"><button className="ui-button" disabled={!busy} onClick={cancel}>Cancel request</button><button className="ui-button" onClick={clear}>Clear conversation</button></div>
         {busy && <p role="status">Reading your authorized equity evidence…</p>}

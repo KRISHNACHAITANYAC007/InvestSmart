@@ -35,11 +35,15 @@ class AgentPortfolioApiTests {
             mvc.perform(post("/agent/portfolio-analysis").cookie(session).with(csrf()).contentType("application/json").content(body)).andExpect(status().isBadRequest());
     }
     @Test void returnsScopedReadWithDecimalStringsWithoutChangingCashOrInitializingAccount() throws Exception {
-        mvc.perform(post("/agent/portfolio-analysis").cookie(session).with(csrf()).contentType("application/json").content("{\"topic\":\"OVERVIEW\",\"consent\":true}"))
+        var response=mvc.perform(post("/agent/portfolio-analysis").cookie(session).with(csrf()).contentType("application/json").content("{\"topic\":\"OVERVIEW\",\"consent\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.mode").value("LOCAL_DETERMINISTIC"))
                 .andExpect(jsonPath("$.analysis.status").value("EMPTY_EQUITY_VIEW"))
                 .andExpect(jsonPath("$.analysis.equityValue").value("0.00"))
-                .andExpect(jsonPath("$.analysis.evidence.holdings").isEmpty());
+                .andExpect(jsonPath("$.analysis.evidence.holdings").isEmpty()).andReturn().getResponse().getContentAsString();
+        // Synthetic empty account response only: no identity, session or private source records.
+        var directory=java.nio.file.Path.of("target/agent-ui-contract");
+        java.nio.file.Files.createDirectories(directory);
+        java.nio.file.Files.writeString(directory.resolve("empty.json"),response);
         assertEquals(new BigDecimal("123.45"),users.findById(owner.getId()).orElseThrow().getVirtualBalance());
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,owner.getId()));
     }

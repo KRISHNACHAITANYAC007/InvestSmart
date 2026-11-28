@@ -1,8 +1,8 @@
 # V3 work checklist - simple words
 
-Current checkpoint (28 November 2026): the Quant candle-series foundation and first offline SMA indicator passed 64 selected tests, including existing provider, portfolio, local-AI and wallet regressions. Unified Quant/core/AI planning and learning guides are in place. Detailed repository review and authorized research-data adapters are next; backtesting and automated strategies are not implemented. No live AI model is connected.
+Current checkpoint (28 November 2026): combined dataset diagnostics, offline EMA/RSI and typed moving-average crossover signals are implemented and verified. All 153 selected backend tests passed, including existing reporting, local-AI, provider/calendar and wallet checks. Signals do not place orders. Trusted datasets, execution/risk settings, backtesting and live AI remain unfinished; earlier browser/device checks remain open. No live AI model is connected.
 
-Updated: 27 November 2026.
+Updated: 28 November 2026.
 
 **Where we are:** building better reports about your virtual money. A small portfolio helper also works in a local test preview. No real AI model is connected to that helper yet. V3 is unfinished and public launch is paused.
 
@@ -15,6 +15,55 @@ Use this file to follow the work and choose what to focus on. [Project overview]
 - [ ] Still to do.
 
 A checked item does not mean the whole feature is ready for public use. These are software work statuses, not your personal learning progress. All investing here uses virtual money.
+
+## **Road from the next task to deployment checks**
+
+Work in this order. A checked task means that specific work passed its checks; it does not mean the whole app is ready. Requests needing your involvement stay only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md).
+
+### **1. Finish earlier core work first**
+
+- [~] Local reply validation, safe errors and consent clearing now pass automated checks. Finish the helper?s remaining application and rendered interaction checks.
+- [~] Finish report-screen and JSON-download checks in a real browser. Code and protocol checks pass; visual and actual file-saving checks are still pending.
+- [ ] Finish the supported reporting scope. Keep incomplete history and unsupported whole-account totals clearly unavailable.
+- [ ] Complete the other core features included in the release, with financial tests. The existing orders/baskets/alerts/products backlog below stays tracked until completed or explicitly moved to a later release.
+
+### **2. AI ? basic portfolio assistant**
+
+- [~] Finish the safe local preview and its application checks. It currently answers three fixed equity questions without a live model.
+- [ ] Add a controlled live-model adapter with timeouts, response limits and safe failure handling. Keep the local/mock mode usable.
+- [ ] Let the model read only permitted portfolio tools and explain their evidence. Never pass credentials or let the model select another account.
+- [ ] Test inaccurate answers, private-data leaks, malicious instructions and service failures before enabling live AI through the separate deployment process.
+
+Basic portfolio AI does not need Quant. Its local implementation can progress independently; live activation is a separate gate.
+
+### **3. QUANT ? reliable research engine**
+
+- [~] Finish reviewing the existing code and research-data boundaries. Offline candle/SMA/import checks already pass; the complete repository review is not finished.
+- [~] Prepare trusted historical datasets with source versions, timezones, trading sessions and adjustment rules. Offline import/session/observation-time checks pass; trusted data access and calendar/adjustment/publication evidence remain unfinished.
+- [~] Build and check indicators such as SMA, EMA and RSI. Offline SMA, EMA and RSI are implemented/tested; the remaining indicators are still planned.
+- [~] Typed SMA/EMA crossover rules now pass tests. Add execution, position-size and risk settings; no arbitrary user-written code or orders.
+- [ ] Build historical backtesting with realistic timing, fees, slippage and separate virtual research balances. Prove that future data cannot influence earlier decisions.
+- [ ] Calculate returns, drawdown and other supported metrics with documented formulas. Show unavailable results when assumptions or data are missing.
+- [ ] Add owned, bounded research jobs and screens to save configurations, inspect trades and compare supported results. Check cancellation, isolation and restart recovery.
+
+### **4. AI + QUANT ? connect the tested tools**
+
+- [ ] Convert a request such as "test a 20/50 EMA crossover" into validated strategy settings. Show what will be tested and its assumptions.
+- [ ] Let AI submit permitted backtests and explain stored results. Prices, trades and metrics must come from Quant calculations.
+- [ ] Test wrong parameters, invented results, unauthorized access and excessive requests. Quant must remain usable when AI is down.
+
+### **5. Paper automation and later features**
+
+- [ ] Add automated paper runs when this milestone is selected for release. Require explicit activation, independent risk checks, pause/stop controls and duplicate-order recovery.
+- [ ] Keep advanced ML, portfolio optimization and the larger research lab for later milestones. These are not prerequisites for the initial research MVP.
+
+### **6. Final checks before deployment**
+
+- [ ] Freeze the exact release scope and finish its required features. Record anything deferred rather than silently marking it complete.
+- [ ] Run combined financial, ownership, security, data-quality and performance checks on the actual release candidate.
+- [ ] Verify fresh/migrated databases, preserved accounts, backup restoration and recovery after failures.
+- [ ] Complete desktop/mobile, keyboard/accessibility and relevant physical-device checks. Automated API tests alone are insufficient.
+- [ ] Recheck every applicable release gate in the deployment checklist, including secure configuration and data/provider requirements. Public launch stays paused until that process permits it.
 
 ## Done so far in V3
 
@@ -79,7 +128,10 @@ A checked item does not mean the whole feature is ready for public use. These ar
 **What works today:** a developer can turn on the local preview. It explains existing equity numbers through three fixed questions. It does not yet offer general AI conversation, cover the entire account or place orders. Technical name for this partly finished stage: AI-2.
 
 ## Working on now
-Current database-cost work has **4 check groups**, not a fixed number of individual tests:
+
+Priority clarified 28 November: finish the earlier core/helper delivery work before further Quant expansion. Bounded JSON downloads now pass protocol tests; actual browser saving/rendered acceptance remains pending. Local-helper response guards now pass automated checks; next review remaining application/privacy/accessibility gaps. Basic portfolio AI can use existing portfolio readers without waiting for Quant.
+
+The completed database-cost review had **4 check groups**, not a fixed number of individual tests:
 
 | Group | Work | Status |
 | --- | --- | --- |
@@ -88,9 +140,9 @@ Current database-cost work has **4 check groups**, not a fixed number of individ
 | 3 | Empty and wide date ranges | Basic empty and mixed short/366-day ranges passed |
 | 4 | Review growth, fix demonstrated problems if needed, and recheck | Passed within tested scope; production capacity stays a separate release check |
 
-This is the current reporting priority, not a technical requirement to finish all V3 features before live AI. Live-AI setup follows its separate process in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md); no setup is needed now.
+These database-cost groups passed within their tested scope; they are not unfinished prerequisites or a requirement to finish all V3 features before live AI. Live-AI setup follows its separate process in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md); no setup is needed now.
 
-- [~] **Main development task: complete the money-report checks.** The saved-money, interest, same-day trade and duplicate-record readers are built and tested. The date-range reader now includes funding-source checks; its new integration passes local and MySQL checks. Unknown refund destinations stay unknown. Date-range charge grouping now also passes local and MySQL checks. Complete account reports, report pages and downloads remain unfinished. Technical reference: CORE-05-B2.
+- [~] **Main development task: complete the money-report checks.** The saved-money, interest, same-day trade and duplicate-record readers are built and tested. The date-range reader now includes funding-source checks; its new integration passes local and MySQL checks. Unknown refund destinations stay unknown. Date-range charge grouping now also passes local and MySQL checks. The bounded journal API/page are now implemented and protocol-tested. Rendered page/download acceptance and wider complete-account reports remain unfinished; JSON download code and protocol tests now pass; unsupported totals stay unavailable. Technical references: CORE-05-B2/C1/C2.
 - [~] **Portfolio helper: partly complete.** Its local screen and equity explanations are built. Checks inside the full application, broader keyboard/accessibility checks and real-device checks remain. Work on wider AI abilities comes later.
 
 This checklist tracks the work as it progresses. Unchecked items remain unfinished even when related smaller parts have passed tests.
@@ -108,7 +160,7 @@ This checklist tracks the work as it progresses. Unchecked items remain unfinish
 - [x] Built and checked the internal option-trade matching reader separately from share trades. All 116 selected tests passed, including changing-record, restart and backup-restore checks.
 - [~] Combine verified share and option records for reporting, counting each matched trade once and keeping missing history visible. The first grouping rules pass 47 selected tests. They keep share/option IDs separate and preserve uncertain records. The database reader and report screen are still pending.
 - [ ] Finish checks for complete reports over a chosen period. Missing history must be shown clearly.
-- [ ] Build the report pages and downloads once their numbers have been checked.
+- [~] Bounded journal report API/page implemented and protocol-tested. Bounded JSON download code/protocol checks also pass (74 frontend tests/lint/build). Complete actual browser/rendered acceptance; broader complete-account reports are still unfinished.
 
 ## Other planned V3 features - still ahead
 

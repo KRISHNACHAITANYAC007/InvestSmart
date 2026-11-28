@@ -1,5 +1,10 @@
 # InvestSmart Project Handoff
 
+## 2026-11-28 response contract source saved / documentation wording corrected
+
+- [x] C2 response hardening and C1synthetic JSON compatibility source committed asa1a5105; exact11staged blobs scanned0secret indicators and whitespace passed. Final application evidence68frontend tests/lint/build +9HTTP tests and actual JSON contract comparison remain valid.
+- [x] Initial documentation QA rejected replacement checkpoint wording because it requires an explicit "No live AI model is connected" sentence; restored that clear boundary and reran node target/check-reporting-docs.mjs successfully. This is documentation wording only; no tests rerun. Browser permission and generated untracked cache limitations unchanged. Final checkpoint upload belongs to same unit; next rendered C2 acceptance when access permits.
+
 ## 2026-11-28 C2 response boundary and real C1 JSON verified
 
 - [x] From frontend cwd, node --test src/api/*.test.mjs src/auth/*.test.mjs src/pages/Reports.test.mjs:68passed/0failures/skips; npm.cmd run lint/build exited0. Logs target/c2-response-final-tests.log,c2-response-final-lint.log,c2-response-final-build.log. Validator rejects malformed rows/amounts/statuses/scopes/date/ordinal contradictions, fabricated complete totals and numerical changes under limited evidence; matches submitted range; valid saved fractional timestamps remain accepted.

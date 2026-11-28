@@ -1,6 +1,6 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (28 November 2026): the report page now validates complete response fields and the requested range before display. Malformed or contradictory amounts stay out of the renderer. All 68 frontend tests, lint/build and 9 C1 HTTP tests passed; actual owned/uninitialized API JSON passes the production frontend validator. Rendered browser checks remain pending due to denied Chrome access. No backend runtime, retained database or live AI change.
+Current checkpoint (28 November 2026): the report page now validates complete response fields and the requested range before display. Malformed or contradictory amounts stay out of the renderer. All 68 frontend tests, lint/build and 9 C1 HTTP tests passed; actual owned/uninitialized API JSON passes the production frontend validator. Rendered browser checks remain pending due to denied Chrome access. No backend runtime or retained database change. No live AI model is connected.
 
 Updated: 2026-11-27. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

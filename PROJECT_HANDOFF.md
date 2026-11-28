@@ -1,5 +1,28 @@
 # InvestSmart Project Handoff
 
+## 2026-11-28 C2 response boundary and real C1 JSON verified
+
+- [x] From frontend cwd, node --test src/api/*.test.mjs src/auth/*.test.mjs src/pages/Reports.test.mjs:68passed/0failures/skips; npm.cmd run lint/build exited0. Logs target/c2-response-final-tests.log,c2-response-final-lint.log,c2-response-final-build.log. Validator rejects malformed rows/amounts/statuses/scopes/date/ordinal contradictions, fabricated complete totals and numerical changes under limited evidence; matches submitted range; valid saved fractional timestamps remain accepted.
+- [x] cmd.exe /d /c ".\mvnw.cmd -q -Dtest=ReportApiTests test > target\c2-api-contract-tests.log 2>&1" returned Maven exit0:9HTTP tests/0failures/errors/skips. Synthetic owned/uninitialized JSON exported only under ignored target/c1-ui-contract; no cookies/principal/source IDs. node scripts/check-report-ui-contract.mjs target/c1-ui-contract/owned.json target/c1-ui-contract/uninitialized.json passed; SHA/shape evidence target/c2-ui-contract-verification.json. Production frontend validator accepts actual C1 serialized responses. This is HTTP/data compatibility, not rendered acceptance.
+- [x] git diff --exit-code 212d63e -- src/main passed: backend runtime unchanged. No schema/auth/financial calculation/data writes introduced. Canonical browser dependency unchanged; no denied browser retry. Existing cache left untracked/excluded. Overview/simple checklist/inventory/semantics synchronized; final docs/staged review/push next.
+- [~] Resume pending C2 browser layout/form/cancel/account-switch rendered acceptance when permitted; exports/full account totals/device/production capacity and live AI remain unfinished. No deployment or owner action outside DEPLOYMENT_CHECKLIST.md.
+
+## 2026-11-28 C2 guard verified / real API JSON compatibility unit written
+
+- [x] Final frontend API/auth/markup suite68passed; lint/build exited0 after fractional saved-timestamp compatibility fix. Logs target/c2-response-final-tests.log,c2-response-final-lint.log,c2-response-final-build.log. Invalid row/summary/range values rejected before render; valid unavailable and exact-decimal states retained. No browser retry.
+- [~] Added sanitized synthetic JSON export to existing owned/uninitialized MockMvc cases (target/c1-ui-contract/*.json) and scripts/check-report-ui-contract.mjs using the actual production frontend validator. Source contents/cookies/principal/internal IDs are not printed; output only hashes/shape. This tests the language boundary without browser automation; no production backend change.
+- [ ] Next run ReportApiTests then contract comparator; update evidence/checklist and upload. New compatibility result pending, existing90backend snapshot historical. No schema/financial/auth/API contract changes, deployment or live AI.
+
+## 2026-11-28 C2 response guard initial verification / timestamp compatibility
+
+- [x] Existing frontend API/auth/markup suite67passed, lint/build exited0 after deep response validation (target/c2-response-tests.log,c2-response-lint.log,c2-response-build.log).
+- [~] Reviewed timestamp compatibility: C1 request boundaries are whole seconds but saved row/opening Instant values can have fractional precision. Accept valid1-9fractional digits for saved timestamps while keeping response/request boundaries whole seconds and exact range matching. Added a regression case. Next rerun changed frontend selection/lint/build; no backend/schema/API change or browser permission retry.
+
+## 2026-11-28 C2 response validation hardening written
+
+- [~] Strengthened validReport from array-presence checks to explicit current C1 field/range/coverage/limit/row/summary/unavailable-scope validation. Reject null/object rows, invalid money/types, ordinal/date/scope/status contradictions and numerical summaries under truncation/uninitialized flags; compare response range to submitted range. No backend contract, calculation or auth policy change; invalid payload follows existing generic error path.
+- [~] Added adversarial response cases plus valid exact-decimal/zero and unavailable-limited cases. Next focused tests and existing frontend regressions/lint/build. No browser permission retry or rendered/device acceptance claimed; no deployment/live AI.
+
 ## 2026-11-28 isolated report display fixture ready / rendered check blocked
 
 - [x] node --check scripts/serve-report-results-fixture.mjs passed. Loopback HTTP checks passed8complete/unavailable/empty/truncated x320/960variants, invalid scenario safely falls back without reflecting injected text, and Vite JSX transform returns200. Evidence target/c2-render-fixture-verification.json explicitly renderedAcceptance=false. Stopped only node process running our fixture script; no server intentionally left running.

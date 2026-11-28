@@ -11,4 +11,29 @@ export function reportRange(from,to){
     return {from:start.iso,to:end.iso};
 }
 export function reportGate(){let active=null;return {begin(){active?.abort();active=new AbortController();return active;},cancel(){active?.abort();active=null;},current(request){return active===request&&!request.signal.aborted;}};}
-export function validReport(data){return data&&data.coverage?.completeFinancialHistory===false&&data.limits?.selectedRowLimit===1000&&Array.isArray(data.rows)&&data.rows.length<=1000&&Array.isArray(data.directChanges)&&Array.isArray(data.groupedChanges);}
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const codes=value=>Array.isArray(value)&&value.length<=32&&value.every(code=>typeof code==='string'&&/^[A-Z_]{1,80}$/.test(code));
+const timestamp=value=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value))return false;const whole=value.slice(0,19)+'Z';return Number.isFinite(Date.parse(whole))&&new Date(whole).toISOString()===whole.replace('Z','.000Z');};
+const magnitude=value=>typeof value==='string'&&/^(0|[1-9]\d{0,16})\.\d{2}$/.test(value);
+const change=value=>typeof value==='string'&&/^-?(0|[1-9]\d{0,19})\.\d{2}$/.test(value);
+const rowActions=new Set(['SETTLED_CREDIT','WITHDRAW','PENDING_CREDIT','RESERVE','SPEND','RELEASE','SETTLE','REALIZED_CHARGE','LINK_DELIVERIES','UNKNOWN']);
+const kinds=new Set(['SETTLED_CREDIT','WITHDRAWAL','PENDING_CREDIT','RESERVATION','RESERVED_SPEND','REFUND','SETTLEMENT_TRANSFER','COMPOSITE_CHARGE','DELIVERY_METADATA','UNSUPPORTED','INVALID']);
+function buckets(value,scopes,limited){
+    if(!Array.isArray(value)||value.length!==scopes.length||new Set(value.map(b=>b?.scope)).size!==scopes.length)return false;
+    return value.every(b=>object(b)&&scopes.includes(b.scope)&&codes(b.reasonCodes)&&
+        (b.status==='UNAVAILABLE'?b.change===null:b.status==='VERIFIED_SUPPLIED_CHANGE'&&!limited&&change(b.change)));
+}
+export function validReport(data,requestedRange){
+    if(!object(data)||!timestamp(data.fromInclusive)||!timestamp(data.toExclusive)||data.fromInclusive.includes('.')||data.toExclusive.includes('.'))return false;
+    const from=Date.parse(data.fromInclusive),to=Date.parse(data.toExclusive);
+    if(from>=to||to-from>366*86400000||from<Date.parse('1970-01-01T00:00:01Z')||to>Date.parse('2038-01-19T03:14:07Z'))return false;
+    if(requestedRange&&(data.fromInclusive!==requestedRange.from||data.toExclusive!==requestedRange.to))return false;
+    const coverage=data.coverage,limits=data.limits;
+    if(!object(coverage)||coverage.completeFinancialHistory!==false||typeof coverage.initialized!=='boolean'||typeof coverage.startsBeforeInitialization!=='boolean'||(coverage.initialized?!timestamp(coverage.initializedAt):coverage.initializedAt!==null))return false;
+    if(!object(limits)||limits.selectedRowLimit!==1000||typeof limits.rowsTruncated!=='boolean'||typeof limits.fundingEvidenceTruncated!=='boolean')return false;
+    if(!Array.isArray(data.rows)||data.rows.length>1000||!data.rows.every((row,i)=>object(row)&&row.ordinal===i+1&&timestamp(row.occurredAt)&&Date.parse(row.occurredAt)>=from&&Date.parse(row.occurredAt)<to&&rowActions.has(row.action)&&kinds.has(row.interpretationStatus)&&(row.amount===null||magnitude(row.amount))&&codes(row.reasonCodes)))return false;
+    const limited=!coverage.initialized||coverage.startsBeforeInitialization||limits.rowsTruncated||limits.fundingEvidenceTruncated;
+    if(!buckets(data.directChanges,['SELECTED_JOURNAL_SETTLED_CHANGE','SELECTED_JOURNAL_RESERVED_CHANGE'],limited)||!buckets(data.groupedChanges,['SELECTED_GROUPED_SETTLED_CHANGE','SELECTED_GROUPED_RESERVED_CHANGE'],limited))return false;
+    const unavailable=['COMPLETE_ACCOUNT_EXPENSES','ACCOUNT_PROFIT_LOSS','HISTORICAL_BALANCES'];
+    return Array.isArray(data.unavailableScopes)&&data.unavailableScopes.length===3&&new Set(data.unavailableScopes.map(b=>b?.scope)).size===3&&data.unavailableScopes.every(b=>object(b)&&unavailable.includes(b.scope)&&b.status==='UNAVAILABLE'&&codes(b.reasonCodes));
+}

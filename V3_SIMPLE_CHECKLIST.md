@@ -1,6 +1,6 @@
 # V3 work checklist - simple words
 
-Current checkpoint (28 November 2026): the protected report page is implemented using the tested C1 API. It supports manual UTC ranges, cancellation, exact amounts, unavailable states, alternative cash-change views and local row paging. All 63 frontend API/auth/markup tests, lint and build passed. A standalone synthetic display fixture now passes middleware/compile checks; rendered browser acceptance is pending because Chrome control was denied. Browser interaction/device acceptance and exports remain unfinished. No retained database was changed and no live AI model is connected.
+Current checkpoint (28 November 2026): the report page now validates complete response fields and the requested range before display. Malformed or contradictory amounts stay out of the renderer. All 68 frontend tests, lint/build and 9 C1 HTTP tests passed; actual owned/uninitialized API JSON passes the production frontend validator. Rendered browser checks remain pending due to denied Chrome access. No backend runtime, retained database or live AI change.
 
 Updated: 27 November 2026.
 

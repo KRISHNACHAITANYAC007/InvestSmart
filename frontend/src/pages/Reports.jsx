@@ -12,7 +12,7 @@ function SessionReports(){
     function clear(){gate.cancel();setBusy(false);setReport(null);setError("");setPage(0);}
     async function load(event){event.preventDefault();clear();let params;try{params=reportRange(from,to);}catch(failure){setError(failure.message);return;}
         const request=gate.begin();setBusy(true);
-        try{const {data}=await api.get("/reports/journal-period",{params,signal:request.signal});if(!gate.current(request))return;if(!validReport(data))throw Error("invalid response");setReport(data);}
+        try{const {data}=await api.get("/reports/journal-period",{params,signal:request.signal});if(!gate.current(request))return;if(!validReport(data,params))throw Error("invalid response");setReport(data);}
         catch(failure){if(gate.current(request))setError(failure.response?.status===429?"Too many report requests. Wait before trying again.":failure.response?.status===423?"Your session is locked. Unlock it before requesting a report.":"The report is unavailable. Check your session and try again.");}
         finally{if(gate.current(request))setBusy(false);}
     }

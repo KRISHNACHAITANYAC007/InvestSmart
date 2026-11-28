@@ -60,9 +60,11 @@ class ReportApiTests {
         assertEquals(new BigDecimal("123.45"),users.findById(owner.getId()).orElseThrow().getVirtualBalance());assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id IN (?,?)",Integer.class,owner.getId(),other.getId()));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE user_id=? AND event_type='REQUEST_REPORT_JOURNAL'",Integer.class,owner.getId()));verify(reports).read(owner.getEmail(),Instant.parse(FROM),Instant.parse(TO));
         assertEquals(before,financialRows());
+        saveContract("owned.json",result);
     }
     @Test void uninitializedAccountStaysUninitializedAndAmountsUnknown()throws Exception{
-        mvc.perform(request()).andExpect(status().isOk()).andExpect(jsonPath("$.directChanges[0].change").isEmpty()).andExpect(jsonPath("$.coverage.initialized").value(false));
+        var response=mvc.perform(request()).andExpect(status().isOk()).andExpect(jsonPath("$.directChanges[0].change").isEmpty()).andExpect(jsonPath("$.coverage.initialized").value(false)).andReturn().getResponse().getContentAsString();
+        saveContract("uninitialized.json",response);
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,owner.getId()));
     }
     @Test void limiterRejectsBeforeFinancialReadAndProvidesRetryHeader()throws Exception{
@@ -81,6 +83,8 @@ class ReportApiTests {
         mvc.perform(request()).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));verifyNoInteractions(reports);
     }
     java.util.Map<String,Object> financialRows(){var result=new java.util.TreeMap<String,Object>();for(String table:new String[]{"holdings","orders","paper_tickets","paper_fills","settlement_allocations","settlement_accounts","settlement_journal"})result.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2",owner.getId()));return result;}
+    // Sanitized synthetic responses only; no cookies, principal or internal identifiers.
+    void saveContract(String name,String response)throws Exception{var directory=java.nio.file.Path.of("target/c1-ui-contract");java.nio.file.Files.createDirectories(directory);java.nio.file.Files.writeString(directory.resolve(name),response);}
     @Test void unexpectedServiceErrorIsSanitizedAndNotCached()throws Exception{
         doThrow(new IllegalStateException("private-source-error")).when(reports).read(anyString(),any(),any());try{
             var body=mvc.perform(request()).andExpect(status().isInternalServerError()).andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString();assertFalse(body.contains("private-source-error"));

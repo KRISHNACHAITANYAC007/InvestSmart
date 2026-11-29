@@ -247,7 +247,7 @@ The existing core roadmap also remains real work: reports, after-market orders, 
 | --- | --- |
 | Core paper platform | Existing functionality preserved; V3 core additions and acceptance remain unfinished |
 | Reporting | Bounded API/page/JSON download and scoped evidence checks implemented; complete-account history and browser/device acceptance remain limited |
-| After-market orders | Dispatch policy/storage and isolated MySQL migration/recovery checks pass; internal submit/cancel accounting tested on H2; service recovery, API/worker/UI unfinished |
+| After-market orders | Dispatch policy/storage and isolated MySQL migration/recovery checks pass; internal submit/cancel accounting tested on H2 and scoped MySQL recovery; broader recovery/races, API/worker/UI unfinished |
 | Quant inputs | Offline candle importer, supplied-session comparison, observation-time view and diagnostics tested; trusted research dataset integration unfinished |
 | Indicators/signals | Offline SMA, EMA, RSI and typed SMA/EMA crossover kernels tested |
 | Research execution | Bounded cost settings, typed request and next-open candidate planner tested; no actual simulation ledger/fills/results |
@@ -265,3 +265,5 @@ Follow one path through the system: a candle -> an indicator -> a crossing -> an
 Use [QUANT_ENGINE_LEARNING_GUIDE.md](QUANT_ENGINE_LEARNING_GUIDE.md) for formulas, source files, review exercises and interview preparation. Use [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md) for model/tool/security concepts. Your learning progress is separate from implementation status.
 
 For current work order, use the simple checklist. All personal setup, approval and resume dependencies remain exclusively in the deployment checklist. Further Quant/AI implementation is still held; this walkthrough changes no activation or deployment permission.
+
+Core recovery update (29 November 2026): one enabled MySQL service test now checks duplicate submissions, restart, restoring an earlier queued backup and cancelling again without duplicating money movements. Five H2 service tests pass separately. The MySQL test datasource follows the synthetic container?s changing port; production connection-pool recovery and mixed-funding/cancellation races are still unfinished. No AMO endpoint or worker is enabled, and Quant/AI development remains held.

@@ -608,12 +608,16 @@ class SettlementJournalMySqlTests {
     }
 
     static DriverManagerDataSource readySource() throws Exception {
+        return readySource(Duration.ofSeconds(60));
+    }
+    static DriverManagerDataSource readySource(Duration timeout) throws Exception {
+        if(timeout==null||timeout.isNegative()||timeout.isZero()||timeout.compareTo(Duration.ofSeconds(180))>0)throw new IllegalArgumentException("Invalid synthetic readiness timeout");
         String binding=docker(Map.of(),null,"port",NAME,"3306/tcp").trim();
         if(!binding.matches("127\\.0\\.0\\.1:[0-9]{1,5}"))throw new IllegalStateException("Synthetic container must bind loopback only");
         String port=binding.substring(binding.lastIndexOf(':')+1);
         var source=new DriverManagerDataSource("jdbc:mysql://127.0.0.1:"+port+"/"+DATABASE
                 +"?allowPublicKeyRetrieval=true&useSSL=false&connectionTimeZone=UTC", "journal_test",PASSWORD);
-        long end=System.nanoTime()+Duration.ofSeconds(60).toNanos();
+        long end=System.nanoTime()+timeout.toNanos();
         while(System.nanoTime()<end) {
             try(Connection connection=source.getConnection()) {
                 if(connection.isValid(2))return source;

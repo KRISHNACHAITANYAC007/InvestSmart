@@ -1,5 +1,37 @@
 # InvestSmart Project Handoff
 
+## 2026-11-29 MySQL service retry/restart/restore case verified
+
+- [x] Final V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests test through cmd.exe returned Maven exit0:1enabled MySQL test/0failures/errors/skips. Log target/amo-service-mysql-readiness.log. Fresh XML target/amo-service-recovery-verification.json also records5H2 service cases passed in the earlier combined run; do not claim one green6test command. Earlier compile/import, post-restart pool-target and initial readiness failures/logs preserved, not counted as passes.
+- [x] Actual Spring/JPA/SettlementAccounting test verifies two competing identical submits, one reservation, restart/retry, cancel twice, restored queued snapshot/retry/cancel twice, one reserve/release journal and no executed orders. Owned unique labelled loopback MySQL container only; docker ps --all label filter empty afterward. No retained DB/provider/model/app-source/schema changes.
+- [x] Test-only stable delegating datasource refreshes target after synthetic Docker random-port restart; this does NOT certify production Hikari connection-pool recovery. Fixture readiness overload bounded120seconds for this full app test; existing default60unchanged,180maximum. Production timeouts/datasource unchanged.
+- [~] Next mixed settled/reusable/restricted funding restore, cancel-vs-submit/wallet/expiry races, inactive/listing/session/security checks and AMO report provenance; production-style stable-endpoint pool recovery remains open. Trusted session adapter/API/worker not enabled. Quant/AI hold retained; no new owner action required. Guide/design/inventory/checklists synchronized; review/save verified unit on existing progress branch.
+
+
+## 2026-11-29 bounded synthetic readiness adjusted
+
+- [~] Latest run failed during initial container readiness before MySQL service execution (120-second test context setup was not reached; helper default60seconds elapsed). Existing H2 regressions remain separate. Added bounded readiness overload to shared test fixture preserving existing60second default; new full-application MySQL test uses120seconds on initial/restart readiness, max allowed180. No production readiness/timeout changed. Prior failed logs preserved and synthetic container cleanup observed.
+- [ ] Repeat enabled MySQL service test only; no acceptance claimed. Other independent core work remains possible; no owner action required yet.
+
+
+## 2026-11-29 synthetic restart datasource corrected
+
+- [~] Corrected run executed but MySQL service case failed on post-restart pool connection refusal; H2 service regressions passed. Synthetic Docker uses dynamically published ports; readySource discovers the restarted binding, while the Spring pool retained its original target. Test now supplies a stable delegating DataSource and refreshes only its owned container target after readiness. Production datasource untouched; initial failed log retained.
+- [ ] Repeat enabled MySQL/H2 service tests. No financial correctness/recovery success claimed until fresh assertions pass; no owner input needed for this fixture correction.
+
+
+## 2026-11-29 MySQL service test import corrected
+
+- [~] Initial run stopped at test compilation because DirtiesContext annotation import was missing; no new tests executed. Added exact test annotation import; production source unchanged. Initial log target/amo-service-mysql-tests.log preserved.
+- [ ] Repeat same opt-in MySQL+H2 service selection; no acceptance claimed until actual execution/cleanup succeeds.
+
+
+## 2026-11-29 MySQL AMO service recovery verification written
+
+- [~] Added opt-in AfterMarketServiceMySqlTests with actual Spring/JPA/SettlementAccounting on unique loopback MySQL container, synthetic session adapter and mocked provider surfaces. Concurrent same-payload submissions, restart/retry, cancel twice, restore queued backup then retry/cancel twice assert one reserve/release and preserved cash. Test-only service bean; no app route/worker/retained DB. Pending execution; no acceptance claimed.
+- [ ] Next V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests,AfterMarketOrdersTests test; inspect actual enabled count/results/cleanup. Then further races/funding/security before activation. Quant/AI held, no new user action yet.
+
+
 ## 2026-11-29 internal AMO reserve/retry/cancel verified
 
 - [x] Added AfterMarketOrders transactional internal service with constructor dependencies, immutable View, server-only SessionWindows abstraction, user-first/owned-queue locking, listing identity/future-window validation, frozen fee/session metadata and existing SettlementAccounting PAPER_AMO reservations/releases. Exact payload retries return saved outcome before new reservation; changed payload409, other-owner cancellation404. Terminal cancel/retry does not reserve/refund again. No production bean/adapter/API/worker registered.

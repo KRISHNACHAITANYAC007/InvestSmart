@@ -1,6 +1,8 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (29 November 2026): first after-market dispatch policy passed 33 selected tests, including existing order/session checks. It waits for supplied session/open-status/fresh-price evidence and requests final revalidation; it never fills orders. Persistent queue, reservations, worker and UI remain unfinished. Next: managed queue schema and owned submit/cancel design. Further Quant/AI work stays held for your learning. No live AI model is connected.
+Read [the simple explanation of earlier core work](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
+
+Current checkpoint (29 November 2026): the simple earlier-work guide is available below. After-market queue storage definitions now match fresh/runtime baselines and pass 20 selected tests. The H2 test-fixture issue was corrected; actual MySQL/recovery verification and owned submit/cancel handling remain unfinished. No order queue or worker is enabled. Further Quant/AI work stays held for learning. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

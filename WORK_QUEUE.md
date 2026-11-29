@@ -1,5 +1,37 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-29 simple core guide and AMO storage definition verified
+
+- [x] Created and linked BEFORE_QUANT_AI_WORK_EXPLAINED.md: plain-language history of money records, double-counting, scoped database/recovery checks, report API/page/downloads, honest unavailable totals, AMO and remaining core backlog. Quant/AI hold and learner status preserved; personal actions remain only canonical.
+- [x] New20261129_amo_queue.sql and matching fresh/runtime baseline table definitions tested: owner-request/execution uniqueness, terminal reservation/execution-state consistency, indexes, exact new-table baseline equality and direct DDL replay preserving synthetic legacy money. No existing migration modified; no retained DB/app API/worker/financial write activated. Runtime production schema validation list not changed because no AMO service is enabled.
+- [x] Final .\mvnw.cmd -q -Dtest=AfterMarketQueueSchemaTests,AfterMarketDispatchPolicyTests,FreshSchemaTests,MigrationLedgerTests test through cmd.exe returned Maven exit0:20tests/0failures/errors/skips (4new schema,6dispatch,7fresh schema,3ledger). Log target/amo-schema-final-tests.log; fresh XML target/amo-schema-verification.json. Earlier two failed H2 fixture runs preserved, fixed with fixture-lifetime single connection/explicit cleanup; no constraint removed. Actual MySQL/new-migration ledger/restart/restore remains unverified; generic ledger tests do not certify those.
+- [~] Next isolated MySQL/new managed migration and recovery/parity verification, then owned submit/cancel repository/accounting integration. New table alone is not persistent AMO functionality or completed CORE-02. No frontend changes/tests rerun. Earlier core/report/browser/device gates remain open, Quant/AI held, no new user action. Review/save this unit on existing progress branch; exclude generated caches/secrets.
+
+
+## 2026-11-29 H2 schema fixture lifetime corrected
+
+- [~] Equivalent OR comparison alone did not fix H2's closed-session constraint-expression issue; second run also exited1 with3new fixture errors (target/amo-schema-corrected-tests.log). Corrected test datasource to retain a single connection for the fixture lifetime and explicitly destroy it after each test, matching established repository fixture approach. Constraints remain intact; application datasource/runtime untouched.
+- [ ] Rerun selected classes; no passing claim yet. Original/corrected logs preserved. Actual MySQL and managed-migration recovery remain separate pending work.
+
+
+## 2026-11-29 AMO schema verification correction
+
+- [~] Initial selected run exited1:3new schema insert tests errored on H2 CHECK IN predicate retaining a closed session; schema equality/other selected classes completed without reported failures. Replaced only new state IN predicate with equivalent explicit OR equality in migration/both baselines; allowed states unchanged, no constraint removed. Initial log retained target/amo-schema-tests.log.
+- [ ] Rerun same selection after correction; do not claim success before fresh results. No retained database or application feature activated.
+
+
+## 2026-11-29 CORE-02 storage-only migration written
+
+- [~] Added20261129_amo_queue.sql and identical runtime/fresh security-schema table definition: owner/request uniqueness, request fingerprint/listing/limit/fee/session provenance, terminal/execution/reservation consistency checks and bounded-dispatch/owned-history indexes. No DAO/API/worker/financial write added; existing migration files untouched. New table is storage infrastructure only, no AMO activation. Four isolated H2 tests written for baseline equality, replay/legacy preservation, owner dedup/execution uniqueness and invalid states.
+- [ ] Next .\mvnw.cmd -q -Dtest=AfterMarketQueueSchemaTests,AfterMarketDispatchPolicyTests,FreshSchemaTests,MigrationLedgerTests test. Verification pending; actual MySQL/migration recovery and owned submit/cancel remain unfinished. No retained database execution or deployment. Quant/AI hold unchanged; guide/checklist links created in prior unit.
+
+
+## 2026-11-29 plain-language core-work guide created
+
+- [x] Created BEFORE_QUANT_AI_WORK_EXPLAINED.md explaining money-record checks, fees/double-counting, bounded recovery/query tests, report API/UI/downloads, honest unavailable totals and current AMO work. Distinguishes tested code from browser/release acceptance, actual Quant foundations from held expansion and implementation from learner completion.
+- [~] Next continue CORE-02 managed queue storage definition and baseline parity; no automatic queue activation or existing financial changes. Guide is documentation only, no tests rerun for this unit. Owner dependencies exclusively canonical. Link/synchronize with simple checklist/overview and save with next verified unit.
+
+
 ## 2026-11-29 CORE-02 dispatch policy verified
 
 - [x] AfterMarketDispatchPolicy6cases pass within33selected tests,0failures/errors/skips. .\mvnw.cmd -q -Dtest=AfterMarketDispatchPolicyTests,NseMarketSessionServiceTests,OrderServiceMarketSessionTests,PaperTradingTests test through cmd.exe returned Maven exit0. Log target/amo-dispatch-tests.log; fresh XML target/amo-dispatch-verification.json (6policy,3live-session,2legacy-order-session,22paper-trading). No frontend/backend financial writer changed; earlier80frontend tests/lint/build evidence separate, not rerun.

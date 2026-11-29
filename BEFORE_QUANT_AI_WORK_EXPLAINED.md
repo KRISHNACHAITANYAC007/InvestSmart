@@ -1,6 +1,6 @@
-# What we were building before Quant and AI
+# InvestSmart: core work now and the experience after Quant + AI
 
-Updated: 29 November 2026. This explains the core work in simple words. The live task list is [V3_SIMPLE_CHECKLIST.md](V3_SIMPLE_CHECKLIST.md); exact test evidence is in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md).
+Updated: 29 November 2026. The first part explains the core work already underway. The second part explains the planned experience after Quant and AI, starting from the V2 features you already understand. The live task list is [V3_SIMPLE_CHECKLIST.md](V3_SIMPLE_CHECKLIST.md); exact test evidence is in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md).
 
 ## Why the earlier work took many steps
 
@@ -67,3 +67,201 @@ Core completion will not silently restart those features. The learning/resume ga
 ## How completed work is saved
 
 Each completed, verified work unit is committed and pushed to the existing GitHub progress branch. Temporary edits, secrets and generated caches are excluded. GitHub upload does not publish or deploy the application.
+
+---
+
+# **After Quant + AI: how InvestSmart is intended to work**
+
+**Read this as a future product walkthrough, not a list of features already available.** No live AI model is connected. Further Quant and AI implementation remains held for your learning. Writing this explanation does not resume that implementation.
+
+You already understand V2: find a stock, inspect its information, place a paper order and check your holdings or virtual balance. The planned expansion keeps that workflow and adds a way to investigate trading ideas, calculate their historical behavior, understand the evidence and eventually run explicitly activated paper strategies.
+
+## **1. The three parts working together**
+
+| Part | Its job | Example |
+| --- | --- | --- |
+| Existing InvestSmart core | Own accounts, listings, virtual funds, orders, holdings and money records | Record a paper purchase and keep its cash and holdings correct |
+| Quant Engine | Apply precise rules to validated data and calculate research results | Calculate moving averages, simulate a strategy and produce a trade log |
+| AI assistant | Understand a request, propose permitted tool requests and explain returned evidence | Turn your strategy description into settings and explain a computed drawdown |
+
+Quant is the calculation engine. AI is the language interface. Existing trading/accounting services remain responsible for your paper account. These responsibilities stay separate even though you use them through one application.
+
+**The intended research flow:**
+
+Your idea -> validated strategy settings -> checked historical dataset -> Quant simulation -> saved results -> charts and AI explanation.
+
+**The intended paper-execution flow, later:**
+
+Reviewed strategy and risk settings -> explicit activation -> current market checks -> independent risk checks -> existing paper-order/accounting services -> monitored positions and records.
+
+Research does not automatically become trading. An AI explanation does not activate a strategy.
+
+## **2. What you would see on the website**
+
+These are planned sections, not screens that all exist today. They can share navigation and components instead of becoming separate applications.
+
+- **Portfolio and orders:** the familiar manual paper-trading experience, with clearer money records and the planned core additions.
+- **Strategy builder:** choose a strategy and its settings, with descriptions of what each setting means.
+- **Backtesting lab:** select available instruments, dates, capital and costs, then submit a bounded historical experiment.
+- **Results:** inspect trades, cash, holdings, equity changes, drawdown, fees and limitations.
+- **Research comparison:** compare saved runs whose assumptions are visible rather than just ranking attractive returns.
+- **AI companion:** ask questions about permitted portfolio or research evidence.
+- **Automated paper strategies, later:** review active runs, independent risk limits, rejected trades and pause/stop controls.
+
+You should still be able to create research and inspect results using normal forms if AI is unavailable. The first useful version will be smaller than the full long-term vision.
+
+## **3. A complete future example: from an idea to a backtest**
+
+Suppose you say:
+
+> Create a strategy that buys when the 20-day EMA crosses above the 50-day EMA, exits on the reverse crossing, and test it with INR 1,00,000 of virtual research capital.
+
+This is an example of intended future behavior. Daily/session-aware datasets and complete backtesting are not implemented today.
+
+### Step A: turn the sentence into visible settings
+
+The assistant proposes a structured configuration: EMA crossover, fast period 20, slow period 50, long-only entries and reverse-cross exits. You see the instrument, date range, capital, position-size rule and cost assumptions in a form or review panel.
+
+If the instrument or dates are missing, the system asks for them or offers clearly disclosed choices. It cannot silently claim that your vague request was a complete experiment. Entry signals, exit signals, stop-loss and position sizing are separate settings; it must not invent a stop-loss percentage you never chose.
+
+### Step B: validate the request on the server
+
+Normal application code checks supported strategy types, valid period bounds, allowed instruments, resource limits and your access. The assistant cannot insert arbitrary Java/Python code, SQL, a provider URL or someone else's account ID.
+
+The first engine is intended for a bounded single-instrument, long-only simulation. A request for a large multi-stock universe may be unsupported or require a later version. For an historical index universe, today's constituent list cannot automatically stand in for the past.
+
+### Step C: check the market data
+
+The system needs real authorized data, correct instrument identity, timestamps, session coverage and an explicit adjustment policy. A stock split can change historical prices; treating adjusted and unadjusted data as interchangeable could distort the experiment.
+
+Missing candles remain missing. A chart that looks smooth does not prove complete research history. If only part of your requested period is supported, the app must explain that limitation rather than invent the rest or silently change the dates.
+
+Unknown original publication times cannot be replaced with a guessed candle-close time. There is also a difference between the date a candle describes and when its value or revision was actually observed. Future research must disclose whether it uses reconstructed history with stated assumptions or genuinely supported point-in-time evidence.
+
+### Step D: calculate indicators and crossings
+
+Quant calculates the two EMAs from the supplied closes. Early bars need warmup before there is enough information. A crossing needs a previous comparison and a current comparison; merely starting above the slower average does not prove a new crossing occurred.
+
+The indicator result at a bar's close cannot be treated as information available before that bar finished. Our existing offline kernels expose their numerical and gap policies; future session-aware behavior must be explicit rather than assumed.
+
+### Step E: simulate subsequent execution
+
+A signal formed from a completed bar does not get to buy at an earlier price in that same bar. A simulator needs a disclosed later execution rule, such as a subsequent eligible bar open, plus slippage and costs.
+
+The current timing prototype uses the next contiguous open and an explicitly simplified zero-latency event order. It is only a candidate planner. It does not prove that an exchange could fill a real order at that opening price.
+
+A future ledger must then check cash, position size and current holdings. It cannot buy with unavailable money, sell nonexistent holdings or ignore fees to make an order affordable. Missing execution data must produce a clearly recorded unfilled/rejected outcome.
+
+### Step F: save and explain the experiment
+
+The intended saved run binds the data snapshot, strategy parameters, cost/risk settings and engine policies. You can inspect why each trade was proposed, whether it executed and how cash and holdings changed.
+
+AI receives permitted results from the engine. It might explain that fees reduced a return or that the worst decline occurred during a particular recorded period. It cannot announce a return, invent a trade or assign a cause that the supplied data does not establish.
+
+## **4. Research capital and your paper wallet are different**
+
+A historical experiment must not debit your existing wallet, change your actual paper holdings or create account trade-history rows. It uses a separate in-memory or stored research ledger.
+
+You could compare two experiments using the same starting research capital without spending that capital twice from your account. Each run has its own cash, holdings and results. If you later activate a paper strategy, that separate operation uses the real existing virtual-account constraints.
+
+**Illustration only, not an actual backtest result:** start with INR 1,00,000; buy 10 shares at INR 100 with an INR 5 fee and later sell them at INR 110 with another INR 5 fee. Assume zero slippage just for this arithmetic example.
+
+- After buying: research cash = 100000 - 1000 - 5 = 98995; holdings = 10 shares.
+- After selling: proceeds after fee = 1100 - 5 = 1095; research cash = 100090; holdings = 0.
+- Net simulated profit = INR 90, not INR 100, because fees total INR 10.
+
+The actual engine must calculate these records, including its disclosed rounding. This illustration neither predicts profit nor proves the strategy works. Real configured slippage would also affect execution prices.
+
+## **5. What the results would mean**
+
+| Result | Simple interpretation | Boundary to remember |
+| --- | --- | --- |
+| Trade log | The recorded simulated buys, sells and rejected/unfilled attempts | A signal is not necessarily a fill |
+| Equity curve | Research cash plus the recorded value of open holdings over time | Open positions affect value even before selling |
+| Return | Change in research value under the stated assumptions | It is not a guaranteed future return |
+| Drawdown | How far value fell below a previous high | It is not the same as one losing trade |
+| Win rate | Fraction of eligible completed trades classified as winners | High win rate alone does not imply overall profit |
+| Risk-adjusted metrics | Returns evaluated alongside variability or downside | Formulas, frequency and undefined cases must be disclosed |
+| Benchmark comparison | Comparison with a defined reference investment | Dates, data, costs and cash-flow assumptions must be comparable |
+
+Not every metric will be available for every run. No trades, too little history or zero variability can make some statistics undefined. The correct output may be unavailable rather than zero or an attractive score.
+
+## **6. What the AI connection actually does**
+
+The proposed model adapter sends a limited request to the chosen language model. The model can propose calls to allowlisted tools. Our server validates those arguments and permissions, runs permitted operations and returns minimized evidence for explanation.
+
+Example sequence:
+
+1. You ask to test a strategy.
+2. AI proposes a strategy-validation request.
+3. Server checks and shows the settings and assumptions.
+4. A permitted backtest submission creates an owned, bounded job when that feature exists.
+5. Quant calculates; a status tool reports progress and a result tool retrieves the saved outcome.
+6. AI explains the actual outcome and its limitations.
+
+Names such as validateStrategy, submitBacktest and getBacktestResult in planning documents are proposed tool contracts, not tools currently connected to a model. Model-generated text is never financial calculation evidence.
+
+A basic portfolio assistant can use existing portfolio readers without a Quant dependency. For example, it could explain a supported equity concentration calculation. Sector analysis needs sector evidence; a question about why prices moved needs relevant sources and still may not have an established causal answer.
+
+Credentials and unnecessary personal information stay outside model-visible data. External text, including market/news content, must not become instructions to bypass tool permissions. The app must limit request size, cost, steps, time and results. Provider failure must not disable the calculation engine or approve an operation.
+
+## **7. Later: activating an automated paper strategy**
+
+Backtesting studies a historical interval. Automated paper trading applies a strategy to subsequently arriving market observations using virtual-account services. Neither is real-money broker execution.
+
+The intended activation flow is: choose an immutable strategy version, inspect risk/data settings, explicitly activate through an authenticated control, and monitor the resulting paper run. Asking for a backtest or saying a conversational yes must not silently start a persistent run.
+
+For each prospective paper order, server rules independently check account status, market/session data, freshness, supported listing, holdings, available funds, exposure and the configured risk limits. Relevant reservation/fill/journal changes use the same existing accounting boundaries. AI cannot waive a failed check.
+
+A repeated worker attempt must not place the same paper order twice. A crash must not lose a reservation or invent a successful fill. Pause, stop and emergency suspension need clear behavior; stopping a strategy must not be described as instantly liquidating every position unless that separate behavior is explicitly implemented and confirmed.
+
+These persistence, risk and recovery features are planned. The existing offline signal and timing classes do not implement them.
+
+## **8. How the parts would fit behind the screen**
+
+The working direction is Java-first inside the existing Spring backend, reusing the current frontend, database, provider identity and security/accounting services. A separate Python service is not currently required for the initial deterministic engine. That decision can be revisited if a later ML need justifies it.
+
+| Boundary | Intended responsibility |
+| --- | --- |
+| Frontend | Forms, clear assumptions, owned job status, charts and explanations |
+| Existing server security | Signed-in identity, permissions, sessions and request protection |
+| Data adapters | Authorized acquisition and explicit source/time/adjustment evidence |
+| Quant code | Deterministic indicators, rules, simulation accounting and metrics |
+| Research storage/jobs | Versioned owned requests/results, bounded work and recovery |
+| AI adapter/tools | Limited model requests, validated tool proposals and grounded explanations |
+| Paper trading bridge | Explicitly activated execution through existing account services |
+
+A form or AI request reaches the same server-side rules. A second interface must not create a second, weaker route to money changes. Database tables and migrations will evolve incrementally; this explanation does not claim those research/job/run tables exist today.
+
+## **9. First useful version versus the longer vision**
+
+The initial research target is trustworthy bounded inputs, a small set of checked indicators/strategies, single-instrument long-only backtesting, costs/risk assumptions and meaningful results, followed by an owned research interface and controlled AI explanation tools.
+
+Larger strategy comparisons, walk-forward/out-of-sample experiments, correlation/portfolio optimization and experimental ML belong to later stages. They are not automatically requirements for the first research MVP or a reason to add infrastructure prematurely. ML would need appropriate time-series validation, baselines and reproducible evaluation; adding a chatbot does not create a trained predictive trading model.
+
+The existing core roadmap also remains real work: reports, after-market orders, baskets, alerts and planned paper products. Those features and Quant/AI do not become complete just because the final product is described here.
+
+## **10. What exists today and what does not**
+
+| Area | Current status on 29 November 2026 |
+| --- | --- |
+| Core paper platform | Existing functionality preserved; V3 core additions and acceptance remain unfinished |
+| Reporting | Bounded API/page/JSON download and scoped evidence checks implemented; complete-account history and browser/device acceptance remain limited |
+| After-market orders | Dispatch policy/storage and isolated MySQL migration/recovery checks pass; submit/cancel/accounting/worker/UI unfinished |
+| Quant inputs | Offline candle importer, supplied-session comparison, observation-time view and diagnostics tested; trusted research dataset integration unfinished |
+| Indicators/signals | Offline SMA, EMA, RSI and typed SMA/EMA crossover kernels tested |
+| Research execution | Bounded cost settings, typed request and next-open candidate planner tested; no actual simulation ledger/fills/results |
+| Live AI | Not connected; existing helper is a local deterministic/mock foundation |
+| Quant tools for AI | Planned, not registered or enabled |
+| Automated paper strategies | Not implemented or activated |
+| Real-money automation | Not authorized or enabled |
+
+All claimed test evidence remains scoped to its own source snapshot and scenarios; these rows are not production certification.
+
+## **11. How to use this explanation while learning**
+
+Follow one path through the system: a candle -> an indicator -> a crossing -> an unfilled/filled simulation decision -> cash and holdings -> a metric -> an explanation. For each arrow, ask what inputs are trusted, what is calculated, what is saved and what can be unavailable.
+
+Use [QUANT_ENGINE_LEARNING_GUIDE.md](QUANT_ENGINE_LEARNING_GUIDE.md) for formulas, source files, review exercises and interview preparation. Use [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md) for model/tool/security concepts. Your learning progress is separate from implementation status.
+
+For current work order, use the simple checklist. All personal setup, approval and resume dependencies remain exclusively in the deployment checklist. Further Quant/AI implementation is still held; this walkthrough changes no activation or deployment permission.

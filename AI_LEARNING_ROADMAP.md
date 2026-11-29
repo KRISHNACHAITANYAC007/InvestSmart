@@ -565,3 +565,5 @@ AI Development Change Log2026-11-28 (Q2c review): reviewed L03/A02/QL02 implicat
 AI Development Change Log2026-11-28 (Q2c verified):5new retrieval-view tests pass within88selected tests. Future tools must still disclose unknown publication/revision/adjustment provenance. No AI implementation/integration/provider change or learner completion.
 
 AI Development Change Log2026-11-29: user requests learning catch-up and completion of non-AI/non-Quant core work before further AI/Quant implementation. Preserve existing mock/helper and numerical foundations; hold feature expansion, not mark it complete. All personal topic statuses unchanged. Resume gate/owner involvement recorded only in DEPLOYMENT_CHECKLIST.md; no study deadline or background automation.
+
+AI Development Change Log2026-11-29: detailed future-product walkthrough added in BEFORE_QUANT_AI_WORK_EXPLAINED.md; covers structured tools, deterministic calculation authority, data/publication uncertainty, minimized inputs and separate risk/activation. Documentation only; no provider/tool/framework/implementation activation or learner completion. Quant/AI hold unchanged.

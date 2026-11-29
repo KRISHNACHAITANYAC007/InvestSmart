@@ -1,5 +1,25 @@
 # InvestSmart Project Handoff
 
+## 2026-11-29 walkthrough and AMO submission contract verified
+
+- [x] Detailed future Quant/AI walkthrough completed in BEFORE_QUANT_AI_WORK_EXPLAINED.md, with5local links/arithmetic/status boundaries checked. Future screens/tool flow/data/publication limits/research-vs-paper accounts/risk/activation/architecture/MVP explained; invented arithmetic explicitly labelled, no generated returns. AI learning change log updated; no learning completion or implementation hold cancellation.
+- [x] AfterMarketSubmission4new cases pass within36selected tests/0failures/errors/skips. .\mvnw.cmd -q -Dtest=AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketQueueSchemaTests,PaperTradingTests test through cmd.exe returned Maven exit0. Log target/amo-request-tests.log; fresh XML target/amo-request-verification.json (4request,6dispatch,4schema,22paper). No frontend tests rerun or production financial writer/schema/API change.
+- [x] Bounded immutable request and canonical economic fingerprint verified; normalized ASCII key prevents case-only request differences against case-insensitive DB keys. Instrument/stock identity validation, owned authentication, server fee/calendar evidence, reservation and same-ID/different-payload handling are not implemented by this record.
+- [~] Next owned submit/cancel service/repository using shared user lock and existing accounting; actual replay/rollback/concurrency/recovery acceptance before any route/worker. Core reporting/browser/device gaps remain open. No new user action; canonical dependencies only. Quant/AI held. Review/save unit to existing GitHub progress branch; exclude generated cache.
+
+
+## 2026-11-29 strict AMO submission contract written
+
+- [~] Added immutable AfterMarketSubmission for initial CASH equity LIMIT BUY/DAY slice: bounded request ID/listing/quantity/price, exact2decimal normalization, ASCII request-key lowercasing for database collation stability and versioned economic-payload SHA256. No user/account/fee/calendar/status selector. Four deterministic canonicalization/change/invalid-bound tests written; pending execution. Actual stock/instrument matching, user authorization, fees, session authority, cash reservation and retry comparison remain server-service work; fingerprint alone grants no permission.
+- [ ] Next .\mvnw.cmd -q -Dtest=AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketQueueSchemaTests,PaperTradingTests test. No API/bean/schema/provider/accounting change. Quant/AI implementation still held. Guide documentation complete; save with verified core unit.
+
+
+## 2026-11-29 future Quant/AI walkthrough completed (documentation only)
+
+- [x] Expanded BEFORE_QUANT_AI_WORK_EXPLAINED.md: future user journey/screens, strategy/data/engine/result flow, research-vs-paper balances, illustrative arithmetic (not backtest results), metrics, controlled AI tools, independent risk/activation, Java-first boundaries, MVP/later ML and current status. No implementation resumed. Added explicit original-publication uncertainty after literal wording QA; local links and100000-1000-5+1100-5=100090 checked. No application tests rerun for prose alone.
+- [~] Continue CORE-02 request boundary before persistent service. Update learning change log (no learner completion), checklist/overview and save with next verified unit. Quant/AI hold unchanged; owner dependencies only canonical.
+
+
 ## 2026-11-29 isolated MySQL AMO migration/recovery verified
 
 - [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketQueueSchemaTests,AfterMarketDispatchPolicyTests test through cmd.exe returned Maven exit0:13tests/0failures/errors/skips (3enabled MySQL,4H2schema,6dispatch). Fresh XML target/amo-mysql-verification.json; log target/amo-mysql-tests.log. Environment opt-in only for command; test accepts no operator DB URL/credentials.

@@ -1,8 +1,8 @@
 # InvestSmart — simple project overview
 
-Read [the simple explanation of earlier core work](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
+Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (29 November 2026): after-market queue storage passed 13 selected tests, including 3 enabled MySQL migration/replay/restart/backup-restore and baseline cases. Existing synthetic financial records/reports stayed unchanged; test containers were cleaned up. Next: owned submit/cancel handling with shared-lock accounting. Queue/API/worker/UI remain inactive and unfinished. Further Quant/AI work stays held for learning. No live AI model is connected.
+Current checkpoint (29 November 2026): the guide now includes a detailed future Quant/AI walkthrough. Core after-market submission validation and stable payload fingerprints passed 36 selected tests. Actual owned reservation/submit/cancel service is next; no queue API/worker enabled. Further Quant/AI implementation remains held for learning. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

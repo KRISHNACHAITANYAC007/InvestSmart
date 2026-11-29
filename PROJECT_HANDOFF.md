@@ -1,5 +1,19 @@
 # InvestSmart Project Handoff
 
+## 2026-11-29 isolated MySQL AMO migration/recovery verified
+
+- [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketQueueSchemaTests,AfterMarketDispatchPolicyTests test through cmd.exe returned Maven exit0:13tests/0failures/errors/skips (3enabled MySQL,4H2schema,6dispatch). Fresh XML target/amo-mysql-verification.json; log target/amo-mysql-tests.log. Environment opt-in only for command; test accepts no operator DB URL/credentials.
+- [x] New MySQL8.4 tests apply actual20261129_amo_queue.sql through MigrationLedger on populated synthetic legacy tables, verify checksum/APPLIED/replay, before-after legacy rows/report equality, owner-request uniqueness/invalid states/index order, queue and ledger restart/dump/restore plus fresh/runtime shipping baselines. Fixture uses unique labelled loopback container; existing Docker helper package-visible only for test reuse. Post-run docker ps --all filter journal-synthetic returned no containers. No retained data, production code/schema or financial writer changed.
+- [x] Updated plain core-work guide, AMO design, inventory, overview/simple checklist. Storage-only MySQL acceptance is not submit/cancel/accounting/concurrency/worker/UI/production acceptance. Prior20test run remains historical/separate; no frontend changes/rerun. Quant/AI hold retained; no new user action needed.
+- [~] Next CORE-02-A owned persistent submit/cancel repository/service under shared user lock, explicit reservation journal/idempotent payload comparison, transactional cancellation/refund, schema/migration parity and concurrent/restart tests. Reviewed session source still required before enabling AMO; no guessed calendar/live activation. Earlier report/browser/device dependencies remain canonical only. Review/save verified unit on existing GitHub progress branch, excluding generated cache.
+
+
+## 2026-11-29 isolated MySQL AMO storage tests written
+
+- [~] Added opt-in AfterMarketQueueMySqlTests using existing uniquely labelled loopback synthetic container lifecycle (never operator DB URLs). Three tests: actual populated managed upgrade/ledger checksum and replay, legacy rows/report preservation, queue constraints/index order, restart/dump/restore, fresh and runtime baselines. Existing docker fixture helper is package-visible for reuse; no production code/schema changed.
+- [ ] Next enable V3_AMO_MYSQL=true only for .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketQueueSchemaTests,AfterMarketDispatchPolicyTests test; inspect fresh results/skips and container cleanup. Pending, not release/storage recovery acceptance yet. Quant/AI held; no personal action needed while Docker works. No retained DB or deployment.
+
+
 ## 2026-11-29 simple core guide and AMO storage definition verified
 
 - [x] Created and linked BEFORE_QUANT_AI_WORK_EXPLAINED.md: plain-language history of money records, double-counting, scoped database/recovery checks, report API/page/downloads, honest unavailable totals, AMO and remaining core backlog. Quant/AI hold and learner status preserved; personal actions remain only canonical.

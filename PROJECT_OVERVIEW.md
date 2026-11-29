@@ -2,7 +2,7 @@
 
 Read [the simple explanation of earlier core work](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (29 November 2026): the simple earlier-work guide is available below. After-market queue storage definitions now match fresh/runtime baselines and pass 20 selected tests. The H2 test-fixture issue was corrected; actual MySQL/recovery verification and owned submit/cancel handling remain unfinished. No order queue or worker is enabled. Further Quant/AI work stays held for learning. No live AI model is connected.
+Current checkpoint (29 November 2026): after-market queue storage passed 13 selected tests, including 3 enabled MySQL migration/replay/restart/backup-restore and baseline cases. Existing synthetic financial records/reports stayed unchanged; test containers were cleaned up. Next: owned submit/cancel handling with shared-lock accounting. Queue/API/worker/UI remain inactive and unfinished. Further Quant/AI work stays held for learning. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

@@ -44,7 +44,7 @@ We will not invent opening balances or reconstruct missing evidence just to mark
 
 An after-market paper order is saved now and considered during a later verified trading session. It is not an immediate trade or a promise that it will fill.
 
-The first dispatch policy is tested: wait for a supplied session window, confirmed open status and fresh quote; cancelled/finished orders do nothing. It requests a final locked check rather than executing. The storage definition now passes isolated schema tests, but a working persistent queue, money reservations, cancellation/retry handling, opening worker and screens still need implementation. Actual MySQL/recovery verification is also pending.
+The first dispatch policy is tested: wait for a supplied session window, confirmed open status and fresh quote; cancelled/finished orders do nothing. It requests a final locked check rather than executing. The storage definition now passes isolated schema tests, but a working persistent queue, money reservations, cancellation/retry handling, opening worker and screens still need implementation. The storage migration, replay, restart and backup/restore now also pass isolated MySQL tests. This does not yet test actual order submission, cancellation or opening execution.
 
 Example: you queue a limit buy at INR 100. A future worker must recheck the account, listing, live session, fresh price and reserved funds. If the price does not satisfy the limit, it cannot pretend the order filled. A retry must not buy twice; cancellation must return only the money still reserved.
 

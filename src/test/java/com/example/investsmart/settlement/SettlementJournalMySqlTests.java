@@ -623,7 +623,7 @@ class SettlementJournalMySqlTests {
         throw new IllegalStateException("Synthetic MySQL did not become ready");
     }
 
-    private static String docker(Map<String,String> environment,byte[] input,String... args) throws Exception {
+    static String docker(Map<String,String> environment,byte[] input,String... args) throws Exception {
         var command=new ArrayList<String>();command.add("docker");command.addAll(List.of(args));
         var builder=new ProcessBuilder(command).redirectErrorStream(true);builder.environment().putAll(environment);
         var process=builder.start();

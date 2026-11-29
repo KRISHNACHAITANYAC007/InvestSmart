@@ -1,5 +1,11 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-29 owner clarification about scratch accounts
+
+- [x] Owner states that no account referenced in test.http exists in the current main installation and current accounts were newly created. Record as owner attestation about that installation, not independent database verification or proof of inactivity elsewhere. No account identities/credentials stored, no login/DB/HTTP action performed.
+- [~] This narrows main-installation account concern but does not confirm whether old password values were reused for newly created accounts or external services, or resolve historical sharing/production-secret custody. SEC-03 remains partial under canonical checklist; no blanket clearance or password changes requested for unrelated accounts. No application code/test changes; core queue and Quant/AI hold unchanged.
+
+
 ## 2026-11-29 private scratch attribution clarified
 
 - [x] At user's request, inspected only current local test.http in memory; printed no credential values/account identities/token data and sent no HTTP/login requests.20password fields/2distinct values, all in loopback InvestSmart request contexts.7distinct identity strings occur,6email-shaped/1non-email-shaped; these are request strings, not proof of7existing/active accounts. Some intentionally invalid test entries may exist. No signature/account-state/external reuse verification.

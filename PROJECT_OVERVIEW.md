@@ -1,8 +1,8 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (28 November 2026): combined dataset diagnostics, offline EMA/RSI and typed moving-average crossover signals are implemented and verified. All 153 selected backend tests passed, including existing reporting, local-AI, provider/calendar and wallet checks. Signals do not place orders. Trusted datasets, execution/risk settings, backtesting and live AI remain unfinished; earlier browser/device checks remain open. No live AI model is connected.
+Current checkpoint (29 November 2026): bounded offline execution settings now cover virtual capital, position budget, adverse slippage and capped fees. All 30 selected tests passed, including existing indicator/signal and wallet concurrency checks. These settings do not execute trades or provide a full risk engine. Next: typed research request and subsequent-bar simulation design. Trusted datasets, backtesting and live AI remain unfinished. No live AI model is connected.
 
-Updated: 2026-11-28. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
+Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 
 Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). Current work closes local-helper validation gaps before further Quant expansion; basic portfolio AI has no Quant dependency.
 

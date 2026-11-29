@@ -61,3 +61,13 @@ RSI verification2026-11-28:7new cases passed within50focused Quant tests, exit0;
 Q4a typed crossover signal kernel written (verification pending): Config permits SMA/EMA and1<=fast<slow<=1000. Uses existing12decimal indicator outputs; WARMUP/BASELINE/NO_CROSS/CROSS_UP/CROSS_DOWN with explicit strict-current/inclusive-previous ties and gap reset. Point preserves explanatory current/previous values at nominal bar end. No execution, order/position state, fees/risk config, JSON parser, public strategy API, backtester or AI tool; Q4 remains partial. Policy ma-cross-strict-current-inclusive-previous-baseline-gap-v1 plus underlying indicator policy records semantics.
 
 Crossover/final verification2026-11-28:6new crossover cases and all preceding Quant cases passed in153selected backend tests,0failures/errors/skips; target/quant-cross-verification.json. Signal comparisons use12decimal output values, retain explanation inputs and never execute orders. Full Q2/Q4/Q5 integration and personal learning remain incomplete.
+
+## Research execution settings - 2026-11-29
+
+Source ResearchExecutionSettings.java, tests ResearchExecutionSettingsTests.java. Offline assumptions only: initial capital >0 to1trillion INR, position budget1-10000basis points of initial capital, slippage/fee0-1000basis points, fee cap0-1million INR, whole units1-1million. Capital/cap/cash have at most2decimal places. No defaults are silently selected; configuration is explicit.
+
+Buy price=reference*(1+slippage/10000), rounded upward to8decimals; sell price uses minus slippage, rounded downward. Notional=price*units rounded with existing PaperPolicy.money (2decimals HALF_UP). Fee=min(notional*feeBps/10000,cap), rounded with same shared rule. Buy debit=notional+fee; sell credit=notional-fee. Reject zero/sub-paise notional rather than free fills. Entry test requires debit<=cash and debit<=floor2(initialCapital*positionBps/10000). This is a fixed initial-capital per-entry budget, not dynamic portfolio risk or evidence of affordability across multiple concurrent positions.
+
+Example: reference100,4units,100bps slippage,10bps fee => buy price101,notional404,fee0.40,debit404.40; sell price99,notional396,fee0.40,credit395.60. Equal reference-price round trips lose simulated slippage/cost. These are research inputs, not an actual broker/statutory tax schedule. Existing paper policy runtime rate/cap, accounts and orders unchanged. No fill scheduling/backtester/stop-loss/daily-loss engine implemented. Verification pending.
+
+Execution-settings verification2026-11-29:4new cases within30selected tests passed, Maven exit0; target/quant-execution-verification.json. Only pure quote/entry-budget checks, not fill scheduling or dynamic risk. Personal learning Not confirmed.

@@ -55,3 +55,5 @@ Q2c verified2026-11-28:88selected tests pass, including5retrieval-boundary/revis
 2026-11-28 incremental offline progress: combined dataset diagnostics4tests, EMA6tests and RSI7tests pass within50focused Quant cases. Typed SMA/EMA crossover signal kernel written, verification pending. Q2 trusted source/session/adjustment/publication and Q4 full strategy/risk/schema remain incomplete. No actual provider/model activation or backtest results.
 
 Verified2026-11-28: combined diagnostics, offline EMA/RSI and typed SMA/EMA crossover signals pass153selected backend tests (56Quant). Q4 is partial, not a full strategy/risk/execution schema. Next execution/cost/risk contract; trusted Q2 data/audit still required for real research. No backtest returns/model/paper automation enabled.
+
+2026-11-29: research execution assumptions/quote/capped fees/fixed entry-budget checks tested (4new/30selected). No simulation ledger/fill scheduling, dynamic risk or actual backtest yet. Next typed research request and subsequent-bar execution design; preserve Q2 unavailable states.

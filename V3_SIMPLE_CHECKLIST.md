@@ -1,8 +1,8 @@
 # V3 work checklist - simple words
 
-Current checkpoint (28 November 2026): combined dataset diagnostics, offline EMA/RSI and typed moving-average crossover signals are implemented and verified. All 153 selected backend tests passed, including existing reporting, local-AI, provider/calendar and wallet checks. Signals do not place orders. Trusted datasets, execution/risk settings, backtesting and live AI remain unfinished; earlier browser/device checks remain open. No live AI model is connected.
+Current checkpoint (29 November 2026): bounded offline execution settings now cover virtual capital, position budget, adverse slippage and capped fees. All 30 selected tests passed, including existing indicator/signal and wallet concurrency checks. These settings do not execute trades or provide a full risk engine. Next: typed research request and subsequent-bar simulation design. Trusted datasets, backtesting and live AI remain unfinished. No live AI model is connected.
 
-Updated: 28 November 2026.
+Updated: 29 November 2026.
 
 **Where we are:** building better reports about your virtual money. A small portfolio helper also works in a local test preview. No real AI model is connected to that helper yet. V3 is unfinished and public launch is paused.
 

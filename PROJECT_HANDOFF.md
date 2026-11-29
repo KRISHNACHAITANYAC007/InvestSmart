@@ -1,5 +1,20 @@
 # InvestSmart Project Handoff
 
+## 2026-11-29 research execution assumptions verified
+
+- [x] ResearchExecutionSettings4new cases passed within30selected tests (6crossover,7RSI,6EMA,6SMA,1wallet concurrency),0failures/errors/skips. .\mvnw.cmd -q -Dtest=ResearchExecutionSettingsTests,MovingAverageCrossoverSignalsTests,RelativeStrengthIndexTests,ExponentialMovingAverageTests,SimpleMovingAverageTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0. Log target/quant-execution-tests.log; fresh XML target/quant-execution-verification.json. Earlier153test suite remains separate historical evidence, not rerun after this isolated addition.
+- [x] Immutable bounded capital/position/slippage/fee assumptions and pure quote/fee-inclusive entry checks verified with hand arithmetic; shared existing PaperPolicy.money rounding reused without modifying runtime policy. No financial state writes, actual execution/settlement, broker fee certification, leverage, tax model or completed dynamic risk engine. Architecture/QL04/05/progress/overview/simple checklist/resume synchronized; personal learning unchanged.
+- [x] Previous ac3ec7d/e86f102 uploaded successfully; user alert preference recorded in canonical deployment checklist, no new personal action required for offline work. Prior core/browser/device dependencies remain exclusively canonical and unresolved.
+- [~] Next review typed research request and conservative subsequent-bar simulation design using explicit cost settings, with independently calculated accounting tests before any enabled backtesting. Q2 trusted data and broad source audit still incomplete; no real-data backtester/AI/automation/deployment enabled. Review/save this verified unit on existing progress branch, excluding generated cache. No frontend changes/tests rerun in this unit.
+
+
+## 2026-11-29 research execution settings written
+
+- [x] Prior source ac3ec7d and checkpoint e86f102 successfully pushed to origin/work/v3-progress-20261127 (previous pending upload resolved). Main unchanged; root generated cache excluded.
+- [~] Added ResearchExecutionSettings immutable bounded capital/allocation/slippage/fee assumptions, adverse buy-up/sell-down8decimal pricing, shared PaperPolicy.money2decimal rounding, fee cap and entry debit check including fees against cash/fixed initial-capital allocation. No wallet writes, leverage, actual broker/tax schedule, dynamic portfolio exposure/daily loss or completed risk engine. Four independently calculated tests written.
+- [ ] Next .\mvnw.cmd -q -Dtest=ResearchExecutionSettingsTests,MovingAverageCrossoverSignalsTests,RelativeStrengthIndexTests,ExponentialMovingAverageTests,SimpleMovingAverageTests,WalletConcurrencyTests test. Pending verification; update learning/progress/checklist with actual result. User requests *alert* prefix whenever personal action is needed; no new owner action needed for offline work. Existing owner dependencies remain exclusively DEPLOYMENT_CHECKLIST.md.
+
+
 ## 2026-11-28 continuation source saved locally
 
 - [x] Reviewed37exact staged blobs with node target/github-continuation-review.mjs:0secret indicators; staged whitespace passed. Saved pending Quant/import/session/observation/diagnostics/EMA/RSI/crossover and earlier report-download/helper-hardening source as ac3ec7d on work/v3-progress-20261127. No main/release promotion; generated root node_modules cache remains untracked/excluded.

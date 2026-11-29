@@ -20,6 +20,8 @@ WHAT_TO_DO_MANUALLY.txt is the user-requested, dated, standalone expansion of th
 
 ## Advanced AI owner decisions ? future, no activation
 
+User notification preference (updated 2026-11-29): use **alert** when a task needs the user's personal action, followed by the exact action and purpose. No new action is required for offline Quant work.
+
 User notification preference (2026-11-27): during active project work, explicitly tell the user when live-AI setup is ready for their involvement. Before requesting account creation, billing or private API-key configuration, explain the exact next step, purpose, expected cost and data-sharing impact in simple words. Do not request these early or infer activation approval. No background reminder/monitoring is scheduled.
 
 - Before any live-provider activation, approve the provider/model budget, permitted data sharing/retention and applicable public-use terms with non-sensitive dated evidence; assess architecture/security/operating-cost impact. No service purchase, key generation or Azure activation authorized.

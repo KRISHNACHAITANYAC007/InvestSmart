@@ -2,7 +2,7 @@
 
 2026-11-28. Status describes implementation evidence, not personal learning or release approval.
 
-Current checkpoint2026-11-29: bounded research execution/cost settings and fee-inclusive entry checks pass30selected tests (4new). No fills, complete risk engine or backtester enabled.
+Current checkpoint2026-11-29: typed offline request and next-contiguous-open candidate timing pass35selected tests (5new). No actual fills/accounting/backtest results.
 
 | Feature | Status | Evidence / next |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Current checkpoint2026-11-29: bounded research execution/cost settings and fee-i
 | Q2 authorized dataset/provenance adapter | In progress | Offline importer, supplied-session comparison and retrieval-time observation view tested (5 new cases;88 selected tests). Trusted transport/session source, rights, adjustments, original publication history and durable datasets remain absent; not research-ready |
 | Q3 indicators | In progress | Offline SMA/EMA/RSI tested (6/6/7cases); final153test regression passed. Other indicators planned; real datasets still require Q2 |
 | Q4 strategy configuration | In progress | Typed bounded SMA/EMA crossover signals tested (6cases); bounded execution/cost/entry-budget contract now tested (4cases); dynamic risk, strategy JSON/API and complete strategy engine remain unfinished |
-| Q5 backtesting/cost/risk ledger | Planned | Next-bar semantics and separate research cash |
+| Q5 backtesting/cost/risk ledger | In progress | Candidate next-open timing tested (5cases); actual fills, research cash/holdings ledger, equity and complete backtester remain unfinished |
 | Q6 metrics/benchmark | Planned | Formulas and edge cases before implementation |
 | Q7 jobs/Research Lab/API/UI | Planned | Ownership, bounded resources, durable recovery |
 | Q8 AI Quant tools | Planned | No Quant tools registered or model calls |

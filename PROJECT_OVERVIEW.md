@@ -1,6 +1,6 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (29 November 2026): bounded offline execution settings now cover virtual capital, position budget, adverse slippage and capped fees. All 30 selected tests passed, including existing indicator/signal and wallet concurrency checks. These settings do not execute trades or provide a full risk engine. Next: typed research request and subsequent-bar simulation design. Trusted datasets, backtesting and live AI remain unfinished. No live AI model is connected.
+Current checkpoint (29 November 2026): typed offline research requests and next-bar execution candidates pass 35 selected tests. Gaps cancel intents and end-of-data signals stay unfilled; candidates do not execute trades. Next: separate simulated cash/holdings ledger and accounting checks. Trusted datasets, complete backtesting and live AI remain unfinished. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

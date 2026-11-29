@@ -71,3 +71,13 @@ Buy price=reference*(1+slippage/10000), rounded upward to8decimals; sell price u
 Example: reference100,4units,100bps slippage,10bps fee => buy price101,notional404,fee0.40,debit404.40; sell price99,notional396,fee0.40,credit395.60. Equal reference-price round trips lose simulated slippage/cost. These are research inputs, not an actual broker/statutory tax schedule. Existing paper policy runtime rate/cap, accounts and orders unchanged. No fill scheduling/backtester/stop-loss/daily-loss engine implemented. Verification pending.
 
 Execution-settings verification2026-11-29:4new cases within30selected tests passed, Maven exit0; target/quant-execution-verification.json. Only pure quote/entry-budget checks, not fill scheduling or dynamic risk. Personal learning Not confirmed.
+
+## Typed offline request and candidate execution timing - 2026-11-29
+
+OfflineResearchRequest binds one validated series, SMA/EMA crossover configuration, explicit execution/cost settings and fixed whole-unit quantity1-1000000. Its SHA256 includes every configuration value, series fingerprint and relevant policy versions; this is reproducibility, not data rights/identity evidence. No API/parser/provider is registered. researchReady remains false.
+
+NextBarExecutionPlan recomputes signals from that request rather than accepting arbitrary supplied signals. CROSS_UP/DOWN become BUY/SELL intents, not position-aware orders. Candidate reference is the immediately following contiguous bar's OPEN; the previous close or next close cannot replace it. If no next bar, NO_NEXT_BAR; a missing elapsed interval yields GAP_CANCELLED rather than carrying a stale signal across sessions. No cash, quantities, fees or holdings are executed or changed. A later ledger must reject sell-while-flat and recheck capital/risk.
+
+Explicit timing assumption: at a shared timestamp, previous-bar-close event precedes next-bar-open event with zero latency. This simplified synthetic research convention is not evidence that a real order could fill at an exchange open. Nominal candle times do not prove original publication time; Q2 remains required. Plan is retrospective: appending bars can legitimately turn an old final NO_NEXT_BAR into a candidate; this does not change already computed indicator/signal prefixes. Actual future-close leakage and accounting invariants need separate simulator tests. Verification pending.
+
+Request/timing verification2026-11-29:5new cases within35selected tests passed, Maven exit0; target/quant-nextbar-verification.json. Timing candidates only, not fills/returns. QL04 personal learning remains Not confirmed.

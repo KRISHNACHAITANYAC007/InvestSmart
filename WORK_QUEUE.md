@@ -1,5 +1,19 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-29 typed request / candidate timing verified
+
+- [x] OfflineResearchRequest + NextBarExecutionPlan implemented;5new cases passed within35selected tests,0failures/errors/skips. Command .\mvnw.cmd -q -Dtest=NextBarExecutionPlanTests,ResearchExecutionSettingsTests,MovingAverageCrossoverSignalsTests,RelativeStrengthIndexTests,ExponentialMovingAverageTests,SimpleMovingAverageTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0. Log target/quant-nextbar-tests.log; fresh XML target/quant-nextbar-verification.json. Prior153selected regression evidence remains historical/separate; no frontend changes or rerun.
+- [x] Request fingerprint binds immutable data/config/cost/quantity/policies. Candidate uses subsequent contiguous open, final signal unfilled, gap cancelled; explanatory signal/data untouched. Zero-latency shared timestamp event order is explicitly disclosed, not market-execution realism. No positions, cash, fees, fill/account writes or order activation performed. Architecture/learning/master/progress/overview/simple checklist/resume updated; personal learning unchanged.
+- [~] Q5 timing subunit tested, complete backtester/ledger not implemented. Next design/implement separate long-only research cash/holdings ledger with independently calculated affordability, rejection, fee/slippage, equity and no-short/no-leverage invariants. Q2 trusted data and complete audit remain unfinished; no real-data research/AI/provider activation/deployment. Existing browser/device dependencies remain canonical only. No new user action; alert preference preserved. Review/save this unit to existing progress branch.
+
+
+## 2026-11-29 typed offline request / next-bar candidate plan written
+
+- [x] Previous execution-settings source saved/pushed as f04b17b on existing progress branch. No main promotion/deployment.
+- [~] Added OfflineResearchRequest with immutable series/typed strategy/cost settings/fixed bounded units and versioned content fingerprint. NextBarExecutionPlan computes crossover intents internally, selects only following contiguous bar OPEN (not signal close/next close), cancels gaps and retains final signal as NO_NEXT_BAR. Shared timestamp close-before-next-open/zero-latency is explicit assumption; candidate is not fill. No position/cash/affordability/strategy activation. Five synthetic tests written; not yet verified.
+- [ ] Next .\mvnw.cmd -q -Dtest=NextBarExecutionPlanTests,ResearchExecutionSettingsTests,MovingAverageCrossoverSignalsTests,RelativeStrengthIndexTests,ExponentialMovingAverageTests,SimpleMovingAverageTests,WalletConcurrencyTests test. Then update architecture/QL04/progress/checklist and review exact result. Q2/audit/backtester/live AI/earlier browser gates remain unfinished; no new user action.
+
+
 ## 2026-11-29 research execution assumptions verified
 
 - [x] ResearchExecutionSettings4new cases passed within30selected tests (6crossover,7RSI,6EMA,6SMA,1wallet concurrency),0failures/errors/skips. .\mvnw.cmd -q -Dtest=ResearchExecutionSettingsTests,MovingAverageCrossoverSignalsTests,RelativeStrengthIndexTests,ExponentialMovingAverageTests,SimpleMovingAverageTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0. Log target/quant-execution-tests.log; fresh XML target/quant-execution-verification.json. Earlier153test suite remains separate historical evidence, not rerun after this isolated addition.

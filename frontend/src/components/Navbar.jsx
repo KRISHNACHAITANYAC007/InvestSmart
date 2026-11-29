@@ -1,9 +1,8 @@
 import { useAuth } from "../context/AuthContext.jsx";
 import { Link, useNavigate } from "react-router-dom";
-import { useState } from "react";
 import "./Navbar.css";
 
-function Navbar({ menuOpen ,setMenuOpen }) {
+function Navbar({ setMenuOpen }) {
 
     const { logout } = useAuth();
     const navigate = useNavigate();
@@ -11,11 +10,6 @@ function Navbar({ menuOpen ,setMenuOpen }) {
     function handleLogout() {
         logout();
         navigate("/login");
-    }
-
-    function backtodash()
-    {
-        navigate("/dashboard");
     }
 
     return (

@@ -1,13 +1,12 @@
 # InvestSmart
 
-InvestSmart is a paper-trading simulator for Indian equities. It combines NSE/BSE market data with a virtual wallet, simulated orders, watchlists, candlestick charts, and portfolio tracking.
+InvestSmart is a paper-trading simulator with a virtual wallet, simulated orders, a watchlist, and portfolio tracking.
 
 ## Engineering highlights
 
-- **Order and wallet consistency.** Spring transactions and database locking guard against concurrent orders spending the same virtual balance.
-- **Market data.** The backend retrieves quotes and historical data from Upstox. It batches quote requests and caches results to reduce repeated upstream calls.
-- **Portfolio accounting.** The application tracks holdings, weighted-average cost, and profit and loss.
-- **Account security.** Spring Security handles authentication using JWTs in HttpOnly cookies, CSRF protection, email verification, and administrator MFA.
+- Spring transactions group order and holding updates with changes to the user's virtual balance.
+- Spring Boot exposes REST endpoints for stocks, orders, wallets, watchlists, and portfolios.
+- React provides the trading interface. Spring Security authenticates API requests with JWTs.
 
 ## Repository layout
 
@@ -42,7 +41,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints. Live quotes and historical data depend on Upstox access. Keep local credentials out of version control.
+Open the URL Vite prints. Stock data is stored in MySQL. Keep local credentials out of version control.
 
 ## Checks
 

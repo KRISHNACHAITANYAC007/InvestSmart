@@ -44,7 +44,7 @@ We will not invent opening balances or reconstruct missing evidence just to mark
 
 An after-market paper order is saved now and considered during a later verified trading session. It is not an immediate trade or a promise that it will fill.
 
-The first dispatch policy is tested: wait for a supplied session window, confirmed open status and fresh quote; cancelled/finished orders do nothing. It requests a final locked check rather than executing. The storage definition now passes isolated schema tests, but a working persistent queue, money reservations, cancellation/retry handling, opening worker and screens still need implementation. The storage migration, replay, restart and backup/restore now also pass isolated MySQL tests. This does not yet test actual order submission, cancellation or opening execution.
+The first dispatch policy is tested: wait for a supplied session window, confirmed open status and fresh quote; cancelled/finished orders do nothing. It requests a final locked check rather than executing. The storage definition passes isolated schema tests. An internal submit/cancel service now passes H2 tests for reserving funds, retrying safely, cancelling and rolling back failures. It is not enabled for users: MySQL service recovery, further race/security cases, API, opening worker and screens remain unfinished. The storage migration, replay, restart and backup/restore now also pass isolated MySQL tests. This does not yet test actual order submission, cancellation or opening execution.
 
 Example: you queue a limit buy at INR 100. A future worker must recheck the account, listing, live session, fresh price and reserved funds. If the price does not satisfy the limit, it cannot pretend the order filled. A retry must not buy twice; cancellation must return only the money still reserved.
 
@@ -247,7 +247,7 @@ The existing core roadmap also remains real work: reports, after-market orders, 
 | --- | --- |
 | Core paper platform | Existing functionality preserved; V3 core additions and acceptance remain unfinished |
 | Reporting | Bounded API/page/JSON download and scoped evidence checks implemented; complete-account history and browser/device acceptance remain limited |
-| After-market orders | Dispatch policy/storage and isolated MySQL migration/recovery checks pass; submit/cancel/accounting/worker/UI unfinished |
+| After-market orders | Dispatch policy/storage and isolated MySQL migration/recovery checks pass; internal submit/cancel accounting tested on H2; service recovery, API/worker/UI unfinished |
 | Quant inputs | Offline candle importer, supplied-session comparison, observation-time view and diagnostics tested; trusted research dataset integration unfinished |
 | Indicators/signals | Offline SMA, EMA, RSI and typed SMA/EMA crossover kernels tested |
 | Research execution | Bounded cost settings, typed request and next-open candidate planner tested; no actual simulation ledger/fills/results |

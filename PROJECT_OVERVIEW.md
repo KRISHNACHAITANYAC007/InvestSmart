@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (29 November 2026): the guide now includes a detailed future Quant/AI walkthrough. Core after-market submission validation and stable payload fingerprints passed 36 selected tests. Actual owned reservation/submit/cancel service is next; no queue API/worker enabled. Further Quant/AI implementation remains held for learning. No live AI model is connected.
+Current checkpoint (29 November 2026): internal after-market submit/cancel service now reserves and returns virtual cash through existing accounting, with payload replay/conflict and ownership checks. All 41 selected tests passed, including rollback and competing retries. It is not registered or exposed by an API/worker. Next: MySQL service recovery and additional funding/race/security cases. Further Quant/AI work stays held for learning. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

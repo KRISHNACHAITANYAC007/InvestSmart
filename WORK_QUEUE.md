@@ -1,5 +1,18 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-29 internal AMO reserve/retry/cancel verified
+
+- [x] Added AfterMarketOrders transactional internal service with constructor dependencies, immutable View, server-only SessionWindows abstraction, user-first/owned-queue locking, listing identity/future-window validation, frozen fee/session metadata and existing SettlementAccounting PAPER_AMO reservations/releases. Exact payload retries return saved outcome before new reservation; changed payload409, other-owner cancellation404. Terminal cancel/retry does not reserve/refund again. No production bean/adapter/API/worker registered.
+- [x] .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketQueueSchemaTests,PaperTradingTests test through cmd.exe returned Maven exit0:41tests/0failures/errors/skips (5new service,4request,6dispatch,4schema,22paper). Log target/amo-service-tests.log; fresh XML target/amo-service-verification.json. Real isolated H2/JPA/accounting tests cover reserve/replay/cancel exactly once, changed payload/ownership, unavailable/insufficient rollback, forced insert-failure rollback and two competing retries. No live provider/model or retained DB touched.
+- [~] Next actual MySQL service-level atomicity/concurrency/restart/restore, cancel-vs-submit/wallet/expiry races, mixed funding restoration, AMO reporting provenance and inactive/listing/session policy cases before any endpoint. Prior MySQL13test evidence covers storage only, not this service. Production schema validation/feature wiring/trusted session adapter remain absent; AMO unavailable externally. Earlier UI/device/core gaps open; Quant/AI hold preserved, no new user action. Guide/design/inventory/overview/checklist updated; review/save to existing GitHub progress branch.
+
+
+## 2026-11-29 internal AMO submit/cancel service written
+
+- [~] Added unregistered transactional AfterMarketOrders with server-only session resolver, listing identity validation, shared user-first lock, payload conflict/replay handling before new reservation, policy snapshot and atomic queue+SettlementAccounting reserve/release. Cancel rechecks owned queue row under same lock and is terminal-idempotent. No endpoint/worker/session adapter/production bean enabled. Five real-H2-accounting cases written: reserve/replay/cancel once, ownership/conflict, unavailable/insufficient rollback, forced insert failure, concurrent retries.
+- [ ] Next .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketQueueSchemaTests,PaperTradingTests test. Pending results, no service acceptance claimed. Actual MySQL/concurrency/restart/restore and further race cases remain necessary; Quant/AI held. Owner dependencies canonical only.
+
+
 ## 2026-11-29 walkthrough and AMO submission contract verified
 
 - [x] Detailed future Quant/AI walkthrough completed in BEFORE_QUANT_AI_WORK_EXPLAINED.md, with5local links/arithmetic/status boundaries checked. Future screens/tool flow/data/publication limits/research-vs-paper accounts/risk/activation/architecture/MVP explained; invented arithmetic explicitly labelled, no generated returns. AI learning change log updated; no learning completion or implementation hold cancellation.

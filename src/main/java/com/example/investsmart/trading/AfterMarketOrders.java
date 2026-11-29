@@ -1,0 +1,72 @@
+package com.example.investsmart.trading;
+
+import com.example.investsmart.repository.*;
+import com.example.investsmart.settlement.SettlementAccounting;
+import java.math.*;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Internal transactional service; deliberately NOT registered or exposed by an endpoint. */
+@Transactional
+public class AfterMarketOrders {
+    public interface SessionWindows { Optional<Session> next(String exchange); }
+    public record Session(String exchange,String version,AfterMarketDispatchPolicy.Window window) {}
+    public record View(String id,String requestId,String status,BigDecimal reservedCash) {}
+    private final UserRepository users;
+    private final StockRepository stocks;
+    private final org.springframework.jdbc.core.JdbcTemplate db;
+    private final SettlementAccounting accounting;
+    private final PaperPolicy policy;
+    private final Clock clock;
+    private final SessionWindows windows;
+    public AfterMarketOrders(UserRepository users,StockRepository stocks,org.springframework.jdbc.core.JdbcTemplate db,
+            SettlementAccounting accounting,PaperPolicy policy,Clock clock,SessionWindows windows) {
+        this.users=users;this.stocks=stocks;this.db=db;this.accounting=accounting;this.policy=policy;this.clock=clock;this.windows=windows;
+    }
+    private ResponseStatusException fail(HttpStatus status,String text){return new ResponseStatusException(status,text);}
+    private com.example.investsmart.entity.User lock(String email){
+        if(email==null||email.isBlank())throw fail(HttpStatus.UNAUTHORIZED,"Authenticated account required.");
+        var user=users.findByEmailForUpdate(email).orElseThrow(()->fail(HttpStatus.UNAUTHORIZED,"Authenticated account required."));
+        user.requireActive();return user;
+    }
+    private View view(Map<String,Object> row){return new View((String)row.get("id"),(String)row.get("request_id"),(String)row.get("status"),(BigDecimal)row.get("reserved_cash"));}
+    public View submit(String email,AfterMarketSubmission request){
+        if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Order details required.");
+        var user=lock(email);
+        var prior=db.queryForList("SELECT * FROM paper_amo_queue WHERE user_id=? AND request_id=? FOR UPDATE",user.getId(),request.requestId());
+        if(!prior.isEmpty()){
+            var row=prior.getFirst();if(!request.payloadSha256().equals(row.get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID was already used for different order details.");
+            return view(row);
+        }
+        var stock=stocks.findById(request.stockId()).orElseThrow(()->fail(HttpStatus.BAD_REQUEST,"Listing unavailable."));
+        if(!request.instrumentKey().equals(stock.getInstrumentKey())||!("NSE".equals(stock.getExchange())||"BSE".equals(stock.getExchange()))
+                ||!request.instrumentKey().startsWith(stock.getExchange()+"_EQ|"))throw fail(HttpStatus.BAD_REQUEST,"Listing identity is inconsistent.");
+        var session=windows.next(stock.getExchange()).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed next session unavailable."));
+        var now=clock.instant();
+        if(!stock.getExchange().equals(session.exchange())||session.version()==null||!session.version().matches("[A-Za-z0-9_.:-]{1,120}")
+                ||session.window()==null||!now.isBefore(session.window().open())||session.window().open().getNano()!=0||session.window().close().getNano()!=0)
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed future session unavailable.");
+        var rate=policy.feeRate.setScale(6,RoundingMode.UNNECESSARY);var cap=policy.feeCap.setScale(2,RoundingMode.UNNECESSARY);
+        var notional=PaperPolicy.money(request.limitPrice().multiply(BigDecimal.valueOf(request.quantity())));
+        var reserve=notional.add(policy.fee(notional));
+        accounting.prepare(user);
+        if(user.getVirtualBalance()==null||user.getVirtualBalance().compareTo(reserve)<0)throw fail(HttpStatus.BAD_REQUEST,"Insufficient unreserved virtual cash.");
+        String id=UUID.randomUUID().toString();accounting.reserve(user,"PAPER_AMO",id,reserve,true);
+        db.update("INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,fee_rate,fee_cap,policy_version,session_version,session_open,session_close,reserved_cash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'QUEUED',?,?)",
+                id,user.getId(),request.requestId(),request.payloadSha256(),request.stockId(),request.instrumentKey(),request.quantity(),request.limitPrice(),rate,cap,policy.version(),session.version(),Timestamp.from(session.window().open()),Timestamp.from(session.window().close()),reserve,Timestamp.from(now),Timestamp.from(now));
+        return new View(id,request.requestId(),"QUEUED",reserve);
+    }
+    public View cancel(String email,String id){
+        var user=lock(email);
+        var rows=db.queryForList("SELECT * FROM paper_amo_queue WHERE id=? AND user_id=? FOR UPDATE",id,user.getId());
+        if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");
+        var row=rows.getFirst();if(!"QUEUED".equals(row.get("status")))return view(row);
+        accounting.prepare(user);accounting.release(user,"PAPER_AMO",id,(BigDecimal)row.get("reserved_cash"),"CANCEL");
+        db.update("UPDATE paper_amo_queue SET status='CANCELLED',reserved_cash=0,updated_at=? WHERE id=? AND user_id=? AND status='QUEUED'",Timestamp.from(clock.instant()),id,user.getId());
+        return new View(id,(String)row.get("request_id"),"CANCELLED",new BigDecimal("0.00"));
+    }
+}

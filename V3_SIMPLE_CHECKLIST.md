@@ -1,6 +1,6 @@
 # V3 work checklist - simple words
 
-Current checkpoint (29 November 2026): typed offline research requests and next-bar execution candidates pass 35 selected tests. Gaps cancel intents and end-of-data signals stay unfilled; candidates do not execute trades. Next: separate simulated cash/holdings ledger and accounting checks. Trusted datasets, complete backtesting and live AI remain unfinished. No live AI model is connected.
+Current checkpoint (29 November 2026): core report rows now explain pending credits, reservations, transfers and delivery metadata in simple words. All 79 frontend tests, lint and build passed. Browser acceptance and the remaining core V3 backlog are unfinished. Further Quant and AI implementation is held for your learning; existing foundations stay preserved. No live AI model is connected.
 
 Updated: 29 November 2026.
 
@@ -18,25 +18,27 @@ A checked item does not mean the whole feature is ready for public use. These ar
 
 ## **Road from the next task to deployment checks**
 
+Priority updated 29 November: finish the non-Quant/non-AI core backlog first. Further Quant and AI implementation is held for your learning; existing foundations stay preserved. The separate resume gate is in DEPLOYMENT_CHECKLIST.md.
+
 Work in this order. A checked task means that specific work passed its checks; it does not mean the whole app is ready. Requests needing your involvement stay only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md).
 
 ### **1. Finish earlier core work first**
 
-- [~] Local reply validation, safe errors and consent clearing now pass automated checks. Finish the helper?s remaining application and rendered interaction checks.
+- [~] Local-helper code checks passed; remaining AI-helper work is held. Continue non-AI core reporting and the core backlog below first.
 - [~] Finish report-screen and JSON-download checks in a real browser. Code and protocol checks pass; visual and actual file-saving checks are still pending.
 - [ ] Finish the supported reporting scope. Keep incomplete history and unsupported whole-account totals clearly unavailable.
 - [ ] Complete the other core features included in the release, with financial tests. The existing orders/baskets/alerts/products backlog below stays tracked until completed or explicitly moved to a later release.
 
-### **2. AI ? basic portfolio assistant**
+### **2. AI ? on hold for learning**
 
 - [~] Finish the safe local preview and its application checks. It currently answers three fixed equity questions without a live model.
 - [ ] Add a controlled live-model adapter with timeouts, response limits and safe failure handling. Keep the local/mock mode usable.
 - [ ] Let the model read only permitted portfolio tools and explain their evidence. Never pass credentials or let the model select another account.
 - [ ] Test inaccurate answers, private-data leaks, malicious instructions and service failures before enabling live AI through the separate deployment process.
 
-Basic portfolio AI does not need Quant. Its local implementation can progress independently; live activation is a separate gate.
+Basic portfolio AI technically does not need Quant, but all further AI implementation is currently held by your learning/core-first instruction.
 
-### **3. QUANT ? reliable research engine**
+### **3. QUANT ? on hold for learning**
 
 - [~] Finish reviewing the existing code and research-data boundaries. Offline candle/SMA/import checks already pass; the complete repository review is not finished.
 - [~] Prepare trusted historical datasets with source versions, timezones, trading sessions and adjustment rules. Offline import/session/observation-time checks pass; trusted data access and calendar/adjustment/publication evidence remain unfinished.
@@ -129,7 +131,7 @@ Basic portfolio AI does not need Quant. Its local implementation can progress in
 
 ## Working on now
 
-Priority clarified 28 November: finish the earlier core/helper delivery work before further Quant expansion. Bounded JSON downloads now pass protocol tests; actual browser saving/rendered acceptance remains pending. Local-helper response guards now pass automated checks; next review remaining application/privacy/accessibility gaps. Basic portfolio AI can use existing portfolio readers without waiting for Quant.
+Historical priority (28 November; superseded by the current core-only hold): finish the earlier core/helper delivery work before further Quant expansion. Bounded JSON downloads now pass protocol tests; actual browser saving/rendered acceptance remains pending. Local-helper response guards now pass automated checks; next review remaining application/privacy/accessibility gaps. Basic portfolio AI can use existing portfolio readers without waiting for Quant.
 
 The completed database-cost review had **4 check groups**, not a fixed number of individual tests:
 
@@ -143,7 +145,7 @@ The completed database-cost review had **4 check groups**, not a fixed number of
 These database-cost groups passed within their tested scope; they are not unfinished prerequisites or a requirement to finish all V3 features before live AI. Live-AI setup follows its separate process in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md); no setup is needed now.
 
 - [~] **Main development task: complete the money-report checks.** The saved-money, interest, same-day trade and duplicate-record readers are built and tested. The date-range reader now includes funding-source checks; its new integration passes local and MySQL checks. Unknown refund destinations stay unknown. Date-range charge grouping now also passes local and MySQL checks. The bounded journal API/page are now implemented and protocol-tested. Rendered page/download acceptance and wider complete-account reports remain unfinished; JSON download code and protocol tests now pass; unsupported totals stay unavailable. Technical references: CORE-05-B2/C1/C2.
-- [~] **Portfolio helper: partly complete.** Its local screen and equity explanations are built. Checks inside the full application, broader keyboard/accessibility checks and real-device checks remain. Work on wider AI abilities comes later.
+- [~] **Portfolio helper: held for learning.** Its local screen and equity explanations are built. Checks inside the full application, broader keyboard/accessibility checks and real-device checks remain. Work on wider AI abilities comes later.
 
 This checklist tracks the work as it progresses. Unchecked items remain unfinished even when related smaller parts have passed tests.
 

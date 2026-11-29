@@ -1,5 +1,7 @@
 # InvestSmart Quant Engine — unified working plan
 
+**On hold by user instruction (29 November 2026):** complete remaining non-Quant/non-AI core V3 work first while the user catches up with learning. Existing implementation evidence remains valid within its tested scope; no new Quant/AI implementation until the canonical resume gate is satisfied. See DEPLOYMENT_CHECKLIST.md.
+
 2026-11-28. User-authorized expansion; paper simulation only. This extends the existing core/AI roadmap rather than replacing completed work. Architecture is provisional while detailed repository review continues.
 
 ## Repository findings and audit limits

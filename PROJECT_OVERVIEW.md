@@ -1,6 +1,6 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (29 November 2026): typed offline research requests and next-bar execution candidates pass 35 selected tests. Gaps cancel intents and end-of-data signals stay unfilled; candidates do not execute trades. Next: separate simulated cash/holdings ledger and accounting checks. Trusted datasets, complete backtesting and live AI remain unfinished. No live AI model is connected.
+Current checkpoint (29 November 2026): core report rows now explain pending credits, reservations, transfers and delivery metadata in simple words. All 79 frontend tests, lint and build passed. Browser acceptance and the remaining core V3 backlog are unfinished. Further Quant and AI implementation is held for your learning; existing foundations stay preserved. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

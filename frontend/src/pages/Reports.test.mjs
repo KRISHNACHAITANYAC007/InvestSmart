@@ -11,3 +11,12 @@ test('report result markup preserves unknown/zero, hides unknown actions and pag
         const empty=renderToStaticMarkup(React.createElement(ReportResults,{report:{...report,rows:[]},mode:'direct',page:0}));assert.ok(empty.includes('No saved journal rows'));assert.ok(empty.includes('does not certify complete history'));
 
 });
+
+test('record meanings distinguish pending, reserved and metadata amounts without exposing unknown statuses',()=>{
+    const report={fromInclusive:'2026-11-25T05:00:00Z',toExclusive:'2026-11-26T05:00:00Z',coverage:{initialized:true},limits:{},directChanges:[],groupedChanges:[],
+        rows:['PENDING_CREDIT','RESERVATION','SETTLEMENT_TRANSFER','DELIVERY_METADATA','private-status-marker'].map((interpretationStatus,i)=>({ordinal:i+1,occurredAt:'2026-11-25T05:00:00Z',action:'UNKNOWN',amount:i===4?null:'10.00',interpretationStatus}))};
+    const html=renderToStaticMarkup(React.createElement(ReportResults,{report,mode:'direct',page:0}));
+    for(const text of ['Record meaning','not settled cash','not spending','not new income','not a cash movement','no cash meaning established','Unavailable'])assert.ok(html.includes(text));
+    assert.ok(!html.includes('private-status-marker'));
+    assert.ok(html.includes('not profit'));
+});

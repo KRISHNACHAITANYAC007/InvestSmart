@@ -124,3 +124,7 @@ Every future task must update this file when it discovers a required user action
 ## 2026-11-27 authorized source upload boundary
 
 User explicitly requested GitHub upload. Reviewed source was uploaded to a progress branch with credential-bearing HTTP scratch removed from tracking (local file preserved) and local agent/runtime/build files excluded. This completes source backup only. Existing SEC-03 credential/history remediation, release/staging/provider/device requirements and deployment pause remain open; no production launch, capacity-runner dispatch, credential rotation or history rewrite was authorized or performed.
+
+## Learning catch-up / Quant-AI resume gate - 2026-11-29
+
+User requests completion of remaining non-Quant/non-AI core V3 work before further Quant/AI implementation, to catch up with learning. After evidencing core completion, notify with **alert**, explain what is ready and obtain the user?s readiness to resume Quant/AI. Do not automatically resume, mark learner topics Completed, silently defer core features or interpret generic core continuation as cancellation of this gate. Existing Quant/AI source is preserved; this is not deployment authorization.

@@ -1,5 +1,25 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-29 core report explanations verified / Quant-AI hold retained
+
+- [x] User explicitly requests core completion before further Quant/AI work for learning catch-up; canonical resume gate recorded in DEPLOYMENT_CHECKLIST.md. Do not resume automatically on generic core continuation; existing foundations/learning history preserved, no topic marked Completed. Core-only queue now governs older research-ledger next actions.
+- [x] Core report fixed Record meaning labels implemented;79frontend tests/0failures/skips and npm.cmd run lint/build returned0. Commands from frontend: node --test src/api/*.test.mjs src/auth/*.test.mjs src/pages/Reports.test.mjs; npm.cmd run lint; npm.cmd run build. Logs target/report-meaning-tests.log, target/report-meaning-lint.log, target/report-meaning-build.log. New markup test proves pending/reserved/transfer/metadata meaning and unknown status suppression; no backend calculations/API/schema/auth changes, no backend rerun.
+- [~] Still no rendered/browser/device acceptance. Next core unit: review remaining supported reporting integration and complete-account unavailability against CORE05_REPORTING_SEMANTICS.md; then core order/alert/product backlog in dependency order. Do not fabricate history/totals or silently defer core features. Approved browser-control dependency remains canonical; no denied-channel retry. No Quant/AI feature expansion, model/provider call or deployment. Review/save source checkpoint on existing progress branch; root generated cache excluded.
+
+
+## 2026-11-29 core report row explanations written
+
+- [~] Added fixed plain-language Record meaning column for approved public journal interpretation statuses. Distinguishes pending vs settled, reservations vs spending, transfers vs income and metadata vs cash. Unknown status uses fixed unavailable text; no raw unknown code reflected or calculations/API/schema/auth changes. One new static markup case written; browser acceptance not claimed.
+- [ ] Next frontend node --test src/api/*.test.mjs src/auth/*.test.mjs src/pages/Reports.test.mjs, npm.cmd run lint/build. Record actual results and keep Quant/AI expansion held under user steering. No new owner action; prior browser dependency remains canonical.
+
+
+## 2026-11-29 owner holds further Quant/AI expansion for learning
+
+- [x] User explicitly requests remaining non-Quant/non-AI core work first so they can catch up with Quant/AI learning. Preserve existing tested foundations and source5400194; stop new Quant/AI implementation, including research ledger and local-helper expansion. Completion is not implied by hold. All remaining core V3 backlog stays tracked; do not silently defer products or call browser gates passed.
+- [~] Return to core reporting, first unblocked usability unit: explain public journal interpretation statuses with fixed plain text, preserving unknown amounts and no complete-account totals. API/schema/auth/calculations unchanged. Earlier browser permission restriction remains; no retry/bypass. After core reporting, continue core order/alert/product work and financial/security/recovery checks in dependency order.
+- [ ] Update ordered checklist/overview/Quant status/AI learning log and canonical learning-resume gate. No new tests run yet for this steering unit. New code verification follows separately; all personal learning statuses unchanged. Owner dependencies only in DEPLOYMENT_CHECKLIST.md.
+
+
 ## 2026-11-29 typed request / candidate timing verified
 
 - [x] OfflineResearchRequest + NextBarExecutionPlan implemented;5new cases passed within35selected tests,0failures/errors/skips. Command .\mvnw.cmd -q -Dtest=NextBarExecutionPlanTests,ResearchExecutionSettingsTests,MovingAverageCrossoverSignalsTests,RelativeStrengthIndexTests,ExponentialMovingAverageTests,SimpleMovingAverageTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0. Log target/quant-nextbar-tests.log; fresh XML target/quant-nextbar-verification.json. Prior153selected regression evidence remains historical/separate; no frontend changes or rerun.

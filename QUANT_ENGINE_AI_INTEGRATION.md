@@ -1,5 +1,7 @@
 # AI and Quant integration
 
+**On hold by user instruction (29 November 2026):** complete remaining non-Quant/non-AI core V3 work first while the user catches up with learning. Existing implementation evidence remains valid within its tested scope; no new Quant/AI implementation until the canonical resume gate is satisfied. See DEPLOYMENT_CHECKLIST.md.
+
 No live AI model is connected. Existing local mock/read-only portfolio foundations remain intact. New user authorization permits reasonable future implementation decisions; it does not enable a provider, credentials, paid usage or persistent automated paper trading.
 
 Planned bounded tools: validateStrategy(config), submitBacktest(config,datasetId), getBacktestStatus(jobId), getBacktestResult(jobId), explainSignal(resultId,tradeOrdinal). These are proposals, **not registered/executable tools**. Server-owned identity checks apply to dataset/job/result access; never accept model userId/email. Existing ToolRegistry validates only a bounded string argument map; extend with typed nested-schema validation and authorization rather than pretending that map is a complete strategy validator.

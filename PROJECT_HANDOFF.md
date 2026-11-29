@@ -1,5 +1,26 @@
 # InvestSmart Project Handoff
 
+## 2026-11-29 AMO mixed funding and money races verified
+
+- [x] User confirms scratch accounts are dummy; recorded as owner evidence without identifiers/secrets, not global reuse/history/production-key clearance. Independent core development continues; Quant/AI learning hold unchanged.
+- [x] Four added actual H2/JPA/accounting scenarios pass: settled100/reusable700/restricted200 fixture rejects a900.27debit, reserves500.15 only from eligible sources and restores original buckets exactly on repeated cancel; inactive/listing/session failures create no settlement account/queue; cancel-vs-replay retains one reservation/release; AMO-vs-wallet withdrawal allows only one competing spend and preserves cash/reservation conservation.
+- [x] .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,PaperTradingTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0:32tests/0failures/errors/skips (9AMO service,22paper,1wallet concurrency). Log target/amo-funding-races-corrected.log; fresh XML target/amo-funding-races-verification.json. Initial fixture compilation failed on wrong wallet argument type and was corrected to existing WalletRequest DTO; initial log preserved. No production source/schema/API change or financial assertions removed.
+- [~] Next internal expiry handling and cancel/expiry races, MySQL coverage for new funding cases, production-style pool recovery, trusted session/eligibility adapter and AMO reporting provenance before any endpoint/worker. Current proof is selected H2 scenarios, not blanket financial/security/production acceptance; no frontend rerun. Earlier core/browser/device gates remain open. Canonical owner dependencies only; no new owner action now. Review/save unit to existing GitHub progress branch excluding cache/secrets.
+
+
+## 2026-11-29 wallet race fixture request corrected
+
+- [~] First run stopped at test compilation: withdrawal service expects WalletRequest DTO, not raw BigDecimal. Corrected fixture to use existing DTO boundary; production unchanged. Initial log target/amo-funding-races-tests.log retained, no tests accepted from that attempt.
+- [ ] Repeat same selected cases and record actual outcomes before upload.
+
+
+## 2026-11-29 owner dummy-account confirmation / further core checks written
+
+- [x] User confirms all scratch accounts are dummy and authorizes continuing. Record without account identities/passwords; no old credentials tested or reset. This narrows account context, not proof of no external reuse/history/production-key issues. Canonical SEC-03 remains scoped; no repeated owner interruption for independent core work.
+- [~] Added4real-accounting H2 cases: settled/reusable/restricted funding and exact restoration, inactive/listing/session rejection without initialization, cancel-vs-replay and wallet-withdrawal-vs-reservation races. No production changes or AMO activation.
+- [ ] Next .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,PaperTradingTests,WalletConcurrencyTests test; pending. Quant/AI hold preserved; existing owner dependencies canonical only.
+
+
 ## 2026-11-29 owner clarification about scratch accounts
 
 - [x] Owner states that no account referenced in test.http exists in the current main installation and current accounts were newly created. Record as owner attestation about that installation, not independent database verification or proof of inactivity elsewhere. No account identities/credentials stored, no login/DB/HTTP action performed.

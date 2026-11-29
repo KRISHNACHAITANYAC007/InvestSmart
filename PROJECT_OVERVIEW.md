@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (29 November 2026): the enabled isolated MySQL service test now verifies competing retries, restart, restored-queue replay and cancellation without duplicate reservation/return. One MySQL test passed; five H2 service cases passed separately. Production pool recovery, mixed funding and more races remain open. AMO API/worker stay disabled; Quant/AI implementation stays held. No live AI model is connected.
+Current checkpoint (29 November 2026): after-market mixed-funding restoration and wallet/cancellation races passed 32 selected tests. Restricted credit cannot fund the tested order, cancellation restores eligible buckets, and competing spends do not both succeed. AMO remains internal-only. Next: expiry handling and additional recovery/provenance checks. Further Quant/AI implementation remains held. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

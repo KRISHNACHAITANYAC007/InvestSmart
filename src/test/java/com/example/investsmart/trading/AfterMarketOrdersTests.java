@@ -27,6 +27,10 @@ class AfterMarketOrdersTests {
     }
     @Autowired AfterMarketOrders service;@Autowired Windows windows;@Autowired UserRepository users;
     @Autowired StockRepository stocks;@Autowired JdbcTemplate db;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+    @Autowired com.example.investsmart.settlement.SettlementAccounting accounting;
+    @Autowired com.example.investsmart.settlement.SettlementFunds funds;
+    @Autowired com.example.investsmart.service.WalletService wallet;
     User user,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setEmailVerified(true);u.setRole("USER");u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
     @BeforeEach void setup(){user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
@@ -69,6 +73,66 @@ class AfterMarketOrdersTests {
         try{var gate=new java.util.concurrent.CyclicBarrier(2);java.util.concurrent.Callable<AfterMarketOrders.View> call=()->{gate.await(5,java.util.concurrent.TimeUnit.SECONDS);return service.submit(user.getEmail(),input);};
             var a=pool.submit(call);var b=pool.submit(call);assertEquals(a.get(20,java.util.concurrent.TimeUnit.SECONDS),b.get(20,java.util.concurrent.TimeUnit.SECONDS));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_amo_queue WHERE user_id=?",Integer.class,user.getId()));assertEquals(new BigDecimal("8999.70"),cash());
+        }finally{pool.shutdownNow();}
+    }
+    com.example.investsmart.settlement.SettlementFunds.Balances balances(){
+        return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(tx->{users.findByEmailForUpdate(user.getEmail()).orElseThrow();return funds.balances(user.getId());});
+    }
+    @Test void mixedFundingRestoresOriginalBucketsAndRestrictedCreditCannotFundOrders(){
+        user.setVirtualBalance(new BigDecimal("100"));users.saveAndFlush(user);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->{
+            var locked=users.findByEmailForUpdate(user.getEmail()).orElseThrow();accounting.prepare(locked);
+            accounting.pending(locked,"reusable-fixture","NSE","EQUITY",LocalDate.of(2026,11,30),new BigDecimal("700"),false);
+            accounting.pending(locked,"restricted-fixture","NSE","EQUITY",LocalDate.of(2026,11,30),new BigDecimal("200"),true);
+        });
+        var before=balances();assertEquals(new BigDecimal("800.00"),before.purchasable());assertEquals(new BigDecimal("200.00"),before.restricted());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),9)));
+        assertEquals(before,balances());
+        var order=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),5));var reserved=balances();
+        assertEquals(new BigDecimal("500.15"),reserved.reserved());assertEquals(new BigDecimal("0.00"),reserved.settled());
+        assertEquals(new BigDecimal("299.85"),reserved.reusable());assertEquals(new BigDecimal("200.00"),reserved.restricted());
+        service.cancel(user.getEmail(),order.id());assertEquals(before,balances());
+        service.cancel(user.getEmail(),order.id());assertEquals(before,balances());
+    }
+    @Test void inactiveIdentityMismatchAndInvalidSessionCannotInitializeFunds(){
+        var invalid=new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),"NSE_EQ|DIFFERENT",1,new BigDecimal("100"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),invalid));
+        windows.value=Optional.of(new AfterMarketOrders.Session("BSE","fixture",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(60),NOW.plusSeconds(120))));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
+        windows.value=Optional.of(new AfterMarketOrders.Session("NSE","fixture",new AfterMarketDispatchPolicy.Window(NOW,NOW.plusSeconds(60))));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
+        setupWindow();user.setAccountStatus("SUSPENDED");users.saveAndFlush(user);
+        assertThrows(RuntimeException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_amo_queue WHERE user_id=?",Integer.class,user.getId()));
+    }
+    @Test void cancelRacingWithReplayCannotCreateANewReservation()throws Exception{
+        var input=request(UUID.randomUUID().toString(),10);var first=service.submit(user.getEmail(),input);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);var gate=new java.util.concurrent.CyclicBarrier(2);
+        try{
+            var cancel=pool.submit(()->{gate.await(5,java.util.concurrent.TimeUnit.SECONDS);return service.cancel(user.getEmail(),first.id());});
+            var replay=pool.submit(()->{gate.await(5,java.util.concurrent.TimeUnit.SECONDS);return service.submit(user.getEmail(),input);});
+            assertEquals("CANCELLED",cancel.get(20,java.util.concurrent.TimeUnit.SECONDS).status());
+            assertEquals(first.id(),replay.get(20,java.util.concurrent.TimeUnit.SECONDS).id());
+            assertEquals(new BigDecimal("10000.00"),cash());assertEquals(new BigDecimal("0.00"),balances().reserved());
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,user.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,user.getId()));
+        }finally{pool.shutdownNow();}
+    }
+    boolean attempt(Runnable operation){try{operation.run();return true;}catch(RuntimeException rejected){
+        assertTrue(rejected instanceof org.springframework.web.server.ResponseStatusException||rejected instanceof com.example.investsmart.exception.BadRequestException);return false;}}
+    @Test void walletWithdrawalAndSubmissionCannotSpendTheSameCash()throws Exception{
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);var gate=new java.util.concurrent.CyclicBarrier(2);
+        var input=request(UUID.randomUUID().toString(),90);
+        var withdrawal=new com.example.investsmart.dto.WalletRequest();withdrawal.setAmount(new BigDecimal("5000"));
+        try{
+            var buy=pool.submit(()->{gate.await(5,java.util.concurrent.TimeUnit.SECONDS);return attempt(()->service.submit(user.getEmail(),input));});
+            var withdraw=pool.submit(()->{gate.await(5,java.util.concurrent.TimeUnit.SECONDS);return attempt(()->wallet.withdraw(user.getEmail(),withdrawal));});
+            boolean bought=buy.get(20,java.util.concurrent.TimeUnit.SECONDS),withdrawn=withdraw.get(20,java.util.concurrent.TimeUnit.SECONDS);
+            assertNotEquals(bought,withdrawn);var result=balances();
+            assertEquals(new BigDecimal(withdrawn?"5000.00":"10000.00"),result.settled().add(result.reserved()));
+            if(bought){String id=db.queryForObject("SELECT id FROM paper_amo_queue WHERE user_id=?",String.class,user.getId());service.cancel(user.getEmail(),id);}
+            assertEquals(new BigDecimal(withdrawn?"5000.00":"10000.00"),cash());
         }finally{pool.shutdownNow();}
     }
 }

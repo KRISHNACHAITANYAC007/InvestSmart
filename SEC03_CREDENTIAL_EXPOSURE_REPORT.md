@@ -37,3 +37,7 @@ SEC-03 cannot close until the credential owner privately confirms affected-accou
 Precise personal actions and safe completion format are maintained **only in DEPLOYMENT_CHECKLIST.md, manual step 2 (SEC-03)**. Credential changes can sign out accounts or interrupt integrations and require separate approval; this investigation does not authorize them. Do not rotate the application encryption key as an incident shortcut: retained factors and encrypted mail depend on it. There is no evidence here requiring blanket rotation of every provider key or signing/encryption key.
 
 Do not proceed to benchmark or hosting setup until this review's unresolved private confirmations are addressed, in accordance with the user's sequencing instruction.
+
+## Current-file attribution clarification - 2026-11-29
+
+User-requested in-memory inspection of current local HTTP scratch finds20password fields representing2values, all in loopback InvestSmart requests, with7distinct identity strings (6email-shaped/1not). No identities/values/payloads stored in this report. Request strings do not establish account existence/activity. An email field in an InvestSmart request is an application login identifier, not proof of an email-provider credential. No login/HTTP request submitted, live credential/state checked or external reuse verified. Historical scope not rescanned; SEC-03 remains open under canonical owner steps.

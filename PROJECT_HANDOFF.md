@@ -1,5 +1,11 @@
 # InvestSmart Project Handoff
 
+## 2026-11-29 private scratch attribution clarified
+
+- [x] At user's request, inspected only current local test.http in memory; printed no credential values/account identities/token data and sent no HTTP/login requests.20password fields/2distinct values, all in loopback InvestSmart request contexts.7distinct identity strings occur,6email-shaped/1non-email-shaped; these are request strings, not proof of7existing/active accounts. Some intentionally invalid test entries may exist. No signature/account-state/external reuse verification.
+- [~] SEC-03 remains open. Local request email identifies an InvestSmart account, not an email-provider password. Owner only needs private remediation/status/reuse confirmation and existing sharing review; no blind external password testing. Existing canonical actions remain, not removed or closed. User reports browser access enabled; actual verification still pending. No application tests or code changes for this read-only attribution/documentation unit; core next work unchanged and Quant/AI held.
+
+
 ## 2026-11-29 MySQL service retry/restart/restore case verified
 
 - [x] Final V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests test through cmd.exe returned Maven exit0:1enabled MySQL test/0failures/errors/skips. Log target/amo-service-mysql-readiness.log. Fresh XML target/amo-service-recovery-verification.json also records5H2 service cases passed in the earlier combined run; do not claim one green6test command. Earlier compile/import, post-restart pool-target and initial readiness failures/logs preserved, not counted as passes.

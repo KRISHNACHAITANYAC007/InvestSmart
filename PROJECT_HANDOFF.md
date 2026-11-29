@@ -1,5 +1,19 @@
 # InvestSmart Project Handoff
 
+## 2026-11-29 CORE-02 dispatch policy verified
+
+- [x] AfterMarketDispatchPolicy6cases pass within33selected tests,0failures/errors/skips. .\mvnw.cmd -q -Dtest=AfterMarketDispatchPolicyTests,NseMarketSessionServiceTests,OrderServiceMarketSessionTests,PaperTradingTests test through cmd.exe returned Maven exit0. Log target/amo-dispatch-tests.log; fresh XML target/amo-dispatch-verification.json (6policy,3live-session,2legacy-order-session,22paper-trading). No frontend/backend financial writer changed; earlier80frontend tests/lint/build evidence separate, not rerun.
+- [x] Reviewed existing prepare/quote/request/reserve/expiry/session/shared-lock paths; CORE02_AMO_DESIGN.md records reuse, explicit initial bounded proposal, persistent ownership/idempotency, atomic reserve/fill/release, lock order, cancel/expiry races and restart/restore acceptance. No queue/API/worker/schema/cash writes implemented. Dispatch requires supplied window/live-open/fresh quote and only requests locked revalidation; it does not certify calendar authenticity or fill eligibility.
+- [~] CORE-02-A remains partial: next concrete managed queue schema/fresh-runtime parity and owned submit/cancel repository design using existing accounting. Real session adapter and opening execution/UI remain later; no automatic activation. Earlier reporting/browser/device gates remain open. Quant/AI hold and learning history preserved. No new personal action required; canonical dependencies only DEPLOYMENT_CHECKLIST.md. Review/save verified unit to GitHub progress branch.
+
+
+## 2026-11-29 CORE-02 AMO source review / dispatch policy written
+
+- [x] Reviewed PaperTrading prepare/submit/request-id/reservation/expiry and shared-lock OrderService/session/trigger boundaries. Existing conditional orders are not AMO; roadmap ID is CORE-02 (earlier CORE-01 shorthand corrected). Do not bypass existing quote/session/accounting or reuse expired DAY tickets as queues.
+- [~] Added isolated AfterMarketDispatchPolicy and6synthetic boundary tests: terminal no-action, missing reviewed window, pre-open wait, half-open close expiry intent, live unknown/closed and quote60second/future5second checks. Eligible output is REVALIDATE_UNDER_USER_LOCK, not permission/fill. No worker/API/schema/reservations or calendar activation; supplied Window is not authenticated by this pure class.
+- [ ] Next .\mvnw.cmd -q -Dtest=AfterMarketDispatchPolicyTests,NseMarketSessionServiceTests,OrderServiceMarketSessionTests,PaperTradingTests test; pending. Document persistent lifecycle/deduplication/cancel/restart requirements before wiring actual AMO. Quant/AI hold retained; owner dependencies canonical only.
+
+
 ## 2026-11-29 core report evidence notes verified
 
 - [x] Collapsible fixed-text evidence notes added for selected direct OR grouped cash summaries and unavailable account scopes. Existing public reason codes now have plain-language explanations; unknown codes use one deduplicated generic fallback. No unknown string reflection, total calculation or API/backend/schema/auth change. Static markup covers scope/limits/refund/history reasons, generic fallback and semantic details/summary.

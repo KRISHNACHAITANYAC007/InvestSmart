@@ -1,6 +1,6 @@
 # V3 work checklist - simple words
 
-Current checkpoint (29 November 2026): core reports now explain summary scope and unavailable figures using fixed plain-language evidence notes. All 80 frontend tests, lint/build and preserved synthetic API compatibility passed. Actual browser/device checks and complete-account history remain unresolved. Next: review core orders-outside-market-hours requirements. Further Quant and AI work stays held for your learning. No live AI model is connected.
+Current checkpoint (29 November 2026): first after-market dispatch policy passed 33 selected tests, including existing order/session checks. It waits for supplied session/open-status/fresh-price evidence and requests final revalidation; it never fills orders. Persistent queue, reservations, worker and UI remain unfinished. Next: managed queue schema and owned submit/cancel design. Further Quant/AI work stays held for your learning. No live AI model is connected.
 
 Updated: 29 November 2026.
 
@@ -170,7 +170,7 @@ This checklist tracks the work as it progresses. Unchecked items remain unfinish
 
 These describe the remaining V3 additions; some older, simpler features already exist. This list is not a promise that every item is starting now.
 
-- [ ] **Orders outside market hours:** save a paper order and check it again when the market opens.
+- [~] **Orders outside market hours:** dispatch checks and design are tested/documented. Persistent queue, money reservations, opening worker and screens still need building.
 - [ ] **Order baskets:** prepare several paper orders together and clearly show which ones succeed or fail.
 - [ ] **Price alerts and order-book information:** notify users about chosen prices and show available buy/sell levels when permitted data exists.
 - [ ] **Futures practice:** simulate contracts with their required funds, daily gains/losses and expiry rules.

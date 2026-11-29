@@ -1,6 +1,6 @@
 # InvestSmart — simple project overview
 
-Current checkpoint (29 November 2026): core reports now explain summary scope and unavailable figures using fixed plain-language evidence notes. All 80 frontend tests, lint/build and preserved synthetic API compatibility passed. Actual browser/device checks and complete-account history remain unresolved. Next: review core orders-outside-market-hours requirements. Further Quant and AI work stays held for your learning. No live AI model is connected.
+Current checkpoint (29 November 2026): first after-market dispatch policy passed 33 selected tests, including existing order/session checks. It waits for supplied session/open-status/fresh-price evidence and requests final revalidation; it never fills orders. Persistent queue, reservations, worker and UI remain unfinished. Next: managed queue schema and owned submit/cancel design. Further Quant/AI work stays held for your learning. No live AI model is connected.
 
 Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

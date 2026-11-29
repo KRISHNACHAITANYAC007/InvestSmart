@@ -1,0 +1,31 @@
+# CORE-02 after-market paper orders - incremental design
+
+2026-11-29. Implementation evidence is in PROJECT_HANDOFF.md. Financial execution stays paper-only. This document does not enable a queue, worker, endpoint or calendar.
+
+## Existing code and reuse
+
+PaperTrading already owns conditional tickets, reserve/release accounting and request IDs, but DAY expiry and current quote preparation do not implement AMO. OrderService uses findByEmailForUpdate and existing accounting; retain that shared user-lock convention for money writes. NseMarketSessionService checks current provider status. ReviewedCalendar/SettlementCalendar date flags do not establish an authoritative intraday opening window. PaperTriggerTransaction commits trigger observations independently; do not copy that separate-commit pattern for financial fill/journal/state transitions.
+
+## First persistent slice - proposed, not implemented
+
+Start with single-leg CASH equity LIMIT BUY only, explicit limit and bounded quantity, DAY in a specifically reviewed next-session window. This keeps initial funding bounded without assuming a future market price; SELL/MIS/options/brackets/market AMO remain later extensions, not silently enabled. Require current listing eligibility, account status, reviewed session version/window and explicit fee-policy snapshot at submission. If required inputs are absent, submission stays unavailable rather than guessing a trading day or reserving indefinitely.
+
+Reserve the declared limit-price budget plus the disclosed bounded fee through existing settlement accounting under the shared user lock. Do not debit a second wallet or reuse a quote preview as execution permission. Cancellation/expiry releases exactly the outstanding reservation once. No existing account, holding, journal or trade is rewritten.
+
+## Current dispatch-only implementation
+
+AfterMarketDispatchPolicy is pure and unregistered. QUEUED can wait for reviewed window, scheduled open, live status, market open or fresh quote. Quotes older than60seconds or more than5seconds in the future fail unavailable, matching the existing paper execution convention. Supplied windows are half-open and at most24hours; their authenticity/market/segment binding must come from a trusted adapter in the future. No weekday/holiday guess is permitted. At window close output EXPIRE_UNDER_USER_LOCK; eligible output REVALIDATE_UNDER_USER_LOCK. Neither performs an action. CANCELLED/FILLED/REJECTED/EXPIRED remain terminal.
+
+## Persistence and API requirements - future
+
+Use owned immutable request payload + fingerprint, unique(user_id,request_id), explicit lifecycle/version/window/policy/reservation/execution references, created/updated timestamps and bounded failure reasons. Same request/same payload returns original outcome; same ID/different payload rejects conflict. Managed migration and matching fresh/runtime baselines are required before persistence. Owner identity is from authenticated server context, never request-selected user IDs.
+
+Submission/cancel/status APIs need DTO allowlists, bounded inputs/queries, session/active-user/CSRF controls, rate/resource limits, no-store financial responses and owned access tests. Worker scans bounded queue candidates, then rereads current state under user lock followed by queue lock. Cancellation/worker/expiry must use the same lock order. External provider data may be fetched before the money transaction, but revalidate its identity/freshness plus account/listing/session/limit/funds after lock acquisition. An earlier policy decision cannot authorize a later fill.
+
+Reservation spend, order/fill/journal records and terminal queue outcome must commit together. Stable source/idempotency references prevent duplicate fills after retry/restart. Do not persist a claimed success before financial commit, or release money on a stale snapshot. Provider failures keep a bounded waiting state until reviewed expiry; no fabricated opening quote or guaranteed execution. Full trading engine/accounting paths remain authoritative.
+
+## Acceptance still required
+
+Six pure dispatch boundary cases passed within33selected tests, Maven exit0; exact command/evidence in PROJECT_HANDOFF.md and target/amo-dispatch-verification.json. This certifies only the isolated policy and selected unchanged regressions. Persistent acceptance needs actual owned submit/cancel/retry/conflict tests, reservation conservation and competing money/unit writes, cancel-vs-fill and expiry races, restart after each transaction boundary, backup/restore/replay, managed/fresh/runtime schema parity and indexed bounded scans. UI must show queued/waiting/rejected/cancelled/expired/filled without false success and receive separate rendered/mobile acceptance. No AMO runtime integration is implemented by the dispatch policy.
+
+Owner actions remain exclusively in DEPLOYMENT_CHECKLIST.md. Quant/AI development remains held for learning. Public deployment remains paused.

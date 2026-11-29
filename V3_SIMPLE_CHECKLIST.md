@@ -1,10 +1,12 @@
 # V3 work checklist - simple words
 
-Current checkpoint (29 November 2026): core report rows now explain pending credits, reservations, transfers and delivery metadata in simple words. All 79 frontend tests, lint and build passed. Browser acceptance and the remaining core V3 backlog are unfinished. Further Quant and AI implementation is held for your learning; existing foundations stay preserved. No live AI model is connected.
+Current checkpoint (29 November 2026): core reports now explain summary scope and unavailable figures using fixed plain-language evidence notes. All 80 frontend tests, lint/build and preserved synthetic API compatibility passed. Actual browser/device checks and complete-account history remain unresolved. Next: review core orders-outside-market-hours requirements. Further Quant and AI work stays held for your learning. No live AI model is connected.
 
 Updated: 29 November 2026.
 
 **Where we are:** building better reports about your virtual money. A small portfolio helper also works in a local test preview. No real AI model is connected to that helper yet. V3 is unfinished and public launch is paused.
+
+GitHub: each completed, verified work unit is committed and pushed to the existing progress branch. Temporary edits, secrets and generated files are excluded; upload failures will be reported.
 
 Use this file to follow the work and choose what to focus on. [Project overview](PROJECT_OVERVIEW.md) is the short introduction. [Technical handoff](PROJECT_HANDOFF.md) holds the test results and detailed history.
 

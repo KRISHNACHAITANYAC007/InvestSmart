@@ -1,5 +1,19 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-29 core report evidence notes verified
+
+- [x] Collapsible fixed-text evidence notes added for selected direct OR grouped cash summaries and unavailable account scopes. Existing public reason codes now have plain-language explanations; unknown codes use one deduplicated generic fallback. No unknown string reflection, total calculation or API/backend/schema/auth change. Static markup covers scope/limits/refund/history reasons, generic fallback and semantic details/summary.
+- [x] Frontend node --test src/api/*.test.mjs src/auth/*.test.mjs src/pages/Reports.test.mjs returned0:80tests/0failures/skips; npm.cmd run lint/build returned0. Logs target/report-evidence-tests.log, target/report-evidence-lint.log, target/report-evidence-build.log. node scripts/check-report-ui-contract.mjs target/c1-ui-contract/owned.json target/c1-ui-contract/uninitialized.json passed (target/report-evidence-contract.json), using preserved synthetic HTTP fixtures, not a new backend run. Rendered browser/device acceptance still pending.
+- [~] Next independent core unit: inspect existing order/session/idempotency contracts and CORE-01 orders-outside-hours requirements before concrete AMO design; don't rebuild existing orders or weaken revalidation/accounting. Complete-report historical provenance and rendered gates remain unresolved. Further Quant/AI expansion stays held for learning. No new personal action required beyond existing canonical dependencies.
+- [x] User explicitly requests completed changes uploaded to GitHub each work unit. Review/save this verified unit on existing progress branch, exclude secrets/generated caches and report push failures; no promise of uploading unverified temporary edits. No deployment/main promotion implied. Owner dependencies remain only DEPLOYMENT_CHECKLIST.md.
+
+
+## 2026-11-29 core report evidence notes written
+
+- [~] Reviewed actual C1mapper/public eligibility reasons. Added fixed-text collapsible Report scope and evidence notes for only the selected direct/grouped summary plus unavailable account scopes. Explain missing/history/funding/limits/refund/scope evidence, deduplicate unknown generic fallback; never reflect unknown codes or add amounts. New static markup test written. No backend/auth/API/schema/financial changes or AI/Quant work.
+- [ ] Next frontend API/auth/report tests, lint/build and preserved C1JSON compatibility. Rendered checks remain pending under canonical permission restriction. User explicitly confirms ongoing GitHub upload preference: commit/push each completed verified work unit, excluding secrets/generated cache; report failures truthfully. No new owner action.
+
+
 ## 2026-11-29 core report explanations verified / Quant-AI hold retained
 
 - [x] User explicitly requests core completion before further Quant/AI work for learning catch-up; canonical resume gate recorded in DEPLOYMENT_CHECKLIST.md. Do not resume automatically on generic core continuation; existing foundations/learning history preserved, no topic marked Completed. Core-only queue now governs older research-ledger next actions.

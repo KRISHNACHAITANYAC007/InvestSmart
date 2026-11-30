@@ -102,6 +102,13 @@ class AfterMarketOrdersTests {
         assertEquals(new BigDecimal("10000.00"),cash());assertEquals(new BigDecimal("10000.00"),users.findById(other.getId()).orElseThrow().getVirtualBalance());
         assertEquals(3,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id IN (?,?) AND action='RELEASE'",Integer.class,user.getId(),other.getId()));
     }
+    @Test void enclosingTransactionCannotMergeExpiryBatchMoneyChanges(){
+        var order=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));windows.now=NOW.plusSeconds(100000);var before=balances();
+        assertThrows(IllegalStateException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).execute(tx->recovery.run(100,null)));
+        assertEquals(before,balances());assertEquals("QUEUED",db.queryForObject("SELECT status FROM paper_amo_queue WHERE id=?",String.class,order.id()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,user.getId()));
+        assertEquals(1,recovery.run(100,null).expired());assertEquals(new BigDecimal("10000.00"),cash());
+    }
     @Test void failedExpiryRollsBackOnlyItsOwnMoneyAndLaterPassRecovers(){
         var bad=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));
         service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));

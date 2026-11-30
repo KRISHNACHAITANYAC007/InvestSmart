@@ -26,11 +26,23 @@ class SettlementJournalMySqlTests {
     static boolean created;
 
     @BeforeAll static void start() throws Exception {
+        startWithPublication("127.0.0.1::3306");
+    }
+    /** Local test port only; a binding race fails the test rather than touching another listener. */
+    static void startStable()throws Exception{
+        String publication;
+        try(var socket=new java.net.ServerSocket()){
+            socket.bind(new java.net.InetSocketAddress(java.net.InetAddress.getByName("127.0.0.1"),0));
+            publication="127.0.0.1:"+socket.getLocalPort()+":3306";
+        }
+        startWithPublication(publication);
+    }
+    private static void startWithPublication(String publication)throws Exception{
         // Values are passed via environment and never printed or stored in source/logs.
         created=true;
         docker(Map.of("MYSQL_ROOT_PASSWORD",UUID.randomUUID().toString(),"MYSQL_PASSWORD",PASSWORD),null,
                 "run","--detach","--pull=never","--name",NAME,"--label","investsmart.scope=journal-synthetic",
-                "--publish","127.0.0.1::3306","--env","MYSQL_ROOT_PASSWORD","--env","MYSQL_PASSWORD",
+                "--publish",publication,"--env","MYSQL_ROOT_PASSWORD","--env","MYSQL_PASSWORD",
                 "--env","MYSQL_USER=journal_test","--env","MYSQL_DATABASE="+DATABASE,"mysql:8.4");
     }
 

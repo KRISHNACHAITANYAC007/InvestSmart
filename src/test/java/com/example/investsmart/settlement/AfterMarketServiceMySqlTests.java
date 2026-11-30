@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @ResourceLock("investsmart-journal-synthetic-lifecycle") @DirtiesContext
 class AfterMarketServiceMySqlTests {
     static final Instant NOW=Instant.parse("2026-11-29T05:00:00Z");
-    static volatile org.springframework.jdbc.datasource.DriverManagerDataSource currentSource;
+    static String databaseUrl;
     static class Time extends Clock {
         volatile Instant at=NOW;
         public ZoneId getZone(){return ZoneOffset.UTC;}
@@ -33,7 +33,7 @@ class AfterMarketServiceMySqlTests {
         public Instant instant(){return at;}
     }
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry)throws Exception{
-        SettlementJournalMySqlTests.start();var source=SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120));currentSource=source;
+        SettlementJournalMySqlTests.startStable();var source=SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120));databaseUrl=source.getUrl();
         registry.add("spring.datasource.url",source::getUrl);registry.add("spring.datasource.username",source::getUsername);
         registry.add("spring.datasource.password",source::getPassword);registry.add("spring.datasource.driver-class-name",()->"com.mysql.cj.jdbc.Driver");
         registry.add("spring.jpa.database-platform",()->"org.hibernate.dialect.MySQLDialect");
@@ -41,10 +41,6 @@ class AfterMarketServiceMySqlTests {
     @AfterAll static void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean @Primary Time amoTime(){return new Time();}
-        @Bean javax.sql.DataSource dataSource(){return new org.springframework.jdbc.datasource.AbstractDataSource(){
-            public java.sql.Connection getConnection()throws java.sql.SQLException{return currentSource.getConnection();}
-            public java.sql.Connection getConnection(String user,String password)throws java.sql.SQLException{return currentSource.getConnection(user,password);}
-        };}
         @Bean AfterMarketOrders orders(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting accounting,PaperPolicy policy,Time time){
             return new AfterMarketOrders(users,stocks,db,accounting,policy,time,exchange->Optional.of(new AfterMarketOrders.Session(exchange,"synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000)))));
         }
@@ -54,10 +50,12 @@ class AfterMarketServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired AfterMarketOrders service;@Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;
     @Autowired Time time;
+    @Autowired javax.sql.DataSource pooledSource;
     @Autowired SettlementFunds funds;@Autowired SettlementAccounting accounting;@Autowired SettlementCalendar calendar;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired JournalPeriodService periods;@Autowired com.example.investsmart.reports.JournalPeriodReportMapper reports;
-    @BeforeEach void resetTime(){time.at=NOW;}
+    @BeforeEach void resetTime(){time.at=NOW;assertEquals(databaseUrl,assertInstanceOf(com.zaxxer.hikari.HikariDataSource.class,pooledSource).getJdbcUrl());}
+    void awaitRestart()throws Exception{assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());}
     BigDecimal cash(long id){return db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,id);}
     SettlementFunds.Balances balances(long id){return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(tx->{users.findByIdForUpdate(id).orElseThrow();return funds.balances(id);});}
     @Test @Timeout(240) void settledCreditRefundSurvivesRestartAndRestoredQueuedSnapshot()throws Exception{
@@ -82,7 +80,7 @@ class AfterMarketServiceMySqlTests {
         tx.executeWithoutResult(status->{var locked=users.findByIdForUpdate(id).orElseThrow();for(String credit:obligations)assertTrue(funds.settle(id,credit));accounting.project(locked);});
         var settled=balances(id);assertEquals(new BigDecimal("499.85"),settled.settled());assertEquals(new BigDecimal("0.00"),settled.reusable());assertEquals(new BigDecimal("0.00"),settled.restricted());assertEquals(new BigDecimal("500.15"),settled.reserved());
         byte[] backup=SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),null,"exec","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysqldump","--user=journal_test","--single-transaction","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF",SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);
-        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);currentSource=SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120));
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);awaitRestart();
         assertEquals(settled,balances(id));assertEquals(order,service.submit(email,input));
         time.at=NOW.plusSeconds(100000);var recovery=new AfterMarketExpiryRecovery(db,service,time);
         assertEquals(new AfterMarketExpiryRecovery.Batch(1,1,0,0,0,null),recovery.run(100,null));
@@ -118,7 +116,7 @@ class AfterMarketServiceMySqlTests {
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_amo_queue WHERE user_id=?",Integer.class,id));
         byte[] dump=SettlementJournalMySqlTests.docker(Map.of(),null,"exec",SettlementJournalMySqlTests.NAME,"sh","-c","MYSQL_PWD=\"$MYSQL_PASSWORD\" exec mysqldump --user=journal_test --single-transaction --skip-comments --no-tablespaces "+SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);
         assertTrue(dump.length>1000);
-        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);currentSource=SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120));
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);awaitRestart();
         assertEquals(original,service.submit(email,input));
         var cancelled=service.cancel(email,original.id());assertEquals("CANCELLED",cancelled.status());assertEquals(new BigDecimal("10000.00"),cash(id));
         assertEquals(cancelled,service.cancel(email,original.id()));

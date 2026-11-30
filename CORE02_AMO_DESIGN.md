@@ -2,21 +2,29 @@
 
 2026-11-29. Implementation evidence is in PROJECT_HANDOFF.md. Financial execution stays paper-only. This document does not enable a queue, worker, endpoint or calendar.
 
+## Current boundary (30 November 2026)
+
+Internal submission, duplicate/conflict handling, cancellation, expiry and bounded expiry recovery now exist with owned shared-lock accounting and managed schema. They are deliberately unregistered: no application endpoint, scheduler or user activation. Existing allocation evidence feeds the conservative report without certifying queue state, trades or full historical balances.
+
+Recovery processes1-100due candidates plus a sentinel in close/id order. Each financial transition rechecks the row under user then queue locks; an enclosing batch transaction is rejected. Continue cursor pages, then restart from null to retry failed rows. No persistent scheduler cursor is implemented yet. Exact MySQL restart/restore and synthetic query-plan evidence live in the handoff; production hosting/capacity acceptance is separate.
+
+The next runtime dependency is an authoritative next-session and listing eligibility adapter. Preserve explicit reviewed timing/version provenance. The [Upstox timing API](https://upstox.com/developer/api-documentation/get-market-timings/) supplies per-date exchange start/end timestamps; the [holiday API](https://upstox.com/developer/api-documentation/get-market-holidays/) distinguishes trading/settlement holidays and special timings. These contracts were reviewed on30November2026. No live timing call or data installation has occurred. The current settlement calendar's date flags cannot supply intraday normal-session boundaries; a missing/ambiguous date stays unavailable. Live NORMAL_OPEN plus identity/freshness checks remain independently required at any future fill.
+
 ## Existing code and reuse
 
 PaperTrading already owns conditional tickets, reserve/release accounting and request IDs, but DAY expiry and current quote preparation do not implement AMO. OrderService uses findByEmailForUpdate and existing accounting; retain that shared user-lock convention for money writes. NseMarketSessionService checks current provider status. ReviewedCalendar/SettlementCalendar date flags do not establish an authoritative intraday opening window. PaperTriggerTransaction commits trigger observations independently; do not copy that separate-commit pattern for financial fill/journal/state transitions.
 
-## First persistent slice - proposed, not implemented
+## Internal persistent slice - implemented in tests; disabled
 
 Start with single-leg CASH equity LIMIT BUY only, explicit limit and bounded quantity, DAY in a specifically reviewed next-session window. This keeps initial funding bounded without assuming a future market price; SELL/MIS/options/brackets/market AMO remain later extensions, not silently enabled. Require current listing eligibility, account status, reviewed session version/window and explicit fee-policy snapshot at submission. If required inputs are absent, submission stays unavailable rather than guessing a trading day or reserving indefinitely.
 
 Reserve the declared limit-price budget plus the disclosed bounded fee through existing settlement accounting under the shared user lock. Do not debit a second wallet or reuse a quote preview as execution permission. Cancellation/expiry releases exactly the outstanding reservation once. No existing account, holding, journal or trade is rewritten.
 
-## Current dispatch-only implementation
+## Pure dispatch policy
 
 AfterMarketDispatchPolicy is pure and unregistered. QUEUED can wait for reviewed window, scheduled open, live status, market open or fresh quote. Quotes older than60seconds or more than5seconds in the future fail unavailable, matching the existing paper execution convention. Supplied windows are half-open and at most24hours; their authenticity/market/segment binding must come from a trusted adapter in the future. No weekday/holiday guess is permitted. At window close output EXPIRE_UNDER_USER_LOCK; eligible output REVALIDATE_UNDER_USER_LOCK. Neither performs an action. CANCELLED/FILLED/REJECTED/EXPIRED remain terminal.
 
-## Persistence and API requirements - future
+## Remaining API and execution requirements
 
 Use owned immutable request payload + fingerprint, unique(user_id,request_id), explicit lifecycle/version/window/policy/reservation/execution references, created/updated timestamps and bounded failure reasons. Same request/same payload returns original outcome; same ID/different payload rejects conflict. Managed migration and matching fresh/runtime baselines are required before persistence. Owner identity is from authenticated server context, never request-selected user IDs.
 

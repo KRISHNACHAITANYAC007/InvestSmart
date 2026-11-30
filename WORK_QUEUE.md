@@ -1,5 +1,40 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-30 recovery hardening checkpoint ready to save
+
+- [x] Separate .\mvnw.cmd -q -Dtest=FreshSchemaTests,MigrationLedgerTests,PaperTradingTests,WalletConcurrencyTests test exited0:33tests/0failures/errors/skips (7shipping schema,3ledger,22paper,1wallet concurrency), log target/amo-final-core-regressions.log, manifest target/amo-final-core-verification.json. Previous enabled pooled/query command26passed separately; not a single59test command. Larger prior31test index/baseline/recovery evidence retained.
+- [x] Updated CORE02_AMO_DESIGN current boundary, explicit source-contract links and remaining runtime dependencies; corrected stale proposed/dispatch-only headings. Recovery transaction guard, actual index probe and normal Hikari restart/restore are verified within their synthetic local scope. No production/capacity/real-data approval inferred.
+- [~] Next first unfinished core dependency: reviewed intraday session dataset/resolver, with explicit closed dates and complete coverage; date-only settlement calendar does not provide hours. Keep runtime AMO disabled until trusted data, eligibility, owned API/worker/UI and acceptance ready. Quant/AI held; no new owner action. Save/push exact staged source after secret/whitespace review.
+
+
+## 2026-11-30 pooled recovery and actual query plans verified
+
+- [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketExpiryRecoveryTests,AfterMarketOrdersTests,AfterMarketExpiryQueryMySqlTests,AfterMarketServiceMySqlTests test exited0:26tests/0failures/errors/skips (5reader,18H2service,1enabled query probe,2enabled pooled MySQL service scenarios). Log target/amo-pooled-recovery-query-tests.log; fresh XML target/amo-pooled-query-verification.json. Synthetic container inventory empty after cleanup.
+- [x] Normal Spring Boot Hikari datasource at stable synthetic loopback endpoint survives controlled restart, financial retry/cancel/expiry and queued-backup restore with exact conservation and report equivalence. No refreshable datasource or changed JDBC endpoint. Observed stale-connection validation warnings during restart are not financial pass evidence; post-restart assertions passed. This is local controlled MySQL recovery only, not host failover/production outage certification.
+- [x] Final optimized11000row fixture captures actual first/keyset SQL. Both MySQL EXPLAIN ANALYZE plans use ix_amo_expiry, process101rows including sentinel and need no sort; output rows remain unchanged. target/amo-expiry-query-evidence.json contains measured synthetic plans, no SLA. Actual enclosing TransactionTemplate is rejected before recovery changes money; ordinary invocation then expires normally.
+- [ ] Before final save run shipping-schema/migration and unchanged paper/wallet regressions: .\mvnw.cmd -q -Dtest=FreshSchemaTests,MigrationLedgerTests,PaperTradingTests,WalletConcurrencyTests test, target/amo-final-core-regressions.log. Then synchronize plain checklist, design/inventory/guide and push. Quant/AI held; no retained DB or test.http requests, no runtime AMO enabled. Next trusted session/eligibility adapter; source contract reviewed from official Upstox timing/holiday docs, implementation not started.
+
+
+## 2026-11-30 pooled AMO recovery verification written
+
+- [x] Initial guard/query command exited0:24tests (5reader,18service,1enabled query probe), no failures/errors/skips. Captured first/seek plans both use expiry index,101actual rows, no sort on11000synthetic rows; first run used slower setup commits. Guard production source verified; final seeding-only optimization still needs rerun.
+- [~] Replaced test-only refreshable datasource in AfterMarketServiceMySqlTests with normal Spring Boot Hikari autoconfiguration. Shared synthetic helper gains explicitly chosen stable loopback port for this class only; other fixtures unchanged. Tests assert actual Hikari type and unchanged endpoint after restart, preserving existing financial/retry/restore scenarios. A port binding race fails safely; no listener is terminated. No production configuration change.
+- [ ] Pending final V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketExpiryRecoveryTests,AfterMarketOrdersTests,AfterMarketExpiryQueryMySqlTests,AfterMarketServiceMySqlTests test (target/amo-pooled-recovery-query-tests.log). Verify fresh XML, optimized query artifact and owned-container cleanup. Next checkpoint/sync/push verified units, then trusted-session/eligibility boundary. Quant/AI held; AMO still unregistered.
+
+
+## 2026-11-30 query fixture seeding optimized while first run pending
+
+- [~] First guard/query run still executing; no pass accepted. Reviewed query fixture seeding:11000rows were inserted with individual autocommit behavior. Wrapped only synthetic fixture setup in a JDBC transaction; actual recovery invocation/query capture still runs outside any transaction. This avoids measuring thousands of setup commits as reader work. No production change in this step.
+- [ ] Current compiled run predates this seeding-only edit. Inspect its result, then rerun affected query test against final source together with next recovery verification. Exact first log target/amo-expiry-guard-query-tests.log preserved. Quant/AI held.
+
+
+## 2026-11-30 expiry transaction guard and query probe written
+
+- [~] Recovery now rejects an active enclosing transaction before reading candidates, preserving independent per-row proxied expiry commits. Added real TransactionTemplate rejection/conservation case, followed by successful normal expiry.
+- [~] New opt-in AfterMarketExpiryQueryMySqlTests captures actual recovery SQL/parameters via existing test datasource wrapper on11000synthetic rows, checks first/seek pages and actual MySQL index/no-sort plan, verifies no queue mutation; evidence target/amo-expiry-query-evidence.json only after passing. No production capacity claim.
+- [ ] Pending V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketExpiryRecoveryTests,AfterMarketOrdersTests,AfterMarketExpiryQueryMySqlTests test, log target/amo-expiry-guard-query-tests.log. Next inspect exact XML/plan and cleanup, fix if needed, then sync checklist/source. Prior unit8e9bbc6 pushed. Quant/AI held, no runtime AMO enabled or retained DB access.
+
+
 ## 2026-11-30 bounded expiry recovery verified
 
 - [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketExpiryRecoveryTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test exited0:31tests/0failures/errors/skips (5reader,17service,4schema,3enabled MySQL migration/baseline,2enabled MySQL service). Log target/amo-expiry-recovery-corrected.log; fresh manifest target/amo-expiry-recovery-verification.json. Initial mocked-reader setup failure preserved and corrected; production behavior unchanged by fixture fix. Synthetic container inventory empty.

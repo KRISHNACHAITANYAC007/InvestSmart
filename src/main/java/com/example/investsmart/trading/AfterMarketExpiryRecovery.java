@@ -23,6 +23,8 @@ public final class AfterMarketExpiryRecovery {
     public AfterMarketExpiryRecovery(JdbcTemplate db,AfterMarketOrders orders,Clock clock){this.db=db;this.orders=orders;this.clock=clock;}
     public Batch run(int limit,Cursor after){
         if(limit<1||limit>100)throw new IllegalArgumentException("Choose an expiry batch size from 1 to 100.");
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Expiry recovery must run outside a financial transaction.");
         var args=new ArrayList<Object>();args.add(Timestamp.from(clock.instant()));
         String seek="";
         if(after!=null){seek=" AND (session_close>? OR (session_close=? AND id>?))";args.add(Timestamp.from(after.close()));args.add(Timestamp.from(after.close()));args.add(after.id());}

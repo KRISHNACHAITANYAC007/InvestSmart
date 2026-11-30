@@ -1,5 +1,19 @@
 # InvestSmart Project Handoff
 
+## 2026-11-30 pinned session file loading verified
+
+- [x] .\mvnw.cmd -q -Dtest=ReviewedEquitySessionFilesTests,ReviewedEquitySessionScheduleTests test exited0:15tests/0failures/errors/skips (7file,8schedule). Log target/amo-reviewed-files-tests.log; exact XML target/amo-reviewed-files-verification.json.
+- [x] Unregistered local loader requires explicit trusted-server review plus exact pinned version and validates all descriptors/files before publishing immutable snapshot. At most2distinct exchanges, bounded no-follow regular-file read, no remote fetch/hot watcher. Changed file/source, missing review/pin, invalid second file and expired coverage fail safely; old snapshot remains unchanged. Pinning does not authenticate source or prove review happened.
+- [~] No production configuration, installed session dataset, endpoint, worker or provider call added. Next internal listing eligibility contract/enforcement before money reservation, with fresh audited server evidence; current search/admin metadata alone does not establish AMO product eligibility. Missing evidence must stay unavailable. Quant/AI held, no new owner action. Save/push this unit; project objectives remain incomplete.
+
+
+## 2026-11-30 pinned reviewed-session file loader written
+
+- [~] Added unregistered ReviewedEquitySessionFiles: trusted server-only descriptors require explicit review and exact source/exchange/content version, at most2distinct exchanges; regular local files only, no-follow bounded reads, immutable all-or-nothing snapshot, no watcher/provider fetch. Empty or expired coverage stays unavailable. Shape/pin is not source authentication; no HTTP/AI upload or production configuration added.
+- [~] Seven file-backed cases written: dual-exchange immutable snapshot, file/source mismatch, missing review/duplicate/bad pin, failed replacement retains old snapshot, missing/directory/oversized redaction and exhausted coverage. Fixed null selector/descriptors to fail unavailable/invalid without dereference errors during implementation review. No retained DB or test.http access.
+- [ ] Pending .\mvnw.cmd -q -Dtest=ReviewedEquitySessionFilesTests,ReviewedEquitySessionScheduleTests test (target/amo-reviewed-files-tests.log). Next inspect result and source; then operator validation tool or eligibility boundary, with runtime activation still gated. Prior goal turn was progress: verified adapter37cases and pushed e65abcc. Quant/AI held, no new owner action.
+
+
 ## 2026-11-30 reviewed session adapter verified
 
 - [x] .\mvnw.cmd -q -Dtest=ReviewedEquitySessionScheduleTests,AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketOrdersTests test exited0:37tests/0failures/errors/skips (8schedule,4submission,6dispatch,19service). Log target/amo-reviewed-session-final-tests.log; fresh XML manifest target/amo-reviewed-session-verification.json. Initial35case run passed separately before final fixture/integration additions; final source is verified by37case run.

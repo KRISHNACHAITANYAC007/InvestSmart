@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (30 November 2026): an offline reviewed-session reader now uses explicit open/closed dates and refuses gaps or unavailable coverage. Submission stores its version/window; retries and expiry remain safe. All37selected tests passed. No real session file is installed and no AMO endpoint/worker is enabled. Next: source loading and listing eligibility, then guarded APIs/UI. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (30 November 2026): reviewed-session files can now be loaded as one checksum-pinned snapshot. Changed, unreviewed, invalid or expired files cannot authorize a session. All15selected file/schedule tests passed. No real session data is installed and no AMO endpoint/worker is enabled. Next: listing eligibility before reservation, then guarded APIs/UI. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 2026-11-30. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

@@ -24,6 +24,7 @@ class AfterMarketOrdersTests {
     }
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean Windows amoWindows(){return new Windows();}
+        @Bean @Primary Clock amoAccountingClock(Windows w){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}};}
         @Bean AfterMarketOrders amoOrders(UserRepository u,StockRepository s,JdbcTemplate db,com.example.investsmart.settlement.SettlementAccounting a,PaperPolicy p,Windows w){return new AfterMarketOrders(u,s,db,a,p,new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}},w);}
     }
     @Autowired AfterMarketOrders service;@Autowired Windows windows;@Autowired UserRepository users;
@@ -32,12 +33,65 @@ class AfterMarketOrdersTests {
     @Autowired com.example.investsmart.settlement.SettlementAccounting accounting;
     @Autowired com.example.investsmart.settlement.SettlementFunds funds;
     @Autowired com.example.investsmart.service.WalletService wallet;
+    @Autowired com.example.investsmart.settlement.JournalPeriodService periods;
+    @Autowired com.example.investsmart.reports.JournalPeriodReportMapper reports;
     User user,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setEmailVerified(true);u.setRole("USER");u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
     @BeforeEach void setup(){windows.now=NOW;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
     @AfterEach void cleanup(){for(var u:List.of(user,other)){db.update("DELETE FROM paper_amo_queue WHERE user_id=?",u.getId());com.example.investsmart.settlement.SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}stocks.deleteById(stock.getId());}
     AfterMarketSubmission request(String key,int quantity){return new AfterMarketSubmission(key,stock.getId(),stock.getInstrumentKey(),quantity,new BigDecimal("100"));}
     BigDecimal cash(){return users.findById(user.getId()).orElseThrow().getVirtualBalance();}
+    com.example.investsmart.dto.JournalPeriodEvidence period(){
+        var from=db.queryForObject("SELECT initialized_at FROM settlement_accounts WHERE user_id=?",java.sql.Timestamp.class,user.getId()).toInstant();
+        var to=db.queryForObject("SELECT MAX(occurred_at) FROM settlement_journal WHERE user_id=?",java.sql.Timestamp.class,user.getId()).toInstant().plusSeconds(1);
+        return periods.read(user.getEmail(),from,to);
+    }
+    void changes(com.example.investsmart.reports.JournalPeriodReport report,String settled,String reserved){
+        for(var list:List.of(report.directChanges(),report.groupedChanges())){
+            assertEquals(settled,list.get(0).change());assertEquals(reserved,list.get(1).change());
+            assertEquals(settled==null?"UNAVAILABLE":"VERIFIED_SUPPLIED_CHANGE",list.get(0).status());
+            assertEquals("VERIFIED_SUPPLIED_CHANGE",list.get(1).status());
+        }
+        assertFalse(report.coverage().completeFinancialHistory());
+        assertTrue(report.unavailableScopes().stream().allMatch(s->"UNAVAILABLE".equals(s.status())));
+    }
+    @Test void actualAmoFundingReportsSelectedChangesWithoutLeakingOrderIdentity(){
+        var input=request(UUID.randomUUID().toString(),10);var order=service.submit(user.getEmail(),input);
+        var queued=period();assertEquals(1,queued.entries().size());
+        assertEquals("PAPER_AMO",queued.entries().getFirst().raw().referenceKind());
+        assertEquals(com.example.investsmart.dto.SettlementFundingPage.Verification.MATCHED,queued.entries().getFirst().funding().verification());
+        changes(reports.map(queued),"-1000.30","1000.30");
+        assertTrue(periods.read(other.getEmail(),queued.fromInclusive(),queued.toExclusive()).entries().isEmpty());
+        service.cancel(user.getEmail(),order.id());service.cancel(user.getEmail(),order.id());
+        var cancelled=period();assertEquals(2,cancelled.entries().size());
+        assertTrue(cancelled.entries().stream().allMatch(e->e.funding().verification()==com.example.investsmart.dto.SettlementFundingPage.Verification.MATCHED));
+        var external=reports.map(cancelled);changes(external,"0.00","0.00");
+        assertEquals(Set.of("RESERVATION","REFUND"),external.rows().stream().map(r->r.interpretationStatus()).collect(java.util.stream.Collectors.toSet()));
+        for(String privateValue:List.of(order.id(),input.requestId(),stock.getInstrumentKey(),user.getEmail()))assertFalse(external.toString().contains(privateValue));
+    }
+    @Test void creditFundedExpiryDoesNotInventHistoricalRefundDestination(){
+        user.setVirtualBalance(new BigDecimal("100"));users.saveAndFlush(user);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->{
+            var locked=users.findByEmailForUpdate(user.getEmail()).orElseThrow();accounting.prepare(locked);
+            accounting.pending(locked,"amo-report-credit","NSE","EQUITY",LocalDate.of(2026,11,30),new BigDecimal("700"),false);
+        });
+        var order=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),5));
+        changes(reports.map(period()),"-100.00","500.15");
+        windows.now=NOW.plusSeconds(100000);service.expire(user.getId(),order.id());
+        var expired=period();var refund=expired.entries().stream().filter(e->"RELEASE".equals(e.raw().action())).findFirst().orElseThrow();
+        assertEquals(com.example.investsmart.settlement.FundingEffectClassifier.Coverage.UNKNOWN_CREDIT_REFUND_DESTINATION,refund.fundingEffect().coverage());
+        changes(reports.map(expired),null,"0.00");
+        assertEquals(new BigDecimal("800.00"),cash());
+    }
+    @Test void missingAmoAllocationEvidenceWithholdsChangesAndNeverRepairsMoneyOnRead(){
+        var order=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),10));var before=balances();
+        db.update("DELETE FROM settlement_allocation_events WHERE user_id=?",user.getId());
+        var evidence=period();assertEquals(com.example.investsmart.dto.SettlementFundingPage.Verification.INCOMPLETE,evidence.entries().getFirst().funding().verification());
+        var report=reports.map(evidence);assertEquals(1,report.rows().size());
+        for(var list:List.of(report.directChanges(),report.groupedChanges()))assertTrue(list.stream().allMatch(c->"UNAVAILABLE".equals(c.status())&&c.change()==null));
+        assertEquals(before,balances());assertEquals(order.reservedCash(),db.queryForObject("SELECT reserved_cash FROM paper_amo_queue WHERE id=?",BigDecimal.class,order.id()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_allocation_events WHERE user_id=?",Integer.class,user.getId()));
+    }
     @Test void submitRetryAndCancelReserveAndReleaseExactlyOnce(){
         var input=request(UUID.randomUUID().toString(),10);var first=service.submit(user.getEmail(),input);
         assertEquals(new BigDecimal("1000.30"),first.reservedCash());assertEquals(new BigDecimal("8999.70"),cash());

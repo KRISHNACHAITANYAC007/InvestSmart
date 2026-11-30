@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (30 November 2026): internal after-market expiry and cancellation races passed 35 local tests plus a separate enabled MySQL recovery/race scenario. Expiry returns reserved funds once at the saved close, including for suspended owners without permitting trading. No AMO endpoint/worker is enabled. Next: reporting provenance, remaining recovery/eligibility and trusted-session/API work. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (30 November 2026): AMO money reservations and refunds now pass report integration checks in 43 selected tests. Reports keep internal order details private and leave uncertain cash history unavailable. No AMO endpoint/worker is enabled. Next: mixed-funding settlement/recovery checks, then trusted-session and eligibility work. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 2026-11-30. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 

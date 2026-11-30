@@ -1,5 +1,24 @@
 # InvestSmart Project Handoff
 
+## 2026-11-30 AMO reporting integration verified
+
+- [x] .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,JournalPeriodServiceTests,JournalPeriodReportMapperTests,PeriodFundingTests,ReportApiTests test exited0:43tests/0failures/errors/skips (15AMO including3new,7period,6mapper,6funding,9API; exact XML manifest target/amo-reporting-verification.json). Log target/amo-reporting-tests-corrected.log. Initial3fixture timestamp errors preserved in prior checkpoint/log; test-only controlled clock fixed them, API guard unchanged.
+- [x] Actual AMO reserve/cancel and credit-funded expiry feed existing owned funding evidence; both selected summary alternatives agree. Exact settled-only reserve -1000.30/+1000.30 and roundtrip0/0; mixed reserve -100.00/+500.15, credit refund leaves settled history unavailable and reserved net0. Other owner sees no rows; external allowlist excludes private order/listing/request/account values. Missing allocation event leaves summaries unavailable and reader changes no money. Proof is allocation funding provenance, not a certification of queue state, trade/P&L, complete history or historical balances.
+- [~] No production code/schema/API change required for this integration. Next actual MySQL mixed funding with credit settlement while reserved, expiry and restart/restore replay. AMO still has no runtime bean/endpoint/worker; trusted sessions/eligibility/opening execution/UI and production-pool recovery remain incomplete. Quant/AI held; no owner action newly needed.
+
+
+## 2026-11-30 AMO report fixture correction
+
+- [~] First selected run exited1:43tests,3errors in the new report cases; existing cases had no failures. New helper used actual system-clock fractional timestamps against the intentionally whole-second period API. Added test-only @Primary mutable clock for accounting, matching the synthetic AMO clock; no production validation changed.
+- [ ] Rerun .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,JournalPeriodServiceTests,JournalPeriodReportMapperTests,PeriodFundingTests,ReportApiTests test. Previous log target/amo-reporting-tests.log retained; corrected run target/amo-reporting-tests-corrected.log pending. Quant/AI held and no AMO runtime enabled.
+
+
+## 2026-11-30 AMO reporting integration written
+
+- [~] Reviewed generic owned allocation-event reader, repeatable-read period service and external report allowlist. No new financial calculation, queue-state certification, API/schema or runtime registration needed. Added three actual-writer integration cases to AfterMarketOrdersTests: settled reserve/cancel changes and private identity redaction; reusable-credit expiry retains unknown historical refund destination; missing allocation evidence withholds changes without repairing financial state.
+- [ ] Pending verification: .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,JournalPeriodServiceTests,JournalPeriodReportMapperTests,PeriodFundingTests,ReportApiTests test. Tests not yet run for this unit. Next inspect failures/XML, then synchronize plain-language progress and save verified source. Quant/AI hold remains; no test.http traffic or retained database changes.
+
+
 ## 2026-11-30 internal expiry and cancellation race verified
 
 - [x] Added internal expire plus common terminal transition helper: saved close boundary, user-first/owned-row locks, exact outstanding release and EXPIRED/zero update in one transaction; affected-row failure rolls back. Normal cancel still requires active authenticated owner; internal expiry can return funds to suspended owner, never trade. Internal userId must come from trusted server queue context; no HTTP route/worker/production bean enabled.

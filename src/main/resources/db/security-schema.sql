@@ -273,5 +273,6 @@ CREATE TABLE IF NOT EXISTS paper_amo_queue (
  CONSTRAINT ck_amo_state CHECK(status='QUEUED' OR status='CANCELLED' OR status='FILLED' OR status='REJECTED' OR status='EXPIRED'),
  CONSTRAINT ck_amo_reserved CHECK((status='QUEUED' AND reserved_cash>0) OR (status<>'QUEUED' AND reserved_cash=0)),
  CONSTRAINT ck_amo_execution CHECK((status='FILLED' AND execution_ticket_id IS NOT NULL) OR (status<>'FILLED' AND execution_ticket_id IS NULL)),
- INDEX ix_amo_dispatch(status,session_open,id),INDEX ix_amo_owner(user_id,created_at,id)
+ INDEX ix_amo_dispatch(status,session_open,id),INDEX ix_amo_owner(user_id,created_at,id),
+ INDEX ix_amo_expiry(status,session_close,id)
 );

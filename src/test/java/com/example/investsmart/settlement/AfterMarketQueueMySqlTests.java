@@ -21,10 +21,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @ResourceLock("investsmart-journal-synthetic-lifecycle")
 class AfterMarketQueueMySqlTests {
     static final String FILE="20261129_amo_queue.sql";
+    static final String EXPIRY_INDEX="20261130_amo_expiry_index.sql";
     @BeforeEach void start() throws Exception {SettlementJournalMySqlTests.start();}
     @AfterEach void stop() throws Exception {SettlementJournalMySqlTests.cleanup();}
     void apply(DataSource source) throws Exception {
-        try(var c=source.getConnection()){MigrationLedger.run(c,new String[]{"--apply",FILE,"--backup-confirmed","--writes-stopped"});}
+        try(var c=source.getConnection()){for(String file:java.util.List.of(FILE,EXPIRY_INDEX))MigrationLedger.run(c,new String[]{"--apply",file,"--backup-confirmed","--writes-stopped"});}
     }
     void seed(JdbcTemplate db,String id,long owner,String request) {
         db.update("INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,fee_rate,fee_cap,policy_version,session_version,session_open,session_close,reserved_cash,status,created_at,updated_at) VALUES(?,?,?, ?,1,'SYNTHETIC',1,100,0.001,20,'policy-v1','fixture-session','2026-11-30 03:45:00','2026-11-30 09:45:00',101,'QUEUED','2026-11-29 05:00:00','2026-11-29 05:00:00')",id,owner,request,"a".repeat(64));
@@ -39,6 +40,7 @@ class AfterMarketQueueMySqlTests {
         assertEquals("QUEUED",db.queryForObject("SELECT status FROM paper_amo_queue WHERE id='owned'",String.class));
         assertEquals("status,session_open,id",columns(db,"ix_amo_dispatch"));
         assertEquals("user_id,created_at,id",columns(db,"ix_amo_owner"));
+        assertEquals("status,session_close,id",columns(db,"ix_amo_expiry"));
     }
     String columns(JdbcTemplate db,String index) {
         return String.join(",",db.queryForList("SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='paper_amo_queue' AND INDEX_NAME=? ORDER BY SEQ_IN_INDEX",String.class,index));
@@ -56,6 +58,9 @@ class AfterMarketQueueMySqlTests {
             var hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(sql.getBytes(StandardCharsets.UTF_8)));
             assertEquals(hash,f.db.queryForObject("SELECT checksum_sha256 FROM investsmart_migrations WHERE version_name=?",String.class,FILE));
             assertEquals("APPLIED",f.db.queryForObject("SELECT state FROM investsmart_migrations WHERE version_name=?",String.class,FILE));
+            var indexSql=Files.readString(Path.of("src/main/resources/db/migrations",EXPIRY_INDEX)).replace("\r\n","\n");
+            var indexHash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(indexSql.getBytes(StandardCharsets.UTF_8)));
+            assertEquals(indexHash,f.db.queryForObject("SELECT checksum_sha256 FROM investsmart_migrations WHERE version_name=?",String.class,EXPIRY_INDEX));
         }
         byte[] dump=SettlementJournalMySqlTests.docker(Map.of(),null,"exec",SettlementJournalMySqlTests.NAME,"sh","-c",
                 "MYSQL_PWD=\"$MYSQL_PASSWORD\" exec mysqldump --user=journal_test --single-transaction --skip-comments --no-tablespaces "+SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);
@@ -70,6 +75,7 @@ class AfterMarketQueueMySqlTests {
             apply(source);assertEquals(queued,f.db.queryForList("SELECT * FROM paper_amo_queue ORDER BY id"));
             assertEquals(legacy,ReportingIndexTestSupport.rows(f.db));assertEquals(reports,ReportingIndexTestSupport.reports(f));
             assertEquals(1,f.db.queryForObject("SELECT COUNT(*) FROM investsmart_migrations WHERE version_name=?",Integer.class,FILE));
+            assertEquals(1,f.db.queryForObject("SELECT COUNT(*) FROM investsmart_migrations WHERE version_name=?",Integer.class,EXPIRY_INDEX));
         }
     }
     void fresh(boolean runtime) throws Exception {

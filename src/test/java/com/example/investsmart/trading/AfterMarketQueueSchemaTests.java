@@ -21,9 +21,11 @@ class AfterMarketQueueSchemaTests {
         db.update("INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,fee_rate,fee_cap,policy_version,session_version,session_open,session_close,reserved_cash,status,execution_ticket_id,created_at,updated_at) VALUES(?,?,?, ?,1,'SYNTHETIC',1,100,0.001,20,'policy-v1','synthetic-session',TIMESTAMP '2026-11-30 03:45:00',TIMESTAMP '2026-11-30 09:45:00',?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",id,owner,key,"a".repeat(64),cash,status,execution);
     }
     @Test void newTableMatchesBothShippingBaselines() throws Exception {
+        // The original migration stays immutable; fresh schemas also include the forward expiry index.
+        String expected=ddl().replace("INDEX ix_amo_owner(user_id,created_at,id)","INDEX ix_amo_owner(user_id,created_at,id),\n INDEX ix_amo_expiry(status,session_close,id)");
         for(String path:new String[]{"src/main/resources/db/security-schema.sql","deploy/mysql-init/002-security-schema.sql"}) {
             var baseline=Files.readString(Path.of(path)).replace("\r\n","\n");
-            assertTrue(baseline.contains(ddl().replace("\r\n","\n")));
+            assertTrue(baseline.contains(expected.replace("\r\n","\n")));
         }
     }
     @Test void replayPreservesQueuedAndUnrelatedSyntheticMoneyRecords() throws Exception {

@@ -25,6 +25,7 @@ class AfterMarketOrdersTests {
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean Windows amoWindows(){return new Windows();}
         @Bean @Primary Clock amoAccountingClock(Windows w){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}};}
+        @Bean AfterMarketExpiryRecovery amoExpiryRecovery(JdbcTemplate db,AfterMarketOrders orders,Clock clock){return new AfterMarketExpiryRecovery(db,orders,clock);}
         @Bean AfterMarketOrders amoOrders(UserRepository u,StockRepository s,JdbcTemplate db,com.example.investsmart.settlement.SettlementAccounting a,PaperPolicy p,Windows w){return new AfterMarketOrders(u,s,db,a,p,new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}},w);}
     }
     @Autowired AfterMarketOrders service;@Autowired Windows windows;@Autowired UserRepository users;
@@ -35,6 +36,7 @@ class AfterMarketOrdersTests {
     @Autowired com.example.investsmart.service.WalletService wallet;
     @Autowired com.example.investsmart.settlement.JournalPeriodService periods;
     @Autowired com.example.investsmart.reports.JournalPeriodReportMapper reports;
+    @Autowired AfterMarketExpiryRecovery recovery;
     User user,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setEmailVerified(true);u.setRole("USER");u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
     @BeforeEach void setup(){windows.now=NOW;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
@@ -91,6 +93,27 @@ class AfterMarketOrdersTests {
         for(var list:List.of(report.directChanges(),report.groupedChanges()))assertTrue(list.stream().allMatch(c->"UNAVAILABLE".equals(c.status())&&c.change()==null));
         assertEquals(before,balances());assertEquals(order.reservedCash(),db.queryForObject("SELECT reserved_cash FROM paper_amo_queue WHERE id=?",BigDecimal.class,order.id()));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_allocation_events WHERE user_id=?",Integer.class,user.getId()));
+    }
+    @Test void boundedExpiryPagesReturnFundsAcrossOwnersAndRepeatEmpty(){
+        service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));service.submit(user.getEmail(),request(UUID.randomUUID().toString(),2));
+        service.submit(other.getEmail(),request(UUID.randomUUID().toString(),3));assertEquals(0,recovery.run(1,null).selected());
+        windows.now=NOW.plusSeconds(100000);var first=recovery.run(1,null);assertEquals(1,first.expired());assertNotNull(first.next());
+        var rest=recovery.run(100,first.next());assertEquals(2,rest.expired());assertNull(rest.next());assertEquals(0,recovery.run(100,null).selected());
+        assertEquals(new BigDecimal("10000.00"),cash());assertEquals(new BigDecimal("10000.00"),users.findById(other.getId()).orElseThrow().getVirtualBalance());
+        assertEquals(3,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id IN (?,?) AND action='RELEASE'",Integer.class,user.getId(),other.getId()));
+    }
+    @Test void failedExpiryRollsBackOnlyItsOwnMoneyAndLaterPassRecovers(){
+        var bad=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));
+        service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));
+        db.execute("ALTER TABLE paper_amo_queue ADD CONSTRAINT amo_expiry_test_failure CHECK(status<>'EXPIRED' OR id<>'"+bad.id()+"')");
+        windows.now=NOW.plusSeconds(100000);
+        try{var batch=recovery.run(100,null);assertEquals(3,batch.selected());assertEquals(2,batch.expired());assertEquals(1,batch.failed());
+            assertEquals(new BigDecimal("9899.97"),cash());assertEquals(new BigDecimal("100.03"),balances().reserved());
+            assertEquals("QUEUED",db.queryForObject("SELECT status FROM paper_amo_queue WHERE id=?",String.class,bad.id()));
+            assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,user.getId()));
+        }finally{db.execute("ALTER TABLE paper_amo_queue DROP CONSTRAINT amo_expiry_test_failure");}
+        assertEquals(1,recovery.run(100,null).expired());assertEquals(new BigDecimal("10000.00"),cash());assertEquals(new BigDecimal("0.00"),balances().reserved());
+        assertEquals(3,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,user.getId()));
     }
     @Test void submitRetryAndCancelReserveAndReleaseExactlyOnce(){
         var input=request(UUID.randomUUID().toString(),10);var first=service.submit(user.getEmail(),input);

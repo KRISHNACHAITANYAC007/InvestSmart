@@ -1,5 +1,37 @@
 # InvestSmart Project Handoff
 
+## 2026-11-30 bounded expiry recovery verified
+
+- [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketExpiryRecoveryTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test exited0:31tests/0failures/errors/skips (5reader,17service,4schema,3enabled MySQL migration/baseline,2enabled MySQL service). Log target/amo-expiry-recovery-corrected.log; fresh manifest target/amo-expiry-recovery-verification.json. Initial mocked-reader setup failure preserved and corrected; production behavior unchanged by fixture fix. Synthetic container inventory empty.
+- [x] Unregistered bounded expiry pass, keyset continuation and retry counts verified. Actual accounting test forces terminal update failure: only that order rolls back, later orders release safely, next pass succeeds after failure removed. MySQL mixed-credit restart/restore invokes actual recovery pass. Forward expiry index matches both fresh/runtime schemas; managed checksum/replay/restart/restore preserve financial/report rows. Original migration immutable.
+- [~] No scheduler/endpoint/production bean enabled; no retained DB or provider/test.http access. Current callers run outside transactions; next explicitly enforce that boundary so future callers cannot accidentally combine all per-row transactions. Then capture actual expiry query plans on a larger synthetic queue. Trusted session/eligibility/API/UI and production pool readiness remain unfinished. Quant/AI held; no new owner action.
+
+
+## 2026-11-30 corrected expiry verification starting
+
+- [x] Initial local command exited1 with one reader fixture failure; no financial invariant failure observed. Fixed mock restubbing without touching production behavior.
+- [ ] Combining corrected local and enabled MySQL coverage in one command to avoid redundant compilation: V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketExpiryRecoveryTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test. Log target/amo-expiry-recovery-corrected.log. Exact XML totals and engine cleanup pending; no completion claimed. Next inspect/fix then checklist/source checkpoint.
+
+
+## 2026-11-30 expiry mock fixture corrected
+
+- [~] Initial local reader suite reports1failure in failed-head test: Mockito when(existingAnswer) executed the earlier success answer during restubbing and changed the seed row before the scan. Replaced restubs with doThrow/doAnswer to avoid setup side effects. Production code unchanged. Other suites from that first run still finishing; no overall success accepted.
+- [ ] Next corrected local selected suite, then enabled managed MySQL recovery suite. Prior log target/amo-expiry-recovery-local.log preserved; corrected log target/amo-expiry-recovery-local-corrected.log. Quant/AI held, AMO unregistered.
+
+
+## 2026-11-30 expiry MySQL scenario extended
+
+- [~] Existing enabled mixed-credit MySQL test now invokes the actual unregistered bounded expiry pass after restart and restored queued snapshot, then verifies direct retries/cancel and empty repeat. No changes to the currently running local test classes in this step.
+- [ ] Local run still pending; next V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test, target/amo-expiry-recovery-mysql.log. Verify managed index checksum/replay and both shipping baselines. Quant/AI held; no runtime activation or retained DB change.
+
+
+## 2026-11-30 bounded expiry recovery written
+
+- [~] Added unregistered AfterMarketExpiryRecovery:1-100row pass plus sentinel, due queued rows ordered by close/id, keyset continuation, per-row proxied expiry transactions, sanitized failure count and later-pass retry. No scheduler/endpoint/production bean. Each expire rereads under user/queue locks; cursor pages are hints, never execution permission.
+- [~] New forward migration20261130_amo_expiry_index.sql; matching inline expiry index in both fresh/runtime baselines, original queue migration unchanged. Updated parity/managed MySQL replay/recovery checks. Five isolated reader cases and two real-accounting service cases written, including forced terminal-update failure rollback without starving other rows.
+- [ ] Pending .\mvnw.cmd -q -Dtest=AfterMarketExpiryRecoveryTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests test (target/amo-expiry-recovery-local.log), then enabled AfterMarketQueueMySqlTests/AfterMarketServiceMySqlTests. No retained database or scratch HTTP requests; Quant/AI held. Previous mixed-credit unit e8d17a5 pushed. Next verify/fix, actual MySQL migration/recovery proof, plain checklist sync and source save.
+
+
 ## 2026-11-30 mixed-credit settlement and recovery verified
 
 - [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests,SettlementFundsTests test exited0:27tests/0failures/errors/skips (2enabled MySQL service scenarios,25funds invariants). Log target/amo-mixed-credit-mysql-tests.log; fresh XML manifest target/amo-mixed-credit-verification.json. Label-filtered synthetic-container inventory empty after cleanup.

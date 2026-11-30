@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (30 November 2026): mixed AMO funding now passes actual MySQL settlement, restart and backup-restore checks. Expiry returns reserved money once even after its pending credit settles. The selected27tests passed, including two enabled MySQL scenarios. No AMO endpoint/worker is enabled. Next: bounded expiry recovery, trusted-session and eligibility work. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (30 November 2026): a disabled internal recovery pass now returns expired AMO reservations in small batches. A failed order keeps its money unchanged while others finish, and a later pass retries it. All31selected tests passed, including five enabled MySQL scenarios. No AMO endpoint/worker is enabled. Next: enforce transaction boundaries and check larger-queue query plans, then trusted-session/eligibility work. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 30 November 2026.
 

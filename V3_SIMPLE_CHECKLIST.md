@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (30 November 2026): AMO expiry now rejects unsafe batch transactions. Normal connection-pool restart/restore and indexed query checks passed in26selected tests;33separate schema/paper/wallet regressions also passed. No AMO endpoint/worker is enabled. Next: reviewed session-data coverage and listing eligibility, then guarded APIs/UI. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (30 November 2026): an offline reviewed-session reader now uses explicit open/closed dates and refuses gaps or unavailable coverage. Submission stores its version/window; retries and expiry remain safe. All37selected tests passed. No real session file is installed and no AMO endpoint/worker is enabled. Next: source loading and listing eligibility, then guarded APIs/UI. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 30 November 2026.
 

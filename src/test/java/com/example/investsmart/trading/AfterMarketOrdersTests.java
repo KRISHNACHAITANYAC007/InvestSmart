@@ -19,8 +19,9 @@ class AfterMarketOrdersTests {
     static final Instant NOW=Instant.parse("2026-11-29T05:00:00Z");
     static class Windows implements AfterMarketOrders.SessionWindows {
         volatile Optional<AfterMarketOrders.Session> value;
+        volatile AfterMarketOrders.SessionWindows reviewed;
         volatile Instant now=NOW;
-        public Optional<AfterMarketOrders.Session> next(String exchange){return value;}
+        public Optional<AfterMarketOrders.Session> next(String exchange){return reviewed==null?value:reviewed.next(exchange);}
     }
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean Windows amoWindows(){return new Windows();}
@@ -37,12 +38,27 @@ class AfterMarketOrdersTests {
     @Autowired com.example.investsmart.settlement.JournalPeriodService periods;
     @Autowired com.example.investsmart.reports.JournalPeriodReportMapper reports;
     @Autowired AfterMarketExpiryRecovery recovery;
+    @Autowired Clock accountingClock;
     User user,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setEmailVerified(true);u.setRole("USER");u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
-    @BeforeEach void setup(){windows.now=NOW;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
+    @BeforeEach void setup(){windows.now=NOW;windows.reviewed=null;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
     @AfterEach void cleanup(){for(var u:List.of(user,other)){db.update("DELETE FROM paper_amo_queue WHERE user_id=?",u.getId());com.example.investsmart.settlement.SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}stocks.deleteById(stock.getId());}
     AfterMarketSubmission request(String key,int quantity){return new AfterMarketSubmission(key,stock.getId(),stock.getInstrumentKey(),quantity,new BigDecimal("100"));}
     BigDecimal cash(){return users.findById(user.getId()).orElseThrow().getVirtualBalance();}
+    @Test void reviewedScheduleBindsSavedWindowAndMissingCoverageNeverReservesAgain(){
+        String csv="date,state,open_utc,close_utc\n2026-11-29,CLOSED,,\n2026-11-30,OPEN,2026-11-30T03:45:00Z,2026-11-30T10:00:00Z\n";
+        var schedule=ReviewedEquitySessionSchedule.fromReviewedCsv(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8),"NSE","https://example.invalid/synthetic.csv",accountingClock);windows.reviewed=schedule;
+        var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);
+        assertEquals(schedule.version(),db.queryForObject("SELECT session_version FROM paper_amo_queue WHERE id=?",String.class,order.id()));
+        assertEquals(Instant.parse("2026-11-30T03:45:00Z"),db.queryForObject("SELECT session_open FROM paper_amo_queue WHERE id=?",java.sql.Timestamp.class,order.id()).toInstant());
+        windows.now=Instant.parse("2026-11-30T03:45:00Z");
+        var blocked=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));assertEquals(503,blocked.getStatusCode().value());
+        assertEquals(order,service.submit(user.getEmail(),input));
+        windows.now=Instant.parse("2026-12-01T05:00:00Z");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,user.getId()));
+        assertEquals(new BigDecimal("9899.97"),cash());assertEquals("EXPIRED",service.expire(user.getId(),order.id()).status());assertEquals(new BigDecimal("10000.00"),cash());
+    }
     com.example.investsmart.dto.JournalPeriodEvidence period(){
         var from=db.queryForObject("SELECT initialized_at FROM settlement_accounts WHERE user_id=?",java.sql.Timestamp.class,user.getId()).toInstant();
         var to=db.queryForObject("SELECT MAX(occurred_at) FROM settlement_journal WHERE user_id=?",java.sql.Timestamp.class,user.getId()).toInstant().plusSeconds(1);

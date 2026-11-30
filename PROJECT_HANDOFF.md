@@ -1,5 +1,33 @@
 # InvestSmart Project Handoff
 
+## 2026-11-30 reviewed session adapter verified
+
+- [x] .\mvnw.cmd -q -Dtest=ReviewedEquitySessionScheduleTests,AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketOrdersTests test exited0:37tests/0failures/errors/skips (8schedule,4submission,6dispatch,19service). Log target/amo-reviewed-session-final-tests.log; fresh XML manifest target/amo-reviewed-session-verification.json. Initial35case run passed separately before final fixture/integration additions; final source is verified by37case run.
+- [x] Unregistered offline ReviewedEquitySessionSchedule accepts explicit contiguous OPEN/CLOSED dates, whole-second same-India-day windows and bounded UTF-8 CSV. Hash binds source/exchange/content. No weekday guess: fictional Sunday window works only when explicit; missing current/future coverage or active regular session returns unavailable. Real submission integration stores version/window, blocks additional reserve on unavailable sessions, preserves original retry and expires safely without current coverage. Parser validation is not source authentication or proof of operator review.
+- [~] No production configuration loads the file, no source/calendar installed, no provider/test.http call or retained DB operation. Existing eligible-listing checks are identity checks only; authoritative listing eligibility and runtime session review/load, APIs/worker/UI remain incomplete. Quant/AI hold remains; no new owner action currently needed.
+- [ ] Next first unfinished core step: reviewed-source loading/validation contract and server-side listing eligibility boundary, then owned bounded API/read/cancel acceptance without enabling execution prematurely. Native continuation goal tracks the user's explicit autonomous-work request; availability/limits remain platform-controlled, no quota reset/auth automation. Save/push this verified unit and continue the queue.
+
+
+## 2026-11-30 session adapter initial verification passed
+
+- [x] Initial selected adapter command exited0 with no errors/failures. It predates final test-source changes, so final integration/CSV coverage cases are not yet accepted from that run.
+- [~] Added eighth parser case for Windows UTF-8 BOM and366date acceptance/367date rejection. Source still unregistered and source review not inferred from CSV shape.
+- [ ] Final command .\mvnw.cmd -q -Dtest=ReviewedEquitySessionScheduleTests,AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketOrdersTests test; expected37cases, verify actual XML. Log target/amo-reviewed-session-final-tests.log. Next document exact result and save/push; then remaining reviewed-source installation/eligibility/runtime gates. No new owner input, Quant/AI held.
+
+
+## 2026-11-30 reviewed schedule submission integration written
+
+- [~] Added actual internal submission integration: persist schedule hash/window, active-session or exhausted-coverage new submissions503without extra reserve, original exact retry remains stable, and expiry safely returns cash without current calendar coverage. Existing mutable test resolver optionally delegates to the reviewed adapter and resets between tests. Strengthened missing-date/duplicate/reordered CSV cases so they fail for coverage itself, not just timestamp mismatch.
+- [ ] Initial adapter test run67502 still pending and predates these final test-only changes. Inspect it, then rerun same selected command against final36case source. No production bean/data activation, provider call, scratch HTTP or retained DB operation. Quant/AI held.
+
+
+## 2026-11-30 offline reviewed session adapter written
+
+- [~] New unregistered ReviewedEquitySessionSchedule implements SessionWindows from bounded UTF-8 CSV with explicit OPEN/CLOSED dates, contiguous coverage, whole-second same-India-day windows, immutable data and source/exchange/content-bound SHA256 version. Missing current/future coverage or active regular session returns unavailable; no weekend/calendar inference. Seven synthetic cases written. Validation does not authenticate source or attest operator review; no file is loaded by application configuration and no provider called.
+- [x] Prior recovery hardening saved/pushed69e8a42 with26selected tests plus33separate existing-function regressions, and earlier31index/recovery evidence preserved.
+- [ ] Pending .\mvnw.cmd -q -Dtest=ReviewedEquitySessionScheduleTests,AfterMarketSubmissionTests,AfterMarketDispatchPolicyTests,AfterMarketOrdersTests test (target/amo-reviewed-session-tests.log). Next fix/verify, integrate adapter with internal submission tests, then documentation/source checkpoint. No runtime registration, data installation or owner request; trusted source review/install and listing eligibility/API/UI remain future work. Quant/AI held.
+
+
 ## 2026-11-30 recovery hardening checkpoint ready to save
 
 - [x] Separate .\mvnw.cmd -q -Dtest=FreshSchemaTests,MigrationLedgerTests,PaperTradingTests,WalletConcurrencyTests test exited0:33tests/0failures/errors/skips (7shipping schema,3ledger,22paper,1wallet concurrency), log target/amo-final-core-regressions.log, manifest target/amo-final-core-verification.json. Previous enabled pooled/query command26passed separately; not a single59test command. Larger prior31test index/baseline/recovery evidence retained.

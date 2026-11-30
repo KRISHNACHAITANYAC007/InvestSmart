@@ -90,12 +90,12 @@ public class UpstoxMarketDataProvider
         return sendTracked(request, HttpResponse.BodyHandlers.ofString());
     }
 
-    private HttpResponse<String> sendTracked(
+    private <T> HttpResponse<T> sendTracked(
             HttpRequest request,
-            HttpResponse.BodyHandler<String> bodyHandler
+            HttpResponse.BodyHandler<T> bodyHandler
     ) throws java.io.IOException, InterruptedException {
         try {
-            HttpResponse<String> response = httpClient.send(request, bodyHandler);
+            HttpResponse<T> response = httpClient.send(request, bodyHandler);
             if (response.statusCode() == 200) {
                 lastSuccessAt = Instant.now();
                 persistHealth(() -> healthStore.succeeded("UPSTOX", lastSuccessAt));
@@ -496,6 +496,26 @@ public class UpstoxMarketDataProvider
                     exception
             );
         }
+    }
+
+    /** One bounded exact-ISIN search. No quote, suspension or order-permission inference. */
+    @Override public java.util.Optional<EquityListingClassification> classifyEquity(MarketInstrument instrument){
+        if(accessToken.isBlank()||!UpstoxEquityClassificationParser.validTarget(instrument))return java.util.Optional.empty();
+        String url=baseUrl+"/v2/instruments/search?query="+URLEncoder.encode(instrument.getIsin(),StandardCharsets.UTF_8)
+            +"&exchanges="+instrument.getExchange()+"&segments=EQ&instrument_types=EQ&page_number=1&records=30";
+        try{
+            var request=HttpRequest.newBuilder().uri(URI.create(url)).timeout(Duration.ofSeconds(10)).header("Accept","application/json")
+                .header("Authorization","Bearer "+accessToken).GET().build();
+            var response=sendTracked(request,BoundedMarketResponse.bytes(UpstoxEquityClassificationParser.MAX_BYTES,Duration.ofSeconds(10)));
+                if(response.statusCode()!=200){
+                    int retry=response.statusCode()==429?60:15;
+                    try{retry=Math.max(1,Math.min(86400,Integer.parseInt(response.headers().firstValue("Retry-After").orElse(""))));}catch(NumberFormatException ignored){}
+                    throw new com.example.investsmart.exception.MarketStatusUnavailableException("Current instrument classification is unavailable.",null,retry);
+                }
+                return UpstoxEquityClassificationParser.parse(response.body(),instrument);
+        }catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new com.example.investsmart.exception.MarketStatusUnavailableException("Instrument classification lookup was interrupted.",null);}
+        catch(com.example.investsmart.exception.MarketStatusUnavailableException unavailable){throw unavailable;}
+        catch(Exception failure){recordFailure("INSTRUMENT_CLASSIFICATION_UNAVAILABLE");throw new com.example.investsmart.exception.MarketStatusUnavailableException("Current instrument classification is unavailable.",null);}
     }
 
     @Override

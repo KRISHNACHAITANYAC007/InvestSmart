@@ -1,5 +1,45 @@
 # InvestSmart Project Handoff
 
+## 2026-11-30 broker classification and bounded response verified
+
+- [x] .\mvnw.cmd -q -Dtest=BoundedMarketResponseTests,UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests,MarketDataServiceHistoryCacheTests,MarketDataServiceHeatmapTests test exited0:47tests/0failures/errors/skips (4deadline,6parser,5loopback HTTP,24legacy provider,7history cache,1heatmap). Log target/amo-broker-classification-final.log; exact XML target/amo-broker-classification-verification.json. Final latch-only fixture rerun .\mvnw.cmd -q -Dtest=BoundedMarketResponseTests test exited0:4tests/0failures/errors/skips, log/manifest target/amo-body-deadline-latch-tests.log and target/amo-body-deadline-latch-verification.json. Not one51test command. Initial String-handler compile failure retained and fixed by generic private transport helper.
+- [x] Optional classification SPI defaults unavailable including demo. Upstox reads one exact ISIN search with128KiB/10second body guard, strict success/single-page/30rows, duplicate fields/matches rejected, exchange/key/ISIN and explicit type/contract magnitudes checked. Raw tick units unchanged; selected JSON content hash retained. No public DTO/search behavior change; provider/history/heatmap regressions pass. Body guard completes only after bounded response and cancels overflow/stall; existing String transport retains behavior.
+- [~] Classification is not suspension status, broker order eligibility or permission to execute. No application call using real credentials, calendar/source installation, AMO bean/route/worker, database or test.http action. New network tests own loopback fixtures only. Browsed official public documentation and suspended-link target; browser reader could not decode public application/gzip, no file installed. Exact source URL confirmed from official Instruments page.
+- [ ] Next source-backed availability/cache bridge: fetch/strictly decode bounded suspended-instrument snapshot without broker auth header, combine positive exact classification plus fresh availability outside money transactions, local-only snapshot reads under user lock, then guarded owned APIs. Tick/quantity rules, immutable audit retention and full runtime/worker/UI acceptance remain unfinished. Quant/AI held; no immediate owner action. Save/push verified unit; native goal remains active.
+
+
+## 2026-11-30 broker classification and market regressions pass
+
+- [x] Final classification command exited0; exact XML manifest target/amo-broker-classification-verification.json captures parser/HTTP/deadline and legacy provider/history/heatmap counts. Source classification and production deadline helper verified; all failures/errors/skips0. No real provider request: all new HTTP cases use owned loopback server with synthetic token/fixtures.
+- [ ] Rerun final latch-only test correction: .\mvnw.cmd -q -Dtest=BoundedMarketResponseTests test (target/amo-body-deadline-latch-tests.log). Then synchronize/check/push source before availability/cache integration. No raw tick conversion, suspension inference or runtime AMO activation. Quant/AI held.
+
+
+## 2026-11-30 deterministic deadline assertion checkpoint
+
+- [~] Replaced deadline test spin/yield with explicit subscription-cancellation latch, avoiding a completion/cancellation scheduling race in the test assertion. Production unchanged. Final classification command36511 still running; its compiled test may predate this final fixture-only edit.
+- [ ] Inspect live handle rather than restarting. Once complete, rerun BoundedMarketResponseTests on final fixture source if needed and capture exact results. Remaining source-backed availability/cache and guarded API work remains pending. Quant/AI held; generic user continue preserves scope and learning hold.
+
+
+## 2026-11-30 classification body deadline written
+
+- [x] Corrected classification/legacy market-data command exited0; exact XML counts to capture with final run. First compile correction retained. Provider classification remains read-only/unwired, raw tick units not interpreted and suspension/actual order eligibility not established.
+- [~] Replaced manual InputStream response read with BoundedMarketResponse subscriber: bounded bytes, backpressure/cancel on overflow and explicit total body deadline; no response is published before body completion. Existing private sendTracked stays generic and legacy String paths unchanged. Four direct/loopback tests include stalled-body cancellation. New HTTP call still not invoked by app/AMO runtime.
+- [ ] Final .\mvnw.cmd -q -Dtest=BoundedMarketResponseTests,UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests,MarketDataServiceHistoryCacheTests,MarketDataServiceHeatmapTests test (target/amo-broker-classification-final.log). Next inspect/fix deadline behavior and exact XML, then save source and build availability/cache adapter. Quant/AI held; no real provider/DB/test.http actions.
+
+
+## 2026-11-30 classification transport compile correction
+
+- [~] Initial command exited1 at compilation: existing private sendTracked helper accepted String body handlers only. Generalized that private method to<T> while retaining existing String overload, transport and telemetry behavior, enabling capped InputStream classification reads. No tests accepted from failed compile.
+- [ ] Corrected command uses actual existing service regression classes: .\mvnw.cmd -q -Dtest=UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests,MarketDataServiceHistoryCacheTests,MarketDataServiceHeatmapTests test; target/amo-broker-classification-corrected.log. Initial source/log preserved. Quant/AI held, no live requests or runtime AMO activated. Next inspect compile and exact XML, then source-cache/availability bridge.
+
+
+## 2026-11-30 bounded broker classification lookup written
+
+- [~] Added optional MarketDataProvider/Service classifyEquity SPI, default empty including demo. Upstox implementation uses one exact server ISIN search, bounded128KiB HTTP body, strict success/single-page/30rows, duplicate-key and duplicate-match rejection, exact exchange/key/ISIN, explicit security classification and contract magnitudes. Canonical selected-record SHA256 retained; raw tick size kept in provider units, no guessed conversion. No changes to existing search response DTOs or legacy search behavior.
+- [~] Six parser and five loopback HTTP cases written for identity, ambiguity, sizes/strict JSON, missing auth/no request, sanitized failures/cooldown and unavailable demo. Official Upstox search/security/instrument contracts reviewed. This is classification only: suspension/live availability and order-specific tick/risk checks are not certified; no AMO eligibility adapter or runtime activation inferred.
+- [ ] Pending .\mvnw.cmd -q -Dtest=UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests,MarketDataServiceTests test (target/amo-broker-classification-tests.log). Inspect compile/results, then bounded source/cache/availability integration before owned APIs. No real provider, broker-order, test.http or retained DB calls. Quant/AI held; prior goal turn progress pushed c4a5f44 and09db2cc. No new owner action.
+
+
 ## 2026-11-30 listing eligibility guard and provenance migration verified
 
 - [x] Separate enabled V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test exited0:5tests/0failures/errors/skips (3managed upgrade/baseline,2pooled service restart/restore). Log target/amo-listing-eligibility-mysql.log; fresh XML target/amo-listing-mysql-verification.json. Synthetic container inventory empty after cleanup. Previous local42tests passed separately; not one47test command.

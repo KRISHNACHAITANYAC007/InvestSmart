@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (30 November 2026): new AMO reservations now require fresh server-side cash-equity eligibility evidence and save its version. Missing or stale evidence cannot reserve money.42local tests and5separate enabled MySQL recovery/migration checks passed. No live eligibility source or AMO endpoint/worker is enabled. Next: trusted data adapter and guarded owned APIs. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (30 November 2026): a read-only broker classification lookup now checks exact listing identity and rejects ambiguous or oversized responses. Explicit response deadlines prevent stalled reads.47selected tests and a separate4test deadline-fixture rerun passed. No live AMO source pipeline or endpoint/worker is enabled. Next: suspension evidence and local caching, then guarded order APIs. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 30 November 2026.
 

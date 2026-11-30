@@ -56,6 +56,7 @@ public class MarketDataService {
     public MarketQuote getQuote(MarketInstrument instrument) {
         return marketDataProvider.getQuote(instrument);
     }
+    public java.util.Optional<EquityListingClassification> classifyEquity(MarketInstrument instrument){return marketDataProvider.classifyEquity(instrument);}
 
     public List<MarketPriceHistory> getHistory(String symbol) {
 

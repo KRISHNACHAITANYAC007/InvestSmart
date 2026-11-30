@@ -1,5 +1,19 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-30 mixed-credit settlement and recovery verified
+
+- [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests,SettlementFundsTests test exited0:27tests/0failures/errors/skips (2enabled MySQL service scenarios,25funds invariants). Log target/amo-mixed-credit-mysql-tests.log; fresh XML manifest target/amo-mixed-credit-verification.json. Label-filtered synthetic-container inventory empty after cleanup.
+- [x] New actual MySQL scenario proves100settled+700reusable+200restricted cannot fund900.27;500.15reserve consumes only eligible sources; settling both credits leaves499.85settled+500.15reserved. Restart retains queue/funding. Expiry yields1000settled/zeroreserved; restoring settled-but-queued snapshot then expiry/retry/cancel yields identical redacted report and one reserve/one release/two settlements/no orders. Current SETTLED credit status still does not certify historical refund destination. Calendar/amounts are synthetic, not real market claims.
+- [~] Only test code changed. Datasource intentionally refreshes synthetic container port; production pooled connection recovery remains unverified. No retained DB/calendar, runtime bean/endpoint/worker, provider or test.http request changed. Next bounded expiry candidate/recovery processing before trusted session and eligibility/owned API/UI. Quant/AI held. Save/push verified source; no new owner action.
+
+
+## 2026-11-30 mixed-credit MySQL recovery scenario written
+
+- [~] Added second opt-in AfterMarketServiceMySqlTests scenario: synthetic calendar,100settled/700reusable/200restricted, insufficient eligible rejection,500.15reservation, actual credit settlement while reserved, restart and restore queued snapshot, expiry/retry/cancel conservation and report equivalence. Test-only clock resets per case. Expected settlement499.85plus reserved500.15, final1000settled; report still cannot infer release-time history from current credit status.
+- [x] Prior reporting unit saved/pushed as d57de17 on existing progress branch; 43selected tests passed. No runtime registration, provider call, test.http request or retained DB operation.
+- [ ] Pending enabled test command: V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests,SettlementFundsTests test. Log target/amo-mixed-credit-mysql-tests.log. Verify exact XML, synthetic container cleanup and no real calendar activation before accepting. Next remaining eligibility/session boundary work; Quant/AI held.
+
+
 ## 2026-11-30 AMO reporting integration verified
 
 - [x] .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,JournalPeriodServiceTests,JournalPeriodReportMapperTests,PeriodFundingTests,ReportApiTests test exited0:43tests/0failures/errors/skips (15AMO including3new,7period,6mapper,6funding,9API; exact XML manifest target/amo-reporting-verification.json). Log target/amo-reporting-tests-corrected.log. Initial3fixture timestamp errors preserved in prior checkpoint/log; test-only controlled clock fixed them, API guard unchanged.

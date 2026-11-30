@@ -54,7 +54,51 @@ class AfterMarketServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired AfterMarketOrders service;@Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;
     @Autowired Time time;
+    @Autowired SettlementFunds funds;@Autowired SettlementAccounting accounting;@Autowired SettlementCalendar calendar;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+    @Autowired JournalPeriodService periods;@Autowired com.example.investsmart.reports.JournalPeriodReportMapper reports;
+    @BeforeEach void resetTime(){time.at=NOW;}
     BigDecimal cash(long id){return db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,id);}
+    SettlementFunds.Balances balances(long id){return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(tx->{users.findByIdForUpdate(id).orElseThrow();return funds.balances(id);});}
+    @Test @Timeout(240) void settledCreditRefundSurvivesRestartAndRestoredQueuedSnapshot()throws Exception{
+        var user=new User();user.setEmail(UUID.randomUUID()+"@example.invalid");user.setRole("USER");user.setEmailVerified(true);user.setVirtualBalance(new BigDecimal("100"));user=users.saveAndFlush(user);
+        var stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);
+        long id=user.getId();String email=user.getEmail();var trade=LocalDate.of(2026,11,28);
+        // Fictional days exercise transitions only; never installed as an authorized exchange calendar.
+        calendar.activate(new ReviewedCalendar("NSE","EQUITY","https://example.invalid/amo-synthetic.csv","c".repeat(64),
+            List.of(new ReviewedCalendar.Day(trade,true,true,"synthetic"),new ReviewedCalendar.Day(trade.plusDays(1),true,true,"synthetic"),new ReviewedCalendar.Day(trade.plusDays(2),true,true,"synthetic"))),"TEST_OPERATOR","Synthetic AMO funding transition test");
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        tx.executeWithoutResult(status->{var locked=users.findByIdForUpdate(id).orElseThrow();accounting.prepare(locked);
+            accounting.pending(locked,"amo-mixed-reusable","NSE","EQUITY",trade,new BigDecimal("700"),false);
+            accounting.pending(locked,"amo-mixed-restricted","NSE","EQUITY",trade,new BigDecimal("200"),true);
+        });
+        var opening=balances(id);assertEquals(new BigDecimal("800.00"),opening.purchasable());assertEquals(new BigDecimal("200.00"),opening.restricted());
+        var tooLarge=new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),stock.getInstrumentKey(),9,new BigDecimal("100"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(email,tooLarge));assertEquals(opening,balances(id));
+        var input=new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),stock.getInstrumentKey(),5,new BigDecimal("100"));var order=service.submit(email,input);
+        var reserved=balances(id);assertEquals(new BigDecimal("0.00"),reserved.settled());assertEquals(new BigDecimal("299.85"),reserved.reusable());assertEquals(new BigDecimal("200.00"),reserved.restricted());assertEquals(new BigDecimal("500.15"),reserved.reserved());
+        time.at=Instant.parse("2026-11-29T12:30:00Z");
+        var obligations=db.queryForList("SELECT id FROM settlement_obligations WHERE user_id=? AND obligation_kind='CASH_CREDIT'",String.class,id);assertEquals(2,obligations.size());
+        tx.executeWithoutResult(status->{var locked=users.findByIdForUpdate(id).orElseThrow();for(String credit:obligations)assertTrue(funds.settle(id,credit));accounting.project(locked);});
+        var settled=balances(id);assertEquals(new BigDecimal("499.85"),settled.settled());assertEquals(new BigDecimal("0.00"),settled.reusable());assertEquals(new BigDecimal("0.00"),settled.restricted());assertEquals(new BigDecimal("500.15"),settled.reserved());
+        byte[] backup=SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),null,"exec","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysqldump","--user=journal_test","--single-transaction","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF",SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);currentSource=SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120));
+        assertEquals(settled,balances(id));assertEquals(order,service.submit(email,input));
+        time.at=NOW.plusSeconds(100000);var expired=service.expire(id,order.id());assertEquals("EXPIRED",expired.status());
+        assertEquals(new BigDecimal("1000.00"),cash(id));assertEquals(new BigDecimal("0.00"),balances(id).reserved());
+        var report=reports.map(periods.read(email,NOW,time.at.plusSeconds(1)));
+        assertEquals("UNAVAILABLE",report.directChanges().getFirst().status());assertNull(report.directChanges().getFirst().change());
+        assertEquals("0.00",report.directChanges().get(1).change());
+        SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),backup,"exec","--interactive","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysql","--user=journal_test",SettlementJournalMySqlTests.DATABASE);
+        assertEquals(settled,balances(id));assertEquals(order,service.submit(email,input));
+        assertEquals(expired,service.expire(id,order.id()));assertEquals(expired,service.expire(id,order.id()));assertEquals(expired,service.cancel(email,order.id()));
+        assertEquals(new BigDecimal("1000.00"),cash(id));assertEquals(new BigDecimal("0.00"),balances(id).reserved());
+        assertEquals(report,reports.map(periods.read(email,NOW,time.at.plusSeconds(1))));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,id));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,id));
+        assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='SETTLE'",Integer.class,id));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id=?",Integer.class,id));
+    }
     @Test @Timeout(240) void retriesAndCancellationRemainIdempotentAfterRestartAndRestore()throws Exception{
         var user=new User();user.setEmail(UUID.randomUUID()+"@example.invalid");user.setRole("USER");user.setEmailVerified(true);user.setVirtualBalance(new BigDecimal("10000"));user=users.saveAndFlush(user);
         var stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);

@@ -418,3 +418,5 @@ B-G06 parallel isolation/current acceptance review 2026-11-27: enabled cost/capt
 
 
 2026-11-30 reporting integration: three actual AMO writer-backed cases pass within43selected tests. Existing allocation evidence and both selected report modes preserve exact money, owned privacy and unavailable historical credit-refund destination; missing evidence never repairs balances on read. This proves funding linkage only, not queue-state or trade certification. Next mixed-funding settlement/recovery; AMO remains unregistered and Quant/AI held.
+
+2026-11-30 mixed-credit recovery:27selected tests passed, including2enabled MySQL service scenarios. Real settlement transitions while500.15remains reserved preserve total1000 across restart, queued-backup restore and repeated expiry/cancel. Report remains conservative about historical credit-refund destination. Test datasource follows container port; production pool/worker acceptance remains outstanding. Next bounded internal expiry recovery; no runtime activation, Quant/AI held.

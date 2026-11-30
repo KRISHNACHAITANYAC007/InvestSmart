@@ -19,11 +19,12 @@ class AfterMarketOrdersTests {
     static final Instant NOW=Instant.parse("2026-11-29T05:00:00Z");
     static class Windows implements AfterMarketOrders.SessionWindows {
         volatile Optional<AfterMarketOrders.Session> value;
+        volatile Instant now=NOW;
         public Optional<AfterMarketOrders.Session> next(String exchange){return value;}
     }
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean Windows amoWindows(){return new Windows();}
-        @Bean AfterMarketOrders amoOrders(UserRepository u,StockRepository s,JdbcTemplate db,com.example.investsmart.settlement.SettlementAccounting a,PaperPolicy p,Windows w){return new AfterMarketOrders(u,s,db,a,p,Clock.fixed(NOW,ZoneOffset.UTC),w);}
+        @Bean AfterMarketOrders amoOrders(UserRepository u,StockRepository s,JdbcTemplate db,com.example.investsmart.settlement.SettlementAccounting a,PaperPolicy p,Windows w){return new AfterMarketOrders(u,s,db,a,p,new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}},w);}
     }
     @Autowired AfterMarketOrders service;@Autowired Windows windows;@Autowired UserRepository users;
     @Autowired StockRepository stocks;@Autowired JdbcTemplate db;
@@ -33,7 +34,7 @@ class AfterMarketOrdersTests {
     @Autowired com.example.investsmart.service.WalletService wallet;
     User user,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setEmailVerified(true);u.setRole("USER");u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
-    @BeforeEach void setup(){user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
+    @BeforeEach void setup(){windows.now=NOW;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
     @AfterEach void cleanup(){for(var u:List.of(user,other)){db.update("DELETE FROM paper_amo_queue WHERE user_id=?",u.getId());com.example.investsmart.settlement.SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}stocks.deleteById(stock.getId());}
     AfterMarketSubmission request(String key,int quantity){return new AfterMarketSubmission(key,stock.getId(),stock.getInstrumentKey(),quantity,new BigDecimal("100"));}
     BigDecimal cash(){return users.findById(user.getId()).orElseThrow().getVirtualBalance();}
@@ -61,6 +62,30 @@ class AfterMarketOrdersTests {
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));assertEquals(0,cash().compareTo(new BigDecimal("10000")));
     }
     void setupWindow(){windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
+    @Test void expiryIsInclusiveAtReviewedCloseAndIdempotent(){
+        var input=request(UUID.randomUUID().toString(),10);var order=service.submit(user.getEmail(),input);
+        windows.now=NOW.plusSeconds(100000).minusNanos(1);assertEquals(order,service.expire(user.getId(),order.id()));assertEquals(new BigDecimal("8999.70"),cash());
+        windows.now=NOW.plusSeconds(100000);var expired=service.expire(user.getId(),order.id());assertEquals("EXPIRED",expired.status());
+        assertEquals(new BigDecimal("10000.00"),cash());assertEquals(expired,service.expire(user.getId(),order.id()));
+        assertEquals(expired,service.cancel(user.getEmail(),order.id()));assertEquals(expired,service.submit(user.getEmail(),input));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,user.getId()));
+    }
+    @Test void internalExpiryCanReturnFundsToSuspendedOwnerButCannotSelectAnotherOwner(){
+        var order=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));windows.now=NOW.plusSeconds(100000);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.expire(other.getId(),order.id()));
+        user=users.findById(user.getId()).orElseThrow();user.setAccountStatus("SUSPENDED");users.saveAndFlush(user);
+        assertEquals("EXPIRED",service.expire(user.getId(),order.id()).status());assertEquals(new BigDecimal("10000.00"),cash());
+    }
+    @Test void cancelRacingWithExpiryReturnsFundsOnce()throws Exception{
+        var order=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),10));windows.now=NOW.plusSeconds(100000);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);var gate=new java.util.concurrent.CyclicBarrier(2);
+        try{var cancel=pool.submit(()->{gate.await(5,java.util.concurrent.TimeUnit.SECONDS);return service.cancel(user.getEmail(),order.id());});
+            var expiry=pool.submit(()->{gate.await(5,java.util.concurrent.TimeUnit.SECONDS);return service.expire(user.getId(),order.id());});
+            var a=cancel.get(20,java.util.concurrent.TimeUnit.SECONDS);var b=expiry.get(20,java.util.concurrent.TimeUnit.SECONDS);assertEquals(a,b);
+            assertTrue(List.of("CANCELLED","EXPIRED").contains(a.status()));assertEquals(new BigDecimal("10000.00"),cash());assertEquals(new BigDecimal("0.00"),balances().reserved());
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,user.getId()));
+        }finally{pool.shutdownNow();}
+    }
     @Test void queueInsertFailureRollsBackReserveAndInitialization(){
         db.execute("ALTER TABLE paper_amo_queue ADD CONSTRAINT amo_test_failure CHECK(quantity<>77)");
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),77)));

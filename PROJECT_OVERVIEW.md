@@ -2,9 +2,9 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (29 November 2026): after-market mixed-funding restoration and wallet/cancellation races passed 32 selected tests. Restricted credit cannot fund the tested order, cancellation restores eligible buckets, and competing spends do not both succeed. AMO remains internal-only. Next: expiry handling and additional recovery/provenance checks. Further Quant/AI implementation remains held. No live AI model is connected.
+Current checkpoint (30 November 2026): internal after-market expiry and cancellation races passed 35 local tests plus a separate enabled MySQL recovery/race scenario. Expiry returns reserved funds once at the saved close, including for suspended owners without permitting trading. No AMO endpoint/worker is enabled. Next: reporting provenance, remaining recovery/eligibility and trusted-session/API work. Quant/AI stay held for learning. No live AI model is connected.
 
-Updated: 2026-11-29. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
+Updated: 2026-11-30. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
 
 Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). Current work closes local-helper validation gaps before further Quant expansion; basic portfolio AI has no Quant dependency.
 

@@ -1,5 +1,39 @@
 # InvestSmart Project Handoff
 
+## 2026-11-30 internal expiry and cancellation race verified
+
+- [x] Added internal expire plus common terminal transition helper: saved close boundary, user-first/owned-row locks, exact outstanding release and EXPIRED/zero update in one transaction; affected-row failure rolls back. Normal cancel still requires active authenticated owner; internal expiry can return funds to suspended owner, never trade. Internal userId must come from trusted server queue context; no HTTP route/worker/production bean enabled.
+- [x] Standalone .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,PaperTradingTests,WalletConcurrencyTests test exited0:35local tests/0failures/errors/skips (12AMO including3new expiry cases,22paper,1wallet). Log target/amo-expiry-local-tests.log. Separate V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests test exited0:1enabled MySQL scenario/0failures/errors/skips, extending restart/restore with pre-close and cancel-vs-expire race. Log target/amo-expiry-mysql-tests.log; fresh combined evidence target/amo-expiry-verification.json. Not one green36test command.
+- [x] Prior interrupted empty log not accepted. First resumed combined run failed because local Docker engine was stopped (local35cases passed). Started existing user-local Docker Desktop without auth/security prompt automation; engine became ready and both separate runs passed. Synthetic owned containers cleaned up; label-filter docker ps empty. No retained DB, test.http request, provider/model call, production datasource or system-policy changes.
+- [~] Next AMO reporting provenance, further service recovery/eligibility and production-pool acceptance, trusted session adapter, owned API/worker/UI before activation. Mixed-funding expiry after settlement transitions and active lifecycle worker recovery remain unverified; don't imply full CORE-02 acceptance. Quant/AI hold remains. Docs/checklist/guide updated; no new user action required; canonical owner dependencies only. Review/save verified unit to existing GitHub progress branch.
+
+
+## 2026-11-30 local expiry verified / Docker restored
+
+- [x] Standalone .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,PaperTradingTests,WalletConcurrencyTests test through cmd.exe returned Maven exit0, no error/failure summaries; new expiry/concurrency XML counts being captured. Log target/amo-expiry-local-tests.log. Earlier combined failure was engine unavailability, not accepted as overall success.
+- [x] Existing local Docker Desktop started without security/auth automation; docker info now reports engine available. No user intervention needed. No unrelated container removed or production configuration changed.
+- [ ] Next enable V3_AMO_MYSQL=true for .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests test; verify new boundary/race against actual MySQL and cleanup. Then docs/checkpoint/source save. Quant/AI held; AMO unregistered.
+
+
+## 2026-11-30 expiry local checks pass / Docker engine startup needed
+
+- [x] Combined run produced35passing local tests (12AMO,22paper,1wallet),0local failures/errors; exact new XML inspected. Overall Maven exit1 because enabled MySQL test could not start container (Docker Linux engine named pipe absent); MySQL not accepted or skipped as pass. Log target/amo-expiry-final-tests.log.
+- [~] No Docker processes were running; found existing user-local installation via docker CLI location and started its Desktop executable with hidden-window option. No sign-in/security prompt automation or system-policy change. Wait for engine readiness; if manual prompt blocks, alert owner. Preserve expiry code and all unrelated work.
+- [ ] Rerun green standalone local suite and enabled MySQL recovery/expiry after engine ready. Quant/AI held, no test.http traffic, no retained DB.
+
+
+## 2026-11-30 expiry verification resumed after interruption
+
+- [~] Prior expiry verification process is no longer available and its log is empty; no completion/exit evidence accepted. Preserved pending expiry code/tests and resumed verification rather than claiming success. Extended opt-in MySQL service scenario with mutable test clock, pre-close check and cancel-vs-expire race after restart/restore; datasource and service remain test-only, provider surfaces mocked.
+- [ ] Next V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,PaperTradingTests,WalletConcurrencyTests,AfterMarketServiceMySqlTests test. Pending; no test.http requests or retained DB access. Quant/AI hold remains; no new owner input yet.
+
+
+## 2026-11-29 internal AMO expiry written
+
+- [~] Added internal expire using server-selected userId, shared user-first/owned-queue locks and saved session_close. Before close no action; at/after close returns outstanding reservation once and atomically records EXPIRED/zero. Suspended owners can receive expiry returns, not trade. No route/worker registered; never expose internal userId through client input. Cancel shares terminal helper with affected-row guard; failed transition rolls back release.
+- [ ] Three new H2 cases written: nanosecond-before/exact close/replays, suspended owner/other-owner isolation and cancellation-vs-expiry. Next .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,PaperTradingTests,WalletConcurrencyTests test; pending. No test.http request, real broker/provider/model or retained DB action; Quant/AI held.
+
+
 ## 2026-11-29 AMO mixed funding and money races verified
 
 - [x] User confirms scratch accounts are dummy; recorded as owner evidence without identifiers/secrets, not global reuse/history/production-key clearance. Independent core development continues; Quant/AI learning hold unchanged.

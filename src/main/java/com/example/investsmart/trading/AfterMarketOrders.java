@@ -64,9 +64,24 @@ public class AfterMarketOrders {
         var user=lock(email);
         var rows=db.queryForList("SELECT * FROM paper_amo_queue WHERE id=? AND user_id=? FOR UPDATE",id,user.getId());
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");
-        var row=rows.getFirst();if(!"QUEUED".equals(row.get("status")))return view(row);
-        accounting.prepare(user);accounting.release(user,"PAPER_AMO",id,(BigDecimal)row.get("reserved_cash"),"CANCEL");
-        db.update("UPDATE paper_amo_queue SET status='CANCELLED',reserved_cash=0,updated_at=? WHERE id=? AND user_id=? AND status='QUEUED'",Timestamp.from(clock.instant()),id,user.getId());
-        return new View(id,(String)row.get("request_id"),"CANCELLED",new BigDecimal("0.00"));
+        return finish(user,rows.getFirst(),"CANCELLED","CANCEL");
+    }
+    /** Trusted internal lifecycle call only: userId must come from a server-owned queue scan, not HTTP input. */
+    public View expire(long userId,String id){
+        var user=users.findByIdForUpdate(userId).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Order not found."));
+        // Expiry returns reserved funds even if the owner was suspended after submission; it cannot trade.
+        var rows=db.queryForList("SELECT * FROM paper_amo_queue WHERE id=? AND user_id=? FOR UPDATE",id,user.getId());
+        if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");
+        var row=rows.getFirst();
+        if(!"QUEUED".equals(row.get("status"))||clock.instant().isBefore(((Timestamp)row.get("session_close")).toInstant()))return view(row);
+        return finish(user,row,"EXPIRED","EXPIRE");
+    }
+    private View finish(com.example.investsmart.entity.User user,Map<String,Object> row,String status,String part){
+        if(!"QUEUED".equals(row.get("status")))return view(row);
+        String id=(String)row.get("id");
+        accounting.prepare(user);accounting.release(user,"PAPER_AMO",id,(BigDecimal)row.get("reserved_cash"),part);
+        int changed=db.update("UPDATE paper_amo_queue SET status=?,reserved_cash=0,updated_at=? WHERE id=? AND user_id=? AND status='QUEUED'",status,Timestamp.from(clock.instant()),id,user.getId());
+        if(changed!=1)throw new IllegalStateException("After-market terminal transition was not recorded.");
+        return new View(id,(String)row.get("request_id"),status,new BigDecimal("0.00"));
     }
 }

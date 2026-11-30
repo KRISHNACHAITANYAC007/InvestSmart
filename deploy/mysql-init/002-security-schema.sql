@@ -260,7 +260,7 @@ CREATE TABLE IF NOT EXISTS paper_amo_queue (
  id VARCHAR(36) PRIMARY KEY,user_id BIGINT NOT NULL,request_id VARCHAR(80) NOT NULL,
  payload_sha256 VARCHAR(64) NOT NULL,stock_id BIGINT NOT NULL,instrument_key VARCHAR(120) NOT NULL,
  quantity INT NOT NULL,limit_price DECIMAL(19,2) NOT NULL,
- fee_rate DECIMAL(9,6) NOT NULL,fee_cap DECIMAL(19,2) NOT NULL,policy_version VARCHAR(120) NOT NULL,
+ fee_rate DECIMAL(9,6) NOT NULL,fee_cap DECIMAL(19,2) NOT NULL,policy_version VARCHAR(120) NOT NULL,eligibility_version VARCHAR(120) NULL,
  session_version VARCHAR(120) NOT NULL,session_open TIMESTAMP NOT NULL,session_close TIMESTAMP NOT NULL,
  reserved_cash DECIMAL(19,2) NOT NULL,status VARCHAR(24) NOT NULL,
  execution_ticket_id VARCHAR(36),last_reason VARCHAR(80),created_at TIMESTAMP NOT NULL,updated_at TIMESTAMP NOT NULL,

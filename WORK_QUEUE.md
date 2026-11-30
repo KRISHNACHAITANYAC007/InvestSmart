@@ -1,5 +1,26 @@
 # Approved work queue and resume checkpoint
 
+## 2026-11-30 listing eligibility guard and provenance migration verified
+
+- [x] Separate enabled V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test exited0:5tests/0failures/errors/skips (3managed upgrade/baseline,2pooled service restart/restore). Log target/amo-listing-eligibility-mysql.log; fresh XML target/amo-listing-mysql-verification.json. Synthetic container inventory empty after cleanup. Previous local42tests passed separately; not one47test command.
+- [x] New submissions require injected local fresh identity-bound cash-equity eligibility before accounting; accepted version stored in queue. Missing/stale/conflicting evidence503 and excluded class/availability400 cannot initialize or reserve. Original replay precedes fresh eligibility and cancellation/expiry return funds independently. Five pure policy,22service,5queue schema,7shipping and3ledger local tests pass. These prove enforcement using explicit synthetic adapters, not live listing eligibility/source authenticity.
+- [x] Forward20261130_amo_listing_eligibility.sql adds nullable provenance only; real populated managed upgrade preserves every old field, leaves old versionNULL, matches both shipping baselines, records3managed checksums, skips replay and survives restart/restore with financial/report equality. Original migrations unchanged; no retained database modified.
+- [~] No live/source-backed eligibility adapter, installed calendar, application bean/endpoint/worker/UI or provider/test.http request enabled. Next trusted eligibility snapshot/provider adapter and guarded owned read/submit/cancel APIs; don't infer authority from search prefixes or hash shape, don't fill old unknown-provenance rows. Quant/AI remain held; no immediate owner action. Save/push exact reviewed source. Native goal remains active; full project not complete.
+
+
+## 2026-11-30 listing eligibility local checks verified
+
+- [x] .\mvnw.cmd -q -Dtest=AfterMarketListingEligibilityTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,FreshSchemaTests,MigrationLedgerTests test exited0:42tests/0failures/errors/skips (5policy,22service,5queue schema,7shipping schema,3ledger). Log target/amo-listing-eligibility-local.log; fresh manifest target/amo-listing-local-verification.json. Rejected eligibility cannot initialize/reserve; saved version and original retry/cancel remain safe. H2 forward migration preserves original queue fields with new versionNULL.
+- [ ] Pending V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test (target/amo-listing-eligibility-mysql.log). Verify real MySQL nullable upgrade on populated old queue, all3managed checksums/replay, both baselines, Hikari restart/restore and cleanup before accepting milestone. No retained DB or provider/test.http calls. Quant/AI held; no runtime AMO bean enabled. Next inspect/fix and sync/push exact source.
+
+
+## 2026-11-30 AMO listing eligibility enforcement written
+
+- [~] Added required constructor-injected local AfterMarketListingEligibility contract. New submissions require exact exchange/key, EQ cash classification, available flag, bounded observed/expiry interval and version shape before accounting initializes/reserves; missing/stale/conflicting data503, known unsupported product400. No default allow bean/provider adapter registered. Exact retries precede fresh eligibility; cancellation/expiry still return funds independently. Source trust must come from a trusted adapter, not digest shape.
+- [~] New forward nullable eligibility_version provenance migration and both shipping baselines; old queue rows remain NULL without fabricated history. Updated managed MySQL upgrade/checksum/replay/restore to include existing-row preservation. Original migrations unchanged. Synthetic fixture adapters explicit only in tests. Five policy cases, three new service cases and forward-schema preservation added.
+- [ ] Pending local .\mvnw.cmd -q -Dtest=AfterMarketListingEligibilityTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,FreshSchemaTests,MigrationLedgerTests test (target/amo-listing-eligibility-local.log), then enabled MySQL migration/pooled service tests. No retained DB migration, provider/test.http request or runtime feature activation. Quant/AI held; no new owner action. Next inspect/fix evidence, sync documentation and save exact verified source.
+
+
 ## 2026-11-30 pinned session file loading verified
 
 - [x] .\mvnw.cmd -q -Dtest=ReviewedEquitySessionFilesTests,ReviewedEquitySessionScheduleTests test exited0:15tests/0failures/errors/skips (7file,8schedule). Log target/amo-reviewed-files-tests.log; exact XML target/amo-reviewed-files-verification.json.

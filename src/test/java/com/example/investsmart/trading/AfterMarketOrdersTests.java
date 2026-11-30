@@ -23,11 +23,18 @@ class AfterMarketOrdersTests {
         volatile Instant now=NOW;
         public Optional<AfterMarketOrders.Session> next(String exchange){return reviewed==null?value:reviewed.next(exchange);}
     }
+    static final String LISTING_VERSION="amo-listing-v1:"+"a".repeat(64);
+    static class Listings implements AfterMarketListingEligibility {
+        final Windows time;volatile boolean missing;volatile Evidence override;
+        Listings(Windows time){this.time=time;}
+        public Optional<Evidence> current(String exchange,String key){return missing?Optional.empty():Optional.of(override==null?new Evidence(exchange,key,exchange+"_EQ","EQ",LISTING_VERSION,time.now,time.now.plusSeconds(3600),true):override);}
+    }
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean Windows amoWindows(){return new Windows();}
+        @Bean Listings amoListings(Windows w){return new Listings(w);}
         @Bean @Primary Clock amoAccountingClock(Windows w){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}};}
         @Bean AfterMarketExpiryRecovery amoExpiryRecovery(JdbcTemplate db,AfterMarketOrders orders,Clock clock){return new AfterMarketExpiryRecovery(db,orders,clock);}
-        @Bean AfterMarketOrders amoOrders(UserRepository u,StockRepository s,JdbcTemplate db,com.example.investsmart.settlement.SettlementAccounting a,PaperPolicy p,Windows w){return new AfterMarketOrders(u,s,db,a,p,new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}},w);}
+        @Bean AfterMarketOrders amoOrders(UserRepository u,StockRepository s,JdbcTemplate db,com.example.investsmart.settlement.SettlementAccounting a,PaperPolicy p,Windows w,Listings listings){return new AfterMarketOrders(u,s,db,a,p,new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(w.now,zone);}public Instant instant(){return w.now;}},w,listings);}
     }
     @Autowired AfterMarketOrders service;@Autowired Windows windows;@Autowired UserRepository users;
     @Autowired StockRepository stocks;@Autowired JdbcTemplate db;
@@ -39,12 +46,35 @@ class AfterMarketOrdersTests {
     @Autowired com.example.investsmart.reports.JournalPeriodReportMapper reports;
     @Autowired AfterMarketExpiryRecovery recovery;
     @Autowired Clock accountingClock;
+    @Autowired Listings listings;
     User user,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setEmailVerified(true);u.setRole("USER");u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
-    @BeforeEach void setup(){windows.now=NOW;windows.reviewed=null;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
+    @BeforeEach void setup(){windows.now=NOW;windows.reviewed=null;listings.missing=false;listings.override=null;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
     @AfterEach void cleanup(){for(var u:List.of(user,other)){db.update("DELETE FROM paper_amo_queue WHERE user_id=?",u.getId());com.example.investsmart.settlement.SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}stocks.deleteById(stock.getId());}
     AfterMarketSubmission request(String key,int quantity){return new AfterMarketSubmission(key,stock.getId(),stock.getInstrumentKey(),quantity,new BigDecimal("100"));}
     BigDecimal cash(){return users.findById(user.getId()).orElseThrow().getVirtualBalance();}
+    @Test void listingEvidenceVersionIsSavedButRetryAndCancelNeedNoNewEligibility(){
+        var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);
+        assertEquals(LISTING_VERSION,db.queryForObject("SELECT eligibility_version FROM paper_amo_queue WHERE id=?",String.class,order.id()));
+        listings.missing=true;assertEquals(order,service.submit(user.getEmail(),input));
+        service.cancel(user.getEmail(),order.id());assertEquals(new BigDecimal("10000.00"),cash());
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,user.getId()));
+    }
+    @Test void missingListingEvidenceCannotInitializeOrReserveMoney(){
+        listings.missing=true;
+        var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
+        assertEquals(503,failure.getStatusCode().value());assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_amo_queue WHERE user_id=?",Integer.class,user.getId()));assertEquals(0,cash().compareTo(new BigDecimal("10000")));
+    }
+    @Test void staleOrExcludedListingCannotInitializeOrReserveMoney(){
+        for(var evidence:List.of(new AfterMarketListingEligibility.Evidence("NSE",stock.getInstrumentKey(),"NSE_EQ","EQ",LISTING_VERSION,NOW.minusSeconds(7200),NOW,false),
+                new AfterMarketListingEligibility.Evidence("NSE",stock.getInstrumentKey(),"NSE_EQ","ETF",LISTING_VERSION,NOW,NOW.plusSeconds(3600),true),
+                new AfterMarketListingEligibility.Evidence("NSE",stock.getInstrumentKey(),"NSE_EQ","EQ",LISTING_VERSION,NOW,NOW.plusSeconds(3600),false))){
+            listings.override=evidence;assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));
+        }
+        assertEquals(0,cash().compareTo(new BigDecimal("10000")));
+    }
     @Test void reviewedScheduleBindsSavedWindowAndMissingCoverageNeverReservesAgain(){
         String csv="date,state,open_utc,close_utc\n2026-11-29,CLOSED,,\n2026-11-30,OPEN,2026-11-30T03:45:00Z,2026-11-30T10:00:00Z\n";
         var schedule=ReviewedEquitySessionSchedule.fromReviewedCsv(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8),"NSE","https://example.invalid/synthetic.csv",accountingClock);windows.reviewed=schedule;

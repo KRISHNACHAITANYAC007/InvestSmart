@@ -23,9 +23,10 @@ public class AfterMarketOrders {
     private final PaperPolicy policy;
     private final Clock clock;
     private final SessionWindows windows;
+    private final AfterMarketListingEligibility listings;
     public AfterMarketOrders(UserRepository users,StockRepository stocks,org.springframework.jdbc.core.JdbcTemplate db,
-            SettlementAccounting accounting,PaperPolicy policy,Clock clock,SessionWindows windows) {
-        this.users=users;this.stocks=stocks;this.db=db;this.accounting=accounting;this.policy=policy;this.clock=clock;this.windows=windows;
+            SettlementAccounting accounting,PaperPolicy policy,Clock clock,SessionWindows windows,AfterMarketListingEligibility listings) {
+        this.users=users;this.stocks=stocks;this.db=db;this.accounting=accounting;this.policy=policy;this.clock=clock;this.windows=windows;this.listings=listings;
     }
     private ResponseStatusException fail(HttpStatus status,String text){return new ResponseStatusException(status,text);}
     private com.example.investsmart.entity.User lock(String email){
@@ -50,14 +51,15 @@ public class AfterMarketOrders {
         if(!stock.getExchange().equals(session.exchange())||session.version()==null||!session.version().matches("[A-Za-z0-9_.:-]{1,120}")
                 ||session.window()==null||!now.isBefore(session.window().open())||session.window().open().getNano()!=0||session.window().close().getNano()!=0)
             throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed future session unavailable.");
+        String eligibilityVersion=listings.requireVersion(stock.getExchange(),request.instrumentKey(),now);
         var rate=policy.feeRate.setScale(6,RoundingMode.UNNECESSARY);var cap=policy.feeCap.setScale(2,RoundingMode.UNNECESSARY);
         var notional=PaperPolicy.money(request.limitPrice().multiply(BigDecimal.valueOf(request.quantity())));
         var reserve=notional.add(policy.fee(notional));
         accounting.prepare(user);
         if(user.getVirtualBalance()==null||user.getVirtualBalance().compareTo(reserve)<0)throw fail(HttpStatus.BAD_REQUEST,"Insufficient unreserved virtual cash.");
         String id=UUID.randomUUID().toString();accounting.reserve(user,"PAPER_AMO",id,reserve,true);
-        db.update("INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,fee_rate,fee_cap,policy_version,session_version,session_open,session_close,reserved_cash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'QUEUED',?,?)",
-                id,user.getId(),request.requestId(),request.payloadSha256(),request.stockId(),request.instrumentKey(),request.quantity(),request.limitPrice(),rate,cap,policy.version(),session.version(),Timestamp.from(session.window().open()),Timestamp.from(session.window().close()),reserve,Timestamp.from(now),Timestamp.from(now));
+        db.update("INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,fee_rate,fee_cap,policy_version,eligibility_version,session_version,session_open,session_close,reserved_cash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'QUEUED',?,?)",
+                id,user.getId(),request.requestId(),request.payloadSha256(),request.stockId(),request.instrumentKey(),request.quantity(),request.limitPrice(),rate,cap,policy.version(),eligibilityVersion,session.version(),Timestamp.from(session.window().open()),Timestamp.from(session.window().close()),reserve,Timestamp.from(now),Timestamp.from(now));
         return new View(id,request.requestId(),"QUEUED",reserve);
     }
     public View cancel(String email,String id){

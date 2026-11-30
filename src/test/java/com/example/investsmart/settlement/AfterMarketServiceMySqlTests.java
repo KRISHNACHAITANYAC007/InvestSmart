@@ -42,7 +42,8 @@ class AfterMarketServiceMySqlTests {
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean @Primary Time amoTime(){return new Time();}
         @Bean AfterMarketOrders orders(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting accounting,PaperPolicy policy,Time time){
-            return new AfterMarketOrders(users,stocks,db,accounting,policy,time,exchange->Optional.of(new AfterMarketOrders.Session(exchange,"synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000)))));
+            return new AfterMarketOrders(users,stocks,db,accounting,policy,time,exchange->Optional.of(new AfterMarketOrders.Session(exchange,"synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000)))),
+                (exchange,key)->Optional.of(new AfterMarketListingEligibility.Evidence(exchange,key,exchange+"_EQ","EQ","amo-listing-v1:"+"a".repeat(64),time.at,time.at.plusSeconds(3600),true)));
         }
     }
     @MockitoBean com.example.investsmart.market.MarketDataService market;

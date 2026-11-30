@@ -23,10 +23,17 @@ class AfterMarketQueueSchemaTests {
     @Test void newTableMatchesBothShippingBaselines() throws Exception {
         // The original migration stays immutable; fresh schemas also include the forward expiry index.
         String expected=ddl().replace("INDEX ix_amo_owner(user_id,created_at,id)","INDEX ix_amo_owner(user_id,created_at,id),\n INDEX ix_amo_expiry(status,session_close,id)");
+        expected=expected.replace("policy_version VARCHAR(120) NOT NULL,","policy_version VARCHAR(120) NOT NULL,eligibility_version VARCHAR(120) NULL,");
         for(String path:new String[]{"src/main/resources/db/security-schema.sql","deploy/mysql-init/002-security-schema.sql"}) {
             var baseline=Files.readString(Path.of(path)).replace("\r\n","\n");
             assertTrue(baseline.contains(expected.replace("\r\n","\n")));
         }
+    }
+    @Test void forwardEligibilityMigrationPreservesExistingUnknownRows()throws Exception{
+        var db=db();insert(db,"old",1,"old-request","QUEUED","101.00",null);
+        var before=db.queryForMap("SELECT * FROM paper_amo_queue WHERE id='old'");
+        db.execute(Files.readString(Path.of("src/main/resources/db/migrations/20261130_amo_listing_eligibility.sql")));
+        var after=db.queryForMap("SELECT * FROM paper_amo_queue WHERE id='old'");assertTrue(after.containsKey("ELIGIBILITY_VERSION"));assertNull(after.remove("ELIGIBILITY_VERSION"));assertEquals(before,after);
     }
     @Test void replayPreservesQueuedAndUnrelatedSyntheticMoneyRecords() throws Exception {
         var db=db();db.execute("CREATE TABLE legacy_money(id INT PRIMARY KEY,amount DECIMAL(19,2))");

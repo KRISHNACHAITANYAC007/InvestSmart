@@ -4,7 +4,7 @@ For the remaining core work before resuming Quant/AI, follow [the before-Quant/A
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): BEFORE_QUANT_AI_CHECKLIST.md now tracks the remaining core work and will be maintained after milestones. Immutable source-observation facts/versioning pass41selected tests, including cache/reservation regressions and a numeric resource-limit fix. Durable database storage is still next. No AMO endpoint/worker is enabled. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (2 December 2026): internal source evidence now saves durably before cache publication and is rechecked before a new reservation. Missing or corrupt receipts block eligibility; original retries and refunds remain safe.58selected tests passed, including3enabled MySQL upgrade/restart/restore cases. Next: quantity/price rules and guarded APIs. No AMO endpoint/worker is enabled. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 2 December 2026.
 

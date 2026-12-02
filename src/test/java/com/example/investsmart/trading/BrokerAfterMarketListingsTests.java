@@ -13,10 +13,24 @@ import static org.mockito.Mockito.*;
 class BrokerAfterMarketListingsTests {
     static final Instant NOW=Instant.parse("2026-12-02T05:00:00Z");
     static class Time extends Clock {Instant at=NOW;public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(at,zone);}public Instant instant(){return at;}}
-    final MarketDataProvider provider=mock(MarketDataProvider.class);final Time time=new Time();final BrokerAfterMarketListings cache=new BrokerAfterMarketListings(provider,time);
+    final MarketDataProvider provider=mock(MarketDataProvider.class);final Time time=new Time();
+    final BrokerListingObservationRepository store=mock(BrokerListingObservationRepository.class);
+    final Map<String,BrokerListingObservation> saved=new ConcurrentHashMap<>();
+    final BrokerAfterMarketListings cache=new BrokerAfterMarketListings(provider,time,store);
     MarketInstrument target(String suffix){return new MarketInstrument("NSE_EQ|"+suffix,"SYNTHETIC","Synthetic fixture","NSE","INE009A01021");}
     EquityListingClassification classification(MarketInstrument t,String security){return new EquityListingClassification(t.getExchange(),t.getInstrumentKey(),t.getIsin(),"NSE_EQ","EQ",security,1,1,100000,new BigDecimal("5"),"a".repeat(64));}
-    @BeforeEach void setup(){when(provider.classifyEquity(any())).thenAnswer(call->Optional.of(classification(call.getArgument(0),"NORMAL")));when(provider.suspendedInstruments()).thenReturn(Optional.of(new SuspendedInstrumentSnapshot(Set.of(),"b".repeat(64))));}
+    @BeforeEach void setup(){doAnswer(call->{BrokerListingObservation value=call.getArgument(0);saved.put(value.decision().version(),value);return null;}).when(store).save(any());when(store.find(anyString())).thenAnswer(call->Optional.ofNullable(saved.get(call.getArgument(0))));when(provider.classifyEquity(any())).thenAnswer(call->Optional.of(classification(call.getArgument(0),"NORMAL")));when(provider.suspendedInstruments()).thenReturn(Optional.of(new SuspendedInstrumentSnapshot(Set.of(),"b".repeat(64))));}
+    @Test void failedStoreNeverPublishesEligibility(){
+        doThrow(new IllegalStateException("synthetic storage outage")).when(store).save(any());var t=target("A");assertThrows(ResponseStatusException.class,()->cache.prepare(t));assertTrue(cache.current("NSE",t.getInstrumentKey()).isEmpty());assertTrue(saved.isEmpty());
+    }
+    @Test void missingReceiptInvalidatesCacheAndFreshPrepareCanRecover(){
+        var t=target("A");cache.prepare(t);saved.clear();assertTrue(cache.current("NSE",t.getInstrumentKey()).isEmpty());verify(provider,times(1)).classifyEquity(t);
+        cache.prepare(t);assertTrue(cache.current("NSE",t.getInstrumentKey()).isPresent());verify(provider,times(2)).classifyEquity(t);
+    }
+    @Test void conflictingReceiptIsNotTreatedAsCachedPermission(){
+        var t=target("A");cache.prepare(t);String version=cache.current("NSE",t.getInstrumentKey()).orElseThrow().version();
+        saved.put(version,new BrokerListingObservation(classification(t,"SME"),"b".repeat(64),NOW,NOW,false));assertTrue(cache.current("NSE",t.getInstrumentKey()).isEmpty());verify(provider,times(1)).classifyEquity(t);
+    }
     @Test void currentNeverFetchesAndPreparedVersionBindsFreshSource(){
         var t=target("A");assertTrue(cache.current("NSE",t.getInstrumentKey()).isEmpty());verifyNoInteractions(provider);
         cache.prepare(t);var evidence=cache.current("NSE",t.getInstrumentKey()).orElseThrow();assertTrue(evidence.available());assertEquals(NOW.plusSeconds(300),evidence.validUntil());

@@ -18,7 +18,7 @@ Marks: `[x]` tested for the stated scope; `[~]` partly finished; `[ ]` unfinishe
 - [x] Combine both observations in a bounded, five-minute cache; fetch outside money transactions.
 - [x] Check that expired evidence blocks a new reservation while existing retries and refunds stay safe.
 - [x] Define immutable source facts and a reproducible version for future evidence storage.
-- [ ] Save durable evidence records so the reason for an accepted reservation survives cache loss.
+- [x] Save and verify durable evidence for the internal prepared-source path; cache loss never erases its stored facts.
 - [ ] Enforce supported quantity and price rules using verified contract information.
 - [ ] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders.
 - [ ] Recheck current prices, eligibility and session before opening-session execution.
@@ -26,7 +26,7 @@ Marks: `[x]` tested for the stated scope; `[~]` partly finished; `[ ]` unfinishe
 - [ ] Add the order screens and complete real-browser/mobile checks.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
-**Latest evidence:** 41 selected observation, cache, internal-service and classification tests passed. The evidence contract is ready; database storage and its wiring are still the next task. AMO has no enabled endpoint or worker.
+**Latest evidence:** 58 selected tests passed, including three enabled MySQL migration/restart/restore cases. Internal durable storage/enforcement works; quantity/price rules and guarded APIs are next. This does not enable AMO or certify the full runtime feature.
 
 ## **Reports**
 

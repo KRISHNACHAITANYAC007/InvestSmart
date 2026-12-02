@@ -1,5 +1,41 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-02 durable evidence storage and internal enforcement verified
+
+- [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=BrokerListingObservationRepositoryTests,BrokerListingObservationMySqlTests,BrokerListingObservationTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,FreshSchemaTests,MigrationLedgerTests test exited0:58tests/0failures/errors/skips (6H2store,3enabled MySQL,4observation,11cache,24service,7shipping schema,3ledger). Log target/amo-durable-receipt-final.log; fresh manifest target/amo-durable-receipt-verification.json. Owned synthetic container inventory empty. Earlier31case store verification and initial4H2fixture lifetime errors preserved.
+- [x] Added managed20261202_amo_listing_observations.sql and exact fresh/runtime baselines; no old migration/financial rows rewritten. Unregistered repository inserts immutable fact-bound versions, retries duplicates after rollback, reconstructs/checksums reads, rejects tampered facts and writes inside financial transactions. Canonical raw tick text prevents numeric truncation without guessing units.
+- [x] Cache now requires durable repository, commits observation before publication, checks stored receipt during local eligibility read outside cache mutex, and evicts missing/conflicting evidence. Source writes/remote fetches remain outside user money transactions; local PK reads are allowed within final financial revalidation. Tests cover write failure, missing/corrupted receipts, cold cache/history preservation, fresh-only permission, original replay and exact refund. Actual MySQL source-cache receipts survive restart/restore; retained synthetic money/reports unchanged. No receipt automatically authorizes old queue rows or extends freshness.
+- [~] This verifies internal persistence/enforcement, not public/runtime AMO acceptance. No runtime bean/endpoint/worker/UI enabled, no real provider/retained DB/test.http action. Next verified contract quantity/price rules, then owned APIs, opening-session execution and final feature checks. Production pooled/whole-app candidate acceptance remains separate. Quant/AI held; no immediate owner action. Synchronize focused checklist/overview/design and save/push exact source.
+
+
+## 2026-12-02 durable receipt enforcement wired internally
+
+- [~] Broker cache now requires an observation repository, stores before publishing, and verifies durable receipt on eligible local reads. Database reads happen outside cache mutex; no provider call is introduced under money locks. Missing/conflicting/corrupt receipts evict cached eligibility; write failures publish nothing. Cached fast path also checks receipt. No unsafe no-op/default store constructor retained.
+- [~] Added3cache failure/receipt cases; expanded actual financial service integration with durable/cold-cache record lookup and corrupted-receipt rejection without extra reserve, preserving replay and cash return. Synthetic fixture cleans only its own instrument receipts. Managed MySQL scenario now prepares actual cache evidence and verifies its receipt after restart/restore. No production data or routes activated.
+- [ ] Pending V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=BrokerListingObservationRepositoryTests,BrokerListingObservationMySqlTests,BrokerListingObservationTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,FreshSchemaTests,MigrationLedgerTests test (target/amo-durable-receipt-final.log). Next exact XML/cleanup and fixes, then focused checklist/overview/handoff sync and GitHub save. Quant/AI held, no owner action needed.
+
+
+## 2026-12-02 immutable repository and MySQL recovery verified
+
+- [x] Enabled combined .\mvnw.cmd -q -Dtest=BrokerListingObservationRepositoryTests,BrokerListingObservationMySqlTests,BrokerListingObservationTests,BrokerAfterMarketListingsTests,FreshSchemaTests,MigrationLedgerTests test exited0:31tests/0failures/errors/skips (6H2repository,3enabled MySQL,4observation,8cache,7shipping schema,3ledger). Log target/amo-observation-store-final.log; exact XML target/amo-observation-store-verification.json. Owned synthetic container inventory empty. Prior4H2fixture errors retained; corrected pool lifetime without weakening constraints.
+- [x] New managed schema/fresh/runtime baselines, canonical raw tick text, insert-only replay, concurrent duplicates and checksum-verified reconstruction pass. MySQL populated upgrade/replay/restart/dumprestore preserves evidence decisions plus existing financial/report data; both shipping baselines independently store/reload same contract. No retained database operated on.
+- [~] Repository not yet connected to cache/preparation; durable checklist item remains partial. Next require store-before-cache-publication, verify persisted receipt during local eligibility check, test failed/missing/corrupt storage and exact money effects, then docs/push. No production bean/worker/endpoint, source credential or test.http actions; Quant/AI held. No owner action.
+
+
+## 2026-12-02 observation fixture corrected and MySQL recovery written
+
+- [~] Initial local command exited1 with4repository errors: H2 CHECK retained its closed DDL connection from DriverManagerDataSource. Test fixture now uses small Hikari pool preserving connection lifetime/concurrent transactions; all constraints retained. No production behavior changed by fixture fix. Initial log target/amo-observation-store-tests.log retained.
+- [~] Added3opt-in disposable MySQL cases: populated managed upgrade, concurrent idempotent writes/replay, restart/dumprestore with exact evidence decision and retained money/report equality, plus both shipping baselines. No operator URL accepted. Repository/cache wiring still pending.
+- [ ] Final combined V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=BrokerListingObservationRepositoryTests,BrokerListingObservationMySqlTests,BrokerListingObservationTests,BrokerAfterMarketListingsTests,FreshSchemaTests,MigrationLedgerTests test (target/amo-observation-store-final.log). Inspect exact exit/XML and synthetic cleanup; no completion accepted yet. Quant/AI held, no production activation/retained DB migration or test.http traffic.
+
+
+## 2026-12-02 immutable observation repository written
+
+- [~] Added unregistered BrokerListingObservationRepository and managed20261202_amo_listing_observations.sql with exact fresh/runtime baseline copy. Public market facts only; no account/queue rows changed. Insert-only idempotency by fact-bound version, duplicate recovery after transaction rollback, read-time reconstruction/checksum verification and financial-transaction write guard. Raw tick stored as canonical numeric text without guessed units or decimal truncation.
+- [~] Six H2 tests written: roundtrip/replay, tamper detection/refusal to overwrite, concurrent duplicates, financial transaction rejection, no-write missing read, replay/baseline parity and retained synthetic money. Repository is not yet wired into source preparation or reservation, and actual MySQL/restart/restore acceptance remains pending.
+- [ ] Pending .\mvnw.cmd -q -Dtest=BrokerListingObservationRepositoryTests,BrokerListingObservationTests,BrokerAfterMarketListingsTests,FreshSchemaTests,MigrationLedgerTests test (target/amo-observation-store-tests.log). Next inspect/fix, actual managed MySQL recovery proof, then cache/storage/queue wiring. Keep BEFORE_QUANT_AI_CHECKLIST durable item partial until end-to-end proof. Quant/AI held; no real provider, retained DB migration or test.http action, no owner action.
+
+
 ## 2026-12-02 maintained pre-Quant/AI checklist and observation contract verified
 
 - [x] Created BEFORE_QUANT_AI_CHECKLIST.md as focused plain-language remaining-core list, linked from V3 checklist/overview/Quant progress. AGENTS.md requires future milestone updates alongside the existing progress documents. Link targets present and git diff --check passed; owner actions stay exclusively in deployment checklist and learning hold unchanged.

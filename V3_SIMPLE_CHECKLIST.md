@@ -1,10 +1,10 @@
 # V3 work checklist - simple words
 
-For the remaining core work before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
+For the essential checks before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): guarded order submit/list/detail/cancel routes now pass 34 selected API and financial-service tests. The API switch stays off, with no production financial service or worker registered. Next: trusted source/session preparation and service wiring, then execution/recovery and screens. Real broker tick units remain unconfirmed. Fully completed sections will be removed from the focused before-Quant/AI checklist while evidence stays in the handoff. Quant/AI remain held for learning; no live AI model is connected.
+Current checkpoint (2 December 2026): user reduced the pre-Quant/AI scope to three essential foundation, account/data-boundary and feature-interface checks. AMO, baskets, alerts/depth, futures, secured options, funds/SIPs, extra ETFs/bonds, complete reports and release-wide acceptance moved to AFTER_QUANT_AI_BACKLOG.md with unfinished statuses preserved. No further AMO implementation is the active next task. Quant/AI learning hold remains; no live model or deployment is enabled.
 
 Updated: 2 December 2026.
 
@@ -24,16 +24,17 @@ A checked item does not mean the whole feature is ready for public use. These ar
 
 ## **Road from the next task to deployment checks**
 
-Priority updated 29 November: finish the non-Quant/non-AI core backlog first. Further Quant and AI implementation is held for your learning; existing foundations stay preserved. The separate resume gate is in DEPLOYMENT_CHECKLIST.md.
+Priority updated 2 December: finish only the three essential checks in BEFORE_QUANT_AI_CHECKLIST.md before the recorded Quant/AI resume gate. Independent trading products, complete reporting and final release-wide acceptance are deferred to AFTER_QUANT_AI_BACKLOG.md. Existing foundations and the learning hold stay preserved.
 
 Work in this order. A checked task means that specific work passed its checks; it does not mean the whole app is ready. Requests needing your involvement stay only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md).
 
-### **1. Finish earlier core work first**
+### **1. Essential checks before Quant/AI**
 
-- [~] Local-helper code checks passed; remaining AI-helper work is held. Continue non-AI core reporting and the core backlog below first.
-- [~] Finish report-screen and JSON-download checks in a real browser. Code and protocol checks pass; visual and actual file-saving checks are still pending.
-- [ ] Finish the supported reporting scope. Keep incomplete history and unsupported whole-account totals clearly unavailable.
-- [ ] Complete the other core features included in the release, with financial tests. The existing orders/baskets/alerts/products backlog below stays tracked until completed or explicitly moved to a later release.
+- [ ] Verify existing app/local-helper/Quant foundations with relevant regression checks.
+- [ ] Review ownership, consent, missing/stale data and deterministic money boundaries for the next feature.
+- [ ] Confirm only that feature's required inputs and tested interfaces. Use [the focused checklist](BEFORE_QUANT_AI_CHECKLIST.md).
+
+Complete reports, AMO and the other independent products follow Quant/AI; their preserved statuses are in [the later backlog](AFTER_QUANT_AI_BACKLOG.md). Full release checks follow the selected combined candidate.
 
 ### **2. AI ? on hold for learning**
 
@@ -42,7 +43,7 @@ Work in this order. A checked task means that specific work passed its checks; i
 - [ ] Let the model read only permitted portfolio tools and explain their evidence. Never pass credentials or let the model select another account.
 - [ ] Test inaccurate answers, private-data leaks, malicious instructions and service failures before enabling live AI through the separate deployment process.
 
-Basic portfolio AI technically does not need Quant, but all further AI implementation is currently held by your learning/core-first instruction.
+Basic portfolio AI technically does not need Quant, but all further AI implementation is currently held by your learning instruction; the broad core-first sequence was superseded on 2 December.
 
 ### **3. QUANT ? on hold for learning**
 

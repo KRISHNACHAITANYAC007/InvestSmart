@@ -1,14 +1,14 @@
 # InvestSmart — simple project overview
 
-For the remaining core work before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
+For the essential checks before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): guarded order submit/list/detail/cancel routes now pass 34 selected API and financial-service tests. The API switch stays off, with no production financial service or worker registered. Next: trusted source/session preparation and service wiring, then execution/recovery and screens. Real broker tick units remain unconfirmed. Fully completed sections will be removed from the focused before-Quant/AI checklist while evidence stays in the handoff. Quant/AI remain held for learning; no live AI model is connected.
+Current checkpoint (2 December 2026): user reduced the pre-Quant/AI scope to three essential foundation, account/data-boundary and feature-interface checks. AMO, baskets, alerts/depth, futures, secured options, funds/SIPs, extra ETFs/bonds, complete reports and release-wide acceptance moved to AFTER_QUANT_AI_BACKLOG.md with unfinished statuses preserved. No further AMO implementation is the active next task. Quant/AI learning hold remains; no live model or deployment is enabled.
 
 Updated: 2 December 2026.
 
-Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). Current work finishes the non-Quant/non-AI core backlog. Further Quant and AI implementation is held for learning.
+Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). Current work is limited to the essential checks in BEFORE_QUANT_AI_CHECKLIST.md; independent core features follow Quant/AI. Further Quant and AI implementation is held for learning.
 
 ## What we are building
 

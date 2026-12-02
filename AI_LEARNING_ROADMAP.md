@@ -1,5 +1,10 @@
 # InvestSmart AI learning roadmap
 
+## 2026-12-02 priority change ? current authority
+
+The user deferred independent trading products, complete reporting and release-wide acceptance until after Quant/AI. Only the three essential checks in [BEFORE_QUANT_AI_CHECKLIST.md](BEFORE_QUANT_AI_CHECKLIST.md) precede the existing resume gate. [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md) preserves unfinished scope and evidence. Older core-first ordering below is historical and superseded. Existing source/default-off settings remain; the learning hold and separate activation/deployment gates remain in force.
+
+
 ## Quant integration planning review - 2026-11-28
 
 New authorized direction: quantitative research and existing AI share validated data/tool contracts; preserve current local mock/read-only foundations, with live model integration still planned/off. Quant numerical/risk authority stays outside the LLM; no Quant tools are currently registered. Initial Quant code is offline-only and adds no framework/dependency, endpoint, storage, model call or paper activation. Detailed repository audit continues; Java-first modular placement is provisional.
@@ -567,3 +572,5 @@ AI Development Change Log2026-11-28 (Q2c verified):5new retrieval-view tests pas
 AI Development Change Log2026-11-29: user requests learning catch-up and completion of non-AI/non-Quant core work before further AI/Quant implementation. Preserve existing mock/helper and numerical foundations; hold feature expansion, not mark it complete. All personal topic statuses unchanged. Resume gate/owner involvement recorded only in DEPLOYMENT_CHECKLIST.md; no study deadline or background automation.
 
 AI Development Change Log2026-11-29: detailed future-product walkthrough added in BEFORE_QUANT_AI_WORK_EXPLAINED.md; covers structured tools, deterministic calculation authority, data/publication uncertainty, minimized inputs and separate risk/activation. Documentation only; no provider/tool/framework/implementation activation or learner completion. Quant/AI hold unchanged.
+
+AI Development Change Log 2026-12-02 (prerequisite reduction): user moves unrelated core trading products, complete reports and final release acceptance after Quant/AI. Reviewed L03/A02/S01/S02/T01 prerequisites: owned consented equity evidence and deterministic calculation authority remain required; full statements/AMO/futures/funds are not prerequisites for the existing equity helper or offline Quant. Future fee/interest/whole-account explanations require verified supporting readers; research execution still requires its own tested ledger/cost/calendar/data contracts. No AI implementation, dependency/provider/tool activation or personal topic-status change. Learning resume gate preserved.

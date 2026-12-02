@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 2026-12-02 user-approved pre-Quant/AI scope reduction
+
+- [x] User explicitly requested removing work that can follow Quant/AI. Moved all original product/report/release sections and their exact item statuses/evidence to AFTER_QUANT_AI_BACKLOG.md; nothing falsely completed or code deleted. BEFORE_QUANT_AI_CHECKLIST.md now has three essential checks only: current-foundation regression, owned/consented data and calculation boundaries, and next-feature inputs/interfaces. These checks remain not started for the new checkpoint.
+- [x] Updated AGENTS.md section-removal rule to allow explicit deferral with history, synchronized overview/V3 sequence/development plan/inventory/explainer and AI roadmap prerequisite review/change log. Canonical resume dependency updated only in DEPLOYMENT_CHECKLIST.md: broad core-first prerequisite removed, learning readiness gate preserved. No live AI, AMO enablement, financial/schema/runtime change or learning completion. Prior100-200hour estimate described the now-deferred broad backlog and no longer estimates pre-Quant/AI work.
+- [x] Documentation verification passed: Node compared the original checklist from git HEAD to the deferred backlog and confirmed every original item/status preserved, exactly3unchecked essentials/no false completions, learning hold and focused/backlog local links retained,12affected documents readable. git diff --check exited0. No code tests required/run for documentation-only priority changes. Save/push verified docs; next implementation slot is the three essential checks, not AMO wiring. After those checks, existing learning resume gate applies; do not automatically resume Quant/AI.
+
+
 ## 2026-12-02 default-off guarded AMO HTTP boundary verified
 
 - [x] Added owned submit/list/inspect/cancel routes behind investsmart.paper.amo.api-enabled=true (absent/default off). No production AfterMarketOrders/source/worker registration. Missing service returns503. Existing authentication/active-session and CSRF chain retained; controller uses only session identity, action rate limits, strict parameter/JSON allowlists, exact decimal parsing, duplicate/trailing token rejection and bounded pagination/body. Pre-auth no-store filter also covers denied/disabled routes. Financial locking/accounting unchanged.

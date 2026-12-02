@@ -1,5 +1,10 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 2026-12-02 priority change ? current authority
+
+The user deferred independent trading products, complete reporting and release-wide acceptance until after Quant/AI. Only the three essential checks in [BEFORE_QUANT_AI_CHECKLIST.md](BEFORE_QUANT_AI_CHECKLIST.md) precede the existing resume gate. [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md) preserves unfinished scope and evidence. Older core-first ordering below is historical and superseded. Existing source/default-off settings remain; the learning hold and separate activation/deployment gates remain in force.
+
+
 ## Unified Quant/core/AI direction - 2026-11-28
 
 The user authorized InvestSmart Quant Engine and reasonable independent development decisions. See [QUANT_ENGINE_MASTER_PLAN.md](QUANT_ENGINE_MASTER_PLAN.md), [architecture](QUANT_ENGINE_ARCHITECTURE.md), [AI boundary](QUANT_ENGINE_AI_INTEGRATION.md), [progress](QUANT_ENGINE_PROGRESS.md) and [learning](QUANT_ENGINE_LEARNING_GUIDE.md). The offline Quant foundation now takes the active implementation slot while C2 rendered acceptance remains blocked; existing core work and local AI foundations are preserved. Live model integration remains planned/off. No real orders, paid activation, destructive retained-data work or deployment is authorized.

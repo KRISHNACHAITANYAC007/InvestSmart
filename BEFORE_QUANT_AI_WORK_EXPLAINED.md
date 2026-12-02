@@ -1,5 +1,10 @@
 # InvestSmart: core work now and the experience after Quant + AI
 
+## 2026-12-02 priority change ? current authority
+
+The user deferred independent trading products, complete reporting and release-wide acceptance until after Quant/AI. Only the three essential checks in [BEFORE_QUANT_AI_CHECKLIST.md](BEFORE_QUANT_AI_CHECKLIST.md) precede the existing resume gate. [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md) preserves unfinished scope and evidence. Older core-first ordering below is historical and superseded. Existing source/default-off settings remain; the learning hold and separate activation/deployment gates remain in force.
+
+
 Updated: 29 November 2026. The first part explains the core work already underway. The second part explains the planned experience after Quant and AI, starting from the V2 features you already understand. The live task list is [V3_SIMPLE_CHECKLIST.md](V3_SIMPLE_CHECKLIST.md); exact test evidence is in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md).
 
 ## Why the earlier work took many steps

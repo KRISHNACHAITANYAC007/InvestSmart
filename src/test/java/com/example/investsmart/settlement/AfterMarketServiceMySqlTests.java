@@ -43,7 +43,10 @@ class AfterMarketServiceMySqlTests {
         @Bean @Primary Time amoTime(){return new Time();}
         @Bean AfterMarketOrders orders(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting accounting,PaperPolicy policy,Time time){
             return new AfterMarketOrders(users,stocks,db,accounting,policy,time,exchange->Optional.of(new AfterMarketOrders.Session(exchange,"synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000)))),
-                (exchange,key)->Optional.of(new AfterMarketListingEligibility.Evidence(exchange,key,exchange+"_EQ","EQ","amo-listing-v1:"+"a".repeat(64),time.at,time.at.plusSeconds(3600),true)));
+                new AfterMarketListingEligibility(){
+                    public Optional<Evidence> current(String exchange,String key){return Optional.of(new Evidence(exchange,key,exchange+"_EQ","EQ","amo-listing-v1:"+"a".repeat(64),time.at,time.at.plusSeconds(3600),true));}
+                    public BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){var terms=new BrokerOrderRules.Terms(requireVersion(exchange,request.instrumentKey(),now),BrokerOrderRules.TickUnit.RUPEES,new BigDecimal("0.01"),1,1_000_000);terms.validate(request);return terms;}
+                });
         }
     }
     @MockitoBean com.example.investsmart.market.MarketDataService market;

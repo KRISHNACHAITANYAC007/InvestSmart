@@ -52,14 +52,17 @@ public class AfterMarketOrders {
                 ||session.window()==null||!now.isBefore(session.window().open())||session.window().open().getNano()!=0||session.window().close().getNano()!=0)
             throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed future session unavailable.");
         String eligibilityVersion=listings.requireVersion(stock.getExchange(),request.instrumentKey(),now);
+        var contract=listings.requireOrder(stock.getExchange(),request,now);
+        if(!eligibilityVersion.equals(contract.eligibilityVersion()))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Listing evidence changed; refresh before retrying.");
+        contract.validate(request);
         var rate=policy.feeRate.setScale(6,RoundingMode.UNNECESSARY);var cap=policy.feeCap.setScale(2,RoundingMode.UNNECESSARY);
         var notional=PaperPolicy.money(request.limitPrice().multiply(BigDecimal.valueOf(request.quantity())));
         var reserve=notional.add(policy.fee(notional));
         accounting.prepare(user);
         if(user.getVirtualBalance()==null||user.getVirtualBalance().compareTo(reserve)<0)throw fail(HttpStatus.BAD_REQUEST,"Insufficient unreserved virtual cash.");
         String id=UUID.randomUUID().toString();accounting.reserve(user,"PAPER_AMO",id,reserve,true);
-        db.update("INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,fee_rate,fee_cap,policy_version,eligibility_version,session_version,session_open,session_close,reserved_cash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'QUEUED',?,?)",
-                id,user.getId(),request.requestId(),request.payloadSha256(),request.stockId(),request.instrumentKey(),request.quantity(),request.limitPrice(),rate,cap,policy.version(),eligibilityVersion,session.version(),Timestamp.from(session.window().open()),Timestamp.from(session.window().close()),reserve,Timestamp.from(now),Timestamp.from(now));
+        db.update("INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,fee_rate,fee_cap,policy_version,eligibility_version,contract_version,tick_unit,price_tick,quantity_step,maximum_quantity,session_version,session_open,session_close,reserved_cash,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'QUEUED',?,?)",
+                id,user.getId(),request.requestId(),request.payloadSha256(),request.stockId(),request.instrumentKey(),request.quantity(),request.limitPrice(),rate,cap,policy.version(),eligibilityVersion,contract.version(),contract.unit().name(),contract.priceTick(),contract.quantityStep(),contract.maximumQuantity(),session.version(),Timestamp.from(session.window().open()),Timestamp.from(session.window().close()),reserve,Timestamp.from(now),Timestamp.from(now));
         return new View(id,request.requestId(),"QUEUED",reserve);
     }
     public View cancel(String email,String id){

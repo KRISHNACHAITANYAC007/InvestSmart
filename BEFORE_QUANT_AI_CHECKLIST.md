@@ -19,14 +19,15 @@ Marks: `[x]` tested for the stated scope; `[~]` partly finished; `[ ]` unfinishe
 - [x] Check that expired evidence blocks a new reservation while existing retries and refunds stay safe.
 - [x] Define immutable source facts and a reproducible version for future evidence storage.
 - [x] Save and verify durable evidence for the internal prepared-source path; cache loss never erases its stored facts.
-- [ ] Enforce supported quantity and price rules using verified contract information.
+- [x] Enforce quantity steps/caps and freeze supported rule snapshots for internal orders.
+- [~] Enforce exact price ticks; synthetic unit policies pass, but real broker tick-unit confirmation remains unfinished.
 - [ ] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders.
 - [ ] Recheck current prices, eligibility and session before opening-session execution.
 - [ ] Finish execution/cancellation races, worker recovery and duplicate-fill prevention.
 - [ ] Add the order screens and complete real-browser/mobile checks.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
-**Latest evidence:** 58 selected tests passed, including three enabled MySQL migration/restart/restore cases. Internal durable storage/enforcement works; quantity/price rules and guarded APIs are next. This does not enable AMO or certify the full runtime feature.
+**Latest evidence:** 58 local tests and five separate enabled MySQL checks passed. Internal quantity/price guards and frozen terms are tested. Real source-unit acceptance and guarded APIs are next; default unverified units remain unavailable and AMO is disabled.
 
 ## **Reports**
 

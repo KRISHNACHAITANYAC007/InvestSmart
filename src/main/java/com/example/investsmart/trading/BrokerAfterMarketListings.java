@@ -19,14 +19,19 @@ public final class BrokerAfterMarketListings implements AfterMarketListingEligib
     private record Cached(String isin,Evidence evidence,String suspensionHash) {}
     private final MarketDataProvider provider;private final Clock clock;
     private final BrokerListingObservationRepository observations;
+    private final BrokerOrderRules.TickUnit tickUnit;
     private final Object state=new Object();
     private final LinkedHashMap<Identity,Cached> listings=new LinkedHashMap<>(16,.75f,true);
     private final ReentrantLock[] preparation=new ReentrantLock[16];
     private final ReentrantLock suspensionRefresh=new ReentrantLock();
     private Suspension suspension;
     public BrokerAfterMarketListings(MarketDataProvider provider,Clock clock,BrokerListingObservationRepository observations){
+        this(provider,clock,observations,BrokerOrderRules.TickUnit.UNVERIFIED);
+    }
+    public BrokerAfterMarketListings(MarketDataProvider provider,Clock clock,BrokerListingObservationRepository observations,BrokerOrderRules.TickUnit tickUnit){
         this.provider=Objects.requireNonNull(provider);this.clock=Objects.requireNonNull(clock);
         this.observations=Objects.requireNonNull(observations);
+        this.tickUnit=Objects.requireNonNull(tickUnit);
         Arrays.setAll(preparation,i->new ReentrantLock());
     }
     public void prepare(MarketInstrument target){
@@ -74,6 +79,14 @@ public final class BrokerAfterMarketListings implements AfterMarketListingEligib
         evict(id,cached);return Optional.empty();
     }
     private void evict(Identity id,Cached cached){synchronized(state){if(listings.get(id)==cached)listings.remove(id);}}
+    @Override public BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){
+        if(request==null)throw unavailable();
+        try{
+            String version=requireVersion(exchange,request.instrumentKey(),now);
+            var observation=observations.find(version).orElseThrow(BrokerAfterMarketListings::unavailable);
+            var terms=BrokerOrderRules.from(observation,tickUnit);terms.validate(request);return terms;
+        }catch(ResponseStatusException failure){throw failure;}catch(RuntimeException failure){throw unavailable();}
+    }
     private boolean usable(Cached cached,Instant now){return fresh(suspension,now)&&cached.suspensionHash().equals(suspension.snapshot().sourceSha256())
         &&!cached.evidence().observedAt().isAfter(now.plusSeconds(5))&&now.isBefore(cached.evidence().validUntil());}
     private static boolean fresh(Suspension source,Instant now){return source!=null&&!source.at().isAfter(now.plusSeconds(5))&&now.isBefore(source.at().plus(TTL));}

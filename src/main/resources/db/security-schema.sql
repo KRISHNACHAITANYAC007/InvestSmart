@@ -260,7 +260,7 @@ CREATE TABLE IF NOT EXISTS paper_amo_queue (
  id VARCHAR(36) PRIMARY KEY,user_id BIGINT NOT NULL,request_id VARCHAR(80) NOT NULL,
  payload_sha256 VARCHAR(64) NOT NULL,stock_id BIGINT NOT NULL,instrument_key VARCHAR(120) NOT NULL,
  quantity INT NOT NULL,limit_price DECIMAL(19,2) NOT NULL,
- fee_rate DECIMAL(9,6) NOT NULL,fee_cap DECIMAL(19,2) NOT NULL,policy_version VARCHAR(120) NOT NULL,eligibility_version VARCHAR(120) NULL,
+ fee_rate DECIMAL(9,6) NOT NULL,fee_cap DECIMAL(19,2) NOT NULL,policy_version VARCHAR(120) NOT NULL,eligibility_version VARCHAR(120) NULL,contract_version VARCHAR(80) NULL,tick_unit VARCHAR(8) NULL,price_tick DECIMAL(19,2) NULL,quantity_step INT NULL,maximum_quantity INT NULL,
  session_version VARCHAR(120) NOT NULL,session_open TIMESTAMP NOT NULL,session_close TIMESTAMP NOT NULL,
  reserved_cash DECIMAL(19,2) NOT NULL,status VARCHAR(24) NOT NULL,
  execution_ticket_id VARCHAR(36),last_reason VARCHAR(80),created_at TIMESTAMP NOT NULL,updated_at TIMESTAMP NOT NULL,
@@ -273,6 +273,7 @@ CREATE TABLE IF NOT EXISTS paper_amo_queue (
  CONSTRAINT ck_amo_state CHECK(status='QUEUED' OR status='CANCELLED' OR status='FILLED' OR status='REJECTED' OR status='EXPIRED'),
  CONSTRAINT ck_amo_reserved CHECK((status='QUEUED' AND reserved_cash>0) OR (status<>'QUEUED' AND reserved_cash=0)),
  CONSTRAINT ck_amo_execution CHECK((status='FILLED' AND execution_ticket_id IS NOT NULL) OR (status<>'FILLED' AND execution_ticket_id IS NULL)),
+ CONSTRAINT ck_amo_contract CHECK((contract_version IS NULL AND tick_unit IS NULL AND price_tick IS NULL AND quantity_step IS NULL AND maximum_quantity IS NULL) OR (contract_version IS NOT NULL AND CHAR_LENGTH(contract_version)=80 AND eligibility_version IS NOT NULL AND CHAR_LENGTH(eligibility_version)=79 AND tick_unit IS NOT NULL AND tick_unit IN ('PAISE','RUPEES') AND price_tick IS NOT NULL AND price_tick>0 AND price_tick<=10000000 AND quantity_step IS NOT NULL AND quantity_step>=1 AND maximum_quantity IS NOT NULL AND maximum_quantity>=quantity_step AND maximum_quantity<=1000000)),
  INDEX ix_amo_dispatch(status,session_open,id),INDEX ix_amo_owner(user_id,created_at,id),
  INDEX ix_amo_expiry(status,session_close,id)
 );

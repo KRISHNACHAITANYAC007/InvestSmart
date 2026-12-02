@@ -12,6 +12,8 @@ public interface AfterMarketListingEligibility {
     record Evidence(String exchange,String instrumentKey,String segment,String instrumentType,String version,
                     Instant observedAt,Instant validUntil,boolean available) {}
     Optional<Evidence> current(String exchange,String instrumentKey);
+    /** Classification alone cannot authorize a request with unverified contract units. */
+    default BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){throw unavailable();}
     default String requireVersion(String exchange,String instrumentKey,Instant now){
         if(!("NSE".equals(exchange)||"BSE".equals(exchange))||instrumentKey==null||!instrumentKey.startsWith(exchange+"_EQ|")||now==null)throw unavailable();
         Optional<Evidence> result;

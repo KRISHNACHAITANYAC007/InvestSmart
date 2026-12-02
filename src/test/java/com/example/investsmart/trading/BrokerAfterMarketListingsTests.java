@@ -37,6 +37,11 @@ class BrokerAfterMarketListingsTests {
         assertEquals(evidence.version(),cache.requireVersion("NSE",t.getInstrumentKey(),NOW));cache.prepare(t);verify(provider,times(1)).classifyEquity(any());verify(provider,times(1)).suspendedInstruments();
         time.at=NOW.plusSeconds(300);assertTrue(cache.current("NSE",t.getInstrumentKey()).isEmpty());verify(provider,times(1)).classifyEquity(any());cache.prepare(t);assertNotEquals(evidence.version(),cache.current("NSE",t.getInstrumentKey()).orElseThrow().version());
     }
+    @Test void classificationAloneCannotAuthorizeUnverifiedPriceUnits(){
+        var t=target("A");cache.prepare(t);var request=new AfterMarketSubmission(UUID.randomUUID().toString(),1,t.getInstrumentKey(),1,new BigDecimal("100"));
+        assertTrue(cache.current("NSE",t.getInstrumentKey()).isPresent());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->cache.requireOrder("NSE",request,NOW)).getStatusCode().value());
+    }
     @Test void sharedSuspensionAgeLimitsNewerListingEvidence(){
         cache.prepare(target("A"));time.at=NOW.plusSeconds(240);cache.prepare(target("B"));assertEquals(NOW.plusSeconds(300),cache.current("NSE","NSE_EQ|B").orElseThrow().validUntil());
         time.at=NOW.plusSeconds(300);assertTrue(cache.current("NSE","NSE_EQ|B").isEmpty());verify(provider,times(1)).suspendedInstruments();

@@ -1,5 +1,46 @@
 # InvestSmart Project Handoff
 
+## 2026-12-02 quantity/price rules and frozen contracts verified
+
+- [x] Corrected local command exited0:58tests (5rules,12cache,25service,6queue schema,7shipping,3ledger),0failures/errors/skips, target/amo-contract-rules-local-corrected.log and target/amo-contract-local-verification.json. Separate enabled V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test exited0:5tests/0failures/errors/skips, target/amo-contract-rules-mysql.log and target/amo-contract-mysql-verification.json. Owned container inventory empty. Initial combined63run exited1 only for H2 syntax; preserved, not represented as green.
+- [x] New BrokerOrderRules rejects quantity steps/caps and off-grid prices exactly before ledger initialization; no rounding. Supported ticks must fit cent precision. Server-only explicit PAISE/RUPEES policies produce fact-bound terms; UNVERIFIED default fails503 even with prepared classification. Eligibility checked independently and contract source versions must agree. Exact original retries and refunds remain safe when fresh contract data unavailable.
+- [x] New atomic MySQL migration20261202_amo_contract_terms.sql plus matching baselines preserve old unknown terms asNULL. New queued orders freeze contract version/unit/tick/quantity bounds in financial transaction. CHECK permits all-null legacy or complete valid terms, rejecting partial/malformed snapshots. Managed checksums/replay/restart/restore and service accounting verified on MySQL. H2 fixture applies equivalent exact source clauses because it lacks MySQL multi-clause ALTER; production SQL unchanged.
+- [~] Real broker unit mapping NOT confirmed from primary reference; official search page describes tick_size but reviewed text did not establish its currency unit. Synthetic mappings verify implementation only, and no real-data unit configuration/default enabled. This is a technical acceptance gap, not immediate owner work. Next resolve source unit acceptance and continue guarded owned APIs/default-off runtime flow; opening execution/worker/UI remain incomplete. No retained DB migration, live source/test.http calls or Quant/AI implementation. Update focused checklist as partial for real units, save/push exact source.
+
+
+## 2026-12-02 contract local corrected suite verified
+
+- [x] .\mvnw.cmd -q -Dtest=BrokerOrderRulesTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,FreshSchemaTests,MigrationLedgerTests test exited0:58tests/0failures/errors/skips (5rules,12cache,25service,6queue schema,7shipping,3ledger). Log target/amo-contract-rules-local-corrected.log; manifest target/amo-contract-local-verification.json. H2 fixture now applies equivalent source clauses without changing actual atomic MySQL migration.
+- [ ] Separate positive-exit MySQL verification pending: V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test (target/amo-contract-rules-mysql.log). Earlier combined63command had only H2 syntax error and no MySQL errors, but is not accepted as a green combined command. Next capture fresh enabled XML/cleanup, sync checklist partial real-unit gap and save/push.
+
+
+## 2026-12-02 MySQL contract checks pass; H2 syntax fixture corrected
+
+- [~] Combined final command exited1:63tests,0failures,1error in H2 contract-upgrade fixture. H2 does not accept MySQL's multi-clause ALTER; actual5enabled MySQL upgrade/baseline/service cases passed and constraints remained intact. Initial log target/amo-contract-rules-final.log retained; no overall green63test claim.
+- [~] Test-only compatibility translation now executes the exact six ADD clauses read from unchanged production migration separately on H2. Production keeps one atomic MySQL ALTER. Constraint source/columns unchanged; test checks count, unknown old rows and partial/invalid terms. New rules/default unknown-unit safeguards are unchanged.
+- [ ] Rerun .\mvnw.cmd -q -Dtest=BrokerOrderRulesTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,FreshSchemaTests,MigrationLedgerTests test (target/amo-contract-rules-local-corrected.log). Then capture separate local/MySQL XML evidence, update focused checklist truthfully (real unit mapping still unverified) and save/push. Quant/AI held; no owner action or retained DB operation.
+
+
+## 2026-12-02 contract initial checks passed; final verification starting
+
+- [x] Initial local contract command exited0 before final consistency/source-recheck edits. No failure accepted/hidden; final edited source still needs verification.
+- [~] Added explicit regression that prepared classification cannot authorize UNVERIFIED price units, exact persisted contract-version/bounds assertions in financial integration, and actual MySQL partial-contract rejection check. This tests configured synthetic mappings only, not provider unit confirmation.
+- [ ] Final V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=BrokerOrderRulesTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests,FreshSchemaTests,MigrationLedgerTests test (target/amo-contract-rules-final.log). Verify exact XML, real forward migration and synthetic cleanup; keep quantity/price checklist partial for real-unit mapping. Quant/AI held; no retained DB or source credential call.
+
+
+## 2026-12-02 frozen contract consistency and independent eligibility review
+
+- [~] Added all-null legacy versus complete-known contract CHECK to forward migration/both baselines; rejects partial fields and invalid bounds without inventing old terms. Added H2 forward-upgrade/preservation/invalid-state case. Service independently rechecks eligibility and requires contract's source version to agree before money mutation; corrupt/missing contract receipt errors sanitized to unavailable.
+- [ ] Initial local94515run predates these final edits; inspect rather than infer success. Final source needs rerun including schema tests and enabled managed MySQL. No retained DB migration or runtime activation; unverified provider tick units remain a technical acceptance gap, not guessed or delegated as an immediate owner task.
+
+
+## 2026-12-02 contract quantity and price enforcement written
+
+- [~] Added BrokerOrderRules with exact BigDecimal tick alignment (no rounding), quantity step/freeze/application caps and fact-bound immutable terms. Price unit comes only from trusted server constructor; default UNVERIFIED fails503. Default eligibility adapter cannot authorize orders on classification alone. Broker adapter reuses durable receipt; internal service freezes contract version/unit/tick/quantity bounds before reservation in same transaction.
+- [~] New nullable forward20261202_amo_contract_terms.sql and matching baselines preserve all old unknown terms. Updated synthetic fixtures with explicit synthetic unit policies, pure rule cases and pre-ledger rejection/frozen tick assertions; managed MySQL migration parity/recovery now includes contract columns/checksum. Real source unit mapping remains unverified: official Upstox search page describes tick_size but did not establish its currency unit; third-party claims not used as authority. No runtime activation or real provider/retained DB/test.http action.
+- [ ] Pending local .\mvnw.cmd -q -Dtest=BrokerOrderRulesTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,AfterMarketQueueSchemaTests,FreshSchemaTests,MigrationLedgerTests test (target/amo-contract-rules-local.log), then enabled managed MySQL/service recovery. Next inspect/fix, schema consistency checks and unit-mapping acceptance boundary, then checklist sync. Quantity/price item remains partial until real-unit verification. Quant/AI held; no immediate owner action.
+
+
 ## 2026-12-02 durable evidence storage and internal enforcement verified
 
 - [x] V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=BrokerListingObservationRepositoryTests,BrokerListingObservationMySqlTests,BrokerListingObservationTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,FreshSchemaTests,MigrationLedgerTests test exited0:58tests/0failures/errors/skips (6H2store,3enabled MySQL,4observation,11cache,24service,7shipping schema,3ledger). Log target/amo-durable-receipt-final.log; fresh manifest target/amo-durable-receipt-verification.json. Owned synthetic container inventory empty. Earlier31case store verification and initial4H2fixture lifetime errors preserved.

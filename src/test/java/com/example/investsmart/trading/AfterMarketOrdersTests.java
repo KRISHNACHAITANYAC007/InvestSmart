@@ -28,6 +28,10 @@ class AfterMarketOrdersTests {
         final Windows time;volatile boolean missing;volatile Evidence override;volatile AfterMarketListingEligibility source;
         Listings(Windows time){this.time=time;}
         public Optional<Evidence> current(String exchange,String key){return source!=null?source.current(exchange,key):missing?Optional.empty():Optional.of(override==null?new Evidence(exchange,key,exchange+"_EQ","EQ",LISTING_VERSION,time.now,time.now.plusSeconds(3600),true):override);}
+        public BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){
+            if(source!=null)return source.requireOrder(exchange,request,now);
+            var terms=new BrokerOrderRules.Terms(requireVersion(exchange,request.instrumentKey(),now),BrokerOrderRules.TickUnit.RUPEES,new BigDecimal("0.01"),1,1_000_000);terms.validate(request);return terms;
+        }
     }
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean Windows amoWindows(){return new Windows();}
@@ -61,13 +65,19 @@ class AfterMarketOrdersTests {
         var provider=org.mockito.Mockito.mock(com.example.investsmart.market.MarketDataProvider.class);
         org.mockito.Mockito.when(provider.classifyEquity(target)).thenAnswer(call->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return Optional.of(new com.example.investsmart.market.EquityListingClassification("NSE",target.getInstrumentKey(),target.getIsin(),"NSE_EQ","EQ","NORMAL",1,1,100000,new BigDecimal("5"),"a".repeat(64)));});
         org.mockito.Mockito.when(provider.suspendedInstruments()).thenAnswer(call->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return Optional.of(new com.example.investsmart.market.SuspendedInstrumentSnapshot(Set.of(),"b".repeat(64)));});
-        var store=new BrokerListingObservationRepository(db,transactions);var cache=new BrokerAfterMarketListings(provider,accountingClock,store);listings.source=cache;
+        var store=new BrokerListingObservationRepository(db,transactions);var cache=new BrokerAfterMarketListings(provider,accountingClock,store,BrokerOrderRules.TickUnit.PAISE);listings.source=cache;
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));org.mockito.Mockito.verifyNoInteractions(provider);
         cache.prepare(target);var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);
         assertEquals(cache.current("NSE",stock.getInstrumentKey()).orElseThrow().version(),db.queryForObject("SELECT eligibility_version FROM paper_amo_queue WHERE id=?",String.class,order.id()));
         String version=db.queryForObject("SELECT eligibility_version FROM paper_amo_queue WHERE id=?",String.class,order.id());
         assertEquals(cache.current("NSE",stock.getInstrumentKey()).orElseThrow(),store.find(version).orElseThrow().decision());
+        assertEquals(new BigDecimal("0.05"),db.queryForObject("SELECT price_tick FROM paper_amo_queue WHERE id=?",BigDecimal.class,order.id()));
+        assertEquals("PAISE",db.queryForObject("SELECT tick_unit FROM paper_amo_queue WHERE id=?",String.class,order.id()));
+        var frozen=BrokerOrderRules.from(store.find(version).orElseThrow(),BrokerOrderRules.TickUnit.PAISE);
+        assertEquals(frozen.version(),db.queryForObject("SELECT contract_version FROM paper_amo_queue WHERE id=?",String.class,order.id()));
+        assertEquals(frozen.maximumQuantity(),db.queryForObject("SELECT maximum_quantity FROM paper_amo_queue WHERE id=?",Integer.class,order.id()));
+        assertEquals(frozen.quantityStep(),db.queryForObject("SELECT quantity_step FROM paper_amo_queue WHERE id=?",Integer.class,order.id()));
         assertTrue(new BrokerAfterMarketListings(provider,accountingClock,store).current("NSE",stock.getInstrumentKey()).isEmpty());assertTrue(store.find(version).isPresent());
         if(corrupt){db.update("UPDATE paper_amo_listing_observations SET security_type='SME' WHERE version_id=?",version);
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
@@ -77,6 +87,16 @@ class AfterMarketOrdersTests {
         windows.now=NOW.plusSeconds(100000);assertEquals("EXPIRED",service.expire(user.getId(),order.id()).status());assertEquals(new BigDecimal("10000.00"),cash());
         org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).classifyEquity(target);org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).suspendedInstruments();
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,user.getId()));
+    }
+    @Test void contractRejectionsOccurBeforeLedgerInitialization(){
+        listings.source=new AfterMarketListingEligibility(){
+            public Optional<Evidence> current(String exchange,String key){return Optional.of(new Evidence(exchange,key,exchange+"_EQ","EQ",LISTING_VERSION,NOW,NOW.plusSeconds(300),true));}
+            public BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){var terms=new BrokerOrderRules.Terms(requireVersion(exchange,request.instrumentKey(),now),BrokerOrderRules.TickUnit.RUPEES,new BigDecimal("0.05"),1,10);terms.validate(request);return terms;}
+        };
+        for(var input:List.of(request(UUID.randomUUID().toString(),11),new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),stock.getInstrumentKey(),1,new BigDecimal("100.01")))){
+            var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),input));assertEquals(400,failure.getStatusCode().value());
+        }
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));assertEquals(0,cash().compareTo(new BigDecimal("10000")));
     }
     @Test void listingEvidenceVersionIsSavedButRetryAndCancelNeedNoNewEligibility(){
         var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);

@@ -24,10 +24,26 @@ class AfterMarketQueueSchemaTests {
         // The original migration stays immutable; fresh schemas also include the forward expiry index.
         String expected=ddl().replace("INDEX ix_amo_owner(user_id,created_at,id)","INDEX ix_amo_owner(user_id,created_at,id),\n INDEX ix_amo_expiry(status,session_close,id)");
         expected=expected.replace("policy_version VARCHAR(120) NOT NULL,","policy_version VARCHAR(120) NOT NULL,eligibility_version VARCHAR(120) NULL,");
+        expected=expected.replace("eligibility_version VARCHAR(120) NULL,","eligibility_version VARCHAR(120) NULL,contract_version VARCHAR(80) NULL,tick_unit VARCHAR(8) NULL,price_tick DECIMAL(19,2) NULL,quantity_step INT NULL,maximum_quantity INT NULL,");
+        String contract=Files.readString(Path.of("src/main/resources/db/migrations/20261202_amo_contract_terms.sql"));
+        String check=contract.substring(contract.indexOf("CONSTRAINT ck_amo_contract"),contract.lastIndexOf(';'));
+        expected=expected.replace("INDEX ix_amo_dispatch",check+",\n INDEX ix_amo_dispatch");
         for(String path:new String[]{"src/main/resources/db/security-schema.sql","deploy/mysql-init/002-security-schema.sql"}) {
             var baseline=Files.readString(Path.of(path)).replace("\r\n","\n");
             assertTrue(baseline.contains(expected.replace("\r\n","\n")));
         }
+    }
+    @Test void contractUpgradePreservesUnknownRowsAndRejectsPartialTerms()throws Exception{
+        var db=db();insert(db,"old",1,"old-request","QUEUED","101.00",null);
+        db.execute(Files.readString(Path.of("src/main/resources/db/migrations/20261130_amo_listing_eligibility.sql")));
+        var before=db.queryForMap("SELECT * FROM paper_amo_queue WHERE id='old'");
+        // H2 lacks MySQL's multi-clause ALTER syntax. Actual unchanged SQL is exercised on MySQL.
+        var clauses=Files.readAllLines(Path.of("src/main/resources/db/migrations/20261202_amo_contract_terms.sql")).stream().filter(line->line.startsWith(" ADD ")).toList();assertEquals(6,clauses.size());
+        for(String line:clauses){String clause=line.strip();db.execute("ALTER TABLE paper_amo_queue "+clause.substring(0,clause.length()-1));}
+        var after=db.queryForMap("SELECT * FROM paper_amo_queue WHERE id='old'");for(String key:java.util.List.of("CONTRACT_VERSION","TICK_UNIT","PRICE_TICK","QUANTITY_STEP","MAXIMUM_QUANTITY")){assertTrue(after.containsKey(key));assertNull(after.remove(key));}assertEquals(before,after);
+        assertThrows(org.springframework.dao.DataAccessException.class,()->db.update("UPDATE paper_amo_queue SET tick_unit='PAISE' WHERE id='old'"));
+        db.update("UPDATE paper_amo_queue SET eligibility_version=?,contract_version=?,tick_unit='PAISE',price_tick=0.05,quantity_step=1,maximum_quantity=10 WHERE id='old'","amo-listing-v1:"+"a".repeat(64),"amo-contract-v1:"+"b".repeat(64));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->db.update("UPDATE paper_amo_queue SET maximum_quantity=0 WHERE id='old'"));
     }
     @Test void forwardEligibilityMigrationPreservesExistingUnknownRows()throws Exception{
         var db=db();insert(db,"old",1,"old-request","QUEUED","101.00",null);

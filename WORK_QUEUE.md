@@ -1,5 +1,32 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-02 default-off guarded AMO HTTP boundary verified
+
+- [x] Added owned submit/list/inspect/cancel routes behind investsmart.paper.amo.api-enabled=true (absent/default off). No production AfterMarketOrders/source/worker registration. Missing service returns503. Existing authentication/active-session and CSRF chain retained; controller uses only session identity, action rate limits, strict parameter/JSON allowlists, exact decimal parsing, duplicate/trailing token rejection and bounded pagination/body. Pre-auth no-store filter also covers denied/disabled routes. Financial locking/accounting unchanged.
+- [x] Sequential .\mvnw.cmd -q -Dtest=AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketOrdersTests test with explicit exit $LASTEXITCODE exited0:34tests/0failures/errors/skips (5full security-filter MockMvc,2default-off/missing-service,27service). Evidence target/amo-api-tests-final.log and target/amo-api-verification.json. git diff --check passed. Initial33run/2fixture failures preserved below; corrected CSRF-header transport without loosening allowlist. HTTP financial service mocked in boundary tests; separate service regression proves ownership/accounting. No rendered/device/MySQL rerun or complete production-pipeline acceptance claimed.
+- [x] User whole-section removal rule saved in AGENTS.md and BEFORE_QUANT_AI_CHECKLIST.md. Remove only fully complete sections with evidence, preserve history/Quant-AI hold. No section qualifies yet. Five progress documents synchronized.
+- [~] API checklist remains partial: next production source-preparation/reviewed-session/default-off service wiring and real source-unit confirmation, followed by opening execution/recovery and UI. Missing trusted units remain unavailable; AMO still disabled. Quant/AI held; no retained DB/provider/authentication/deployment/owner action. Save/push this verified unit on existing progress branch, excluding preexisting node_modules.
+
+
+## 2026-12-02 HTTP fixture correction before rerun
+
+- [~] Initial command exited1:33tests/2failures/0errors/skips. Both failures were valid write fixtures using csrf() form parameter; strict API rejected extra _csrf selector. Updated fixtures to csrf().asHeader(), matching application header transport; production allowlist unchanged. Invalid-body tests must be rerun because form rejection previously masked their JSON paths. Added missing-service503 guard case in default-off context.
+- [ ] Pending same sequential selected suite, target/amo-api-tests-final.log, explicit native exit. No pass claimed for API yet; service27and default-off1 passed initial run. Next inspect failures, synchronize/save/push. Quant/AI held.
+
+
+## 2026-12-02 guarded HTTP tests prepared
+
+- [~] Added five full security-filter MockMvc cases with synthetic sessions and mock financial service: anonymous/CSRF denials, exact principal/DTO delegation, selector/pagination/JSON coercion/duplicate/trailing-token rejection,404propagation, action limiter and suspended session. Separate context verifies default has neither route nor service. Service ownership/accounting remains tested separately.
+- [ ] Pending sequential .\mvnw.cmd -q -Dtest=AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketOrdersTests test; exit $LASTEXITCODE (target/amo-api-tests.log). Inspect exact fresh XML/exit; no protocol or rendered acceptance claimed before results. Next fix issues, missing-service503 test and progress docs/save/push. Quant/AI held.
+
+
+## 2026-12-02 guarded AMO HTTP boundary written; verification pending
+
+- [~] Added default-off investsmart.paper.amo.api-enabled controller for owned submit/list/inspect/cancel, existing active-session/CSRF controls, action rate limits, strict bounded JSON/parameter allowlists and pre-auth no-store filter. No production service/source/worker bean supplied; enabled boundary without service fails503. Existing financial service/locking unchanged.
+- [x] Recorded user checklist rule in AGENTS.md and focused checklist: remove entire section only when all its items have completion evidence; preserve history/hold. No section currently qualifies. Rough chat planning estimate100-200active hours for remaining core, not a quota-derived promise; user allowance unavailable.
+- [ ] API/security tests and selected service regression pending; exact command to follow after test implementation. Next inspect/fix tests and synchronize five progress docs/save/push; real unit/data/execution/recovery/UI still incomplete. Quant/AI held, no retained database/provider/deployment action.
+
+
 ## 2026-12-02 owned AMO reads verified
 
 - [x] Internal AfterMarketOrders list/inspect return explicit Detail DTOs only for active authenticated owners; bounded pages and deterministic created_at/id ordering use existing owner index. Foreign/missing IDs both404; source unavailability does not block reads. No money writes/locks, provider calls or ledger initialization.

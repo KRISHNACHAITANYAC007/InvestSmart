@@ -4,6 +4,8 @@ Before starting each new work unit, announce **new work !!!!** in bold and expla
 
 Keep BEFORE_QUANT_AI_CHECKLIST.md as the user's focused checklist of core work remaining before further Quant/AI development. Update its done/current/next items after meaningful core milestones alongside V3_SIMPLE_CHECKLIST.md, PROJECT_OVERVIEW.md, PROJECT_HANDOFF.md and WORK_QUEUE.md. Preserve the learning hold and keep owner dependencies exclusively in DEPLOYMENT_CHECKLIST.md.
 
+Remove a whole section from BEFORE_QUANT_AI_CHECKLIST.md only when every work item in that section is complete with verification evidence. Preserve completion history in PROJECT_HANDOFF.md and the broader progress documents; retain partially completed sections and the Quant/AI hold notice.
+
 Keep V3_SIMPLE_CHECKLIST.md as the user's plain-language V3 progress checklist. After meaningful milestones, synchronize its done/current/next work with PROJECT_OVERVIEW.md, the handoff and queue. Explain technical/AI terms simply, distinguish local previews from enabled live AI, and keep owner dependencies exclusively in DEPLOYMENT_CHECKLIST.md.
 
 Keep PROJECT_OVERVIEW.md as the short, plain-language user entry point. After meaningful milestones, update its completed/current/next work alongside the handoff and queue. Clearly distinguish intended AI features from currently enabled behavior; retain technical evidence in the handoff and open owner dependencies only in DEPLOYMENT_CHECKLIST.md.

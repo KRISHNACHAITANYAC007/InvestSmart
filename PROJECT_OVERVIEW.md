@@ -4,7 +4,7 @@ For the remaining core work before resuming Quant/AI, follow [the before-Quant/A
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): added internal order-list and detail reads restricted to the active signed-in account, with bounded pages and no money changes. All 27 service tests passed with confirmed Maven exit 0. Guarded HTTP APIs are next. Real broker tick units remain unconfirmed and AMO remains disabled. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (2 December 2026): guarded order submit/list/detail/cancel routes now pass 34 selected API and financial-service tests. The API switch stays off, with no production financial service or worker registered. Next: trusted source/session preparation and service wiring, then execution/recovery and screens. Real broker tick units remain unconfirmed. Fully completed sections will be removed from the focused before-Quant/AI checklist while evidence stays in the handoff. Quant/AI remain held for learning; no live AI model is connected.
 
 Updated: 2 December 2026.
 

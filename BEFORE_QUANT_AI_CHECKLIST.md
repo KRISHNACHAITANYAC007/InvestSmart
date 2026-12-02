@@ -6,6 +6,8 @@ Updated: 2 December 2026.
 
 This checklist will be updated after meaningful milestones alongside the main V3 checklist, overview, handoff and work queue. It tracks software work, not your personal learning completion.
 
+Remove a whole section from BEFORE_QUANT_AI_CHECKLIST.md only when every work item in that section is complete with verification evidence. Preserve completion history in PROJECT_HANDOFF.md and the broader progress documents; retain partially completed sections and the Quant/AI hold notice.
+
 Marks: `[x]` tested for the stated scope; `[~]` partly finished; `[ ]` unfinished. A checked internal component does not mean the full feature is enabled.
 
 ## **Current work: after-market paper orders**
@@ -21,13 +23,13 @@ Marks: `[x]` tested for the stated scope; `[~]` partly finished; `[ ]` unfinishe
 - [x] Save and verify durable evidence for the internal prepared-source path; cache loss never erases its stored facts.
 - [x] Enforce quantity steps/caps and freeze supported rule snapshots for internal orders.
 - [~] Enforce exact price ticks; synthetic unit policies pass, but real broker tick-unit confirmation remains unfinished.
-- [~] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Internal bounded owned list/detail reads are written; HTTP boundary remains unfinished.
+- [~] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned service reads and default-off HTTP boundary pass selected tests; production preparation/service wiring remains unfinished.
 - [ ] Recheck current prices, eligibility and session before opening-session execution.
 - [ ] Finish execution/cancellation races, worker recovery and duplicate-fill prevention.
 - [ ] Add the order screens and complete real-browser/mobile checks.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
-**Latest evidence:** prior quantity/price unit passed 58 local and five enabled MySQL checks. New internal owned reads passed 27 service tests with confirmed Maven exit 0. HTTP APIs, real source-unit acceptance and execution remain unfinished. AMO is disabled.
+**Latest evidence:** 34 selected API/default-off and financial-service tests passed. The guarded HTTP boundary is tested, but source preparation/service wiring, real source-unit acceptance and execution remain unfinished. AMO is disabled. Prior quantity/price evidence remains in the handoff (58 local and five enabled MySQL checks).
 
 ## **Reports**
 

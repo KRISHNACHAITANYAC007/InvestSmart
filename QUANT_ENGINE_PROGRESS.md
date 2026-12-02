@@ -1,5 +1,7 @@
 # Quant progress
 
+For the remaining core work before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
+
 **On hold by user instruction (29 November 2026):** complete remaining non-Quant/non-AI core V3 work first while the user catches up with learning. Existing implementation evidence remains valid within its tested scope; no new Quant/AI implementation until the canonical resume gate is satisfied. See DEPLOYMENT_CHECKLIST.md.
 
 2026-11-28. Status describes implementation evidence, not personal learning or release approval.

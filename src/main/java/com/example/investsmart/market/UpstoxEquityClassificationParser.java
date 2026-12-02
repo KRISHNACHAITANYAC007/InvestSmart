@@ -39,7 +39,7 @@ final class UpstoxEquityClassificationParser {
             if(!target.getExchange().equals(text(row,"exchange",3))||!target.getIsin().equals(text(row,"isin",12)))throw invalid();
             String segment=text(row,"segment",16),type=text(row,"instrument_type",16),security=text(row,"security_type",24);
             if(!segment.matches("[A-Z_]+")||!type.matches("[A-Z_]+")||!security.matches("[A-Z_]+"))throw invalid();
-            var tick=row.path("tick_size");if(!tick.isNumber()||tick.decimalValue().signum()<=0||tick.decimalValue().precision()>18||tick.decimalValue().scale()>8)throw invalid();
+            var tick=row.path("tick_size");if(!tick.isNumber()||tick.decimalValue().signum()<=0||tick.decimalValue().precision()>18||tick.decimalValue().scale()>8||tick.decimalValue().scale()< -8)throw invalid();
             var hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(row.toString().getBytes(StandardCharsets.UTF_8)));
             return Optional.of(new EquityListingClassification(target.getExchange(),target.getInstrumentKey(),target.getIsin(),segment,type,security,
                 positiveInteger(row,"lot_size"),positiveInteger(row,"qty_multiplier"),positiveInteger(row,"freeze_quantity"),tick.decimalValue(),hash));

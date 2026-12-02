@@ -1,8 +1,6 @@
 package com.example.investsmart.trading;
 
 import com.example.investsmart.market.*;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
@@ -43,12 +41,9 @@ public final class BrokerAfterMarketListings implements AfterMarketListingEligib
             if(!id.exchange().equals(c.exchange())||!id.key().equals(c.instrumentKey())||!target.getIsin().equals(c.isin())
                 ||!hash(c.sourceSha256())||c.segment()==null||c.instrumentType()==null||c.securityType()==null
                 ||c.lotSize()<1||c.quantityMultiplier()<1||c.freezeQuantity()<1||c.rawTickSize()==null||c.rawTickSize().signum()<=0)throw unavailable();
-            var source=suspensions();var until=observed.plus(TTL).isBefore(source.at().plus(TTL))?observed.plus(TTL):source.at().plus(TTL);
-            boolean allowed=(id.exchange()+"_EQ").equals(c.segment())&&"EQ".equals(c.instrumentType())&&"NORMAL".equals(c.securityType())
-                &&c.lotSize()==1&&c.quantityMultiplier()==1&&!source.snapshot().instrumentKeys().contains(id.key());
-            String material="broker-listing-v1\n"+id.exchange()+"\n"+id.key()+"\n"+target.getIsin()+"\n"+c.sourceSha256()+"\n"+source.snapshot().sourceSha256()+"\n"+observed+"\n"+source.at()+"\n"+until;
-            String version="amo-listing-v1:"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(material.getBytes(StandardCharsets.UTF_8)));
-            var cached=new Cached(target.getIsin(),new Evidence(id.exchange(),id.key(),c.segment(),c.instrumentType(),version,observed,until,allowed),source.snapshot().sourceSha256());
+            var source=suspensions();
+            var observation=new BrokerListingObservation(c,source.snapshot().sourceSha256(),observed,source.at(),source.snapshot().instrumentKeys().contains(id.key()));
+            var cached=new Cached(target.getIsin(),observation.decision(),source.snapshot().sourceSha256());
             synchronized(state){if(!usable(cached,clock.instant()))throw unavailable();listings.put(id,cached);while(listings.size()>MAX_LISTINGS)listings.remove(listings.keySet().iterator().next());}
         }catch(Exception failure){synchronized(state){listings.remove(id);}throw unavailable();}
         finally{lock.unlock();}

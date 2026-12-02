@@ -1,8 +1,10 @@
 # V3 work checklist - simple words
 
+For the remaining core work before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
+
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): classification and suspension evidence now combine in a bounded five-minute cache. Expired evidence blocks new reservations; existing retries and cash returns remain safe.48selected cache/service/source tests passed. No AMO endpoint/worker is enabled. Next: durable evidence storage and order rules, then guarded APIs and opening execution. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (2 December 2026): BEFORE_QUANT_AI_CHECKLIST.md now tracks the remaining core work and will be maintained after milestones. Immutable source-observation facts/versioning pass41selected tests, including cache/reservation regressions and a numeric resource-limit fix. Durable database storage is still next. No AMO endpoint/worker is enabled. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 2 December 2026.
 

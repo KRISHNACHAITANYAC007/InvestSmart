@@ -1,5 +1,38 @@
 # InvestSmart Project Handoff
 
+## 2026-12-02 maintained pre-Quant/AI checklist and observation contract verified
+
+- [x] Created BEFORE_QUANT_AI_CHECKLIST.md as focused plain-language remaining-core list, linked from V3 checklist/overview/Quant progress. AGENTS.md requires future milestone updates alongside the existing progress documents. Link targets present and git diff --check passed; owner actions stay exclusively in deployment checklist and learning hold unchanged.
+- [x] .\mvnw.cmd -q -Dtest=BrokerListingObservationTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,UpstoxEquityClassificationTests test exited0:41tests/0failures/errors/skips (4observation,8cache,23service,6parser). Log target/amo-observation-final-tests.log; exact XML target/amo-observation-final-verification.json. Earlier contract run passed but final edits accepted only by this final run.
+- [x] BrokerListingObservation retains immutable classification/contract facts, source hashes/times and suspension result, reconstructing decision/version through one cache factory. Version binds all retained facts, not only raw source-hash labels; whole-second rounding down cannot extend source freshness. Source tick parser/contract reject extreme negative scales before canonical string expansion; regression1e999999999 passes. Raw tick units unchanged. No financial rows, ownership/security requirements or runtime activation changed.
+- [~] Durable DB storage is NOT implemented by this contract and remains unchecked in the new checklist. Next add managed immutable source-observation storage/idempotent repository and full migration/baseline/recovery proof before wiring it into preparation/reservation. Then order rules, guarded APIs and opening execution. No immediate owner action or real credential/provider/test.http call; Quant/AI held. Save/push exact staged source and docs.
+
+
+## 2026-12-02 observation canonicalization bounds reviewed
+
+- [~] Restricted retained classification strings to bounded code tokens and numeric scale/precision before canonical string hashing. Hardened source tick parser against huge negative-scale exponent values (for example1e999999999) that must not reach toPlainString expansion; added parser regression. No unit conversion or financial values invented.
+- [ ] Final command after current91756completes: .\mvnw.cmd -q -Dtest=BrokerListingObservationTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests,UpstoxEquityClassificationTests test; target/amo-observation-final-tests.log. Current run cannot establish completion of these final edits. Next exact XML/QA/checklist sync and save. Durable storage remains unchecked.
+
+
+## 2026-12-02 observation fact-binding hardened during review
+
+- [~] Version material now binds every retained classification/contract fact and suspension decision as well as source hashes/times. This prevents a changed stored fact from retaining an unchanged version merely because the raw source hash label stayed the same. Internal algorithm label v2; existing queue records untouched. Added changed-suspension/classification assertions to existing contract case.
+- [ ] Current91756run may predate this final source edit; final selected run required after inspecting its result. No durable-storage acceptance or activation claimed. Checklist creation remains verified by link/whitespace review; update exact implementation evidence when final tests finish.
+
+
+## 2026-12-02 immutable listing observation contract written
+
+- [x] Before-Quant/AI checklist link targets present and git diff --check passed. New AGENTS maintenance rule keeps this file updated with core milestones. No AI/Quant feature changed.
+- [~] Added BrokerListingObservation to retain immutable classification/contract facts, both source hashes/times and suspension result, reproducing decision/version for future durable storage. Cache now uses this single factory instead of duplicating decision/version rules. Observations round down to whole seconds to match financial schema without extending freshness; raw tick units unchanged. Four deterministic cases added.
+- [ ] Pending .\mvnw.cmd -q -Dtest=BrokerListingObservationTests,BrokerAfterMarketListingsTests,AfterMarketOrdersTests test (target/amo-observation-contract-tests.log). Actual database storage/wiring still unfinished; do not mark durable checklist item done. Next inspect/fix and sync/save checklist plus verified contract, then persistent repository/migration. No retained DB, real provider, test.http or activation; no owner action. Quant/AI held.
+
+
+## 2026-12-02 dedicated before-Quant/AI checklist created
+
+- [x] Created BEFORE_QUANT_AI_CHECKLIST.md with tested internal AMO foundations, current durable-evidence task, remaining eight core areas and combined core checks. Links added in V3 checklist/overview/Quant progress. AGENTS.md now requires future milestone synchronization of this focused checklist. Quant/AI implementation and learner statuses unchanged; owner dependencies remain exclusively in deployment checklist.
+- [ ] Documentation QA/link and whitespace review pending; no code tests needed for the checklist-only unit. Next continue the first unfinished core unit: durable source-evidence record contract/storage, with tests and truthful partial acceptance before runtime wiring. No new owner action or production activation.
+
+
 ## 2026-12-02 source cache and internal reservation integration verified
 
 - [x] .\mvnw.cmd -q -Dtest=BrokerAfterMarketListingsTests,AfterMarketOrdersTests,AfterMarketListingEligibilityTests,UpstoxSuspendedInstrumentTests,UpstoxEquityClassificationTests test exited0:48tests/0failures/errors/skips (8cache,23service,5eligibility policy,6suspension,6classification). Log target/amo-source-cache-integration-tests.log; fresh manifest target/amo-source-cache-integration-verification.json. Earlier pure cache command passed separately; current integrated source is covered by this48case run.

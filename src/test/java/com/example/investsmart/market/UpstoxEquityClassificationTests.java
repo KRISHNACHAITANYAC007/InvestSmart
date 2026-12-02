@@ -35,6 +35,7 @@ class UpstoxEquityClassificationTests {
             assertThrows(IllegalArgumentException.class,()->parse(payload(row)));
     }
     @Test void payloadAndParserResourceLimitsAreEnforced(){
+        assertThrows(IllegalArgumentException.class,()->parse(payload(ROW.replace("\"tick_size\":5.0","\"tick_size\":1e999999999"))));
         assertThrows(IllegalArgumentException.class,()->UpstoxEquityClassificationParser.parse(new byte[128*1024+1],target()));
         assertThrows(IllegalArgumentException.class,()->UpstoxEquityClassificationParser.parse(new byte[]{(byte)0xff},target()));
         assertThrows(IllegalArgumentException.class,()->parse(payload(String.join(",",java.util.Collections.nCopies(31,ROW)))));

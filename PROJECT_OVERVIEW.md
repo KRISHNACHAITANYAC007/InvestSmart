@@ -4,11 +4,11 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): user reduced the pre-Quant/AI scope to three essential foundation, account/data-boundary and feature-interface checks. AMO, baskets, alerts/depth, futures, secured options, funds/SIPs, extra ETFs/bonds, complete reports and release-wide acceptance moved to AFTER_QUANT_AI_BACKLOG.md with unfinished statuses preserved. No further AMO implementation is the active next task. Quant/AI learning hold remains; no live model or deployment is enabled.
+Current checkpoint (2 December 2026): all three essential pre-Quant/AI checks passed for the reviewed foundation scope. Backend195selected tests, frontend63tests, backend package and frontend lint/build passed. Ownership/consent/stale-data and offline research interfaces reviewed; evidence in PRE_QUANT_AI_FOUNDATION_REVIEW.md. Completed essentials section removed from focused checklist. Next implementation remains held by the canonical learning resume gate. No live AI, new Quant feature, runtime/data change or deployment; independent products remain deferred.
 
 Updated: 2 December 2026.
 
-Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). Current work is limited to the essential checks in BEFORE_QUANT_AI_CHECKLIST.md; independent core features follow Quant/AI. Further Quant and AI implementation is held for learning.
+Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). The essential checks are complete for the reviewed scope; independent core features follow Quant/AI. Further Quant and AI implementation is held for learning.
 
 ## What we are building
 

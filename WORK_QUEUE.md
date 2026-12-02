@@ -1,5 +1,33 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-02 all three essential checks complete for reviewed scope
+
+- [x] Backend .\mvnw.cmd -q -Dtest=com.example.investsmart.quant.*,AgentFoundationTests,AgentPortfolioApiTests,PortfolioAnalysisServiceTests,FreshSchemaTests,SecurityIntegrationTests,PaperTradingTests,PaperPolicyTests,WalletServiceTests,WalletConcurrencyTests,SettlementFundsTests,SettlementProcessingTests package exited0:22suites/187tests/0failures/errors/skips, boot JAR built. Sequential .\mvnw.cmd -q -Dtest=PortfolioReadToolTests test exited0:8tests/0failures/errors/skips. Each command explicitly exits $LASTEXITCODE. Logs/manifests target/prequant-foundation-backend.log,-backend-result.json and target/prequant-owned-tool.log,-result.json. Combined195selected backend tests, not a full release suite.
+- [x] Frontend node --test src/api/*.test.mjs:63tests/0failures; npm.cmd run lint and npm.cmd run build each exited0. Evidence target/prequant-foundation-frontend.log and -frontend-result.json. Synthetic/test-profile execution only; retained accounts/data/runtime flags untouched. No provider/AI/network model calls or public deployment.
+- [x] Two source/interface reviews completed in PRE_QUANT_AI_FOUNDATION_REVIEW.md: owned consented equity data, exact tool schema, bounded/stale/missing values, frontend cancellation/account reset; typed offline requests/costs/next-bar candidate policy and provenance restrictions. Existing data remains not research-ready. Proposed next isolated synthetic long-only ledger has explicit invariants and remains unimplemented. No whole-repository audit, full backtester, rendered/device/retained-DB acceptance or learner completion inferred.
+- [x] All3focused prerequisites complete and completed Essential checks section removed per user rule. Five progress docs, Quant progress, roadmap review/change log and canonical gate synchronized. Node documentation/manifest verification passed (187+8backend,frontend exits,JAR existence,completed-section removal,learning gate/local links); git diff --check exited0. Next canonical learning resume gate, not AMO wiring or automatic Quant/AI implementation. Deferred products remain AFTER_QUANT_AI_BACKLOG.md. Save/push reviewed unit.
+
+
+## 2026-12-02 foundation package passed; direct tool check pending
+
+- [x] Selected backend package command exited0;22suites/187tests/0failures/errors/skips, including11offline Quant suites plus helper/schema/security/trading/wallet/settlement. Fresh boot JAR built; manifest target/prequant-foundation-backend-result.json, log target/prequant-foundation-backend.log. Frontend63tests/0failures, lint/build each0. No code changes or retained DB operations.
+- [ ] Pending direct boundary command .\mvnw.cmd -q -Dtest=PortfolioReadToolTests test; exit $LASTEXITCODE (target/prequant-owned-tool.log), sequential after finished package. Then finalize review evidence and reduced checklist; no extra product scope.
+
+
+## 2026-12-02 essential data/interface review recorded
+
+- [x] PRE_QUANT_AI_FOUNDATION_REVIEW.md records reviewed existing helper ownership/consent/exact empty tool schema, stale/missing-value suppression, deterministic equity-only outputs, frontend cancellation/account reset and default-off/non-prod configuration. Quant review confirms immutable typed offline requests, explicit costs/candidate timing, retrieval-time limits and researchReady=false; no complete ledger/backtester or trusted real data claimed. Next proposed implementation is a separate synthetic long-only research ledger after resume, with explicit invariants; no implementation authorized by review alone.
+- [x] Frontend node --test src/api/*.test.mjs, npm.cmd run lint and npm.cmd run build each exited0; log target/prequant-foundation-frontend.log and exits target/prequant-foundation-frontend-result.json. Exact test count pending extraction.
+- [~] Backend selected package still running. Direct PortfolioReadToolTests identified during review and will run sequentially afterward (target/prequant-owned-tool.log). No concurrent Maven or runtime/private data changes. Next collect fresh XML/build evidence, finalize essential statuses/roadmap/checklists and save/push; learning hold preserved.
+
+
+## 2026-12-02 essential foundation verification started
+
+- [~] Resuming first reduced checklist item only; no AI/Quant feature expansion. Reviewed current test profile: isolated H2 random databases/blank broker token, existing opt-in local helper route and offline Quant sources. Existing retained accounts/source untouched.
+- [ ] Pending backend .\mvnw.cmd -q -Dtest=com.example.investsmart.quant.*,AgentFoundationTests,AgentPortfolioApiTests,PortfolioAnalysisServiceTests,FreshSchemaTests,SecurityIntegrationTests,PaperTradingTests,PaperPolicyTests,WalletServiceTests,WalletConcurrencyTests,SettlementFundsTests,SettlementProcessingTests package; exit $LASTEXITCODE (target/prequant-foundation-backend.log). Pending frontend node --test src/api/*.test.mjs; npm.cmd run lint; npm.cmd run build with individual exits (target/prequant-foundation-frontend.log). Sequential Maven only; frontend independent.
+- [ ] Next inspect exact results, fix meaningful failures, then complete the two source/interface reviews without activating features. Learning hold/resume gate preserved; canonical owner dependencies only.
+
+
 ## 2026-12-02 user-approved pre-Quant/AI scope reduction
 
 - [x] User explicitly requested removing work that can follow Quant/AI. Moved all original product/report/release sections and their exact item statuses/evidence to AFTER_QUANT_AI_BACKLOG.md; nothing falsely completed or code deleted. BEFORE_QUANT_AI_CHECKLIST.md now has three essential checks only: current-foundation regression, owned/consented data and calculation boundaries, and next-feature inputs/interfaces. These checks remain not started for the new checkpoint.

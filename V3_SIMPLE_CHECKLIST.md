@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): user reduced the pre-Quant/AI scope to three essential foundation, account/data-boundary and feature-interface checks. AMO, baskets, alerts/depth, futures, secured options, funds/SIPs, extra ETFs/bonds, complete reports and release-wide acceptance moved to AFTER_QUANT_AI_BACKLOG.md with unfinished statuses preserved. No further AMO implementation is the active next task. Quant/AI learning hold remains; no live model or deployment is enabled.
+Current checkpoint (2 December 2026): all three essential pre-Quant/AI checks passed for the reviewed foundation scope. Backend195selected tests, frontend63tests, backend package and frontend lint/build passed. Ownership/consent/stale-data and offline research interfaces reviewed; evidence in PRE_QUANT_AI_FOUNDATION_REVIEW.md. Completed essentials section removed from focused checklist. Next implementation remains held by the canonical learning resume gate. No live AI, new Quant feature, runtime/data change or deployment; independent products remain deferred.
 
 Updated: 2 December 2026.
 
@@ -24,17 +24,17 @@ A checked item does not mean the whole feature is ready for public use. These ar
 
 ## **Road from the next task to deployment checks**
 
-Priority updated 2 December: finish only the three essential checks in BEFORE_QUANT_AI_CHECKLIST.md before the recorded Quant/AI resume gate. Independent trading products, complete reporting and final release-wide acceptance are deferred to AFTER_QUANT_AI_BACKLOG.md. Existing foundations and the learning hold stay preserved.
+Priority updated 2 December: the three essential checks in BEFORE_QUANT_AI_CHECKLIST.md are now complete for the reviewed scope; the recorded learning resume gate still applies. Independent trading products, complete reporting and final release-wide acceptance are deferred to AFTER_QUANT_AI_BACKLOG.md. Existing foundations and the learning hold stay preserved.
 
 Work in this order. A checked task means that specific work passed its checks; it does not mean the whole app is ready. Requests needing your involvement stay only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md).
 
-### **1. Essential checks before Quant/AI**
+### **1. Essential checks before Quant/AI ? complete for reviewed scope**
 
-- [ ] Verify existing app/local-helper/Quant foundations with relevant regression checks.
-- [ ] Review ownership, consent, missing/stale data and deterministic money boundaries for the next feature.
-- [ ] Confirm only that feature's required inputs and tested interfaces. Use [the focused checklist](BEFORE_QUANT_AI_CHECKLIST.md).
+- [x] Current-foundation regression/build check passed:195selected backend tests,63frontend tests, backend package, frontend lint/build.
+- [x] Reviewed ownership, consent, stale/missing data and deterministic money boundaries.
+- [x] Reviewed existing feature inputs/interfaces and recorded bounded next-unit requirements in [the foundation review](PRE_QUANT_AI_FOUNDATION_REVIEW.md). Research ledger/backtester is still unfinished; no real-data readiness inferred.
 
-Complete reports, AMO and the other independent products follow Quant/AI; their preserved statuses are in [the later backlog](AFTER_QUANT_AI_BACKLOG.md). Full release checks follow the selected combined candidate.
+Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKLIST.md). Further Quant/AI implementation still follows the canonical learning resume gate. Complete reports, AMO and independent products remain in [the later backlog](AFTER_QUANT_AI_BACKLOG.md).
 
 ### **2. AI ? on hold for learning**
 

@@ -1,12 +1,12 @@
 # Quant progress
 
-For the remaining core work before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
+The three essential checks in [BEFORE_QUANT_AI_CHECKLIST.md](BEFORE_QUANT_AI_CHECKLIST.md) passed on2December2026. Scope/evidence: [PRE_QUANT_AI_FOUNDATION_REVIEW.md](PRE_QUANT_AI_FOUNDATION_REVIEW.md). Independent trading products and full reporting are deferred to AFTER_QUANT_AI_BACKLOG.md.
 
-**On hold by user instruction (29 November 2026):** complete remaining non-Quant/non-AI core V3 work first while the user catches up with learning. Existing implementation evidence remains valid within its tested scope; no new Quant/AI implementation until the canonical resume gate is satisfied. See DEPLOYMENT_CHECKLIST.md.
+**Learning hold remains:** no new Quant/AI implementation until the canonical resume gate in DEPLOYMENT_CHECKLIST.md is satisfied. Existing offline interfaces and targeted regressions passed; this does not complete Q2 trusted data or Q5 ledger/backtester.
 
 2026-11-28. Status describes implementation evidence, not personal learning or release approval.
 
-Current checkpoint: further Quant/AI implementation held; core reporting/order/alert/product work resumes. Research ledger/backtester remain unfinished.
+Current checkpoint: foundation checks complete; implementation held at learning resume gate. Proposed next bounded Quant unit is a separate synthetic long-only cash/holdings ledger with independent cost, affordability, position and no-future-data invariants. No implementation started.
 
 | Feature | Status | Evidence / next |
 | --- | --- | --- |

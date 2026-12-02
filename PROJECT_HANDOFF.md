@@ -1,5 +1,19 @@
 # InvestSmart Project Handoff
 
+## 2026-12-02 suspended-instrument reader verified
+
+- [x] .\mvnw.cmd -q -Dtest=UpstoxSuspendedInstrumentTests,BoundedMarketResponseTests,UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests test exited0:45tests/0failures/errors/skips (6suspension,4deadline,6classification parser,5classification HTTP,24legacy provider). Log target/amo-suspension-reader-tests.log; fresh XML target/amo-suspension-reader-verification.json. New HTTP cases only owned loopback; no real credentials/source installed.
+- [x] Optional suspension SPI defaults unavailable including demo. Public-file transport has no broker Authorization header, uses bounded deadline/body, and sanitizes failure. Strict gzip/full-array parsing checks2MiB compressed/16MiB expanded/20000rows, duplicate fields/keys, invalid/truncated input; immutable full-source hash/set published only after complete validation. An empty successful snapshot is not an unknown source, nor independent proof of trade eligibility.
+- [~] GitHub retry uploaded88d9b02 successfully. Current reader remains uncalled by any runtime AMO feature; no DB migration/test.http or owner action. Next combine observed classification and suspension snapshots with bounded freshness/cache outside money transactions, then guarded APIs and contract-rule/provenance work. Tick conversion, order rules, worker/UI and release acceptance remain unfinished; Quant/AI hold unchanged. Save/push verified unit. Native goal reported usageLimited; do not promise autonomous quota-reset continuation.
+
+
+## 2026-12-02 suspended-instrument reader written
+
+- [x] Retried pending GitHub upload;88d9b02 successfully pushed to existing progress branch. Current worktree previously clean except preserved untracked node_modules. Goal service reports usageLimited; this explicit user continuation is ordinary available work, not a promise of autonomous wakeups or a quota reset.
+- [~] Added optional suspended-instrument source SPI (demo empty), fixed public Upstox gzip endpoint with no Authorization header, existing bounded HTTP transport. Strict full-array decoder limits compressed2MiB/expanded16MiB/20000rows, rejects duplicates/malformed/truncated input and hashes the complete decoded source. No partial exclusion set published. Six deterministic/loopback cases written; no real source data installed or runtime AMO pipeline enabled.
+- [ ] Pending .\mvnw.cmd -q -Dtest=UpstoxSuspendedInstrumentTests,BoundedMarketResponseTests,UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests test (target/amo-suspension-reader-tests.log). Next inspect/fix, then fresh source-cache bridge outside money transactions. Quant/AI held; no retained DB or test.http requests; no immediate owner action.
+
+
 ## 2026-11-30 broker classification and bounded response verified
 
 - [x] .\mvnw.cmd -q -Dtest=BoundedMarketResponseTests,UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests,MarketDataServiceHistoryCacheTests,MarketDataServiceHeatmapTests test exited0:47tests/0failures/errors/skips (4deadline,6parser,5loopback HTTP,24legacy provider,7history cache,1heatmap). Log target/amo-broker-classification-final.log; exact XML target/amo-broker-classification-verification.json. Final latch-only fixture rerun .\mvnw.cmd -q -Dtest=BoundedMarketResponseTests test exited0:4tests/0failures/errors/skips, log/manifest target/amo-body-deadline-latch-tests.log and target/amo-body-deadline-latch-verification.json. Not one51test command. Initial String-handler compile failure retained and fixed by generic private transport helper.

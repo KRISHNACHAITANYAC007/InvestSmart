@@ -2,9 +2,9 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (30 November 2026): a read-only broker classification lookup now checks exact listing identity and rejects ambiguous or oversized responses. Explicit response deadlines prevent stalled reads.47selected tests and a separate4test deadline-fixture rerun passed. No live AMO source pipeline or endpoint/worker is enabled. Next: suspension evidence and local caching, then guarded order APIs. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (2 December 2026): the suspension-list reader now rejects damaged or incomplete files and keeps broker credentials off public-file requests.45selected source/transport/provider tests passed using local fixtures. Next: combine fresh classification and suspension evidence in a bounded cache, then guarded order APIs. No AMO endpoint/worker is enabled. Quant/AI stay held for learning. No live AI model is connected.
 
-Updated: 2026-11-30. Start here for the big picture. Technical details and verification live in [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md); study guidance lives in [AI_LEARNING_ROADMAP.md](AI_LEARNING_ROADMAP.md).
+Updated: 2 December 2026.
 
 Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). Current work finishes the non-Quant/non-AI core backlog. Further Quant and AI implementation is held for learning.
 

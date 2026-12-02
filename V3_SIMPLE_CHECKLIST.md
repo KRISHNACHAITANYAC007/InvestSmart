@@ -2,9 +2,9 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (30 November 2026): a read-only broker classification lookup now checks exact listing identity and rejects ambiguous or oversized responses. Explicit response deadlines prevent stalled reads.47selected tests and a separate4test deadline-fixture rerun passed. No live AMO source pipeline or endpoint/worker is enabled. Next: suspension evidence and local caching, then guarded order APIs. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (2 December 2026): the suspension-list reader now rejects damaged or incomplete files and keeps broker credentials off public-file requests.45selected source/transport/provider tests passed using local fixtures. Next: combine fresh classification and suspension evidence in a bounded cache, then guarded order APIs. No AMO endpoint/worker is enabled. Quant/AI stay held for learning. No live AI model is connected.
 
-Updated: 30 November 2026.
+Updated: 2 December 2026.
 
 **Where we are:** building better reports about your virtual money. A small portfolio helper also works in a local test preview. No real AI model is connected to that helper yet. V3 is unfinished and public launch is paused.
 
@@ -172,7 +172,7 @@ This checklist tracks the work as it progresses. Unchecked items remain unfinish
 
 These describe the remaining V3 additions; some older, simpler features already exist. This list is not a promise that every item is starting now.
 
-- [~] **Orders outside market hours:** dispatch checks and design are tested/documented. Persistent queue, money reservations, opening worker and screens still need building.
+- [~] **Orders outside market hours:** internal queue, reservation, cancellation and expiry are tested. Source freshness/cache, opening execution, APIs and screens remain unfinished.
 - [ ] **Order baskets:** prepare several paper orders together and clearly show which ones succeed or fail.
 - [ ] **Price alerts and order-book information:** notify users about chosen prices and show available buy/sell levels when permitted data exists.
 - [ ] **Futures practice:** simulate contracts with their required funds, daily gains/losses and expiry rules.

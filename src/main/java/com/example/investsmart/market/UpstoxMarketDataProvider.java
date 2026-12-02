@@ -48,6 +48,7 @@ public class UpstoxMarketDataProvider
 
     private final String accessToken;
     private final String baseUrl;
+    private final URI suspendedUri;
     private final HttpClient httpClient;
     private final Duration rateLimitRetryDelay;
     private final AdminHealthStore healthStore;
@@ -78,11 +79,26 @@ public class UpstoxMarketDataProvider
     UpstoxMarketDataProvider(String accessToken, String baseUrl,
                              HttpClient httpClient, Duration rateLimitRetryDelay,
                              AdminHealthStore healthStore) {
+        this(accessToken,baseUrl,httpClient,rateLimitRetryDelay,healthStore,URI.create("https://assets.upstox.com/market-quote/instruments/exchange/suspended-instrument.json.gz"));
+    }
+    UpstoxMarketDataProvider(String accessToken,String baseUrl,HttpClient httpClient,Duration rateLimitRetryDelay,AdminHealthStore healthStore,URI suspendedUri){
         this.accessToken = accessToken;
         this.baseUrl = baseUrl;
         this.httpClient = httpClient;
         this.rateLimitRetryDelay = rateLimitRetryDelay;
         this.healthStore = healthStore;
+        this.suspendedUri=java.util.Objects.requireNonNull(suspendedUri);
+    }
+
+    /** Public provider file: deliberately carries no Authorization header. Never scheduled here. */
+    @Override public java.util.Optional<SuspendedInstrumentSnapshot> suspendedInstruments(){
+        try{
+            var request=HttpRequest.newBuilder(suspendedUri).timeout(Duration.ofSeconds(10)).header("Accept","application/gzip").GET().build();
+            var response=sendTracked(request,BoundedMarketResponse.bytes(UpstoxSuspendedInstrumentParser.MAX_COMPRESSED,Duration.ofSeconds(10)));
+            if(response.statusCode()!=200)throw new IllegalArgumentException("Suspension source unavailable.");
+            return java.util.Optional.of(UpstoxSuspendedInstrumentParser.parse(response.body()));
+        }catch(InterruptedException failure){Thread.currentThread().interrupt();throw new com.example.investsmart.exception.MarketStatusUnavailableException("Suspension lookup interrupted.",null);}
+        catch(Exception failure){recordFailure("SUSPENSION_SNAPSHOT_UNAVAILABLE");throw new com.example.investsmart.exception.MarketStatusUnavailableException("Current suspension information is unavailable.",null);}
     }
 
     private HttpResponse<String> sendTracked(HttpRequest request)

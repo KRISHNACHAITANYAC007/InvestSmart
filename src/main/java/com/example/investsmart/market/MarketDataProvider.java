@@ -23,6 +23,7 @@ public interface MarketDataProvider {
     MarketInstrumentSearchResult searchInstruments(String query, int page);
     /** Optional trusted classification lookup; demo/unsupported providers never synthesize evidence. */
     default java.util.Optional<EquityListingClassification> classifyEquity(MarketInstrument instrument){return java.util.Optional.empty();}
+    default java.util.Optional<SuspendedInstrumentSnapshot> suspendedInstruments(){return java.util.Optional.empty();}
 
     List<MarketQuote> getIndices();
 

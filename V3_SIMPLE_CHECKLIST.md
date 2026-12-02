@@ -2,7 +2,7 @@
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): the suspension-list reader now rejects damaged or incomplete files and keeps broker credentials off public-file requests.45selected source/transport/provider tests passed using local fixtures. Next: combine fresh classification and suspension evidence in a bounded cache, then guarded order APIs. No AMO endpoint/worker is enabled. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (2 December 2026): classification and suspension evidence now combine in a bounded five-minute cache. Expired evidence blocks new reservations; existing retries and cash returns remain safe.48selected cache/service/source tests passed. No AMO endpoint/worker is enabled. Next: durable evidence storage and order rules, then guarded APIs and opening execution. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 2 December 2026.
 

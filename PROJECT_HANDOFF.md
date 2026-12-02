@@ -1,5 +1,27 @@
 # InvestSmart Project Handoff
 
+## 2026-12-02 source cache and internal reservation integration verified
+
+- [x] .\mvnw.cmd -q -Dtest=BrokerAfterMarketListingsTests,AfterMarketOrdersTests,AfterMarketListingEligibilityTests,UpstoxSuspendedInstrumentTests,UpstoxEquityClassificationTests test exited0:48tests/0failures/errors/skips (8cache,23service,5eligibility policy,6suspension,6classification). Log target/amo-source-cache-integration-tests.log; fresh manifest target/amo-source-cache-integration-verification.json. Earlier pure cache command passed separately; current integrated source is covered by this48case run.
+- [x] Unregistered broker cache combines exact classification and complete suspension evidence with5minute server observation freshness, limited by older source; version binds identities/hashes/times. At most256LRU entries; nonwaiting striped/global preparation prevents unbounded waiters. current() is local-only and never refreshes. Absent/stale/failed evidence unavailable, known suspended/special/non-unit-lot classes denied. Source freshness is observation age, not an assertion of exchange publication time.
+- [x] Actual internal service integration verifies no ledger initialization without prepared evidence; provider calls outside financial transactions; exact combined version stored with reservation;300second expiry blocks new money reservation; original request replay stable; reviewed-close expiry returns cash once without new provider reads. No schema change or retained DB access for this unit, no test.http or actual credential/provider call.
+- [~] No runtime registration/AMO route/worker/UI or real data installed. Cache is ephemeral; durable immutable evidence retention, order-specific tick/quantity rules and guarded runtime APIs are still required before activation. Next persist auditable source observations safely, then bounded owned read/submit/cancel flow and opening execution. Quant/AI hold unchanged, no immediate owner action. Save/push reviewed source; full project objectives remain incomplete.
+
+
+## 2026-12-02 source cache actual-money integration written
+
+- [x] Initial cache/policy/parser command exited0, all selected suites pass; exact final counts to capture below after integration run. Eight cache cases include bounded concurrency and no remote read from current().
+- [~] Added actual internal submission integration through BrokerAfterMarketListings: no evidence/no ledger init, prepare verifies no financial transaction during provider calls, exact combined version saved, expiry at300seconds blocks another reservation, original replay unchanged and reviewed-close expiry restores cash once without more provider calls. Test-only resolver delegate resets each case. Version material uses generic broker source label to avoid falsely naming a future alternate provider Upstox.
+- [ ] Pending .\mvnw.cmd -q -Dtest=BrokerAfterMarketListingsTests,AfterMarketOrdersTests,AfterMarketListingEligibilityTests,UpstoxSuspendedInstrumentTests,UpstoxEquityClassificationTests test (target/amo-source-cache-integration-tests.log). Next inspect/fix, capture exact XML, update plain docs and save/push. No production registration, real provider call, DB migration, test.http or owner action; Quant/AI held.
+
+
+## 2026-12-02 classification/suspension cache bridge written
+
+- [~] Added unregistered BrokerAfterMarketListings: preparation outside financial transactions, nonwaiting striped/global refresh locks,256entry LRU,5minute observation lifetime bounded by older suspension source, local-only current reads. Positive listing evidence requires exact identity plus NORMAL EQ/unit-lot classification and exclusion from a complete fresh suspension snapshot. Combined source hashes/times bind saved version; failures never use expired evidence. Known excluded categories/suspensions remain denied, not unavailable guesses.
+- [~] Eight deterministic tests cover local-only reads, age/expiry, shared-source age, denial, failed refresh, missing/conflicting identity, eviction, transaction guard and concurrent preparation. This is listing evidence only: tick/quantity rules, immutable audit retention, real data acceptance and runtime API/worker/UI remain incomplete. No source calls using actual credentials, financial DB changes, test.http requests or AMO activation.
+- [ ] Pending .\mvnw.cmd -q -Dtest=BrokerAfterMarketListingsTests,AfterMarketListingEligibilityTests,UpstoxSuspendedInstrumentTests,UpstoxEquityClassificationTests test (target/amo-source-cache-tests.log). Next inspect/fix, wire into actual internal submission integration test, sync checklist/docs and push verified source. Quant/AI hold unchanged; no owner action currently needed.
+
+
 ## 2026-12-02 suspended-instrument reader verified
 
 - [x] .\mvnw.cmd -q -Dtest=UpstoxSuspendedInstrumentTests,BoundedMarketResponseTests,UpstoxEquityClassificationTests,UpstoxEquityClassificationHttpTests,UpstoxMarketDataProviderTests test exited0:45tests/0failures/errors/skips (6suspension,4deadline,6classification parser,5classification HTTP,24legacy provider). Log target/amo-suspension-reader-tests.log; fresh XML target/amo-suspension-reader-verification.json. New HTTP cases only owned loopback; no real credentials/source installed.

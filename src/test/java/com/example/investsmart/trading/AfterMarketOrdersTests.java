@@ -25,9 +25,9 @@ class AfterMarketOrdersTests {
     }
     static final String LISTING_VERSION="amo-listing-v1:"+"a".repeat(64);
     static class Listings implements AfterMarketListingEligibility {
-        final Windows time;volatile boolean missing;volatile Evidence override;
+        final Windows time;volatile boolean missing;volatile Evidence override;volatile AfterMarketListingEligibility source;
         Listings(Windows time){this.time=time;}
-        public Optional<Evidence> current(String exchange,String key){return missing?Optional.empty():Optional.of(override==null?new Evidence(exchange,key,exchange+"_EQ","EQ",LISTING_VERSION,time.now,time.now.plusSeconds(3600),true):override);}
+        public Optional<Evidence> current(String exchange,String key){return source!=null?source.current(exchange,key):missing?Optional.empty():Optional.of(override==null?new Evidence(exchange,key,exchange+"_EQ","EQ",LISTING_VERSION,time.now,time.now.plusSeconds(3600),true):override);}
     }
     @org.springframework.boot.test.context.TestConfiguration static class Config {
         @Bean Windows amoWindows(){return new Windows();}
@@ -49,10 +49,27 @@ class AfterMarketOrdersTests {
     @Autowired Listings listings;
     User user,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setEmailVerified(true);u.setRole("USER");u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
-    @BeforeEach void setup(){windows.now=NOW;windows.reviewed=null;listings.missing=false;listings.override=null;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
+    @BeforeEach void setup(){windows.now=NOW;windows.reviewed=null;listings.missing=false;listings.override=null;listings.source=null;user=user();other=user();stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000))));}
     @AfterEach void cleanup(){for(var u:List.of(user,other)){db.update("DELETE FROM paper_amo_queue WHERE user_id=?",u.getId());com.example.investsmart.settlement.SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}stocks.deleteById(stock.getId());}
     AfterMarketSubmission request(String key,int quantity){return new AfterMarketSubmission(key,stock.getId(),stock.getInstrumentKey(),quantity,new BigDecimal("100"));}
     BigDecimal cash(){return users.findById(user.getId()).orElseThrow().getVirtualBalance();}
+    @Test void sourceCachePreparationAndExpiryPreserveMoneyWithoutLockedProviderCalls(){
+        stock.setInstrumentKey("NSE_EQ|INE000000001");stock.setIsin("INE000000001");stock=stocks.saveAndFlush(stock);
+        var target=new com.example.investsmart.market.MarketInstrument(stock.getInstrumentKey(),stock.getSymbol(),"Synthetic fixture","NSE",stock.getIsin());
+        var provider=org.mockito.Mockito.mock(com.example.investsmart.market.MarketDataProvider.class);
+        org.mockito.Mockito.when(provider.classifyEquity(target)).thenAnswer(call->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return Optional.of(new com.example.investsmart.market.EquityListingClassification("NSE",target.getInstrumentKey(),target.getIsin(),"NSE_EQ","EQ","NORMAL",1,1,100000,new BigDecimal("5"),"a".repeat(64)));});
+        org.mockito.Mockito.when(provider.suspendedInstruments()).thenAnswer(call->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return Optional.of(new com.example.investsmart.market.SuspendedInstrumentSnapshot(Set.of(),"b".repeat(64)));});
+        var cache=new BrokerAfterMarketListings(provider,accountingClock);listings.source=cache;
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));org.mockito.Mockito.verifyNoInteractions(provider);
+        cache.prepare(target);var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);
+        assertEquals(cache.current("NSE",stock.getInstrumentKey()).orElseThrow().version(),db.queryForObject("SELECT eligibility_version FROM paper_amo_queue WHERE id=?",String.class,order.id()));
+        assertEquals(new BigDecimal("9899.97"),cash());windows.now=NOW.plusSeconds(300);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));assertEquals(order,service.submit(user.getEmail(),input));
+        windows.now=NOW.plusSeconds(100000);assertEquals("EXPIRED",service.expire(user.getId(),order.id()).status());assertEquals(new BigDecimal("10000.00"),cash());
+        org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).classifyEquity(target);org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).suspendedInstruments();
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,user.getId()));
+    }
     @Test void listingEvidenceVersionIsSavedButRetryAndCancelNeedNoNewEligibility(){
         var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);
         assertEquals(LISTING_VERSION,db.queryForObject("SELECT eligibility_version FROM paper_amo_queue WHERE id=?",String.class,order.id()));

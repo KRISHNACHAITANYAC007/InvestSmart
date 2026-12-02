@@ -4,7 +4,7 @@ For the remaining core work before resuming Quant/AI, follow [the before-Quant/A
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): internal orders now enforce quantity caps and exact price steps, and freeze the accepted contract rules.58local tests and5separate enabled MySQL checks passed. Real broker tick-unit confirmation remains unfinished; the default mapping stays unavailable. Next: unit acceptance and guarded APIs. No AMO endpoint/worker is enabled. Quant/AI stay held for learning. No live AI model is connected.
+Current checkpoint (2 December 2026): added internal order-list and detail reads restricted to the active signed-in account, with bounded pages and no money changes. All 27 service tests passed with confirmed Maven exit 0. Guarded HTTP APIs are next. Real broker tick units remain unconfirmed and AMO remains disabled. Quant/AI stay held for learning. No live AI model is connected.
 
 Updated: 2 December 2026.
 

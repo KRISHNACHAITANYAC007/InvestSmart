@@ -35,6 +35,32 @@ public class AfterMarketOrders {
         user.requireActive();return user;
     }
     private View view(Map<String,Object> row){return new View((String)row.get("id"),(String)row.get("request_id"),(String)row.get("status"),(BigDecimal)row.get("reserved_cash"));}
+    /** Owned snapshots only; no provider calls or accounting initialization. */
+    public record Detail(String id,String requestId,long stockId,String instrumentKey,int quantity,
+            BigDecimal limitPrice,BigDecimal reservedCash,String status) {}
+    private static final String READ_COLUMNS="id,request_id,stock_id,instrument_key,quantity,limit_price,reserved_cash,status";
+    private com.example.investsmart.entity.User reader(String email){
+        if(email==null||email.isBlank())throw fail(HttpStatus.UNAUTHORIZED,"Authenticated account required.");
+        var user=users.findByEmailIgnoreCase(email).orElseThrow(()->fail(HttpStatus.UNAUTHORIZED,"Authenticated account required."));
+        user.requireActive();return user;
+    }
+    private Detail detail(java.sql.ResultSet row,int index)throws java.sql.SQLException{
+        return new Detail(row.getString("id"),row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),
+                row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getBigDecimal("reserved_cash"),row.getString("status"));
+    }
+    @Transactional(readOnly=true)
+    public List<Detail> list(String email,int limit,int offset){
+        var user=reader(email);
+        if(limit<1||limit>100||offset<0||offset>10000)throw fail(HttpStatus.BAD_REQUEST,"Use limit 1-100 and offset 0-10000.");
+        return List.copyOf(db.query("SELECT "+READ_COLUMNS+" FROM paper_amo_queue WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",this::detail,user.getId(),limit,offset));
+    }
+    @Transactional(readOnly=true)
+    public Detail inspect(String email,String id){
+        var user=reader(email);
+        if(id==null||!id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))throw fail(HttpStatus.NOT_FOUND,"Order not found.");
+        var rows=db.query("SELECT "+READ_COLUMNS+" FROM paper_amo_queue WHERE id=? AND user_id=?",this::detail,id,user.getId());
+        if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");return rows.getFirst();
+    }
     public View submit(String email,AfterMarketSubmission request){
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Order details required.");
         var user=lock(email);

@@ -57,6 +57,33 @@ class AfterMarketOrdersTests {
     @AfterEach void cleanup(){for(var u:List.of(user,other)){db.update("DELETE FROM paper_amo_queue WHERE user_id=?",u.getId());com.example.investsmart.settlement.SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}db.update("DELETE FROM paper_amo_listing_observations WHERE instrument_key=?",stock.getInstrumentKey());stocks.deleteById(stock.getId());}
     AfterMarketSubmission request(String key,int quantity){return new AfterMarketSubmission(key,stock.getId(),stock.getInstrumentKey(),quantity,new BigDecimal("100"));}
     BigDecimal cash(){return users.findById(user.getId()).orElseThrow().getVirtualBalance();}
+    @Test void ownedReadsAreBoundedAndDoNotMoveMoney(){
+        assertTrue(service.list(other.getEmail(),100,0).isEmpty());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,other.getId()));
+        var first=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));
+        var second=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),2));
+        var expected=new ArrayList<>(List.of(first.id(),second.id()));expected.sort(Comparator.reverseOrder());
+        var before=cash();var journal=db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=?",Integer.class,user.getId());
+        listings.missing=true;windows.value=Optional.empty();
+        assertEquals(expected,service.list(user.getEmail(),100,0).stream().map(AfterMarketOrders.Detail::id).toList());
+        assertEquals(expected.get(1),service.list(user.getEmail(),1,1).getFirst().id());
+        var detail=service.inspect(user.getEmail(),first.id());assertEquals(stock.getInstrumentKey(),detail.instrumentKey());assertEquals(1,detail.quantity());assertEquals(first.reservedCash(),detail.reservedCash());
+        assertEquals(before,cash());assertEquals(journal,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=?",Integer.class,user.getId()));
+        assertTrue(service.list(user.getEmail(),100,10000).isEmpty());
+        for(String id:List.of(first.id(),UUID.randomUUID().toString(),"invalid"))assertEquals(404,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.inspect(other.getEmail(),id)).getStatusCode().value());
+        for(var bounds:List.of(new int[]{0,0},new int[]{101,0},new int[]{1,-1},new int[]{1,10001}))assertEquals(400,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.list(user.getEmail(),bounds[0],bounds[1])).getStatusCode().value());
+    }
+    @Test void readsRequireActiveAccountAndShowCancellation(){
+        var order=service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1));service.cancel(user.getEmail(),order.id());
+        assertEquals("CANCELLED",service.inspect(user.getEmail(),order.id()).status());assertEquals(new BigDecimal("0.00"),service.list(user.getEmail(),1,0).getFirst().reservedCash());
+        for(String email:Arrays.asList(null,"",UUID.randomUUID()+"@example.invalid")){
+            assertEquals(401,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.list(email,1,0)).getStatusCode().value());
+            assertEquals(401,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.inspect(email,order.id())).getStatusCode().value());
+        }
+        user.setAccountStatus("SUSPENDED");users.saveAndFlush(user);
+        assertEquals(403,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.list(user.getEmail(),1,0)).getStatusCode().value());
+        assertEquals(403,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.inspect(user.getEmail(),order.id())).getStatusCode().value());
+    }
     @Test void sourceCachePreparationAndExpiryPreserveMoneyWithoutLockedProviderCalls(){sourceCacheFlow(false);}
     @Test void corruptedDurableEvidenceBlocksNewMoneyButPreservesRetryAndRefund(){sourceCacheFlow(true);}
     void sourceCacheFlow(boolean corrupt){

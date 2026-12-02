@@ -1,5 +1,22 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-02 owned AMO reads verified
+
+- [x] Internal AfterMarketOrders list/inspect return explicit Detail DTOs only for active authenticated owners; bounded pages and deterministic created_at/id ordering use existing owner index. Foreign/missing IDs both404; source unavailability does not block reads. No money writes/locks, provider calls or ledger initialization.
+- [x] Sequential .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests test with explicit exit $LASTEXITCODE exited0:27tests/0failures/errors/skips. Evidence target/amo-owned-reads-native.log and target/amo-owned-reads-verification.json; git diff --check passed. Two new scenarios verify bounds/pagination/ownership, unchanged balance/journal, empty-account no-init, cancelled views and inactive/missing accounts. Earlier failed overlapping compile run and wrapper-exit ambiguity retained below. No MySQL rerun or HTTP/UI acceptance claimed for this read-only unit.
+- [~] Guarded APIs remain partial: HTTP authentication/CSRF/rate-limit/DTO tests and default-off wiring are next; submit/cancel service already internal. Real source tick-unit confirmation, opening execution, worker recovery and UI remain unfinished. AMO disabled; Quant/AI learning hold preserved; no retained DB or real provider call. Five progress docs synchronized; save/push this unit excluding preexisting untracked node_modules.
+
+
+## 2026-12-02 owned AMO reads written; verification pending
+
+- [~] Internal owned Detail DTO, bounded list (limit1-100/offset0-10000, deterministic date/id ordering) and inspect added. Existing active account required; foreign/missing IDs return404. No source calls, accounting initialization, runtime bean or HTTP route. Two integration tests cover ownership, bounds, unchanged money/journal, cancellation and denied accounts.
+- [ ] Verification pending: .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests test > target/amo-owned-reads-final.log 2>&1. Earlier amo-owned-reads.log was started before edits after unavailable Python; not evidence for new code. Next inspect result, synchronize checklist and save/push. Real tick-unit mapping remains unconfirmed after official instruments/search review; default unavailable retained. Guarded HTTP boundary, execution/recovery/UI follow. Quant/AI held; no owner dependency added.
+
+
+- [~] Initial pre-edit test run exited1 (25tests,2NoClassDefFound errors) after overlapping recompilation removed a nested cache class. This was a verification orchestration error, not accepted evidence. The edited-source run is still pending; run sequentially if any interference remains. Logs retained.
+
+- [~] Edited run produced fresh XML:27tests/0failures/errors/skips, but PowerShell wrapper reported1 on native warning output. Positive explicit native exit pending; rerun sequentially using exit $LASTEXITCODE, log target/amo-owned-reads-native.log. No overall green command claimed yet.
+
 ## 2026-12-02 quantity/price rules and frozen contracts verified
 
 - [x] Corrected local command exited0:58tests (5rules,12cache,25service,6queue schema,7shipping,3ledger),0failures/errors/skips, target/amo-contract-rules-local-corrected.log and target/amo-contract-local-verification.json. Separate enabled V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test exited0:5tests/0failures/errors/skips, target/amo-contract-rules-mysql.log and target/amo-contract-mysql-verification.json. Owned container inventory empty. Initial combined63run exited1 only for H2 syntax; preserved, not represented as green.

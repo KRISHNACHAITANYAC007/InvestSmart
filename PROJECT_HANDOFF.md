@@ -1,5 +1,30 @@
 # InvestSmart Project Handoff
 
+## 2026-12-02 selected deferred AMO HTTP/accounting integration verified
+
+- [x] Added AfterMarketFinancialApiTests with5full MockMvc/security/real transactional AfterMarketOrders/accounting scenarios on isolated synthetic H2 accounts. HTTP duplicate submit reserves once; payload conflict409does not reserve again; replay/cancel work without fresh sources; cancel/replay terminal result preserves exact cash. Foreign session list/detail/cancel cannot read or release another owner funds. Unavailable source/session creates no accounting records. Injected queue constraint rejection409rolls back queue/account/journal/cash and same-request retry recovers. Concurrent HTTP duplicate submit/cancel each record one RESERVE/RELEASE and restore initial cash. No mocked financial service in these5cases; session/listing source fixtures remain synthetic.
+- [x] Sequential .\mvnw.cmd -q -Dtest=AfterMarketFinancialApiTests,AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketOrdersTests test with explicit exit $LASTEXITCODE exited0:39tests/0failures/errors/skips (5new integrated,5boundary,2default-off/missing-service,27service). Exact log target/amo-financial-api-verified.log; fresh XML manifest target/amo-financial-api-verification.json. Initial compile failure and39/1fixture assertion failure retained below; no production handler or money assertion weakened.
+- [x] User requested some deferred work while explicitly not ready for Quant/AI. This bounded acceptance unit completed; other products remain deferred, not new Quant/AI prerequisites. Five progress docs/backlog/design synchronized; canonical learning readiness remains pending. Production sources/runtime service/worker still not registered, AMO disabled. No runtime code, retained DB, provider/live AI/deployment or frontend changes; no frontend/MySQL/rendered/device acceptance claimed. Next unresolved AMO work is trusted source/session preparation/service wiring and real tick-unit acceptance before execution/recovery/UI. Documentation/manifest verification and git diff --check passed; no tracked src/main change or new focused prerequisite. Save/push unit on existing progress branch.
+
+
+## 2026-12-02 HTTP integration expected-conflict assertion corrected
+
+- [~] First executing suite exited1:39tests/1failure/0errors/skips. Four new HTTP financial cases passed; injected queue constraint failure correctly reached existing GlobalExceptionHandler.handleConflict as409, whereas fixture expected500. Corrected fixture to assert existing sanitized409message; no handler/service behavior changed, no rollback/balance assertions weakened. Original log target/amo-financial-api-final.log retained.
+- [ ] Pending sequential same39test suite, target/amo-financial-api-verified.log with explicit native exit. Then verify rollback/no-init/retry recovery and exact XML, synchronize/save/push. Learning hold remains; no runtime data changed.
+
+
+## 2026-12-02 HTTP integration fixture compile correction
+
+- [~] Initial target/amo-financial-api.log command exited1 at test compilation: MockHttpServletResponse.getContentAsString(Charset) declares UnsupportedEncodingException. Added the checked exception declaration to the test JSON-ID helper; callers already propagate Exception. No runtime/financial code changed and no tests ran in this attempt.
+- [ ] Pending same selected suite rerun with explicit native exit; target/amo-financial-api-final.log. Next inspect exact results, resolve any genuine failures and update docs/save/push. Learning hold remains.
+
+
+## 2026-12-02 selected deferred AMO integration resumed
+
+- [~] User explicitly says not ready for Quant/AI and asks to work on some deferred scope. Selected bounded AMO HTTP-to-real-accounting acceptance, not whole-backlog reprioritization or activation. Added5synthetic full MockMvc/security/real service cases: reserve/replay/conflict/cancel, foreign ownership, unavailable source/session no-init, injected insert rollback/recovery, concurrent HTTP submit/cancel exact-once money movements. Reuses existing synthetic test-only session/listing configuration; no production code/runtime flags/accounts changed.
+- [ ] Pending .\mvnw.cmd -q -Dtest=AfterMarketFinancialApiTests,AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketOrdersTests test; exit $LASTEXITCODE (target/amo-financial-api.log). Next inspect failures/fix, capture exact fresh evidence and synchronize checklists/save/push. Quant/AI stays held; no new prerequisite added.
+
+
 ## 2026-12-02 all three essential checks complete for reviewed scope
 
 - [x] Backend .\mvnw.cmd -q -Dtest=com.example.investsmart.quant.*,AgentFoundationTests,AgentPortfolioApiTests,PortfolioAnalysisServiceTests,FreshSchemaTests,SecurityIntegrationTests,PaperTradingTests,PaperPolicyTests,WalletServiceTests,WalletConcurrencyTests,SettlementFundsTests,SettlementProcessingTests package exited0:22suites/187tests/0failures/errors/skips, boot JAR built. Sequential .\mvnw.cmd -q -Dtest=PortfolioReadToolTests test exited0:8tests/0failures/errors/skips. Each command explicitly exits $LASTEXITCODE. Logs/manifests target/prequant-foundation-backend.log,-backend-result.json and target/prequant-owned-tool.log,-result.json. Combined195selected backend tests, not a full release suite.

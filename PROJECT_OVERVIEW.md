@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (2 December 2026): all three essential pre-Quant/AI checks passed for the reviewed foundation scope. Backend195selected tests, frontend63tests, backend package and frontend lint/build passed. Ownership/consent/stale-data and offline research interfaces reviewed; evidence in PRE_QUANT_AI_FOUNDATION_REVIEW.md. Completed essentials section removed from focused checklist. Next implementation remains held by the canonical learning resume gate. No live AI, new Quant feature, runtime/data change or deployment; independent products remain deferred.
+Current checkpoint (2 December 2026): while Quant/AI remains on the learning hold, a selected deferred AMO acceptance unit is complete.39tests passed, including5new real HTTP/security/accounting scenarios for retries, refunds, ownership, rollback and concurrent requests. AMO remains disabled; trusted-source preparation/service wiring, tick-unit acceptance, execution/recovery and UI remain unfinished. The three essential Quant/AI checks remain complete; independent products are not prerequisites. No live AI or deployment.
 
 Updated: 2 December 2026.
 

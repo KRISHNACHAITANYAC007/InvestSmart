@@ -10,6 +10,8 @@ The three essential checks are complete for the reviewed scope: existing builds/
 
 No further prerequisite implementation remains in this focused checklist. Feature-specific checks are still required during future approved Quant/AI work.
 
+While learning remains on hold, the user selected a bounded task from the deferred backlog: AMO HTTP-to-accounting integration verification. It passed39selected tests, including5new real-service HTTP cases; AMO remains disabled. This adds no new prerequisite. Details remain in [the later backlog](AFTER_QUANT_AI_BACKLOG.md) and handoff.
+
 ## Priority and learning hold
 
 Finishing every trading product or complete account report is no longer a prerequisite for Quant/AI. Further Quant/AI implementation remains held for learning until the recorded resume gate is satisfied. No model is live and no deployment is authorized. Owner dependencies remain exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md).

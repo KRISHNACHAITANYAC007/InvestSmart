@@ -2,7 +2,7 @@
 
 Updated: 2 December 2026. User-approved priority change.
 
-These features are unfinished and deferred, not cancelled or completed. They no longer block resuming scoped Quant/AI development. Preserve their existing code, default-off settings and verification evidence. Resume this backlog after the Quant/AI stage; assess final release scope before deployment. Feature-specific financial/data/security checks remain required before enabling each feature.
+These features are unfinished and deferred, not cancelled or completed. They no longer block resuming scoped Quant/AI development. Preserve their existing code, default-off settings and verification evidence. The general backlog follows Quant/AI; on2December the user explicitly selected a bounded AMO acceptance task while learning remains held. That selection does not reactivate every deferred item. Assess final release scope before deployment. Feature-specific financial/data/security checks remain required before enabling each feature.
 
 Reports here means complete period reports and report/export UI acceptance. The existing equity-only AI reader does not need whole-account reporting; future AI questions about fees, interest or complete account returns must wait for verified supporting readers and must otherwise say unavailable. Quant backtests need their own tested research ledger, costs, sessions and data provenance, not a completed AMO or derivatives product.
 
@@ -27,7 +27,7 @@ Reports here means complete period reports and report/export UI acceptance. The 
 - [ ] Add the order screens and complete real-browser/mobile checks.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
-**Latest evidence:** 34 selected API/default-off and financial-service tests passed. The guarded HTTP boundary is tested, but source preparation/service wiring, real source-unit acceptance and execution remain unfinished. AMO is disabled. Prior quantity/price evidence remains in the handoff (58 local and five enabled MySQL checks).
+**Latest evidence:**39selected tests passed, including5new full HTTP/security/real-accounting cases for retry/conflict/cancel, foreign ownership, unavailable sources, insert rollback/recovery and concurrent exact-once reserves/refunds. API preparation/service wiring and real broker tick-unit acceptance remain unfinished; production sources/service/worker remain unregistered and AMO is disabled. Earlier34boundary/service and58local/5MySQL contract results remain historical evidence in the handoff.
 
 ## **Reports**
 

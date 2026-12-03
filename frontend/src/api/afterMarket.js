@@ -16,3 +16,7 @@ export function resolveAmoAttempt(attempt,rows){
     const row=found[0];
     return row.stockId===attempt.stockId&&row.instrumentKey===attempt.instrumentKey&&row.quantity===attempt.quantity&&Number(row.limitPrice)===attempt.limitPrice?row:null;
 }
+
+export function amoFill(row){return row.status==='FILLED'&&cash(row.fillPrice)&&Number(row.fillPrice)>0&&cash(row.fillFee)?{price:row.fillPrice,fee:row.fillFee}:null;}
+const waitLabels=Object.freeze({SCHEDULED_OPEN:'Waiting for the reviewed opening time.',ACCOUNT_UNAVAILABLE:'Account is unavailable for execution.',LISTING_UNAVAILABLE:'Listing evidence is unavailable.',REVIEWED_SESSION:'Waiting for a reviewed session.',LIVE_SESSION:'Waiting for an open market.',FRESH_QUOTE:'Waiting for a fresh quote.',CURRENT_RULES:'Current contract rules are unavailable.',FROZEN_RULES:'Saved contract evidence is unavailable.',CONTRACT_CHANGED:'Contract rules changed; execution is on hold.',LIMIT_PRICE:'Current price is above your limit.',QUOTE_TICK:'Quote does not match the price step.',SETTLEMENT_CALENDAR:'Waiting for reviewed settlement dates.',HOLDING_LIMIT:'Position limit prevents execution.'});
+export function amoWaiting(row){return row.status==='QUEUED'?(waitLabels[row.waitingReason]||'Waiting for verified execution conditions.'):'';}

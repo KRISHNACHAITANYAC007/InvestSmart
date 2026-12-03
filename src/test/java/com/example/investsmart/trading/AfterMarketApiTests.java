@@ -37,7 +37,7 @@ class AfterMarketApiTests {
     @Test void routesUseSessionIdentityAndExplicitDtos()throws Exception{
         var view=new AfterMarketOrders.View(ID,"request-id","QUEUED",new BigDecimal("100.08"));
         when(orders.submit(eq(owner.getEmail()),any())).thenReturn(view);when(orders.cancel(owner.getEmail(),ID)).thenReturn(view);
-        when(orders.list(owner.getEmail(),25,0)).thenReturn(List.of(new AfterMarketOrders.Detail(ID,"request-id",1,"NSE_EQ|INE000000001",1,new BigDecimal("100.05"),view.reservedCash(),"QUEUED")));
+        when(orders.list(owner.getEmail(),25,0)).thenReturn(List.of(new AfterMarketOrders.Detail(ID,"request-id",1,"NSE_EQ|INE000000001",1,new BigDecimal("100.05"),view.reservedCash(),"QUEUED",null,null,null)));
         mvc.perform(post(ROUTE).cookie(session).with(csrf().asHeader()).contentType("application/json").content(BODY)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(ID)).andExpect(header().string("Cache-Control","no-store"));
         verify(orders).submit(eq(owner.getEmail()),argThat(v->v.limitPrice().equals(new BigDecimal("100.05"))&&v.quantity()==1&&v.stockId()==1));
         mvc.perform(get(ROUTE).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$[0].instrumentKey").value("NSE_EQ|INE000000001")).andExpect(jsonPath("$[0].userId").doesNotExist());
@@ -57,5 +57,9 @@ class AfterMarketApiTests {
         for(int i=0;i<30;i++)mvc.perform(delete(ROUTE+"/"+ID).cookie(session).with(csrf().asHeader())).andExpect(status().isOk());clearInvocations(orders);
         mvc.perform(delete(ROUTE+"/"+ID).cookie(session).with(csrf().asHeader())).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));verifyNoInteractions(orders);
         owner.setAccountStatus("SUSPENDED");users.saveAndFlush(owner);mvc.perform(get(ROUTE).cookie(session)).andExpect(status().isUnauthorized());verifyNoInteractions(orders);
+    }
+    @Test void fillReceiptProjectionUsesExactDecimalStrings()throws Exception{
+        when(orders.inspect(owner.getEmail(),ID)).thenReturn(new AfterMarketOrders.Detail(ID,"request-id",1,"NSE_EQ|INE000000001",1,new BigDecimal("100.05"),new BigDecimal("0.00"),"FILLED",new BigDecimal("90.00"),new BigDecimal("0.05"),null));
+        mvc.perform(get(ROUTE+"/"+ID).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.fillPrice").value("90.00")).andExpect(jsonPath("$.fillFee").value("0.05")).andExpect(jsonPath("$.userId").doesNotExist());
     }
 }

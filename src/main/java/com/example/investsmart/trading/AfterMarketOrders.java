@@ -37,8 +37,12 @@ public class AfterMarketOrders {
     private View view(Map<String,Object> row){return new View((String)row.get("id"),(String)row.get("request_id"),(String)row.get("status"),(BigDecimal)row.get("reserved_cash"));}
     /** Owned snapshots only; no provider calls or accounting initialization. */
     public record Detail(String id,String requestId,long stockId,String instrumentKey,int quantity,
-            BigDecimal limitPrice,BigDecimal reservedCash,String status) {}
-    private static final String READ_COLUMNS="id,request_id,stock_id,instrument_key,quantity,limit_price,reserved_cash,status";
+            BigDecimal limitPrice,BigDecimal reservedCash,String status,
+            @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal fillPrice,
+            @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal fillFee,String waitingReason) {}
+    private static final String READ_COLUMNS="q.id,q.request_id,q.stock_id,q.instrument_key,q.quantity,q.limit_price,q.reserved_cash,q.status,f.price AS fill_price,f.fee AS fill_fee,q.last_reason";
+    private static final String READ_FROM=" FROM paper_amo_queue q LEFT JOIN paper_tickets t ON q.status='FILLED' AND t.id=q.execution_ticket_id AND t.id=q.id AND t.user_id=q.user_id AND t.stock_id=q.stock_id AND t.instrument_key=q.instrument_key AND t.variety='AMO' AND t.status='FILLED' AND t.filled_units=q.quantity LEFT JOIN paper_fills f ON f.ticket_id=t.id AND f.user_id=q.user_id AND f.leg_number=0 AND f.quantity=q.quantity";
+    private static final Set<String> WAIT_REASONS=Set.of("SCHEDULED_OPEN","ACCOUNT_UNAVAILABLE","LISTING_UNAVAILABLE","REVIEWED_SESSION","LIVE_SESSION","FRESH_QUOTE","CURRENT_RULES","FROZEN_RULES","CONTRACT_CHANGED","LIMIT_PRICE","QUOTE_TICK","SETTLEMENT_CALENDAR","HOLDING_LIMIT");
     private com.example.investsmart.entity.User reader(String email){
         if(email==null||email.isBlank())throw fail(HttpStatus.UNAUTHORIZED,"Authenticated account required.");
         var user=users.findByEmailIgnoreCase(email).orElseThrow(()->fail(HttpStatus.UNAUTHORIZED,"Authenticated account required."));
@@ -46,19 +50,19 @@ public class AfterMarketOrders {
     }
     private Detail detail(java.sql.ResultSet row,int index)throws java.sql.SQLException{
         return new Detail(row.getString("id"),row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),
-                row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getBigDecimal("reserved_cash"),row.getString("status"));
+                row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getBigDecimal("reserved_cash"),row.getString("status"),row.getBigDecimal("fill_price"),row.getBigDecimal("fill_fee"),WAIT_REASONS.contains(Objects.toString(row.getString("last_reason"),""))?row.getString("last_reason"):null);
     }
     @Transactional(readOnly=true)
     public List<Detail> list(String email,int limit,int offset){
         var user=reader(email);
         if(limit<1||limit>100||offset<0||offset>10000)throw fail(HttpStatus.BAD_REQUEST,"Use limit 1-100 and offset 0-10000.");
-        return List.copyOf(db.query("SELECT "+READ_COLUMNS+" FROM paper_amo_queue WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",this::detail,user.getId(),limit,offset));
+        return List.copyOf(db.query("SELECT "+READ_COLUMNS+READ_FROM+" WHERE q.user_id=? ORDER BY q.created_at DESC,q.id DESC LIMIT ? OFFSET ?",this::detail,user.getId(),limit,offset));
     }
     @Transactional(readOnly=true)
     public Detail inspect(String email,String id){
         var user=reader(email);
         if(id==null||!id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))throw fail(HttpStatus.NOT_FOUND,"Order not found.");
-        var rows=db.query("SELECT "+READ_COLUMNS+" FROM paper_amo_queue WHERE id=? AND user_id=?",this::detail,id,user.getId());
+        var rows=db.query("SELECT "+READ_COLUMNS+READ_FROM+" WHERE q.id=? AND q.user_id=?",this::detail,id,user.getId());
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");return rows.getFirst();
     }
     /** Non-mutating preflight for the source gateway. The write path still rechecks under lock. */

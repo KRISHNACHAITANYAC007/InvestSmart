@@ -1,5 +1,26 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-03 owned AMO fill/fee and waiting display verified
+
+- [x] Added read-only owned queue/ticket/receipt projection for actual fill price/fee, requiring matching owner/AMO ticket/listing/quantity and filled state; waiting reason allowlisted. Missing or foreign receipt stays null/Unavailable; original limit never substitutes for actual fill. New fields serialize as exact decimal strings. UI displays actual fill/fee and fixed plain-language waiting states; unknown backend text never reflected. No schema/money/flags changed.
+- [x] Initial selected .\mvnw.cmd -q -Dtest=AfterMarketExecutionTests,AfterMarketOrdersTests,AfterMarketApiTests,AfterMarketFinancialApiTests test exited0:51tests/0failures/errors/skips. Final .\mvnw.cmd -q -Dtest=AfterMarketApiTests test exited0:6tests/0failures/errors/skips, including new decimal-string/no-store contract.52distinct backend tests covered across runs. Frontend node --test src/api/*.test.mjs:70tests/0failures; npm.cmd run lint/build each0. Evidence target/amo-receipt-display-backend.log, target/amo-receipt-wire.log, target/amo-receipt-display-ui.log, -ui-result.json, target/amo-receipt-display-verification.json. No MySQL rerun for this read-only projection; prior actual fill recovery evidence remains scoped.
+- [~] Browser inventory responded but browsers list empty/access host unavailable; native Chrome presence is not enabled browser access, no bypass attempted or page inspected. Reviewed primary instrument/search docs still do not establish exact endpoint tick currency units; no cross-endpoint inference. Whole AMO stays active; next browser/rendered acceptance, trusted-data/tick-unit and final integrated checks. Five progress docs/design/canonical browser status synchronized; git diff --check passed; save/push verified checkpoint. Quant/AI held; no Aiven/live DB/provider connection.
+
+
+## 2026-12-03 fill projection checks pass; decimal wire contract pending
+
+- [x] Selected backend suite exited0:51tests/0failures/errors/skips (11execution/projection,29service,5API,6financial API); frontend70tests/lint/build each0. Logs target/amo-receipt-display-backend.log, target/amo-receipt-display-ui.log and -ui-result.json.
+- [~] Added one API receipt serialization case for exact decimal-string fill price/fee and no-store/no-owner-field contract.
+- [ ] Pending .\mvnw.cmd -q -Dtest=AfterMarketApiTests test; exit $LASTEXITCODE (target/amo-receipt-wire.log). Then collect fresh XML, sync/checkpoint/save/push; rendered/trusted-data/final integrated acceptance still open.
+
+
+## 2026-12-03 owned AMO fill receipt display implemented; verification pending
+
+- [~] Browser inventory now responds but reports browser access host unavailable; no page inspected and no native alternate-channel bypass attempted. Primary instrument docs still do not establish instrument-search tick currency unit; no mapping inferred from other endpoints.
+- [~] Added read-only owned queue/ticket/fill projection for actual fill price/fee, requiring same owner/listing/quantity/AMO receipt and terminal fill. Waiting reasons allowlisted. Screen shows actual receipt or Unavailable and fixed waiting messages; no zero/limit-price substitution. Added real-accounting projection/foreign-receipt guard case and2frontend cases. No schema/money/activation changes.
+- [ ] Pending selected backend execution/service/API and frontend tests/lint/build; logs target/amo-receipt-display-backend.log and target/amo-receipt-display-ui.log. Next inspect/fix then synchronize/save/push. Whole AMO remains active, Quant/AI held.
+
+
 ## 2026-12-03 AMO uncertain-submission refresh recovery verified
 
 - [x] Refresh reconciles an uncertain submission only from exactly one valid saved order matching request ID and complete economic payload; queued/terminal matches unlock the form with fixed state text. Missing/foreign-request/ambiguous/changed-payload rows retain original retry identity. Added3regressions. Pending ref and synchronous submit/cancel guard prevent pre-rerender overlap; late POST errors cannot overwrite a refresh-confirmed record. Saved-listing fetch failures now show a fixed error. No backend, money, runtime flag or persisted account changes.

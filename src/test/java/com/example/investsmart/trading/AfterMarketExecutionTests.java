@@ -99,4 +99,12 @@ class AfterMarketExecutionTests {
         assertEquals(3,filled);assertEquals(3,count("orders"));assertEquals(new BigDecimal("9639.89"),cash());
         assertThrows(IllegalArgumentException.class,()->new AfterMarketWorker(db,execution,(stock,key)->null,java.time.Clock.systemUTC()).run(101,null));
     }
+    @Test void ownedProjectionShowsActualFillAndRejectsForeignReceiptAndUnknownReason(){
+        execution.execute(owner.getId(),id,quote("90"));var detail=orders.inspect(owner.getEmail(),id);
+        assertEquals(new BigDecimal("90.00"),detail.fillPrice());assertEquals(new BigDecimal("0.05"),detail.fillFee());assertEquals(detail,orders.list(owner.getEmail(),25,0).getFirst());
+        db.update("UPDATE paper_fills SET user_id=? WHERE ticket_id=?",owner.getId()+10000,id);
+        try{assertNull(orders.inspect(owner.getEmail(),id).fillPrice());assertNull(orders.inspect(owner.getEmail(),id).fillFee());}finally{db.update("UPDATE paper_fills SET user_id=? WHERE ticket_id=?",owner.getId(),id);}
+        db.update("UPDATE paper_amo_queue SET last_reason='private arbitrary text' WHERE id=?",id);assertNull(orders.inspect(owner.getEmail(),id).waitingReason());
+        assertEquals(new BigDecimal("9819.95"),cash());assertEquals(1,journal("SPEND"));
+    }
 }

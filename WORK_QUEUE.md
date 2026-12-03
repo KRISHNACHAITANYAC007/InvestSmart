@@ -1,5 +1,32 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-03 AMO uncertain-submission refresh recovery verified
+
+- [x] Refresh reconciles an uncertain submission only from exactly one valid saved order matching request ID and complete economic payload; queued/terminal matches unlock the form with fixed state text. Missing/foreign-request/ambiguous/changed-payload rows retain original retry identity. Added3regressions. Pending ref and synchronous submit/cancel guard prevent pre-rerender overlap; late POST errors cannot overwrite a refresh-confirmed record. Saved-listing fetch failures now show a fixed error. No backend, money, runtime flag or persisted account changes.
+- [x] From frontend: node --test src/api/*.test.mjs, npm.cmd run lint, npm.cmd run build each exited0;68tests/0failures. Evidence target/amo-refresh-verified.log and target/amo-refresh-verified-result.json. Initial wrong-directory run68/2fixture failures preserved below; corrected runs green. Backend not rerun for this frontend-only change; prior18backend/MySQL checks remain scoped evidence.
+- [~] Current browser inventory timed out at service_info before any page could be inspected; no rendered/device acceptance claimed or alternate-channel bypass attempted. Primary-domain tick-unit search yielded no conclusive result, UNVERIFIED remains unavailable. Full AMO remains active: next browser access/rendered flows, trusted-data/unit acceptance and final integrated checks. Five progress docs and canonical browser status synchronized; git diff --check passed; save/push verified unit. Quant/AI held.
+
+
+## 2026-12-03 refresh recovery passed; late submission error guard added
+
+- [x] Correct-directory frontend run passed68tests/0failures and lint/build each0 (target/amo-refresh-recovery-final.log, -result.json).
+- [~] Final review adds pending-request identity check before displaying a late POST failure, so a refresh-confirmed record cannot be overwritten by an obsolete outage/error. No backend contract changes.
+- [ ] Pending final same frontend68tests/lint/build after this guard: target/amo-refresh-verified.log and -result.json. Then progress sync/save/push; browser service timeout and trusted-data acceptance remain open.
+
+
+## 2026-12-03 frontend verification directory corrected
+
+- [~] Initial command from repository root exited1:68tests/2failures, both existing Vite rendering fixtures resolving /src relative to wrong working directory; new3recovery cases passed. Preserved target/amo-refresh-recovery.log. Corrected command working directory to frontend, retaining normal test setup. Finished synchronizing pending-attempt ref reset and immediate cancel guard in component before final checks.
+- [ ] Pending from frontend: node --test src/api/*.test.mjs, npm.cmd run lint, npm.cmd run build (target/amo-refresh-recovery-final.log and -result.json with separate exits). No browser/rendered acceptance claim.
+
+
+## 2026-12-03 AMO uncertain-submission refresh recovery implemented
+
+- [~] Browser service inventory attempt timed out at service_info; no page rendered and no browser barrier bypassed. Current primary-domain tick-unit searches returned no conclusive results; real mapping remains UNVERIFIED. Continued useful UI recovery work without asserting visual/data acceptance.
+- [~] Refresh now resolves a pending attempt only from exactly one valid saved row matching request ID, stock/listing, quantity and price. Missing/other-page/foreign/ambiguous or changed payloads preserve original retry identity. Synchronous request guard prevents overlapping submit/cancel before React rerender. Saved-listing failures now show a fixed error instead of failing silently. No backend/money/flag changes.
+- [ ] Pending frontend node --test src/api/*.test.mjs; npm.cmd run lint; npm.cmd run build (target/amo-refresh-recovery.log, separate native exits). Next inspect/fix and sync progress/checkpoint/save. Whole AMO active, Quant/AI held.
+
+
 ## 2026-12-03 opening-fill MySQL restart/restore and source bridge verified
 
 - [x] Corrected enabled combined command V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests,BrokerAfterMarketExecutionSourcesTests,AfterMarketExecutionTests,AfterMarketRuntimeTests test with explicit exit $LASTEXITCODE exited0:18tests/0failures/errors/skips (3actual MySQL,4source bridge,10execution/worker,1runtime). Fresh XML manifest target/amo-opening-recovery-verification.json; log target/amo-opening-recovery-final.log. Labelled journal-synthetic container inventory empty. Initial3test/2fixture-failure command preserved below.

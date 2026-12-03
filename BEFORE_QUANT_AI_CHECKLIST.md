@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Updated: 2 December 2026. User explicitly requests the complete AMO feature before resuming Quant/AI.
+Updated: 3 December 2026. User explicitly requests the complete AMO feature before resuming Quant/AI.
 
 The earlier three essential foundation reviews remain complete with evidence in [PRE_QUANT_AI_FOUNDATION_REVIEW.md](PRE_QUANT_AI_FOUNDATION_REVIEW.md). The user has now returned the whole after-market paper-order feature to this checklist. Individual tested components do not complete the feature. Other products/reports stay in [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md).
 
@@ -20,10 +20,10 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [~] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned API, source-preparation gateway and opt-in runtime wiring pass local checks; real-data/full acceptance remains unfinished.
 - [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; trusted-data acceptance remains.
 - [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/worker cases and actual MySQL opening-fill restart/restore tests pass; final integrated acceptance remains.
-- [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry screen passes code checks; rendered/mobile acceptance remains.
+- [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry and exact-request refresh recovery pass68frontend tests/lint/build; browser service timed out before rendered checks, so rendered/mobile acceptance remains.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
-**Latest evidence:**18current selected tests passed, including3enabled MySQL recovery cases and4execution-source bridge cases. New opening fills now have actual rollback/restart/queued-and-filled restore evidence. Prior88local backend and65frontend/lint/build checks remain scoped evidence. Rendered/mobile, primary broker tick-unit/trusted-data and final integrated acceptance remain open; flags stay off and full AMO is not complete.
+**Latest evidence:**18current selected tests passed, including3enabled MySQL recovery cases and4execution-source bridge cases. New opening fills now have actual rollback/restart/queued-and-filled restore evidence. Latest frontend68tests/lint/build passed for exact-request refresh recovery; prior88local backend checks remain scoped evidence. Rendered/mobile, primary broker tick-unit/trusted-data and final integrated acceptance remain open; flags stay off and full AMO is not complete.
 
 
 Feature acceptance requires the full safe path: reviewed source/session preparation, owned APIs, opening-session fill/accounting, cancellation/expiry/recovery, usable screens and scoped browser verification, then integrated data/security/financial/restart checks. Missing trusted inputs must stay unavailable; no guessed prices, tick units or calendars. Local synthetic tests do not establish live-data acceptance.

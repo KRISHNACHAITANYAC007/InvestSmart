@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (3 December 2026): full local regression passed820backend tests (31opt-in skipped,0failures/errors), frontend70tests/lint/build and backend packaging. Separate actual MySQL opening-fill recovery/receipt-read check passed through restart/restore. Full AMO stays active: rendered/mobile browser access, primary broker tick-unit/trusted-data and final acceptance remain open. No flags enabled, no release approval; Quant/AI held.
+Current checkpoint (3 December 2026): full AMO acceptance is waiting on canonical external inputs in DEPLOYMENT_CHECKLIST.md. Local checks are complete for this candidate:820backend passes/31opt-in skips,70frontend tests/lint/build and separate MySQL receipt recovery. Browser inventory again timed out; exact broker tick currency units remain unconfirmed in reviewed official references. No repeated code tests or unrelated implementation added. Full AMO remains active/off; Quant/AI held.
 
 Updated: 2 December 2026.
 

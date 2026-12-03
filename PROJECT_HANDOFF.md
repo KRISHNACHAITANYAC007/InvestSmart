@@ -1,5 +1,13 @@
 # InvestSmart Project Handoff
 
+## 2026-12-03 AMO acceptance waiting on external inputs; local checks complete
+
+- [x] Re-read latest checkpoint and full checklist. Current source tree clean except preserved untracked node_modules. Full candidate local proof remains820backend passed/31opt-in skips/0failures/errors, frontend70tests/lint/build plus separately enabled MySQL receipt recovery. No unverified subunit marked feature-complete.
+- [~] Current CUA inventory again timed out at service_info; completion emitted without page inspection, no native/alternate-channel bypass. Direct public official Instrument Search/Instrument-file review still did not establish tick currency units for the exact endpoint/segments. No provider auth/quote/DB/app startup, credentials or activation attempted.
+- [~] Added explicit canonical AMO acceptance inputs only to DEPLOYMENT_CHECKLIST.md and asked user asynchronously for browser connection and non-sensitive authoritative endpoint unit reference. No pending local implementation/check rerun needed before those acceptance inputs; whole AMO remains active/incomplete and Quant/AI held. CORE02_AMO_DESIGN.md records exact scope/provenance and next scoped screen/data checks.
+- [x] Node structural verification passed: documentation-only edits, whole AMO/learning hold/off flags retained, canonical acceptance inputs present. git diff --check passed; save/push checkpoint. Resume acceptance when inputs arrive; preserve default UNVERIFIED/off flags. No code tests rerun for this documentation-only checkpoint.
+
+
 ## 2026-12-03 full local candidate regression and MySQL receipt reads verified
 
 - [x] Full .\mvnw.cmd -q package exited0:130fresh XML suites/851total/820passed/31opt-in skips/0failures/errors. Full report manifest including per-suite counts and packaged JAR SHA256: target/amo-full-backend-verification.json; log target/amo-full-backend.log. Skipped optional suites are not accepted as passed; package is a local build, not an approved release archive.

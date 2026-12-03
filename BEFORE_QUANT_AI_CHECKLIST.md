@@ -26,6 +26,8 @@ The earlier three essential foundation reviews remain complete with evidence in 
 **Latest evidence:** full local backend package passed820tests, with31opt-in tests skipped and0failures/errors; frontend70tests/lint/build passed. Separate enabled MySQL opening-fill recovery and receipt projection check passed after restart/restore. Skips are not passes and the local build is not release acceptance. Browser/rendered/mobile, primary broker tick-unit/trusted-data and final acceptance remain open. Flags stay off; full AMO remains active.
 
 
+**Current state:** local code verification is complete for this candidate. The next acceptance checks are waiting on the canonical AMO inputs in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md#open-items-needed-from-you). Do not reopen completed work or mark AMO complete while rendered and trusted-data evidence is missing.
+
 Feature acceptance requires the full safe path: reviewed source/session preparation, owned APIs, opening-session fill/accounting, cancellation/expiry/recovery, usable screens and scoped browser verification, then integrated data/security/financial/restart checks. Missing trusted inputs must stay unavailable; no guessed prices, tick units or calendars. Local synthetic tests do not establish live-data acceptance.
 
 ## Learning hold and completion rule

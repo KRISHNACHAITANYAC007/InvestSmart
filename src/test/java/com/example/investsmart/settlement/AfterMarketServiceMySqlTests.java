@@ -48,12 +48,19 @@ class AfterMarketServiceMySqlTests {
                     public BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){var terms=new BrokerOrderRules.Terms(requireVersion(exchange,request.instrumentKey(),now),BrokerOrderRules.TickUnit.RUPEES,new BigDecimal("0.01"),1,1_000_000);terms.validate(request);return terms;}
                 });
         }
+        @Bean AfterMarketExecution openingExecution(UserRepository users,JdbcTemplate db,SettlementAccounting accounting,SettlementCalendar calendar,Time time,AfterMarketOrders orders){
+            var eligibility=new AfterMarketListingEligibility(){
+                public Optional<Evidence> current(String exchange,String key){return Optional.of(new Evidence(exchange,key,exchange+"_EQ","EQ","amo-listing-v1:"+"a".repeat(64),time.at,time.at.plusSeconds(3600),true));}
+                public BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){var terms=new BrokerOrderRules.Terms(requireVersion(exchange,request.instrumentKey(),now),BrokerOrderRules.TickUnit.RUPEES,new BigDecimal("0.01"),1,1_000_000);terms.validate(request);return terms;}
+            };
+            return new AfterMarketExecution(users,db,accounting,calendar,eligibility,(exchange,now)->Optional.of(new AfterMarketOrders.Session(exchange,"synthetic-v1",new AfterMarketDispatchPolicy.Window(NOW.plusSeconds(86400),NOW.plusSeconds(100000)))),time,orders);
+        }
     }
     @MockitoBean com.example.investsmart.market.MarketDataService market;
     @MockitoBean com.example.investsmart.service.NseMarketSessionService sessions;
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired AfterMarketOrders service;@Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;
-    @Autowired Time time;
+    @Autowired Time time;@Autowired AfterMarketExecution openingExecution;
     @Autowired javax.sql.DataSource pooledSource;
     @Autowired SettlementFunds funds;@Autowired SettlementAccounting accounting;@Autowired SettlementCalendar calendar;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
@@ -144,5 +151,29 @@ class AfterMarketServiceMySqlTests {
         assertEquals(new BigDecimal("10000.00"),cash(id));
         assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,id));
         assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,id));
+    }
+    Long openingOwner,openingStock;
+    @AfterEach void cleanOpeningFixture(){if(openingOwner==null)return;for(String table:List.of("paper_fills","paper_tickets","orders","holdings","paper_amo_queue"))db.update("DELETE FROM "+table+" WHERE user_id=?",openingOwner);SettlementTestCleanup.account(db,openingOwner);users.deleteById(openingOwner);if(openingStock!=null)stocks.deleteById(openingStock);openingOwner=null;openingStock=null;}
+    byte[] backup()throws Exception{return SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),null,"exec","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysqldump","--user=journal_test","--single-transaction","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF",SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);}
+    void restore(byte[] snapshot)throws Exception{SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),snapshot,"exec","--interactive","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysql","--user=journal_test",SettlementJournalMySqlTests.DATABASE);}
+    Map<String,List<Map<String,Object>>> executionSnapshot(long user){var result=new LinkedHashMap<String,List<Map<String,Object>>>();for(String table:List.of("paper_amo_queue","paper_tickets","paper_fills","orders","holdings","settlement_accounts","settlement_journal","settlement_allocations","settlement_lots","settlement_lot_events","settlement_obligations"))result.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2",user));return result;}
+    @Test @Timeout(300) void openingFillRollbackRestartAndQueuedAndFilledRestoreRemainExactlyOnce()throws Exception{
+        var user=new User();user.setEmail(UUID.randomUUID()+"@example.invalid");user.setRole("USER");user.setEmailVerified(true);user.setVirtualBalance(new BigDecimal("10000"));user=users.saveAndFlush(user);
+        var stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);
+        long owner=user.getId();String email=user.getEmail();openingOwner=owner;openingStock=stock.getId();
+        var day=LocalDate.of(2026,11,30);calendar.activate(new ReviewedCalendar("NSE","EQUITY","https://example.invalid/amo-opening.csv","d".repeat(64),List.of(new ReviewedCalendar.Day(day,true,true,"synthetic"),new ReviewedCalendar.Day(day.plusDays(1),true,true,"synthetic"))),"TEST_OPERATOR","Synthetic opening-fill recovery dates");
+        var request=new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),stock.getInstrumentKey(),2,new BigDecimal("100"));var queued=service.submit(email,request);time.at=NOW.plusSeconds(86400);
+        var quote=new AfterMarketExecution.Evidence("NSE",stock.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,time.at,new BigDecimal("90.00"),time.at);
+        var original=executionSnapshot(owner);byte[] queuedBackup=backup();
+        db.execute("ALTER TABLE paper_fills ADD CONSTRAINT amo_mysql_fill_failure CHECK(quantity<>2)");
+        try{var violation=assertThrows(org.springframework.dao.DataAccessException.class,()->openingExecution.execute(owner,queued.id(),quote));var sql=assertInstanceOf(java.sql.SQLException.class,violation.getMostSpecificCause());assertEquals(3819,sql.getErrorCode());assertEquals(original,executionSnapshot(owner));assertEquals(new BigDecimal("9799.94"),cash(owner));}
+        finally{db.execute("ALTER TABLE paper_fills DROP CHECK amo_mysql_fill_failure");}
+        assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());assertEquals(new BigDecimal("9819.95"),cash(owner));assertEquals(new BigDecimal("0.00"),balances(owner).reserved());
+        var filled=executionSnapshot(owner);byte[] filledBackup=backup();
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);awaitRestart();
+        assertEquals(filled,executionSnapshot(owner));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals("FILLED",service.cancel(email,queued.id()).status());assertEquals(filled,executionSnapshot(owner));
+        restore(queuedBackup);assertEquals(original,executionSnapshot(owner));assertEquals(queued,service.submit(email,request));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());
+        assertEquals(new BigDecimal("9819.95"),cash(owner));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id=?",Integer.class,owner));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE user_id=?",Integer.class,owner));
+        restore(filledBackup);assertEquals(filled,executionSnapshot(owner));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals(filled,executionSnapshot(owner));assertEquals(new BigDecimal("9819.95"),cash(owner));
     }
 }

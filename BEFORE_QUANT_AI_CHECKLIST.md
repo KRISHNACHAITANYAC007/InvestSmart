@@ -18,12 +18,12 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [x] Enforce quantity steps/caps and freeze supported rule snapshots for internal orders.
 - [~] Enforce exact price ticks; synthetic unit policies pass, but real broker tick-unit confirmation remains unfinished.
 - [~] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned API, source-preparation gateway and opt-in runtime wiring pass local checks; real-data/full acceptance remains unfinished.
-- [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting tests; actual MySQL fill recovery and trusted-data acceptance remain.
-- [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/rollback/restart-style worker cases pass; actual database restart/restore for new fills remains.
+- [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; trusted-data acceptance remains.
+- [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/worker cases and actual MySQL opening-fill restart/restore tests pass; final integrated acceptance remains.
 - [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry screen passes code checks; rendered/mobile acceptance remains.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
-**Latest evidence:**88selected backend tests passed, including opt-in runtime rejection of missing reviews and local fill/worker/race checks.65frontend tests, lint and build pass for the opt-in screen. Five existing enabled MySQL reservation/recovery checks also passed; new fill recovery and rendered/trusted-data acceptance remain open. All flags remain off; full AMO is not complete.
+**Latest evidence:**18current selected tests passed, including3enabled MySQL recovery cases and4execution-source bridge cases. New opening fills now have actual rollback/restart/queued-and-filled restore evidence. Prior88local backend and65frontend/lint/build checks remain scoped evidence. Rendered/mobile, primary broker tick-unit/trusted-data and final integrated acceptance remain open; flags stay off and full AMO is not complete.
 
 
 Feature acceptance requires the full safe path: reviewed source/session preparation, owned APIs, opening-session fill/accounting, cancellation/expiry/recovery, usable screens and scoped browser verification, then integrated data/security/financial/restart checks. Missing trusted inputs must stay unavailable; no guessed prices, tick units or calendars. Local synthetic tests do not establish live-data acceptance.

@@ -1,5 +1,30 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-03 opening-fill MySQL restart/restore and source bridge verified
+
+- [x] Corrected enabled combined command V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests,BrokerAfterMarketExecutionSourcesTests,AfterMarketExecutionTests,AfterMarketRuntimeTests test with explicit exit $LASTEXITCODE exited0:18tests/0failures/errors/skips (3actual MySQL,4source bridge,10execution/worker,1runtime). Fresh XML manifest target/amo-opening-recovery-verification.json; log target/amo-opening-recovery-final.log. Labelled journal-synthetic container inventory empty. Initial3test/2fixture-failure command preserved below.
+- [x] New actual MySQL fill case verifies exact financial-row rollback after injected3819receipt CHECK rejection, improved-price fill/cash/fees, persisted filled state through actual database restart, queued-backup restoration/re-execution, filled-backup restoration/duplicate prevention. Receipt/order/holding/journal/lot/allocation/obligation snapshots compared; only synthetic container data used. Added failure-path fixture cleanup so other recovery tests remain independent. Source bridge now verifies exact identity/timestamp, closed/unknown status no quote, wrong quote rejection and no preparation under transaction. No production/runtime/settings changes.
+- [~] Full AMO stays active/incomplete. Next rendered desktop/mobile UI acceptance, primary broker tick-unit/trusted-data acceptance, and final integrated checks. These tests do not certify real market data or physical devices. Five progress docs/design synchronized; git diff --check passed; save/push checkpoint. Quant/AI held; no Aiven/IntelliJ DB or provider connection.
+
+
+## 2026-12-03 MySQL CHECK translation and fixture isolation corrected
+
+- [~] Initial MySQL command exited1:3tests/2failures/0errors/skips. New injected CHECK produced MySQLHY000/3819 wrapped as UncategorizedSQLException rather than H2 DataIntegrityViolationException; asserted exact3819via DataAccessException root SQLException. Failure also left its synthetic queued row, making later global expiry batch count2instead of1. Added @AfterEach cleanup exclusively for the new fixture owner/stock and related rows, including on failure. No production code or financial assertion weakened; initial log target/amo-opening-mysql.log retained.
+- [ ] Pending combined sequential V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests,BrokerAfterMarketExecutionSourcesTests,AfterMarketExecutionTests,AfterMarketRuntimeTests test; exit $LASTEXITCODE (target/amo-opening-recovery-final.log). Next inspect fresh exit/XML and labelled container cleanup, synchronize/save checkpoint. Whole AMO remains active.
+
+
+## 2026-12-03 execution-source bridge regression cases prepared
+
+- [~] Added4focused source-bridge tests: exact key/ISIN and original provider timestamp preserved, closed/unknown status cannot fetch a quote, mismatched quote identity rejected, changed listing/ambient transaction blocked before remote preparation. No provider network used.
+- [ ] Pending sequential .\mvnw.cmd -q -Dtest=BrokerAfterMarketExecutionSourcesTests,AfterMarketExecutionTests,AfterMarketRuntimeTests test; exit $LASTEXITCODE (target/amo-source-bridge.log), after current MySQL command completes. Do not run concurrent Maven. Next inspect MySQL/XML and bridge results, then rendered/trusted-data/full acceptance.
+
+
+## 2026-12-03 opening-fill MySQL recovery test written
+
+- [~] Added actual MySQL opening-execution bean using explicit synthetic session/contract/calendar evidence and one comprehensive isolated recovery case. Verifies forced receipt-constraint failure rolls back queue/account/order/holding/journal/lot/allocation/obligation rows; then improved-price fill, exact balances, restart, restored queued snapshot replay and restored filled snapshot duplicate prevention. Backup bytes remain memory-only; helper accepts only its own labelled disposable container, never operator DB URLs.
+- [ ] Pending V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests test; exit $LASTEXITCODE (target/amo-opening-mysql.log). Next inspect failures/fix, exact XML/cleanup, sync/checkpoint/save. Whole AMO stays active; Quant/AI held.
+
+
 ## 2026-12-03 AMO implementation checkpoint verified; whole feature stays active
 
 - [x] Preserved/verified interrupted source gateway, reviewed current-session adapter, atomic opening execution, bounded worker and separate opt-in runtime/API/scheduler settings. Selected current backend suite exited0:88tests/0failures/errors/skips (target/amo-runtime-verification.log/.json). Existing enabled MySQL command exited0:5tests/0failures/errors/skips (target/amo-current-mysql.log and -verification.json). docker ps -a --filter label=investsmart.scope=journal-synthetic returned empty; no retained installation operated on. MySQL proof covers prior reservation/refund/schema/restart/restore paths, not new opening-fill recovery.

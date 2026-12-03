@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (3 December 2026): full AMO remains active before Quant/AI. Source gateway, opening-fill accounting, bounded worker and default-off runtime pass88selected local backend tests. New opt-in screen passes65frontend tests/lint/build, with same-request retry retained on outages/unknown outcomes. Next: MySQL fill recovery, rendered screens and trusted-data acceptance. AMO flags remain off; Quant/AI learning hold remains.
+Current checkpoint (3 December 2026): full AMO stays active before Quant/AI.18current selected tests pass, including3actual MySQL recovery cases and4source-bridge guards. Opening fills now pass rollback, restart and queued/filled backup restoration without duplicate spending. Next rendered/mobile UI, primary broker tick-unit/trusted-data and final integrated acceptance. Prior88backend/65frontend checks remain scoped evidence; all flags stay off and Quant/AI remains held.
 
 Updated: 2 December 2026.
 

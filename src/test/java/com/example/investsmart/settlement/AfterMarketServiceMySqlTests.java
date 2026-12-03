@@ -171,9 +171,12 @@ class AfterMarketServiceMySqlTests {
         assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());assertEquals(new BigDecimal("9819.95"),cash(owner));assertEquals(new BigDecimal("0.00"),balances(owner).reserved());
         var filled=executionSnapshot(owner);byte[] filledBackup=backup();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);awaitRestart();
-        assertEquals(filled,executionSnapshot(owner));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals("FILLED",service.cancel(email,queued.id()).status());assertEquals(filled,executionSnapshot(owner));
+        assertEquals(filled,executionSnapshot(owner));assertOpeningProjection(email,queued.id());assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals("FILLED",service.cancel(email,queued.id()).status());assertEquals(filled,executionSnapshot(owner));
         restore(queuedBackup);assertEquals(original,executionSnapshot(owner));assertEquals(queued,service.submit(email,request));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());
         assertEquals(new BigDecimal("9819.95"),cash(owner));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id=?",Integer.class,owner));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE user_id=?",Integer.class,owner));
         restore(filledBackup);assertEquals(filled,executionSnapshot(owner));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals(filled,executionSnapshot(owner));assertEquals(new BigDecimal("9819.95"),cash(owner));
+    }
+    void assertOpeningProjection(String email,String queue){
+        var view=service.inspect(email,queue);assertEquals("FILLED",view.status());assertEquals(new BigDecimal("90.00"),view.fillPrice());assertEquals(new BigDecimal("0.05"),view.fillFee());assertEquals(new BigDecimal("0.00"),view.reservedCash());assertEquals(view,service.list(email,25,0).getFirst());
     }
 }

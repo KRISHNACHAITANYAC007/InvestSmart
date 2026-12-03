@@ -1,5 +1,26 @@
 # InvestSmart Project Handoff
 
+## 2026-12-03 full local candidate regression and MySQL receipt reads verified
+
+- [x] Full .\mvnw.cmd -q package exited0:130fresh XML suites/851total/820passed/31opt-in skips/0failures/errors. Full report manifest including per-suite counts and packaged JAR SHA256: target/amo-full-backend-verification.json; log target/amo-full-backend.log. Skipped optional suites are not accepted as passed; package is a local build, not an approved release archive.
+- [x] Frontend node --test src/api/*.test.mjs passed70tests/0failures; npm.cmd run lint and npm.cmd run build each0. Evidence target/amo-full-frontend.log/-result.json. No frontend/runtime flags or app configuration changed.
+- [x] Separately enabled isolated V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests#openingFillRollbackRestartAndQueuedAndFilledRestoreRemainExactlyOnce test exited0:1test/0failures/errors/skips. Added exact owned actual-fill price/fee/reserved/status/list projection assertions around persisted filled state/restart/restore, retaining full money snapshots. Evidence target/amo-mysql-receipt-projection.log/-verification.json. Labelled journal-synthetic container inventory empty after cleanup. No Aiven/IntelliJ/retained DB or live broker contacted.
+- [~] Full AMO remains active, not accepted complete: browser host/rendered-device checks, primary broker instrument-search tick-unit confirmation/trusted inputs and final acceptance remain. Full local regression now verified for this code candidate; no new implementation required to claim this evidence. Five progress docs/design synchronized; git diff --check passed; save/push verified checkpoint. Quant/AI held and AMO off.
+
+
+## 2026-12-03 full local regression passed; MySQL receipt projection pending
+
+- [x] Full .\mvnw.cmd -q package exited0:851total/31opt-in skips/820passed,0failures/errors;130fresh XML suites. Packaged JAR SHA256 and per-suite counts saved target/amo-full-backend-verification.json; log target/amo-full-backend.log. Freshness uses log creation time to exclude stale selected-run reports. Frontend70tests/lint/build each0, target/amo-full-frontend.log/-result.json. Local code regression only; skipped optional suites not accepted as passed.
+- [~] Extended existing isolated MySQL opening-recovery case to assert owned fill/fee projection/list equality after fill/restart/restore reads without changing financial snapshot. No production code changed.
+- [ ] Pending V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketServiceMySqlTests#openingFillRollbackRestartAndQueuedAndFilledRestoreRemainExactlyOnce test; exit $LASTEXITCODE (target/amo-mysql-receipt-projection.log). Next inspect exact exit/XML/cleanup and sync/save/push. Whole AMO remains active; browser/trusted-data acceptance open.
+
+
+## 2026-12-03 combined application regression started
+
+- [~] Continuing full AMO acceptance with combined local candidate verification rather than declaring selected suites full completion. No implementation/settings/data changes. Browser-host and exact broker tick-unit/trusted-data acceptance remain open.
+- [ ] Pending full .\mvnw.cmd -q package; exit $LASTEXITCODE (target/amo-full-backend.log). Opt-in external/disposable-DB suites use their normal gates; skipped cases will be counted explicitly, not called passed. Pending frontend node --test src/api/*.test.mjs, npm.cmd run lint, npm.cmd run build with separate exits (target/amo-full-frontend.log/-result.json). Next inspect all fresh XML/exit, fix genuine failures and reconcile evidence/checklists/save. Quant/AI held, no live provider/Aiven/IntelliJ DB/deployment action.
+
+
 ## 2026-12-03 owned AMO fill/fee and waiting display verified
 
 - [x] Added read-only owned queue/ticket/receipt projection for actual fill price/fee, requiring matching owner/AMO ticket/listing/quantity and filled state; waiting reason allowlisted. Missing or foreign receipt stays null/Unavailable; original limit never substitutes for actual fill. New fields serialize as exact decimal strings. UI displays actual fill/fee and fixed plain-language waiting states; unknown backend text never reflected. No schema/money/flags changed.

@@ -23,7 +23,7 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry, refresh recovery and owned actual-fill/fee/waiting display pass70frontend tests/lint/build; browser host is unavailable, so rendered/mobile acceptance remains.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
-**Latest evidence:**52distinct backend cases across selected runs and70frontend tests/lint/build pass for owned actual-fill/fee/waiting display. Earlier18selected backend/MySQL cases include actual fill rollback/restart/restore evidence. Browser host unavailable; rendered/mobile, primary broker tick-unit/trusted-data and final integrated acceptance remain open. Flags stay off; full AMO is not complete.
+**Latest evidence:** full local backend package passed820tests, with31opt-in tests skipped and0failures/errors; frontend70tests/lint/build passed. Separate enabled MySQL opening-fill recovery and receipt projection check passed after restart/restore. Skips are not passes and the local build is not release acceptance. Browser/rendered/mobile, primary broker tick-unit/trusted-data and final acceptance remain open. Flags stay off; full AMO remains active.
 
 
 Feature acceptance requires the full safe path: reviewed source/session preparation, owned APIs, opening-session fill/accounting, cancellation/expiry/recovery, usable screens and scoped browser verification, then integrated data/security/financial/restart checks. Missing trusted inputs must stay unavailable; no guessed prices, tick units or calendars. Local synthetic tests do not establish live-data acceptance.

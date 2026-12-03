@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (3 December 2026): full AMO stays active. Owned actual-fill price/fee and fixed waiting messages are now displayed;52distinct selected backend tests and70frontend tests/lint/build pass. Missing or foreign receipts stay unavailable. Browser inventory responds but access host is unavailable, so no rendered acceptance. Primary tick-unit/trusted-data/final integration remain open; all flags stay off and Quant/AI remains held.
+Current checkpoint (3 December 2026): full local regression passed820backend tests (31opt-in skipped,0failures/errors), frontend70tests/lint/build and backend packaging. Separate actual MySQL opening-fill recovery/receipt-read check passed through restart/restore. Full AMO stays active: rendered/mobile browser access, primary broker tick-unit/trusted-data and final acceptance remain open. No flags enabled, no release approval; Quant/AI held.
 
 Updated: 2 December 2026.
 

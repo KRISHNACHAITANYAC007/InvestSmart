@@ -90,12 +90,12 @@ class AfterMarketOrdersTests {
         stock.setInstrumentKey("NSE_EQ|INE000000001");stock.setIsin("INE000000001");stock=stocks.saveAndFlush(stock);
         var target=new com.example.investsmart.market.MarketInstrument(stock.getInstrumentKey(),stock.getSymbol(),"Synthetic fixture","NSE",stock.getIsin());
         var provider=org.mockito.Mockito.mock(com.example.investsmart.market.MarketDataProvider.class);
-        org.mockito.Mockito.when(provider.classifyEquity(target)).thenAnswer(call->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return Optional.of(new com.example.investsmart.market.EquityListingClassification("NSE",target.getInstrumentKey(),target.getIsin(),"NSE_EQ","EQ","NORMAL",1,1,100000,new BigDecimal("5"),"a".repeat(64)));});
+        org.mockito.Mockito.when(provider.classifyEquity(org.mockito.ArgumentMatchers.argThat((com.example.investsmart.market.MarketInstrument value)->value!=null&&target.getInstrumentKey().equals(value.getInstrumentKey())&&target.getIsin().equals(value.getIsin())&&target.getExchange().equals(value.getExchange())))).thenAnswer(call->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return Optional.of(new com.example.investsmart.market.EquityListingClassification("NSE",target.getInstrumentKey(),target.getIsin(),"NSE_EQ","EQ","NORMAL",1,1,100000,new BigDecimal("5"),"a".repeat(64)));});
         org.mockito.Mockito.when(provider.suspendedInstruments()).thenAnswer(call->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());return Optional.of(new com.example.investsmart.market.SuspendedInstrumentSnapshot(Set.of(),"b".repeat(64)));});
         var store=new BrokerListingObservationRepository(db,transactions);var cache=new BrokerAfterMarketListings(provider,accountingClock,store,BrokerOrderRules.TickUnit.PAISE);listings.source=cache;
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));org.mockito.Mockito.verifyNoInteractions(provider);
-        cache.prepare(target);var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);
+        var gateway=new AfterMarketSubmissionGateway(service,stocks,cache::prepare);var input=request(UUID.randomUUID().toString(),1);var order=gateway.submit(user.getEmail(),input);
         assertEquals(cache.current("NSE",stock.getInstrumentKey()).orElseThrow().version(),db.queryForObject("SELECT eligibility_version FROM paper_amo_queue WHERE id=?",String.class,order.id()));
         String version=db.queryForObject("SELECT eligibility_version FROM paper_amo_queue WHERE id=?",String.class,order.id());
         assertEquals(cache.current("NSE",stock.getInstrumentKey()).orElseThrow(),store.find(version).orElseThrow().decision());
@@ -108,11 +108,30 @@ class AfterMarketOrdersTests {
         assertTrue(new BrokerAfterMarketListings(provider,accountingClock,store).current("NSE",stock.getInstrumentKey()).isEmpty());assertTrue(store.find(version).isPresent());
         if(corrupt){db.update("UPDATE paper_amo_listing_observations SET security_type='SME' WHERE version_id=?",version);
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));
-            assertEquals(order,service.submit(user.getEmail(),input));assertEquals(new BigDecimal("9899.97"),cash());}
+            assertEquals(order,gateway.submit(user.getEmail(),input));assertEquals(new BigDecimal("9899.97"),cash());}
         assertEquals(new BigDecimal("9899.97"),cash());windows.now=NOW.plusSeconds(300);
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(UUID.randomUUID().toString(),1)));assertEquals(order,service.submit(user.getEmail(),input));
         windows.now=NOW.plusSeconds(100000);assertEquals("EXPIRED",service.expire(user.getId(),order.id()).status());assertEquals(new BigDecimal("10000.00"),cash());
-        org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).classifyEquity(target);org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).suspendedInstruments();
+        org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).classifyEquity(org.mockito.ArgumentMatchers.argThat((com.example.investsmart.market.MarketInstrument value)->value!=null&&target.getInstrumentKey().equals(value.getInstrumentKey())&&target.getIsin().equals(value.getIsin())&&target.getExchange().equals(value.getExchange())));org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).suspendedInstruments();
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,user.getId()));
+    }
+    @Test void sourceGatewayRejectsAnonymousIdentityAndAmbientTransactionsBeforePreparation(){
+        var preparation=org.mockito.Mockito.mock(AfterMarketSubmissionGateway.Preparation.class);
+        var gateway=new AfterMarketSubmissionGateway(service,stocks,preparation);var input=request(UUID.randomUUID().toString(),1);
+        assertEquals(401,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->gateway.submit(null,input)).getStatusCode().value());
+        assertEquals(400,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->gateway.submit(user.getEmail(),input)).getStatusCode().value());
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->assertThrows(IllegalStateException.class,()->gateway.submit(user.getEmail(),input)));
+        org.mockito.Mockito.verifyNoInteractions(preparation);assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));
+    }
+    @Test void sourceGatewayFailureIsSanitizedAndCommittedConcurrentRetryStillWorks(){
+        stock.setInstrumentKey("NSE_EQ|INE000000001");stock.setIsin("INE000000001");stock=stocks.saveAndFlush(stock);
+        var input=request(UUID.randomUUID().toString(),1);
+        var failed=new AfterMarketSubmissionGateway(service,stocks,target->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());throw new IllegalStateException("private provider detail");});
+        var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->failed.submit(user.getEmail(),input));assertEquals(503,failure.getStatusCode().value());assertFalse(failure.getReason().contains("private"));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));
+        var racing=new AfterMarketSubmissionGateway(service,stocks,target->{service.submit(user.getEmail(),input);throw new IllegalStateException("source unavailable after another commit");});
+        var order=racing.submit(user.getEmail(),input);assertEquals(new BigDecimal("9899.97"),cash());assertEquals(order,failed.submit(user.getEmail(),input));
+        var changed=request(input.requestId(),2);assertEquals(409,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->failed.submit(user.getEmail(),changed)).getStatusCode().value());
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RESERVE'",Integer.class,user.getId()));
     }
     @Test void contractRejectionsOccurBeforeLedgerInitialization(){

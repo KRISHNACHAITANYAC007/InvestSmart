@@ -25,18 +25,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Real HTTP/security/accounting integration; only source/session fixtures are synthetic. */
 @SpringBootTest(properties="investsmart.paper.amo.api-enabled=true") @ActiveProfiles("test")
-@AutoConfigureMockMvc(print=MockMvcPrint.NONE) @Import(AfterMarketOrdersTests.Config.class)
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE) @Import({AfterMarketOrdersTests.Config.class,AfterMarketFinancialApiTests.GatewayConfig.class})
 class AfterMarketFinancialApiTests {
     static final String ROUTE="/orders/after-market";
     @Autowired MockMvc mvc;@Autowired UserRepository users;@Autowired StockRepository stocks;
     @Autowired SecurityAccounts security;@Autowired JdbcTemplate db;
     @Autowired AfterMarketOrdersTests.Windows windows;@Autowired AfterMarketOrdersTests.Listings listings;
+    static class Preparation {
+        final java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();volatile boolean fail;
+        void prepare(com.example.investsmart.market.MarketInstrument instrument){assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());calls.incrementAndGet();if(fail)throw new IllegalStateException("synthetic source failure");}
+    }
+    @org.springframework.boot.test.context.TestConfiguration static class GatewayConfig {
+        @org.springframework.context.annotation.Bean Preparation sourcePreparation(){return new Preparation();}
+        @org.springframework.context.annotation.Bean AfterMarketSubmissionGateway submissionGateway(AfterMarketOrders orders,StockRepository stocks,Preparation preparation){return new AfterMarketSubmissionGateway(orders,stocks,preparation::prepare);}
+    }
+    @Autowired Preparation preparation;
     User owner,other;Stock stock;Cookie session,foreign;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(new BigDecimal("10000"));return users.saveAndFlush(u);}
     Cookie cookie(User user){return new Cookie(SecurityAccounts.COOKIE,security.issue(user,new MockHttpServletRequest(),new MockHttpServletResponse()));}
     @BeforeEach void setup(){
-        owner=user();other=user();session=cookie(owner);foreign=cookie(other);
-        stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID());stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);
+        owner=user();other=user();session=cookie(owner);foreign=cookie(other);preparation.calls.set(0);preparation.fail=false;
+        stock=new Stock();stock.setSymbol(UUID.randomUUID().toString());stock.setInstrumentKey("NSE_EQ|INE000000001");stock.setIsin("INE000000001");stock.setExchange("NSE");stock=stocks.saveAndFlush(stock);
         windows.now=AfterMarketOrdersTests.NOW;windows.reviewed=null;
         windows.value=Optional.of(new AfterMarketOrders.Session("NSE","synthetic-api-v1",new AfterMarketDispatchPolicy.Window(windows.now.plusSeconds(86400),windows.now.plusSeconds(100000))));
         listings.missing=false;listings.source=null;listings.override=null;
@@ -64,6 +73,13 @@ class AfterMarketFinancialApiTests {
         for(int i=0;i<2;i++)mvc.perform(delete(ROUTE+"/"+order).cookie(session).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         mvc.perform(submit(key,1)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertEquals(new BigDecimal("10000.00"),cash(owner));assertEquals(1,journal("RELEASE"));assertEquals(1,rows("paper_amo_queue"));
+    }
+    @Test void gatewayPreparesOutsideTransactionAndPriorRetrySurvivesSourceOutage()throws Exception{
+        String key=UUID.randomUUID().toString();String order=id(mvc.perform(submit(key,1)).andExpect(status().isOk()).andReturn());assertEquals(1,preparation.calls.get());
+        preparation.fail=true;mvc.perform(submit(key,1)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(order));
+        mvc.perform(submit(key,2)).andExpect(status().isConflict());assertEquals(1,preparation.calls.get());
+        mvc.perform(submit(UUID.randomUUID().toString(),1)).andExpect(status().isServiceUnavailable());assertEquals(2,preparation.calls.get());
+        assertEquals(new BigDecimal("9899.97"),cash(owner));assertEquals(1,journal("RESERVE"));assertEquals(1,rows("paper_amo_queue"));
     }
     @Test void foreignSessionCannotInspectListOrCancelOwnedReservation()throws Exception{
         String order=id(mvc.perform(submit(UUID.randomUUID().toString(),1)).andExpect(status().isOk()).andReturn());

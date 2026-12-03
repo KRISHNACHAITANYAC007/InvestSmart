@@ -61,6 +61,16 @@ public class AfterMarketOrders {
         var rows=db.query("SELECT "+READ_COLUMNS+" FROM paper_amo_queue WHERE id=? AND user_id=?",this::detail,id,user.getId());
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");return rows.getFirst();
     }
+    /** Non-mutating preflight for the source gateway. The write path still rechecks under lock. */
+    @Transactional(readOnly=true)
+    public Optional<View> replay(String email,AfterMarketSubmission request){
+        if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Order details required.");
+        var user=reader(email);
+        var rows=db.queryForList("SELECT id,request_id,status,reserved_cash,payload_sha256 FROM paper_amo_queue WHERE user_id=? AND request_id=?",user.getId(),request.requestId());
+        if(rows.isEmpty())return Optional.empty();
+        if(!request.payloadSha256().equals(rows.getFirst().get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID was already used for different order details.");
+        return Optional.of(view(rows.getFirst()));
+    }
     public View submit(String email,AfterMarketSubmission request){
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Order details required.");
         var user=lock(email);

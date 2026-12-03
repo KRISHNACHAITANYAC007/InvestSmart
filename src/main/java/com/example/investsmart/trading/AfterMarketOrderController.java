@@ -19,8 +19,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class AfterMarketOrderController {
     private static final ObjectMapper JSON=JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
-    private final ObjectProvider<AfterMarketOrders> orders;private final SecurityAccounts accounts;private final SecurityEvents events;
-    public AfterMarketOrderController(ObjectProvider<AfterMarketOrders> orders,SecurityAccounts accounts,SecurityEvents events){this.orders=orders;this.accounts=accounts;this.events=events;}
+    private final ObjectProvider<AfterMarketSubmissionGateway> submissions;private final ObjectProvider<AfterMarketOrders> orders;private final SecurityAccounts accounts;private final SecurityEvents events;
+    public AfterMarketOrderController(ObjectProvider<AfterMarketOrders> orders,ObjectProvider<AfterMarketSubmissionGateway> submissions,SecurityAccounts accounts,SecurityEvents events){this.orders=orders;this.submissions=submissions;this.accounts=accounts;this.events=events;}
     private String account(Principal principal,HttpServletRequest request,String action,int limit){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var user=accounts.user(principal.getName());user.requireActive();events.limit(action,user.getEmail(),request,limit,200,user.getId());return user.getEmail();
@@ -38,7 +38,7 @@ public class AfterMarketOrderController {
         String email=account(principal,request,"AMO_READ",60);parameters(request,Set.of());return service().inspect(email,id);
     }
     @PostMapping public AfterMarketOrders.View submit(Principal principal,HttpServletRequest request,@RequestBody String body){
-        String email=account(principal,request,"AMO_SUBMIT",30);parameters(request,Set.of());return service().submit(email,submission(body));
+        String email=account(principal,request,"AMO_SUBMIT",30);parameters(request,Set.of());var input=submission(body);var gateway=submissions.getIfAvailable();return gateway==null?service().submit(email,input):gateway.submit(email,input);
     }
     @DeleteMapping("/{id}") public AfterMarketOrders.View cancel(Principal principal,HttpServletRequest request,@PathVariable String id){
         String email=account(principal,request,"AMO_CANCEL",30);parameters(request,Set.of());return service().cancel(email,id);

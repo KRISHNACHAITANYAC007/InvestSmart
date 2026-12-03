@@ -55,4 +55,11 @@ class ReviewedEquitySessionScheduleTests {
         csv.append(first.plusDays(366)).append(",CLOSED,,\n");
         assertThrows(IllegalArgumentException.class,()->parse(csv.toString(),"NSE",SOURCE,"2024-06-01T12:00:00Z"));
     }
+    @Test void currentSessionUsesOnlyExplicitCoveredWindow(){
+        var schedule=at("2026-11-28T12:00:00Z");
+        var open=schedule.days().stream().filter(day->day.window()!=null).findFirst().orElseThrow().window();
+        assertTrue(schedule.current("NSE",open.open().minusSeconds(1)).isEmpty());
+        assertEquals(schedule.version(),schedule.current("NSE",open.open()).orElseThrow().version());
+        assertTrue(schedule.current("NSE",open.close()).isEmpty());assertTrue(schedule.current("BSE",open.open()).isEmpty());
+    }
 }

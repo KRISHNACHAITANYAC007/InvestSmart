@@ -1,5 +1,89 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-03 AMO implementation checkpoint verified; whole feature stays active
+
+- [x] Preserved/verified interrupted source gateway, reviewed current-session adapter, atomic opening execution, bounded worker and separate opt-in runtime/API/scheduler settings. Selected current backend suite exited0:88tests/0failures/errors/skips (target/amo-runtime-verification.log/.json). Existing enabled MySQL command exited0:5tests/0failures/errors/skips (target/amo-current-mysql.log and -verification.json). docker ps -a --filter label=investsmart.scope=journal-synthetic returned empty; no retained installation operated on. MySQL proof covers prior reservation/refund/schema/restart/restore paths, not new opening-fill recovery.
+- [x] Added opt-in account-keyed AMO listing form/list/cancel/pagination screen and protected route/link. Final frontend65tests/lint/build all exited0 (target/amo-ui-final.log and target/amo-ui-final-result.json). Same-request outage/quota/unknown retries retain immutable attempt rather than new ID. All feature flags left unchanged/off. No live provider/model/deployment or real broker order. Source changes use existing managed tables; no schema alteration in this unit.
+- [~] Full AMO feature remains active in BEFORE_QUANT_AI_CHECKLIST.md, not accepted complete. Next add actual MySQL opening-fill restart/restore evidence and source bridge tests, inspect rendered desktop/mobile screen, resolve real broker tick-unit semantics/trusted-data acceptance, then integrated full-feature checks. Do not drop the section or resume Quant/AI. Five progress docs synchronized. git diff --check passed; save/push implementation/checkpoint.
+
+
+## 2026-12-03 current backend/UI checks synchronized; MySQL still pending
+
+- [x] Current runtime/backend suite88tests/0failures/errors/skips and final frontend65tests/lint/build each0. Final UI logs target/amo-ui-final.log and target/amo-ui-final-result.json. Backend manifest target/amo-runtime-verification.json. Five progress docs/design synchronized with partial full-feature status. No runtime feature flag, retained account data or live provider changed.
+- [~] Existing enabled MySQL reservation/refund/restart/restore regression still running: target/amo-current-mysql.log. It does not cover new opening-fill receipts. Next capture exact exit/fresh XML and cleanup, checkpoint/save all previously interrupted implementation plus reviewed UI; then add new fill MySQL recovery and rendered/trusted-data acceptance. Whole AMO stays active, Quant/AI held.
+
+
+## 2026-12-03 submission retry guard tightened before final UI checks
+
+- [~] UI review found that a503/429response to a retry may overlap an earlier same-request submission still in flight. The screen now retains the original request/body on unavailable/quota/auth/unknown outcomes rather than offering a fresh ID; only explicit400/409rejections release editing.503message no longer claims no order could have been accepted by an earlier attempt. Regression asserts503/429keep same-request retry.
+- [ ] Pending repeat frontend65tests/lint/build after this safety edit; target/amo-ui-final.log and target/amo-ui-final-result.json. Existing MySQL suite still running separately; no concurrent Maven. Full feature remains active.
+
+
+## 2026-12-03 runtime and opt-in screen checks passed
+
+- [x] Current selected runtime suite exited0:88tests/0failures/errors/skips, including explicit runtime-with-missing-reviews, fill/cancel races/rollback, bounded worker recovery and reviewed session boundaries. Evidence target/amo-runtime-verification.log and .json. Frontend65tests/0failures plus lint/build each0: target/amo-ui-checks.log and target/amo-ui-result.json. UI route/link behind VITE_AMO_ENABLED, no enabled flag changed. Existing dev-port24678warning from test process did not fail tests/build; no unrelated process stopped.
+- [ ] Pending enabled isolated MySQL regression: V3_AMO_MYSQL=true .\mvnw.cmd -q -Dtest=AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests test; exit $LASTEXITCODE (target/amo-current-mysql.log). This existing suite covers reservation/refund/restart/restore, not newly added fill receipt recovery; full AMO acceptance remains open. Next add that recovery coverage and rendered UI checks; real broker tick units still unconfirmed.
+
+
+## 2026-12-03 opt-in AMO screen written; verification pending
+
+- [~] Added separate VITE_AMO_ENABLED route/link (not enabled), account-keyed paper-order form/list/cancel/pagination with fixed state/error labels, request cancellation on unmount and same-request retry for uncertain submissions. Saved listing selector; no account selector/provider data invented. Backend runtime suite still running.
+- [ ] Pending frontend node --test src/api/*.test.mjs, npm.cmd run lint, npm.cmd run build (target/amo-ui-checks.log). No rendered/mobile acceptance claimed. Whole AMO remains active through final evidence/data checks.
+
+
+## 2026-12-03 resumed full AMO runtime verification
+
+- [~] Preserved all interrupted working-tree changes. Worker log contains no reported Maven errors; direct fresh positive-exit verification still required for current runtime wiring. Full AMO remains active; no feature completion inferred.
+- [ ] Pending sequential .\mvnw.cmd -q -Dtest=AfterMarketRuntimeTests,AfterMarketExecutionTests,ReviewedEquitySessionScheduleTests,ReviewedEquitySessionFilesTests,AfterMarketOrdersTests,AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketFinancialApiTests,BrokerAfterMarketListingsTests,FreshSchemaTests test; exit $LASTEXITCODE (target/amo-runtime-verification.log). Next fix failures, then managed MySQL recovery and screens. Quant/AI held; no live activation or retained DB operation.
+
+
+## 2026-12-02 opt-in runtime wiring written; verification pending
+
+- [~] Added explicit runtime-enabled configuration joining reviewed session files, durable source store/cache, gateway, owned service, execution and worker. Separate API and scheduler flags; scheduler defaults false. Unreviewed/default UNVERIFIED units reject source preparation before provider calls; absent session coverage stays unavailable. No flag changed in current runtime. Single-worker job keeps bounded cursor and retries from persisted state after failure/restart.
+- [~] Added synthetic full runtime-context test: explicit runtime/API on but missing units/sessions cannot reserve/init money; list stays usable; scheduler remains disabled. No real provider/source activated.
+- [ ] Worker suite still running; inspect before new Maven. Next full local runtime suite, managed MySQL execution recovery, screens/rendered checks and final acceptance. Full AMO objective remains active.
+
+
+## 2026-12-02 opening execution verified; bounded worker written
+
+- [x] Opening execution suite exited0:61tests/0failures/errors/skips including7new real-accounting fill/rollback/race cases; log target/amo-opening-execution.log. No production runtime/source enabled.
+- [~] Added unregistered bounded keyset AfterMarketWorker: sources outside transactions, user/queue revalidation per candidate, idempotent terminal checkpoints across restarts, expiry without provider data, failure isolation. Added strict broker execution-source bridge and explicit current-session lookup from reviewed files/schedules.3worker recovery/pagination/expiry cases and1session boundary case written.
+- [ ] Pending .\mvnw.cmd -q -Dtest=AfterMarketExecutionTests,ReviewedEquitySessionScheduleTests,ReviewedEquitySessionFilesTests,AfterMarketOrdersTests,AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketFinancialApiTests,BrokerAfterMarketListingsTests test; exit $LASTEXITCODE (target/amo-worker-recovery.log). Next inspect/fix, managed MySQL and runtime/UI/full acceptance. Whole feature remains active/incomplete.
+
+
+## 2026-12-02 internal opening fill and transaction tests written
+
+- [~] Added unregistered AfterMarketExecution with shared user/queue locks, explicit reviewed session/current eligibility/contract comparison/live-status and60second quote revalidation, exact ticks/limits, reviewed settlement coverage and frozen fee/reserve reconciliation. Writes legacy order, reservation spend/remainder release, settlement lot, aggregate holdings, filled paper ticket/receipt and terminal queue linkage in one transaction. Terminal retries do nothing; expiry still refunds without trading. No remote calls inside transaction; no runtime worker/source activation.
+- [~] Seven synthetic integration cases written for improved-price funds/fees, missing/stale/limit evidence, missing session/calendar, unknown legacy terms/expiry, injected receipt rollback/retry, competing fills and cancel-vs-fill conservation. Production behavior is not accepted until tests pass. Existing tables/managed baselines reused without schema changes.
+- [ ] Pending .\mvnw.cmd -q -Dtest=AfterMarketExecutionTests,AfterMarketOrdersTests,AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketFinancialApiTests,BrokerAfterMarketListingsTests test; exit $LASTEXITCODE (target/amo-opening-execution.log). Next inspect/fix then worker recovery/UI and managed MySQL/rendered/full acceptance. Full AMO stays active, not complete; Quant/AI held.
+
+
+## 2026-12-02 source gateway verified; opening execution implementation next
+
+- [x] Selected gateway command exited0:54tests/0failures/errors/skips (29service,6real HTTP gateway/accounting,5boundary,2default-off,12cache). Log target/amo-source-gateway-final.log. Source preparation runs outside transactions; durable observation enforcement and original retries/refunds remain safe. Default-off controller can use explicitly supplied gateway; production source/runtime remains unregistered.
+- [~] Whole AMO remains active. Next implement transactional opening execution against immutable server-prepared quote/session evidence and current local eligibility, frozen contract/fee rules and reviewed settlement calendar. Spend only queue reservation; save order/receipt/holding/settlement/terminal linkage together under shared user then queue lock. Verify races, rollback and retry before worker/UI/runtime activation. No whole-feature completion or real-data acceptance claimed.
+
+
+## 2026-12-02 gateway source fixture corrected; HTTP gateway path added
+
+- [~] First gateway run exited1:53tests/0failures/2errors in durable-cache flow. Old mock matched MarketInstrument object identity; gateway correctly constructs an equivalent server-owned instrument. Fixture now matches exact key/ISIN/exchange fields, retaining no-transaction and single-fetch assertions. Production checks unchanged.
+- [~] Real HTTP financial integration now explicitly supplies gateway through test-only configuration, valid synthetic ISIN and preparation transaction guard. Added HTTP outage case proving prior replay/conflict does not fetch source and new submit503leaves one original reserve. Existing5financial cases now run through gateway.
+- [ ] Pending same suite (now54tests expected), target/amo-source-gateway-final.log with explicit native exit. Whole AMO remains active/incomplete; next execution/recovery/UI acceptance. No production source/runtime registration.
+
+
+## 2026-12-02 AMO submission source gateway implemented; verification pending
+
+- [~] Added non-mutating owned replay preflight and unregistered AfterMarketSubmissionGateway: authenticate/read ownership before source work, strict listing identity, reject ambient transactions, prepare outside money transaction, then call existing shared-lock submit for final source/session/accounting revalidation. Original exact retries/conflicts bypass source fetch; source-failure race rereads committed matching request safely. Sanitized unavailable response on missing sources, no fabricated evidence. Default-off controller uses gateway when explicitly supplied; no production bean/source enabled.
+- [~] Extended actual durable-cache/financial integration to use gateway for cold preparation/stale/corrupt-evidence retry, plus2new auth/identity/transaction/failure/race cases. Whole AMO feature remains in progress; these are implementation checkpoints, not acceptance.
+- [ ] Pending .\mvnw.cmd -q -Dtest=AfterMarketOrdersTests,AfterMarketApiTests,AfterMarketApiDisabledTests,AfterMarketFinancialApiTests,BrokerAfterMarketListingsTests test; exit $LASTEXITCODE (target/amo-source-gateway.log). Next inspect/fix; then continue execution/recovery/UI and full acceptance rather than declaring feature complete. Quant/AI held.
+
+
+## 2026-12-02 whole AMO feature restored as active objective
+
+- [~] User explicitly requests full AMO feature completion before Quant/AI, not partial-unit completion. Moved entire AMO checklist/statuses back from AFTER_QUANT_AI_BACKLOG.md; other products remain deferred. AGENTS/canonical learning gate updated. Full acceptance still requires source/session prep, owned APIs, opening fill/accounting, races/recovery, UI and integrated trusted-data/browser checks; none inferred from39prior tests.
+- [ ] Next implement safe source-preparation-to-transaction gateway: authenticate/read ownership first, preserve original retries/conflicts without source fetch, prepare broker observations outside financial transactions, then revalidate/reserve using existing shared-lock service. Follow with execution/recovery/UI; whole feature stays active. Source tick-unit primary semantics remain unconfirmed; current searches found third-party claims only, so default UNVERIFIED stays503. No runtime/source enablement, retained DB or deployment.
+
+
 ## 2026-12-02 selected deferred AMO HTTP/accounting integration verified
 
 - [x] Added AfterMarketFinancialApiTests with5full MockMvc/security/real transactional AfterMarketOrders/accounting scenarios on isolated synthetic H2 accounts. HTTP duplicate submit reserves once; payload conflict409does not reserve again; replay/cancel work without fresh sources; cancel/replay terminal result preserves exact cash. Foreign session list/detail/cancel cannot read or release another owner funds. Unavailable source/session creates no accounting records. Injected queue constraint rejection409rolls back queue/account/journal/cash and same-request retry recovers. Concurrent HTTP duplicate submit/cancel each record one RESERVE/RELEASE and restore initial cash. No mocked financial service in these5cases; session/listing source fixtures remain synthetic.

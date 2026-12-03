@@ -10,7 +10,7 @@ import java.util.*;
 /** Offline reviewed-data adapter, deliberately unregistered. CSV validation does not authenticate
  * its source or certify regular-session semantics. A trusted operator must review the whole file
  * before supplying it; neither HTTP users nor AI may install a schedule through this class. */
-public final class ReviewedEquitySessionSchedule implements AfterMarketOrders.SessionWindows {
+public final class ReviewedEquitySessionSchedule implements AfterMarketOrders.SessionWindows,AfterMarketExecution.Sessions {
     public record Day(LocalDate date,AfterMarketDispatchPolicy.Window window) {}
     private static final ZoneId INDIA=ZoneId.of("Asia/Kolkata");
     private final String exchange,source,version;
@@ -66,6 +66,12 @@ public final class ReviewedEquitySessionSchedule implements AfterMarketOrders.Se
             if(now.isBefore(window.open()))return Optional.of(new AfterMarketOrders.Session(exchange,version,window));
         }
         return Optional.empty();
+    }
+    @Override public Optional<AfterMarketOrders.Session> current(String requestedExchange,Instant now){
+        if(!exchange.equals(requestedExchange)||now==null)return Optional.empty();
+        var date=now.atZone(INDIA).toLocalDate();
+        return days.stream().filter(day->day.date().equals(date)&&day.window()!=null&&!now.isBefore(day.window().open())&&now.isBefore(day.window().close()))
+                .findFirst().map(day->new AfterMarketOrders.Session(exchange,version,day.window()));
     }
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("Invalid reviewed equity session schedule; values are not echoed.");}
 }

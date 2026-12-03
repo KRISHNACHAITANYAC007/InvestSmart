@@ -18,6 +18,7 @@ import Account from "./pages/Account.jsx";
 import { useVisualViewport } from "./hooks/useVisualViewport.js";
 const Admin = lazy(() => import("./pages/Admin.jsx"));
 const AgentConversation = lazy(() => import("./pages/AgentConversation.jsx"));
+const AfterMarketOrders = lazy(() => import("./pages/AfterMarketOrders.jsx"));
 const Reports = lazy(() => import("./pages/Reports.jsx"));
 import LegacyRedirect, { StockChartRedirect } from "./components/LegacyRedirect.jsx";
 
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="/heatmaps" element={<Heatmaps />} /><Route path="/portfolio" element={<Portfolio />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/reports" element={<Reports />} />
+            {import.meta.env.VITE_AMO_ENABLED === "true" && <Route path="/orders/after-market" element={<AfterMarketOrders />} />}
             {import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === "true" && <Route path="/agent" element={<AgentConversation />} />}
             <Route path="/account" element={<Account />} />
             <Route path="/admin" element={<ProtectedRoute admin><Admin /></ProtectedRoute>} />

@@ -14,7 +14,7 @@ class AfterMarketApiDisabledTests {
         var events=org.mockito.Mockito.mock(com.example.investsmart.security.SecurityEvents.class);
         var user=new com.example.investsmart.entity.User();user.setEmail("synthetic@example.invalid");
         org.mockito.Mockito.when(accounts.user(user.getEmail())).thenReturn(user);
-        var controller=new AfterMarketOrderController(context.getBeanProvider(AfterMarketOrders.class),accounts,events);
+        var controller=new AfterMarketOrderController(context.getBeanProvider(AfterMarketOrders.class),context.getBeanProvider(AfterMarketSubmissionGateway.class),accounts,events);
         var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->controller.list(()->user.getEmail(),new org.springframework.mock.web.MockHttpServletRequest()));
         assertEquals(503,failure.getStatusCode().value());
     }

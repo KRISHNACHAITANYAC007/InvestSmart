@@ -8,7 +8,7 @@ import java.util.*;
 /** Trusted server configuration boundary only; no bean, remote fetch, watcher or public upload API.
  * Pinning detects changes since operator review. It does not authenticate a market-data source.
  * A complete immutable snapshot is published only after every configured file has passed. */
-public final class ReviewedEquitySessionFiles implements AfterMarketOrders.SessionWindows {
+public final class ReviewedEquitySessionFiles implements AfterMarketOrders.SessionWindows,AfterMarketExecution.Sessions {
     public record ReviewedFile(String exchange,Path path,String source,String expectedVersion,boolean reviewed) {}
     private final Map<String,ReviewedEquitySessionSchedule> schedules;
     private ReviewedEquitySessionFiles(Map<String,ReviewedEquitySessionSchedule> schedules){this.schedules=Map.copyOf(schedules);}
@@ -41,6 +41,9 @@ public final class ReviewedEquitySessionFiles implements AfterMarketOrders.Sessi
     @Override public Optional<AfterMarketOrders.Session> next(String exchange){
         if(exchange==null)return Optional.empty();
         var schedule=schedules.get(exchange);return schedule==null?Optional.empty():schedule.next(exchange);
+    }
+    @Override public Optional<AfterMarketOrders.Session> current(String exchange,java.time.Instant now){
+        if(exchange==null)return Optional.empty();var schedule=schedules.get(exchange);return schedule==null?Optional.empty():schedule.current(exchange,now);
     }
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("Reviewed session files unavailable or changed; inspect trusted configuration privately.");}
 }

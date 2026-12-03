@@ -27,7 +27,7 @@ export default function Orders(){
     const statuses=[...new Set(orders.map(o=>o.status))];
     if(tab==="options")return <div className="orders-page"><h1>Orders</h1><PageTabs label="Order sections" selected={tab} tabs={[["trades","Trades"],["options","Options"],["ipos","IPO applications"]]} /><OptionsDesk /><PaperActivity /></div>;
     if(tab==="ipos")return <div className="orders-page"><h1>Orders</h1><PageTabs label="Order sections" selected={tab} tabs={[["trades","Trades"],["options","Options"],["ipos","IPO applications"]]} /><IpoApplications /></div>;
-    return <div className="orders-page"><header className="page-heading-actions"><div><h1>Orders</h1><p>Your paper-trading history.</p></div><button className="market-refresh-button" onClick={()=>setRevision(n=>n+1)}>Refresh</button></header>
+    return <div className="orders-page"><header className="page-heading-actions"><div><h1>Orders</h1>{import.meta.env.VITE_AMO_ENABLED === "true"&&<Link to="/orders/after-market">After-market paper orders</Link>}<p>Your paper-trading history.</p></div><button className="market-refresh-button" onClick={()=>setRevision(n=>n+1)}>Refresh</button></header>
         <PageTabs label="Order sections" selected={tab} tabs={[["trades","Trades"],["options","Options"],["ipos","IPO applications"]]} />
         <PaperActivity /><ConditionalOrderList />
         <div className="orders-filters"><input type="search" aria-label="Search orders" placeholder="Company, symbol or order number" value={query} onChange={e=>setQuery(e.target.value)} />

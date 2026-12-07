@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Includes secured-option status with cash journal, allocation and historical assignment lot reconciliation.
+      # Includes secured-option evidence with shared canonical cash and lot journal fingerprints.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

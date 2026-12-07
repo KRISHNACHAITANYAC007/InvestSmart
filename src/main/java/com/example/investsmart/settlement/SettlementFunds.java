@@ -215,15 +215,19 @@ public class SettlementFunds {
         db.update("INSERT INTO settlement_allocation_events(user_id,event_key,allocation_id,action,amount) VALUES(?,?,?,?,?)", userId, event, id, "RESERVE", amount);
     }
 
-    boolean journal(long userId, String event, String action, BigDecimal amount, String kind, String reference, String... extra) {
-        text(event, 160);
+    /** Shared canonical digest of the original accounting instructions; no database access or writes. */
+    public static String journalFingerprint(String action, BigDecimal amount, String kind, String reference, String... extra) {
         var parts = new ArrayList<>(Arrays.asList(action, amount.toPlainString(), kind, reference));
         parts.addAll(Arrays.asList(extra));
         StringBuilder canonical = new StringBuilder();
         for (String part : parts) canonical.append(part == null ? "-1:" : part.length() + ":" + part);
-        String fingerprint;
-        try { fingerprint = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.toString().getBytes(StandardCharsets.UTF_8))); }
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.toString().getBytes(StandardCharsets.UTF_8))); }
         catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+
+    boolean journal(long userId, String event, String action, BigDecimal amount, String kind, String reference, String... extra) {
+        text(event, 160);
+        String fingerprint=journalFingerprint(action,amount,kind,reference,extra);
         var existing = db.queryForList("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?", String.class, userId, event);
         if (!existing.isEmpty()) {
             if (!existing.getFirst().equals(fingerprint)) throw unavailable("This accounting event key has already been used with different instructions.");

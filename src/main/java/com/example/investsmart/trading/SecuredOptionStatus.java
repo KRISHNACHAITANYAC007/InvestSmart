@@ -1,6 +1,7 @@
 package com.example.investsmart.trading;
 
 import com.example.investsmart.repository.UserRepository;
+import com.example.investsmart.settlement.SettlementFunds;
 import com.example.investsmart.trading.SecuredOptionEarlyClosure.Kind;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -159,6 +160,61 @@ public class SecuredOptionStatus {
         if(call)checks.add("(a.position_id IS NULL OR a.stock_id=o.stock_id)");
         return "CASE WHEN ("+String.join(" AND ",checks)+") THEN 1 ELSE 0 END";
     }
+    private static final String[][] TERMINAL_EVENTS={{"close","CLOSE:BUYBACK","CLOSE:FINAL","SECURED_CLOSE:"},
+        {"expiry","EXPIRY:FEE","EXPIRY:FINAL","SECURED_EXPIRY:"},
+        {"assign","ASSIGNMENT:PAY","ASSIGNMENT:FINAL","SECURED_ASSIGN:"}};
+    private static String fingerprintColumn(String expression,String alias){
+        return "(SELECT j.fingerprint FROM settlement_journal j WHERE j.user_id=o.user_id AND j.event_key="+expression+") AS "+alias;
+    }
+    private static void paymentFingerprintColumns(List<String> columns,String prefix,String alias){
+        columns.add(fingerprintColumn(key("RESERVE:PAYMENT:"+prefix,""),alias+"_reserve_fp"));
+        columns.add(fingerprintColumn(key("SPEND:PAYMENT:"+prefix,":FULL"),alias+"_spend_fp"));
+    }
+    private static String fingerprintColumns(Kind kind){
+        String k=kind.name();var columns=new ArrayList<String>();
+        columns.add(fingerprintColumn(key("RESERVE:"+k+":",""),"collateral_fp"));
+        paymentFingerprintColumns(columns,k+"_OPEN:","opening");
+        columns.add(fingerprintColumn(key("PENDING:"+k+"_PREMIUM:",""),"premium_fp"));
+        for(var t:TERMINAL_EVENTS){
+            columns.add(fingerprintColumn(key("SPEND:"+k+":",":"+t[1]),t[0]+"_collateral_spend_fp"));
+            columns.add(fingerprintColumn(key("RELEASE:"+k+":",":"+t[2]),t[0]+"_collateral_release_fp"));
+            paymentFingerprintColumns(columns,t[3],t[0]+"_payment");
+        }
+        columns.add(fingerprintColumn(key("CREDIT:SECURED_ASSIGN_RECEIPT:",""),"receipt_fp"));
+        columns.add(fingerprintColumn(key("ASSIGNED_LOTS:",""),"disposal_fp"));
+        columns.add(fingerprintColumn(key("DELIVER:SECURED_ASSIGN_DELIVERY:",""),"delivery_fp"));
+        return String.join(", ",columns);
+    }
+    private static void fingerprint(ResultSet rs,String alias,String action,BigDecimal amount,String kind,String reference,String... extra)throws SQLException{
+        String recorded=rs.getString(alias);
+        if(amount==null||amount.signum()==0){if(recorded!=null)throw inconsistent();return;}
+        if(amount.signum()<0||!SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,reference,extra).equals(recorded))throw inconsistent();
+    }
+    private static void paymentFingerprints(ResultSet rs,String alias,String reference,BigDecimal amount)throws SQLException{
+        fingerprint(rs,alias+"_reserve_fp","RESERVE",amount,"PAYMENT",reference,"false");
+        fingerprint(rs,alias+"_spend_fp","SPEND",amount,"PAYMENT",reference);
+    }
+    private static void verifyFingerprints(ResultSet rs,Kind kind,State state,BigDecimal premium)throws SQLException{
+        String k=kind.name(),id=rs.getString("id");
+        fingerprint(rs,"collateral_fp","RESERVE",rs.getBigDecimal("collateral_cash"),k,id,"false");
+        paymentFingerprints(rs,"opening",k+"_OPEN:"+id,rs.getBigDecimal("opening_fee"));
+        fingerprint(rs,"premium_fp","PENDING_CREDIT",premium,null,null,k+"_PREMIUM:"+id,
+            rs.getString("contract_key").substring(0,3),"FNO",rs.getDate("opened_date").toLocalDate().toString(),"RESTRICTED");
+        String active=switch(state){case OPEN->"";case BOUGHT_BACK->"close";case EXPIRED_UNASSIGNED->"expiry";case ASSIGNED->"assign";};
+        for(var t:TERMINAL_EVENTS){
+            boolean selected=t[0].equals(active);
+            fingerprint(rs,t[0]+"_collateral_spend_fp","SPEND",selected?rs.getBigDecimal("terminal_spent"):ZERO,k,id);
+            fingerprint(rs,t[0]+"_collateral_release_fp","RELEASE",selected?rs.getBigDecimal("terminal_released"):ZERO,k,id);
+            paymentFingerprints(rs,t[0]+"_payment",t[3]+id,selected?rs.getBigDecimal("terminal_additional"):ZERO);
+        }
+        fingerprint(rs,"receipt_fp","SETTLED_CREDIT",rs.getBigDecimal("assignment_received"),null,null);
+        boolean assigned=state==State.ASSIGNED,call=kind==Kind.COVERED_CALL;
+        String stock=assigned?Long.toString(rs.getLong("assignment_stock_id")):null;
+        fingerprint(rs,"disposal_fp","DISPOSE",assigned&&call?BigDecimal.valueOf(rs.getInt("shares_delivered")):ZERO,
+            "STOCK",stock,rs.getString("opening_share"));
+        fingerprint(rs,"delivery_fp","DELIVER_SETTLED",assigned&&!call?rs.getBigDecimal("assignment_notional"):ZERO,
+            "STOCK",stock,"SECURED_ASSIGN_DELIVERY:"+id,Integer.toString(rs.getInt("shares_received")),null,null);
+    }
     @Transactional(readOnly=true)
     public View inspect(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null||id.isBlank())throw missing();
@@ -191,7 +247,9 @@ public class SecuredOptionStatus {
               COALESCE(c.shares_released,e.shares_released,0) AS shares_released,
               a.notional AS assignment_notional,a.cash_received AS assignment_received,a.net_premium,
               COALESCE(a.shares_delivered,0) AS shares_delivered,COALESCE(a.shares_received,0) AS shares_received,
+              o.opened_date,a.stock_id AS assignment_stock_id,
               a.equity_order_id, %s AS cash_journal_matches, %s AS cash_allocations_match, %s AS assignment_lots_match,
+              %s,
               (SELECT COUNT(*) FROM orders q JOIN stocks d ON d.id=q.stock_id
                 WHERE q.id=a.equity_order_id AND q.user_id=o.user_id AND q.stock_id=a.stock_id
                   AND d.instrument_key=o.deliverable_key AND q.quantity=o.units
@@ -205,7 +263,7 @@ public class SecuredOptionStatus {
             LEFT JOIN paper_secured_option_expiries e ON e.position_id=o.id AND e.user_id=o.user_id
             LEFT JOIN paper_secured_option_assignments a ON a.position_id=o.id AND a.user_id=o.user_id
             WHERE o.user_id=? AND o.id=?
-            """.formatted(share,linkedShares,cashJournal(kind),cashAllocations(kind),assignmentLots(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
+            """.formatted(share,linkedShares,cashJournal(kind),cashAllocations(kind),assignmentLots(kind),fingerprintColumns(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
         if(rows.size()!=1)throw missing();return rows.getFirst();
     }
     private static View map(ResultSet rs,Kind kind)throws SQLException{
@@ -243,6 +301,7 @@ public class SecuredOptionStatus {
                     rs.getInt("shares_released")!=(call?units:0))throw inconsistent();
             }
         }
+        verifyFingerprints(rs,kind,state,premium);
         var date=rs.getDate("terminal_date");long order=rs.getLong("equity_order_id");Long orderId=rs.wasNull()?null:order;
         return new View(rs.getString("id"),kind,state,rs.getString("contract_key"),rs.getString("deliverable_key"),units,
             rs.getDate("expiry_date").toLocalDate(),rs.getBigDecimal("strike_price"),premium,openingFee,collateral,outstanding,

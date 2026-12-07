@@ -325,6 +325,11 @@ class CoveredCallPositionsTests {
         assertEquals(money("25.00"),opened.outstandingCashCollateral());assertEquals(10,opened.outstandingShareCollateral());
         assertEquals(money("20.00"),opened.grossPremium());assertNull(opened.terminalDate());assertNull(opened.netOptionPnl());
         String premiumKey="PENDING:COVERED_CALL_PREMIUM:"+p.id();
+        String originalFingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,owner.getId(),premiumKey);
+        assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),owner.getId(),premiumKey));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",originalFingerprint,owner.getId(),premiumKey));}
+        assertEquals(opened,positionStatus.inspect(owner.getEmail(),k,p.id()));
         assertEquals(1,db.update("UPDATE settlement_journal SET amount=19 WHERE user_id=? AND event_key=?",owner.getId(),premiumKey));
         try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
         finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=20 WHERE user_id=? AND event_key=?",owner.getId(),premiumKey));}

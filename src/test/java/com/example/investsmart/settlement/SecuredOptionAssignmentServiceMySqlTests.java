@@ -377,30 +377,74 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE target_id=? AND action_name='DELETE_USER'",Integer.class,uid));
 
     }
-    // Exact query shape on the already committed disposable MySQL fixture. This is an observation,
-    // not a production latency threshold, account-load test or certification of every subquery.
+    // Exact query shape on a committed, disposable MySQL fixture. No production SLA claim.
     void observeAssignmentQueryCost(String email,SecuredOptionEarlyClosure.Kind callKind,String callId,SecuredOptionStatus.View call,
             SecuredOptionEarlyClosure.Kind putKind,String putId,SecuredOptionStatus.View put)throws Exception{
         var capture=new ReportingQueryCapture(pooledSource);
         var reader=new SecuredOptionStatus(users,new JdbcTemplate(capture));
         var observations=new ArrayList<Map<String,Object>>();
+        var combinedCounts=new ArrayList<Map<String,Object>>();
         var requests=List.<java.util.function.Supplier<Object>>of(()->reader.inspect(email,callKind,callId),()->reader.inspect(email,putKind,putId));
-        for(int i=0;i<requests.size();i++){
-            var request=requests.get(i);capture.clear();
-            assertEquals(i==0?call:put,request.get());
-            // Only projection JDBC SELECTs captured; JPA owner lookup is outside this wrapper.
-            assertEquals(1,capture.snapshot().size());
-            ReportingQueryCostProbe.measure(pooledSource,capture,observations,i==0?"covered-call-assignment":"secured-put-assignment",0,request);
+        var owner=users.findByEmailIgnoreCase(email).orElseThrow();
+        var foreign=user();
+        long uid=owner.getId(),otherId=foreign.getId();
+        var before=snapshot(uid);
+        // Use a deliberately empty selected period. Owned noise is outside it;
+        // foreign noise is inside it. Neither is evidence for the assigned positions.
+        var from=Instant.parse("2027-02-01T00:00:00Z");var to=from.plusSeconds(60);
+        var expected=combinedFinancial.read(email,from,to);
+        String prefix="synthetic-cost-noise-"+UUID.randomUUID()+"-";
+        try(var fixture=new JournalReportFixture(capture,false)){
+            // JDBC transaction manager binds the SAME wrapped source used by every reader.
+            // Identity is a test-only repository stub, not a production auth replacement.
+            org.mockito.Mockito.when(fixture.users.findByEmailIgnoreCase(email)).thenReturn(Optional.of(owner));
+            var combined=fixture.context.getBean(CombinedFinancialService.class);
+            var trades=fixture.context.getBean(CombinedTradeService.class);
+            int seeded=0;
+            for(int target:List.of(0,100,1000)){
+                var args=new ArrayList<Object[]>();
+                for(int i=seeded;i<target;i++){
+                    args.add(new Object[]{uid,prefix+i,"a".repeat(64),java.sql.Timestamp.from(from.minusSeconds(3600))});
+                    args.add(new Object[]{otherId,prefix+i,"a".repeat(64),java.sql.Timestamp.from(from)});
+                }
+                if(!args.isEmpty())new TransactionTemplate(transactions).executeWithoutResult(t->
+                    db.batchUpdate("INSERT INTO settlement_journal(user_id,event_key,action,fingerprint,amount,reference_kind,reference_id,occurred_at) VALUES(?,?,'WITHDRAW',?,1,NULL,NULL,?)",args));
+                seeded=target;
+                for(int i=0;i<requests.size();i++){
+                    var request=requests.get(i);capture.clear();
+                    assertEquals(i==0?call:put,request.get());
+                    assertEquals(1,capture.snapshot().size());
+                    ReportingQueryCostProbe.measure(pooledSource,capture,observations,i==0?"covered-call-assignment":"secured-put-assignment",target,request);
+                }
+                capture.clear();
+                assertEquals(expected.trades(),trades.read(email));
+                // Four identity lists + one nonempty equity reference query + two position projections.
+                assertEquals(7,capture.snapshot().size(),"Assignment-only fixture trade projection SELECT budget");
+                capture.clear();
+                assertEquals(expected,combined.read(email,from,to));
+                var queries=capture.snapshot();
+                // Trade 7 + initialization/empty journal range 2 + empty futures identity list 1.
+                assertEquals(10,queries.size(),"Combined fixture prepared SELECT budget (identity stub)");
+                combinedCounts.add(Map.of("foreignJournalRows",target,"ownedOutsidePeriodRows",target,
+                    "tradeProjectionSelects",7,"combinedProjectionSelects",queries.size(),"fullEvidenceEqual",true));
+                System.out.println("Secured assignment combined synthetic budget: "+combinedCounts.getLast());
+            }
+        }finally{
+            db.update("DELETE FROM settlement_journal WHERE user_id IN (?,?) AND event_key LIKE ?",uid,otherId,prefix+"%");
+            users.deleteById(otherId);
         }
-        assertEquals(2,observations.size());
+        assertEquals(before,snapshot(uid));
+        assertEquals(6,observations.size());
         for(var observation:observations){
             assertNotNull(observation.get("estimatedPlan"));assertNotNull(observation.get("actualIteratorPlan"));
             System.out.println("Secured assignment synthetic query cost: "+observation.get("reader")+
-                "; projectionQueries=1; repeatedMs="+observation.get("readerRepeatedMs")+"; observations="+observation.get("queryRepeats"));
+                "; foreignRows="+observation.get("addedForeignRowsPerTable")+"; projectionQueries=1; repeatedMs="+observation.get("readerRepeatedMs")+
+                "; observations="+observation.get("queryRepeats"));
         }
-        // Plans contain only this synthetic fixture's statement shapes and observations.
         java.nio.file.Files.createDirectories(java.nio.file.Path.of("target"));
         java.nio.file.Files.writeString(java.nio.file.Path.of("target/secured-assignment-query-cost.json"),
-            new tools.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(observations));
+            new tools.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(Map.of(
+                "scope","Disposable synthetic assigned call/put; 0/100/1000 unrelated journal rows per identity; no capacity or latency SLA.",
+                "combinedCounts",combinedCounts,"observations",observations)));
     }
 }

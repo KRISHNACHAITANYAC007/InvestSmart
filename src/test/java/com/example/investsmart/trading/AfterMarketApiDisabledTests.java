@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AfterMarketApiDisabledTests {
     @Autowired ApplicationContext context;
     @Test void defaultHasNoRouteOrFinancialService(){assertTrue(context.getBeansOfType(AfterMarketOrderController.class).isEmpty());assertTrue(context.getBeansOfType(AfterMarketOrders.class).isEmpty());}
+    @Test void defaultHasNoPriceAlertRouteOrWorker(){assertTrue(context.getBeansOfType(PriceAlertController.class).isEmpty());assertTrue(context.getBeansOfType(PriceAlerts.class).isEmpty());assertTrue(context.getBeansOfType(PriceAlertWorker.class).isEmpty());}
     @Test void missingServiceFailsUnavailableBeforeFinancialWork(){
         var accounts=org.mockito.Mockito.mock(com.example.investsmart.security.SecurityAccounts.class);
         var events=org.mockito.Mockito.mock(com.example.investsmart.security.SecurityEvents.class);

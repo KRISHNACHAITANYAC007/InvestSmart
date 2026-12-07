@@ -1,5 +1,11 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — owned alert API / notification projection candidate (CI pending)
+
+- Exact report correction f737d05abf1d8f787782b49d659e7277b101d0bd, run 47822755623/job146641197526, all steps SUCCESS: backend 887 discovered / 852 passed / 35 skipped / 0 failures/errors; BasketOrdersTests18/18, JournalActionClassifierTests8/8; focused actual MySQL 4/4 (three schema checks, full service competition/duplicate fill/partial-success/cash/fee/report/restart/queued and filled restore); standalone/frontend/lint/build passed. Basket selected cash change -180.05, reserved change 0.00; complete-account unsupported scopes remain unavailable. Basket API/UI, trusted sources and combined acceptance remain open.
+- Implemented default-off runtime and separately gated owned HTTP create/list/inspect/cancel/notifications. Existing session authorization, CSRF, account status, rate limits and no-store; bounded DTO, strict JSON/parameter allowlists, exact decimal strings, no owner selector or quote injection; history projected by both owner and alert ID. Tests use synthetic H2 accounts; no automatic scheduler/provider calls and no live feature enabled. In-app rendered UI, scheduler/rate budget/permission review and MySQL alert acceptance still pending.
+- Worker source candidate 6f0ec7f231389d8b00e782d82c290a90d7f13750 / 47823215602 still in progress when checked. Recheck exact runs before marking any new feature accepted. No Quant/AI, main merge or deployment.
+
 ## 7 December 2026 — bounded verified quote source and durable alert worker (CI pending)
 
 - Added optional provider capability EquityLastTrade, exact Upstox V3 instrument_token/last_price/last_trade_time parsing (official endpoint documentation https://upstox.com/developer/api-documentation/get-full-market-quote-v3/), bounded 64KiB response and deadline, exact price validation, no symbol/receipt-time fallback; unsupported/demo providers return empty. No provider accounts contacted. Existing AMO display-quote adapter needs separate trusted-time hardening before acceptance; do not enable it.

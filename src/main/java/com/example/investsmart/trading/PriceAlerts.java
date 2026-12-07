@@ -12,11 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Internal durable one-shot alerts, not registered as a bean, HTTP route, scheduler or external sender. */
+/** Internal durable one-shot alerts; optional runtime and owned API remain default-off; no external sender. */
 @Transactional
 public class PriceAlerts {
     public record View(String requestId,long stockId,PriceAlertTransition.Snapshot snapshot){}
     public record History(UUID alertId,long revision,BigDecimal price,Instant observedAt,Instant triggeredAt){}
+    public record Notification(UUID alertId,String instrumentKey,PriceAlertPolicy.Condition condition,BigDecimal threshold,BigDecimal price,Instant observedAt,Instant triggeredAt){}
     private final UserRepository users;
     private final StockRepository stocks;
     private final JdbcTemplate db;
@@ -86,6 +87,13 @@ public class PriceAlerts {
         return List.copyOf(db.query("SELECT * FROM paper_price_alert_history WHERE user_id=? ORDER BY triggered_at DESC,alert_id LIMIT ? OFFSET ?",
                 (rs,n)->new History(UUID.fromString(rs.getString("alert_id")),rs.getLong("trigger_revision"),rs.getBigDecimal("quote_price"),rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("triggered_at").toInstant()),
                 owner(email,false).getId(),limit,offset));
+    }
+    /** One owned notification row per triggered alert, joined on both owner and alert identity. */
+    @Transactional(readOnly=true)
+    public List<Notification> notifications(String email,int limit,int offset){
+        bounds(limit,offset);
+        return List.copyOf(db.query("SELECT h.alert_id,a.instrument_key,a.condition_code,a.threshold,h.quote_price,h.observed_at,h.triggered_at FROM paper_price_alert_history h JOIN paper_price_alerts a ON a.id=h.alert_id AND a.user_id=h.user_id WHERE h.user_id=? ORDER BY h.triggered_at DESC,h.alert_id LIMIT ? OFFSET ?",
+            (rs,n)->new Notification(UUID.fromString(rs.getString("alert_id")),rs.getString("instrument_key"),PriceAlertPolicy.Condition.valueOf(rs.getString("condition_code")),rs.getBigDecimal("threshold"),rs.getBigDecimal("quote_price"),rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("triggered_at").toInstant()),owner(email,false).getId(),limit,offset));
     }
     public View cancel(String email,UUID id){
         long uid=owner(email,true).getId();var current=row(uid,id,true);var now=now();

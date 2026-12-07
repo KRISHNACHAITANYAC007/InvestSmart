@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): durable alerts verified at 926465fb; basket H2 races and MySQL schema passed, exact service report correction f737d05a pending CI; bounded verified trade source and durable worker implemented pending CI, no runtime activation. Basket restore, alert API/UI, provider and remaining core acceptance open.
+Current checkpoint (7 December 2026): f737d05a fully verified CI47822755623 (852 backend passes/35 skips, 4 focused MySQL passes, frontend/standalone/lint/build passed); basket competition/duplicate fill/migration/restart/restore/reconciliation passed synthetic acceptance. Alert worker 6f0ec7f2 and default-off owned API/notification projection candidate pending exact CI. Remaining core gates open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -42,7 +42,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [~] Complete supported period-report scope, using existing evidence only; preserve missing history, alternative direct/grouped views and unavailable complete-account totals.
 - [x] Full current frontend regression/lint/build passed on8e6d45b9.
 - [ ] Complete rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
-- [ ] Verify selected release report money movements without double counting.
+- [~] Verified basket selected report -180.05 settled and 0.00 reserved without double-counting acquisition metadata in actual MySQL; other-product/combined reconciliation remains.
 
 ## Basket orders — CORE-03 (active)
 
@@ -59,16 +59,16 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Internal guarded full-leg execution and aggregate partial success passed isolated H2 CI (12/12 basket order tests), including fee/refund, receipt rollback and fill/cancel race.
 - [x] Internal source gateway and durable bounded worker passed isolated H2 CI (16/16 basket order tests). Cross-product/duplicate fill, MySQL/restart/restore, API/UI and final acceptance remain open.
 
-- [~] Added simultaneous duplicate-fill and AMO-versus-basket shared cash regression tests; CI pending. Actual MySQL, restart/restore and reporting remain open.
-- [~] Added opt-in MySQL schema, managed migration replay, cross-product competition, duplicate fill, restart/restore and selected report reconciliation regressions; focused CI pending. No live data or retained DB acceptance.
+- [x] Simultaneous duplicate-fill and AMO-versus-basket shared cash regression tests passed CI47822755623; 18 basket H2 tests.
+- [x] Isolated actual MySQL 4/4 passed CI47822755623: managed migration replay, fresh/runtime parity, cross-product competition, duplicate fill, restart/queued and filled restore, exact selected report and fee reconciliation. No live data or retained DB acceptance.
 
 ## Price alerts — CORE-04-A (active)
 
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
 - [x] Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.
-- [ ] Implement durable management and atomic idempotent trigger/history, unavailable/stale-data behavior and restart recovery.
-- [ ] Verify owned API, in-app notification behavior, lifecycle and accessibility; external channels or new paid services are not authorized.
+- [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery candidate pending CI, actual MySQL lifecycle remains.
+- [~] Default-off owned API and notification history projection implemented, exact CI pending; in-app UI, lifecycle and accessibility remain. External channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
 - [x] Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight new regressions passed synthetic CI on926465fb. No source worker, external notification or enabled runtime.

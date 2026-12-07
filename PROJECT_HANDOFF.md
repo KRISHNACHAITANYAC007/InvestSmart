@@ -1,5 +1,11 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — actual physical assignment MySQL acceptance verified
+
+- Exact 1946a69c72fee2b1a74fa5c1f13c28c437c45899 / CI47871402495 / job146811549926 SUCCESS: 980 discovered, 913 backend passed, 67 skipped, zero failures/errors; security40/40, CoveredCallPositions13/13, assignment synthetic schema2/2; actual isolated MySQL36/36, assignment schema3/service1 with no skips, frontend101/101, standalone/lint/build. Assignment migration/constraints, both transfers, other collateral, replay/duplicate identities, competing expiry, rollback, restart and dump restore verified in tested scope. Synthetic admin deletion fixture passed. Actual MySQL deletion candidate bc134c8ded3735370add69aaf0ad0f2e90f5963f / CI47872737852 / job146818382081 running; internal terminal projection candidate 7135a0444424fa569889a609799adcd57a83fb3f / CI47873382374 pending. Neither newer candidate accepted yet.
+- NEXT verify deletion and projection candidates, resolve confirmed defects, complete combined financial reporting and remaining secured-options/futures acceptance before mutual funds/SIPs and ordered core. No feature enabled; AMO/source/Quant-AI/deployment gates preserved.
+
+
 ## 7 December 2026 — secured-option terminal status projection candidate
 
 - Assignment MySQL candidate 1946a69c / CI47871402495 / job146811549926 synthetic backend stage passed; MySQL running and detailed log download still returns 404 BlobNotFound. Actual deletion candidate bc134c8ded3735370add69aaf0ad0f2e90f5963f / CI47872737852 pending at check. Latest fully verified remains 892ca7532 / CI47858664406.

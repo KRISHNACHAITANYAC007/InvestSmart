@@ -218,7 +218,9 @@ class SecuredOptionAssignmentServiceMySqlTests {
         restore(dump);assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.inspect(email,k,call.id()));assertEquals(pa,assignments.inspect(email,pk,put.id()));
         // Exercise the real transactional account-deletion service on this disposable database only.
         assignmentSource.missing=false;
-        var retained=user();source.execution="retained-put-open";
+        var retained=user();initialize(retained);
+        assertTrue(settlement.summary(retained.getId()).initialized());
+        source.execution="retained-put-open";
         var retainedPut=puts.open(retained.getEmail(),putReq("retained-assignment-put"));
         assignmentSource.execution="retained-assignment";assignmentSource.transfer="retained-transfer";
         var retainedAssignment=assignments.assign(retained.getEmail(),pk,retainedPut.id());

@@ -1,5 +1,12 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — early closure actual MySQL and unassigned expiry verified; expiry acceptance candidate
+
+- Exact 037842ed7d7f745a2925b641ccedf5c0011080c7 / CI47846493170 / job146723531018 SUCCESS: 967 discovered/908 passed/59 skipped/0 failures/errors; CoveredCallPositionsTests10/10, SecuredOptionExpirySchemaTests2/2, SecuredOptionClosureSchemaTests2/2, SecurityIntegrationTests40/40, actual isolated MySQL28/28 including early closure schema3/service1, frontend101/101, standalone/lint/build. Corrected closure deletion, actual migration, concurrent replay, exact cash/share release, rollback, released-share selling, restart and backup restore verified in tested scope. Unassigned expiry synthetic implementation passes.
+- Added isolated actual MySQL expiry schema3/service1: managed migration/checksum/replay and preservation of legacy reports, fresh/runtime schemas, uniqueness and financial constraints, both option kinds, exact fee and cash/share release, restricted premium, invalid assignment evidence, terminal insert rollback, concurrent replay and competing expiry/early closure outcomes, owner isolation, released share selling, restart and dump restoration. Extended confirmed deletion fixture with owned/unrelated expiry records; insert counts asserted and verified in the prepared blob. Existing workflow explicitly enables all four new tests alongside previous28. No runtime finance changes; new candidate unverified.
+- NEXT verify exact new candidate and fix any confirmed failures, then implement reviewed physical assignment, mutually exclusive terminal outcomes and exact cash/share settlement, recovery/status projection/reporting. Preserve AMO and source authorization gates; no real accounts, activation, Quant/AI, main merge or deployment.
+
+
 ## 7 December 2026 — early closure verified; expiry candidate and closure fixture correction
 
 - Exact 26d994afee7000cea8bc0f780fc834ac8bec2264 / CI47844168764 / job146715384987 SUCCESS: 958 discovered/903 passed/55 skipped/0 failures/errors; CoveredCallPositionsTests7/7, SecuredOptionClosureSchemaTests2/2, SecurityIntegrationTests40/40, isolated actual MySQL24/24, frontend101/101, standalone/lint/build.

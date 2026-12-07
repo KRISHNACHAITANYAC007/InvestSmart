@@ -1,5 +1,7 @@
 # V3 work checklist - simple words
 
+**Current checkpoint (7 December):** secured-put opening CI47835574589 attempt1 failed before compilation due to Maven Central HTTP429; exact retry running. Added disposable MySQL migration, cross-product cash, rollback, replay and restart/restore tests; new CI pending. Last fully verified candidate remains 0c276de8. No feature enabled.
+
 **Current checkpoint (7 December):** futures bounded recovery and terminal risk regressions passed exact CI47833752700 (879 backend passes/43 skips, isolated MySQL12/12, frontend101/101, standalone/lint/build). Cash-secured put opening candidate awaiting CI: shared settled cash, restricted premium, durable owner replay and rollback. Covered calls, expiry/assignment, collateral release, actual MySQL and trusted-data/UI acceptance remain open. No feature enabled.
 
 **Earlier futures checkpoint (7 December):** Early closure CI47832779225 passed in synthetic and isolated MySQL scope. Bounded recovery and remaining short/debt, rollback, race and deletion regression candidate awaits CI; no new feature enabled.

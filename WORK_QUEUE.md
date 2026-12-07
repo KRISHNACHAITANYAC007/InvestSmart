@@ -1,5 +1,12 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — secured-put exact retry and isolated MySQL acceptance candidate
+
+- Exact 1a9aed77d79722c5ef886ab0c166831592c34983 / CI47835574589 attempt1 / job146685477878 failed before compilation: Maven Central HTTP429 resolving Spring Boot parent4.1.2. Subsequent tests skipped; no code failure established. Retried unchanged exact candidate (attempt2 / job146688476471), running at checkpoint. No dependency downgrades, alternative mirrors or skipped gates.
+- Added opt-in disposable MySQL secured-put schema (managed migration/checksum/replay/legacy reports, fresh/runtime parity, owner/execution identity, quantity/tick/collateral constraints) and actual service tests (competing futures margin vs put collateral, concurrent identical requests, duplicate execution, insufficient funds, insert rollback, restricted premium, owner isolation, restart and mutated-fixture dump restoration). Uses the existing isolated container/backup helpers; no retained database or provider access.
+- Existing workflow explicitly enables these four new actual MySQL cases alongside basket/alert/futures12; full synthetic backend and frontend/standalone gates remain mandatory. New candidate tests NOT RUN at checkpoint; verify exact retry and new CI before claiming passes. Next resolve verified failures, implement shared delivered-share collateral across all sell routes, then covered calls and terminal lifecycle. No Quant/AI, real accounts, activation, merge or deployment.
+
+
 ## 7 December 2026 — verified futures risk/recovery and secured put opening candidate (CI pending)
 
 - Exact 0c276de85d0afb540bc094bb11ae4ed3a85771e1 / CI47833752700 / job146679126243 completed SUCCESS: 922 discovered/879 backend passed/43 skipped/0 failures/errors; FuturesPositionsTests11/11, FuturesSchemaTests2/2, SecurityIntegrationTests40/40; separate disposable MySQL12/12 including futures4/4; frontend101/101; standalone/lint/build. Bounded reviewed-date recovery, short loss/debt, closure rollback, marking-versus-closure race, confirmed account deletion and owned terminal-row isolation pass the tested scope. Source arbitration, liquidation policy, real-data and runtime/UI acceptance remain open; no automatic liquidation.

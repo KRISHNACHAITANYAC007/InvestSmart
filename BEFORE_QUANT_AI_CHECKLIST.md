@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): 0c276de8 fully verified CI47833752700 (879 backend passes/43 skips, MySQL12/12, frontend101/101). Futures risk/recovery regressions passed in tested scope; cash-secured put opening candidate awaiting CI.
+Current checkpoint (7 December 2026): 0c276de8 fully verified CI47833752700 (879 backend passes/43 skips, MySQL12/12, frontend101/101). Secured-put opening CI failed before compilation on Maven Central HTTP429; retry and new actual MySQL candidate pending.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -100,6 +100,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Exact opening candidate CI47827816121 passed synthetic opening, schema and owned deletion regressions; actual MySQL futures and combined acceptance remain open.
 
 ## Secured option selling — active
+
+- [~] Disposable MySQL migration/fresh/runtime, actual shared futures cash competition, rollback, duplicate identity, restricted premium and restart/backup restore regressions added; exact CI pending. Initial opening CI attempt failed before compilation (HTTP429), not a verified code failure.
 
 - [x] Offline covered-call/cash-secured-put coverage preview; 22 assertions pass. Not full margin or collateral reservation.
 - [~] Unregistered cash-secured put opening candidate: reviewed owner/request-bound execution, shared settled-only cash collateral at least full strike notional, fee payment, restricted premium, durable replay and matching schema; synthetic CI pending. No release/assignment, live source, covered-call or actual MySQL acceptance yet.

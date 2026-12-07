@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): basket schema, shared reservation/replay/cancellation, AMO deletion repair and expiry/rollback passed CI (latest application 436854c0: 830 backend passes/31 skips, 5 basket service tests, standalone/frontend/lint/build passed). Actual fill, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): exact expiry/rollback application 436854c0 passed CI (830 backend passes/31 skips, 5 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Three new concurrent submission/refund regressions await CI. Actual fills, partial outcomes, cross-product races, restart/MySQL, trusted-data and rendered/device acceptance remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -54,6 +54,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Internal transactional submission, shared per-leg reservations, replay and cancellation; three isolated Spring/H2 tests passed in CI. Actual MySQL and concurrent/restart acceptance remains open.
 - [x] Bounded expiry recovery and second-leg transactional rollback passed isolated Spring/H2 regression. Actual fill, partial execution, concurrency and restart recovery remain open.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
+
+- [~] Three concurrent submission/refund regressions added; CI pending. Cross-product and fill/cancel acceptance remain open.
 
 ## Price alerts — CORE-04-A (active)
 

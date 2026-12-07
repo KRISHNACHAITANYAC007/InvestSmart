@@ -1,5 +1,11 @@
 # InvestSmart V3 development roadmap
 
+## 2026-12-07 basket concurrent shared-lock regression candidate
+
+- [x] Run47812798452/job146607278779 on 0723425a0c684112aac4259899f654a893a4ea9a passed (853 backend total, 822 passes, 31 skips, 0 failures/errors; standalone basket identity and frontend/lint/build succeeded). Recovered newer branch and verified expiry/rollback run47815555014/job146616741170 on 436854c0a205732ef1656c73cbd369e851588d8a (861 total/830 passed/31 skipped/0 failures/errors, 5 basket order tests and 2 schema tests).
+- [~] Added three bounded two-thread Spring/H2 regression cases: same request replay with one parent and two allocations, competing requests with exact shared cash and one rejection, cancellation versus expiry with one refund per leg and idempotent later retries. No production code or flag changes. New CI pending; no local full Maven run available. Synthetic same-service races do not establish MySQL or cross-product/fill acceptance.
+- [ ] NEXT verify exact new CI, fix failures, implement guarded per-leg execution and aggregate partial outcomes, fill/cancel race, shared-product reservation competition, source gateway, restart/restore and opt-in MySQL reconciliation; then price alerts. All existing gates and learning hold remain. No activation, merge or deployment.
+
 ## 2026-12-07 verified basket expiry and rollback checkpoint
 
 - [x] Exact application candidate 436854c0a205732ef1656c73cbd369e851588d8a passed run47815555014/job146616741170: BasketOrdersTests5/5, full Maven861 total/830 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone and frontend/lint/build passed. Bounded expiry and suspended-owner recovery without source, duplicate/foreign rejection and injected second-leg rollback are verified on synthetic H2. No real MySQL, restart or retained-data acceptance.

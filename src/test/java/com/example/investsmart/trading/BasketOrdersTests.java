@@ -6,6 +6,7 @@ import com.example.investsmart.settlement.*;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -148,5 +149,64 @@ class BasketOrdersTests {
             assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
             assertEquals(new BigDecimal("1000.00"),users.findById(owner.getId()).orElseThrow().getVirtualBalance());
         }finally{db.execute("ALTER TABLE paper_basket_legs DROP CONSTRAINT synthetic_reject_second");}
+    }
+
+    private <T> List<T> race(Callable<T> first,Callable<T> second) throws Exception {
+        var pool=Executors.newFixedThreadPool(2);
+        var ready=new CountDownLatch(2);
+        var start=new CountDownLatch(1);
+        try{
+            Callable<T> a=()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Race start timed out");return first.call();};
+            Callable<T> b=()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Race start timed out");return second.call();};
+            var one=pool.submit(a);var two=pool.submit(b);
+            assertTrue(ready.await(10,TimeUnit.SECONDS));
+            start.countDown();
+            return List.of(one.get(30,TimeUnit.SECONDS),two.get(30,TimeUnit.SECONDS));
+        }finally{
+            start.countDown();pool.shutdownNow();
+            assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS),"Race workers must finish before cleanup");
+        }
+    }
+    @Test void concurrentSameRequestCreatesOnlyOneBasketAndTwoAllocations() throws Exception {
+        var submission=request("basket-race-replay-0001",2);
+        String email=owner.getEmail();long uid=owner.getId();
+        var results=race(()->orders.submit(email,submission),()->orders.submit(email,submission));
+        assertEquals(results.get(0),results.get(1));
+        assertEquals(1,count("paper_baskets",uid));assertEquals(2,count("paper_basket_legs",uid));
+        assertEquals(2,count("settlement_allocations",uid));
+        assertEquals(new BigDecimal("400.12"),settlement.summary(uid).reserved());
+        assertEquals(new BigDecimal("599.88"),settlement.summary(uid).purchasable());
+    }
+    private int attempt(String email,BasketSubmission submission){
+        try{orders.submit(email,submission);return 200;}
+        catch(ResponseStatusException ex){return ex.getStatusCode().value();}
+    }
+    @Test void concurrentDifferentRequestsCannotOverspendSharedCash() throws Exception {
+        var one=request("basket-race-funds-0001",4);var two=request("basket-race-funds-0002",4);
+        String email=owner.getEmail();long uid=owner.getId();
+        var results=race(()->attempt(email,one),()->attempt(email,two));
+        assertEquals(List.of(200,400),results.stream().sorted().toList());
+        assertEquals(1,count("paper_baskets",uid));assertEquals(2,count("paper_basket_legs",uid));
+        assertEquals(2,count("settlement_allocations",uid));
+        assertEquals(new BigDecimal("600.18"),settlement.summary(uid).reserved());
+        assertEquals(new BigDecimal("399.82"),settlement.summary(uid).purchasable());
+    }
+    @Test void concurrentCancellationAndExpiryReleaseEachLegExactlyOnce() throws Exception {
+        String email=owner.getEmail();long uid=owner.getId();
+        var submitted=orders.submit(email,request("basket-race-refund-0001",2));
+        source.now=NOW.plusSeconds(600);
+        var results=race(()->orders.cancel(email,submitted.id()),()->orders.expire(uid,submitted.id()));
+        assertEquals(results.get(0),results.get(1));
+        var terminal=results.getFirst();
+        String state=terminal.legs().getFirst().status();
+        assertTrue(Set.of("CANCELLED","EXPIRED").contains(state));
+        assertTrue(terminal.legs().stream().allMatch(l->l.status().equals(state)&&l.reservedCash().signum()==0));
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(uid).purchasable());
+        assertEquals(0,settlement.summary(uid).reserved().signum());
+        assertEquals(new BigDecimal("1000.00"),users.findById(uid).orElseThrow().getVirtualBalance());
+        int journal=count("settlement_journal",uid);
+        assertEquals(terminal,orders.cancel(email,submitted.id()));
+        assertEquals(terminal,orders.expire(uid,submitted.id()));
+        assertEquals(journal,count("settlement_journal",uid));
     }
 }

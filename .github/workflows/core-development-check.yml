@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Includes basket concurrent idempotency, shared cash and cancellation/expiry regressions.
+      # Includes basket guarded full-leg fill, partial success, exact cash and receipt rollback regressions.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       - name: Run standalone core contract regressions

@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 2026-12-07 basket full-leg execution and partial-success candidate
+
+- [x] Exact concurrent test candidate e65e33e9084ac93eed60da2694662b6979917e3e passed run47816846239/job146621078064: BasketOrdersTests8/8, BasketSchemaTests2/2, Maven864 total/833 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone including16 basket identity assertions and frontend/lint/build passed. Same-key replay, competing reservations and cancellation/expiry race verified on synthetic H2, not MySQL.
+- [~] Added unregistered internal BasketExecution: shared owner lock, owner/basket/leg match, terminal replay, expiry, reviewed session, fresh matching server evidence, current/frozen broker contract, limit/tick and settlement calendar guards, initialized/debt-free account, exact fee and saved reserve; one full leg transaction records legacy order, spend and improvement refund through SettlementAccounting, settlement lot/holding, paper ticket/fill and durable terminal link. Aggregate View status distinguishes open, filled, partial and terminal outcomes. Reject overlong receipt listing keys before new reservation. No AMO code or runtime activation changes.
+- [~] Four new synthetic tests cover actual full-leg fill then cancellation and exact reconciliation, wrong-owner/stale/off-tick/limit/missing-calendar rejection, injected receipt rollback with retry through both legs, fill-versus-cancel cash conservation. CI pending, no local Maven verification. No partial quantity within a leg or live matching simulation asserted; partial success across legs only. Provider source gateway, durable worker/restart, actual MySQL, cross-product reservations, API/UI, reporting and full acceptance remain open.
+- [ ] NEXT verify new CI and fix failures; add source-preparation gateway, bounded durable per-leg worker recovery, duplicate execution and shared-product competition, opt-in MySQL restart/restore and reconciliation, then durable alerts. Preserve every gate, no activation/merge/deploy/Quant/AI.
+
 ## 2026-12-07 basket concurrent shared-lock regression candidate
 
 - [x] Run47812798452/job146607278779 on 0723425a0c684112aac4259899f654a893a4ea9a passed (853 backend total, 822 passes, 31 skips, 0 failures/errors; standalone basket identity and frontend/lint/build succeeded). Recovered newer branch and verified expiry/rollback run47815555014/job146616741170 on 436854c0a205732ef1656c73cbd369e851588d8a (861 total/830 passed/31 skipped/0 failures/errors, 5 basket order tests and 2 schema tests).

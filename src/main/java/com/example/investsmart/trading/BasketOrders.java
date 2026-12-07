@@ -31,7 +31,18 @@ public class BasketOrders {
         this.policy=policy;this.clock=clock;this.listings=listings;this.sessions=sessions;
     }
     public record LegView(String id,int ordinal,String status,BigDecimal reservedCash){}
-    public record View(String id,String requestId,List<LegView> legs){}
+    public record View(String id,String requestId,List<LegView> legs){
+        /** Derived from durable leg outcomes, not a second mutable parent state. */
+        public String status(){
+            long filled=legs.stream().filter(l->"FILLED".equals(l.status())).count();
+            long reserved=legs.stream().filter(l->"RESERVED".equals(l.status())).count();
+            if(filled==legs.size())return "FILLED";
+            if(reserved>0)return filled>0?"PART_FILLED":"RESERVED";
+            if(filled>0)return "PARTIAL_SUCCESS";
+            String first=legs.getFirst().status();
+            return legs.stream().allMatch(l->first.equals(l.status()))?first:"CLOSED_NO_FILL";
+        }
+    }
     private record Prepared(PaperBasketPreview.Leg leg,BrokerOrderRules.Terms terms,AfterMarketOrders.Session session,BigDecimal cash){}
     private static ResponseStatusException fail(HttpStatus code,String message){return new ResponseStatusException(code,message);}
     private User owner(String email){
@@ -65,7 +76,7 @@ public class BasketOrders {
         for(var leg:request.legs()){
             var stock=stocks.findById(leg.stockId()).orElseThrow(()->fail(HttpStatus.BAD_REQUEST,"Listing unavailable."));
             String exchange=stock.getExchange();
-            if(exchange==null||!Set.of("NSE","BSE").contains(exchange)||!leg.instrumentKey().equals(stock.getInstrumentKey())||!leg.instrumentKey().startsWith(exchange+"_EQ|"))
+            if(exchange==null||!Set.of("NSE","BSE").contains(exchange)||leg.instrumentKey().length()>100||!leg.instrumentKey().equals(stock.getInstrumentKey())||!leg.instrumentKey().startsWith(exchange+"_EQ|"))
                 throw fail(HttpStatus.BAD_REQUEST,"Listing identity mismatch.");
             var session=sessions.current(exchange,now).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed current session unavailable."));
             if(!exchange.equals(session.exchange())||session.version()==null||!session.version().matches("[A-Za-z0-9_.:-]{1,120}")||

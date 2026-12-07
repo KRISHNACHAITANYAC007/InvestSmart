@@ -43,8 +43,13 @@ class BasketOrdersTests {
         @Bean BasketOrders basketOrders(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,PaperPolicy policy,Clock clock,Source source){
             return new BasketOrders(users,stocks,db,accounting,settlement,policy,clock,source,source);
         }
+        @Bean BasketExecution basketExecution(UserRepository users,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,SettlementCalendar calendar,Clock clock,Source source,BasketOrders orders){
+            return new BasketExecution(users,db,accounting,settlement,calendar,source,source,clock,orders);
+        }
     }
     @Autowired BasketOrders orders;
+    @Autowired BasketExecution execution;
+    @Autowired SettlementCalendar calendar;
     @Autowired Source source;
     @Autowired UserRepository users;
     @Autowired StockRepository stocks;
@@ -68,6 +73,7 @@ class BasketOrdersTests {
     }
     @AfterEach void cleanup(){
         for(var u:List.of(owner,other)){
+            for(String table:List.of("paper_fills","paper_tickets","orders","holdings"))db.update("DELETE FROM "+table+" WHERE user_id=?",u.getId());
             db.update("DELETE FROM paper_basket_legs WHERE user_id=?",u.getId());
             db.update("DELETE FROM paper_baskets WHERE user_id=?",u.getId());
             SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());
@@ -208,5 +214,92 @@ class BasketOrdersTests {
         assertEquals(terminal,orders.cancel(email,submitted.id()));
         assertEquals(terminal,orders.expire(uid,submitted.id()));
         assertEquals(journal,count("settlement_journal",uid));
+    }
+
+    private void reviewedCalendar(){
+        calendar.activate(new ReviewedCalendar("NSE","EQUITY","https://example.invalid/synthetic-basket.csv","d".repeat(64),
+                List.of(new ReviewedCalendar.Day(LocalDate.of(2026,12,7),true,true,"synthetic"),
+                        new ReviewedCalendar.Day(LocalDate.of(2026,12,8),true,true,"synthetic"))),
+                "SYNTHETIC_TEST","Explicit synthetic basket dates");
+    }
+    private AfterMarketExecution.Evidence quote(Stock stock,String price){
+        return new AfterMarketExecution.Evidence("NSE",stock.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,source.now,new BigDecimal(price),source.now);
+    }
+    @Test void fullLegFillThenCancellationRecordsPartialSuccessAndExactCash(){
+        reviewedCalendar();
+        var request=request("basket-fill-cancel-0001",2);
+        var basket=orders.submit(owner.getEmail(),request);String leg=basket.legs().getFirst().id();long uid=owner.getId();
+        assertEquals("RESERVED",basket.status());
+        assertEquals("FILLED",execution.execute(uid,basket.id(),leg,quote(first,"90.00")).status());
+        var partial=orders.submit(owner.getEmail(),request);
+        assertEquals("PART_FILLED",partial.status());
+        assertEquals(new BigDecimal("200.06"),settlement.summary(uid).reserved());
+        assertEquals(new BigDecimal("619.89"),settlement.summary(uid).purchasable());
+        assertEquals(1,count("orders",uid));assertEquals(1,count("paper_fills",uid));assertEquals(1,count("settlement_lots",uid));
+        assertEquals(2,db.queryForObject("SELECT quantity FROM holdings WHERE user_id=? AND stock_id=?",Integer.class,uid,first.getId()));
+        assertEquals(new BigDecimal("0.05"),db.queryForObject("SELECT fee FROM paper_fills WHERE ticket_id=?",BigDecimal.class,leg));
+        assertEquals("PAPER_BASKET",db.queryForObject("SELECT source FROM orders WHERE user_id=?",String.class,uid));
+        assertEquals(leg,db.queryForObject("SELECT execution_ticket_id FROM paper_basket_legs WHERE id=?",String.class,leg));
+        var cancelled=orders.cancel(owner.getEmail(),basket.id());
+        assertEquals("PARTIAL_SUCCESS",cancelled.status());
+        assertEquals("FILLED",cancelled.legs().getFirst().status());assertEquals("CANCELLED",cancelled.legs().getLast().status());
+        assertEquals(new BigDecimal("819.95"),settlement.summary(uid).purchasable());
+        assertEquals(0,settlement.summary(uid).reserved().signum());
+        int journal=count("settlement_journal",uid);
+        assertEquals("FILLED",execution.execute(uid,basket.id(),leg,null).status());
+        assertEquals(cancelled,orders.cancel(owner.getEmail(),basket.id()));
+        assertEquals(journal,count("settlement_journal",uid));
+    }
+    @Test void missingOrInvalidFillEvidenceCannotSpendReservedCash(){
+        reviewedCalendar();
+        var basket=orders.submit(owner.getEmail(),request("basket-fill-guard-0001",2));String leg=basket.legs().getFirst().id();long uid=owner.getId();
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->execution.execute(other.getId(),basket.id(),leg,quote(first,"90.00"))).getStatusCode().value());
+        assertEquals("LIVE_SESSION",execution.execute(uid,basket.id(),leg,quote(second,"90.00")).reason());
+        var stale=new AfterMarketExecution.Evidence("NSE",first.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,source.now,new BigDecimal("90.00"),source.now.minusSeconds(61));
+        assertEquals("FRESH_QUOTE",execution.execute(uid,basket.id(),leg,stale).reason());
+        assertEquals("LIMIT_PRICE",execution.execute(uid,basket.id(),leg,quote(first,"100.05")).reason());
+        assertEquals("QUOTE_TICK",execution.execute(uid,basket.id(),leg,quote(first,"90.01")).reason());
+        source.unavailable=true;
+        assertEquals("REVIEWED_SESSION",execution.execute(uid,basket.id(),leg,quote(first,"90.00")).reason());source.unavailable=false;
+        db.update("DELETE FROM settlement_calendar_active WHERE exchange_code='NSE' AND segment_code='EQUITY'");
+        assertEquals("SETTLEMENT_CALENDAR",execution.execute(uid,basket.id(),leg,quote(first,"90.00")).reason());
+        assertEquals(0,count("orders",uid));assertEquals(0,count("paper_fills",uid));assertEquals(0,count("settlement_lots",uid));
+        assertEquals(new BigDecimal("400.12"),settlement.summary(uid).reserved());
+        assertEquals(new BigDecimal("599.88"),settlement.summary(uid).purchasable());
+    }
+    @Test void receiptFailureRollsBackAndRetryCanFinishBothLegs(){
+        reviewedCalendar();
+        var request=request("basket-fill-rollback-001",2);
+        var basket=orders.submit(owner.getEmail(),request);String leg=basket.legs().getFirst().id();long uid=owner.getId();
+        int journal=count("settlement_journal",uid);
+        db.execute("ALTER TABLE paper_fills ADD CONSTRAINT basket_receipt_failure CHECK(quantity<>2)");
+        try{
+            assertThrows(org.springframework.dao.DataAccessException.class,()->execution.execute(uid,basket.id(),leg,quote(first,"90.00")));
+            assertEquals(0,count("orders",uid));assertEquals(0,count("holdings",uid));assertEquals(0,count("settlement_lots",uid));
+            assertEquals(0,count("paper_tickets",uid));assertEquals(0,count("paper_fills",uid));
+            assertEquals(journal,count("settlement_journal",uid));
+            assertEquals(basket,orders.submit(owner.getEmail(),request));
+            assertEquals(new BigDecimal("400.12"),settlement.summary(uid).reserved());
+            assertEquals(new BigDecimal("599.88"),settlement.summary(uid).purchasable());
+        }finally{db.execute("ALTER TABLE paper_fills DROP CONSTRAINT basket_receipt_failure");}
+        assertEquals("FILLED",execution.execute(uid,basket.id(),leg,quote(first,"90.00")).status());
+        assertEquals("FILLED",execution.execute(uid,basket.id(),basket.legs().getLast().id(),quote(second,"190.00")).status());
+        assertEquals("FILLED",orders.submit(owner.getEmail(),request).status());
+        assertEquals(2,count("orders",uid));assertEquals(2,count("paper_fills",uid));assertEquals(2,count("settlement_lots",uid));
+        assertEquals(0,settlement.summary(uid).reserved().signum());
+        assertEquals(new BigDecimal("629.89"),settlement.summary(uid).purchasable());
+    }
+    @Test void concurrentFillAndCancelHaveOnlyOneFinancialOutcome() throws Exception {
+        reviewedCalendar();String email=owner.getEmail();long uid=owner.getId();
+        var basket=orders.submit(email,request("basket-fill-race-0001",2));String leg=basket.legs().getFirst().id();
+        var results=race(()->execution.execute(uid,basket.id(),leg,quote(first,"90.00")).status(),()->orders.cancel(email,basket.id()).status());
+        if("FILLED".equals(results.getFirst())){
+            assertEquals("PARTIAL_SUCCESS",results.getLast());assertEquals(1,count("orders",uid));assertEquals(1,count("paper_fills",uid));
+            assertEquals(new BigDecimal("819.95"),settlement.summary(uid).purchasable());
+        }else{
+            assertEquals(List.of("CANCELLED","CANCELLED"),results);assertEquals(0,count("orders",uid));assertEquals(0,count("paper_fills",uid));
+            assertEquals(new BigDecimal("1000.00"),settlement.summary(uid).purchasable());
+        }
+        assertEquals(0,settlement.summary(uid).reserved().signum());
     }
 }

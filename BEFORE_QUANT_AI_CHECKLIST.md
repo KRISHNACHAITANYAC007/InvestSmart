@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): exact expiry/rollback application 436854c0 passed CI (830 backend passes/31 skips, 5 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Three new concurrent submission/refund regressions await CI. Actual fills, partial outcomes, cross-product races, restart/MySQL, trusted-data and rendered/device acceptance remain open.
+Current checkpoint (7 December 2026): concurrent basket regression e65e33e9 passed (833 backend passes/31 skips, 8 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Internal guarded full-leg execution, partial-success aggregation and four fill/reconciliation tests added; CI pending. Source gateway, worker recovery, actual MySQL, trusted data, rendered/device and combined acceptance remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -55,7 +55,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Bounded expiry recovery and second-leg transactional rollback passed isolated Spring/H2 regression. Actual fill, partial execution, concurrency and restart recovery remain open.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 
-- [~] Three concurrent submission/refund regressions added; CI pending. Cross-product and fill/cancel acceptance remain open.
+- [x] Three concurrent submission/refund regressions passed isolated H2 CI (8/8 basket order tests).
+- [~] Internal guarded full-leg execution and aggregate partial success implemented with exact shared-ledger reconciliation and four tests; CI pending. Source gateway, worker recovery, cross-product competition, MySQL/restart, API/UI and final acceptance remain open.
 
 ## Price alerts — CORE-04-A (active)
 

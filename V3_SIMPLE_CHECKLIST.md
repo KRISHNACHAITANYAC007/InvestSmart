@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): exact expiry/rollback application 436854c0 passed CI (830 backend passes/31 skips, 5 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Three new concurrent submission/refund regressions await CI. Actual fills, partial outcomes, cross-product races, restart/MySQL, trusted-data and rendered/device acceptance remain open.
+Current checkpoint (7 December 2026): concurrent basket regression e65e33e9 passed (833 backend passes/31 skips, 8 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Internal guarded full-leg execution, partial-success aggregation and four fill/reconciliation tests added; CI pending. Source gateway, worker recovery, actual MySQL, trusted data, rendered/device and combined acceptance remain open.
 
 Updated: 7 December 2026.
 

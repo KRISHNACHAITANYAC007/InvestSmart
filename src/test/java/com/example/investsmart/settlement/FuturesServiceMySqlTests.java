@@ -48,6 +48,7 @@ class FuturesServiceMySqlTests {
             var source=new BasketServiceMySqlTests.Source();
             return new BasketOrders(users,stocks,db,accounting,settlement,policy,clock,source,source);
         }
+        @Bean FuturesPositionReport futuresReport(UserRepository users,JdbcTemplate db){return new FuturesPositionReport(users,db);}
         @Bean Source futuresSource(){return new Source();}
         @Bean @Primary Clock futuresClock(Source s){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(s.now,zone);}public Instant instant(){return s.now;}};}
         @Bean FuturesMarking futuresMarking(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementFunds f,SettlementStatus s,Clock c,Source source){
@@ -69,7 +70,7 @@ class FuturesServiceMySqlTests {
     @MockitoBean com.example.investsmart.service.NseMarketSessionService sessions;
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
-    @Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
+    @Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
@@ -128,6 +129,7 @@ class FuturesServiceMySqlTests {
         var marks=race(()->marking.apply(uid,id,DATE),()->marking.apply(uid,id,DATE));
         assertEquals(marks.getFirst(),marks.getLast());assertEquals(money("100.00"),marks.getFirst().variation());
         assertEquals(1,count("paper_futures_marks",uid));cash(uid,"498.00","600.00");
+        var openReport=futuresReport.read(email,id);assertEquals(money("98.00"),openReport.postedVariationLessFees());
         var openSnapshot=snapshot(uid);byte[] openDump=backup();assertTrue(openDump.length>1000);
         markEvidence(version,DATE.plusDays(2),"1.00","600.00","20.00",false);
         var loss=marking.apply(uid,id,DATE.plusDays(2));assertEquals(money("-1090.00"),loss.variation());assertEquals("MARGIN_DEFICIT",loss.status());
@@ -137,14 +139,17 @@ class FuturesServiceMySqlTests {
         markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);
         var end=marking.apply(uid,id,DATE.plusDays(10));assertEquals("SETTLED",end.status());assertEquals(money("490.00"),end.variation());cash(uid,"476.00","0.00");
         assertEquals(3,count("paper_futures_marks",uid));assertEquals(1,count("paper_futures_positions",uid));
+        var finalReport=futuresReport.read(email,id);assertEquals(money("-500.00"),finalReport.postedVariation());
+        assertEquals(money("24.00"),finalReport.recordedFees());assertEquals(money("-524.00"),finalReport.postedVariationLessFees());
+        assertFalse(finalReport.completeFinancialHistory());assertEquals(money("0.00"),finalReport.reservedMargin());
         var finished=snapshot(uid);byte[] finalDump=backup();source.mark=null;source.unavailable=true;
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(finished,snapshot(uid));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
+        assertEquals(finished,snapshot(uid));assertEquals(finalReport,futuresReport.read(email,id));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
         assertEquals("SETTLED",positions.open(email,request).status());assertEquals(finished,snapshot(uid));
-        restore(openDump);assertEquals(openSnapshot,snapshot(uid));assertEquals(marks.getFirst(),marking.apply(uid,id,DATE));cash(uid,"498.00","600.00");
+        restore(openDump);assertEquals(openSnapshot,snapshot(uid));assertEquals(openReport,futuresReport.read(email,id));assertEquals(marks.getFirst(),marking.apply(uid,id,DATE));cash(uid,"498.00","600.00");
         markEvidence(version,DATE.plusDays(2),"1.00","600.00","20.00",false);assertEquals(loss,marking.apply(uid,id,DATE.plusDays(2)));cash(uid,"-12.00","0.00");
-        markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));cash(uid,"476.00","0.00");
+        markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));cash(uid,"476.00","0.00");assertEquals(finalReport,futuresReport.read(email,id));
         restore(finalDump);source.mark=null;assertEquals(finished,snapshot(uid));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
         assertThrows(ResponseStatusException.class,()->marking.apply(competitor.getId(),id,DATE.plusDays(10)));assertEquals(finished,snapshot(uid));
     }

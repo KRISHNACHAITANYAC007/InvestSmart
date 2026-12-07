@@ -36,6 +36,7 @@ class FuturesPositionsTests {
         }
     }
     @TestConfiguration static class Config{
+        @Bean FuturesPositionReport futuresReport(UserRepository users,JdbcTemplate db){return new FuturesPositionReport(users,db);}
         @Bean Source futuresSource(){return new Source();}
         @Bean @Primary Clock futuresClock(Source s){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(s.now,zone);}public Instant instant(){return s.now;}};}
         @Bean FuturesMarking futuresMarking(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementFunds f,SettlementStatus s,Clock c,Source source){
@@ -46,7 +47,7 @@ class FuturesPositionsTests {
         }
     }
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
-    @Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;
+    @Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;
     User owner,other;
     static BigDecimal money(String value){return new BigDecimal(value);}
@@ -128,6 +129,24 @@ class FuturesPositionsTests {
         finally{db.execute("ALTER TABLE paper_futures_marks DROP CONSTRAINT synthetic_mark_failure");}
         assertEquals(p,positions.inspect(owner.getEmail(),p.id()));assertEquals(money("398.00"),settlement.summary(owner.getId()).settled());
         assertEquals(money("100.00"),marking.apply(owner.getId(),p.id(),DATE).variation());
+    }
+    @Test void selectedPositionReportReconcilesRecordedVariationFeesAndRejectsMissingEvidence(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-report-0001",10));
+        var opening=futuresReport.read(owner.getEmail(),p.id());assertEquals(money("-2.00"),opening.postedVariationLessFees());assertEquals(money("600.00"),opening.reservedMargin());assertTrue(opening.marks().isEmpty());
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);marking.apply(owner.getId(),p.id(),DATE);
+        markEvidence(version,DATE.plusDays(2),"40.00","600.00","0.00",false);marking.apply(owner.getId(),p.id(),DATE.plusDays(2));
+        markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);marking.apply(owner.getId(),p.id(),DATE.plusDays(10));
+        var report=futuresReport.read(owner.getEmail(),p.id());
+        assertEquals(money("-500.00"),report.postedVariation());assertEquals(money("4.00"),report.recordedFees());
+        assertEquals(money("-504.00"),report.postedVariationLessFees());assertEquals(money("0.00"),report.reservedMargin());
+        assertEquals(3,report.marks().size());assertFalse(report.completeFinancialHistory());assertEquals("SETTLED",report.status());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->futuresReport.read(other.getEmail(),p.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_marks SET mark_fee=3 WHERE position_id=? AND final_settlement=TRUE",p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_marks SET mark_fee=2 WHERE position_id=? AND final_settlement=TRUE",p.id());
+        assertEquals(report,futuresReport.read(owner.getEmail(),p.id()));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:FUTURES:"+p.id()+":"+DATE+":GAIN");
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
     }
     @Test void insertFailureRollsBackMarginAndFee(){
         db.execute("ALTER TABLE paper_futures_positions ADD CONSTRAINT synthetic_futures_failure CHECK(units<>10)");

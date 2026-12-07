@@ -1,5 +1,7 @@
 # InvestSmart — simple project overview
 
+**Current futures checkpoint (7 December):** actual isolated futures MySQL4/4 passed CI47830096297, along with basket/alert8/8, 874 backend and 101 frontend passes. Selected variation/fee report candidate awaits CI; early closure and risk remain open. No new feature enabled.
+
 **Current futures checkpoint (7 December):** daily marks passed synthetic CI47828543214; isolated MySQL migration, competing cash, duplicate marking, debt and backup/restore tests are added, awaiting exact CI. No new feature enabled; risk/early close and report acceptance remain.
 
 For the essential checks before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).

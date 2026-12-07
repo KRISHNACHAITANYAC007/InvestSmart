@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): 34792438 fully verified CI47828543214 (874 backend passes/39 skips, actual MySQL basket/alert8/8, frontend101/101, standalone/lint/build). Futures opening and daily mark/expiry synthetic lifecycle passed; actual MySQL futures, risk/early close, trusted data, UI and other core products remain open.
+Current checkpoint (7 December 2026): a77ce0445 fully verified CI47830096297 (874 backend passes/43 skips, actual MySQL12/12 including futures4/4, frontend101/101, standalone/lint/build). Selected futures report candidate awaiting CI; early closure, risk, trusted data, UI and other core products remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -84,12 +84,13 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 ## Futures practice — active
 
 - [x] Exact daily mark candidate CI47828543214 verified six futures service and two schema synthetic tests; no actual futures MySQL acceptance yet.
-- [~] Opt-in isolated futures MySQL schema and service regression candidate added; migration/replay, basket competition, duplicate marks, debt and open/settled restart/restore checks await exact CI. Selected report/fee and risk/early close remain open.
+- [x] Actual isolated futures MySQL schema3/service1 passed CI47830096297; migration/replay, cross-product basket competition, duplicate marks, debt and open/settled restart/restore verified in disposable database.
+- [~] Owned selected futures variation/fee and margin report reconciles durable marks/journal; H2 rejection and actual MySQL restore assertions added, awaiting exact CI. Early close and guarded risk remain open.
 
 - [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
 
-- [~] Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay candidate added; CI pending. Actual authorized source and complete lifecycle remain unavailable.
-- [~] Unregistered durable daily marks, reviewed next trading date, cash-settled posted gains/losses, shared margin top-up/deficit and final release candidate added; CI pending. Early closure, liquidation policy, actual trusted source and full risk/fee/debt/recovery acceptance remain open.
+- [~] Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay passed synthetic and isolated MySQL. Actual authorized source and complete lifecycle remain unavailable.
+- [~] Unregistered durable daily marks, reviewed next trading date, cash-settled posted gains/losses, shared margin top-up/deficit and final release passed synthetic and isolated MySQL. Early closure, liquidation policy, actual trusted source and full risk/fee/debt/recovery acceptance remain open.
 - [ ] Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.
 
 - [x] Exact opening candidate CI47827816121 passed synthetic opening, schema and owned deletion regressions; actual MySQL futures and combined acceptance remain open.

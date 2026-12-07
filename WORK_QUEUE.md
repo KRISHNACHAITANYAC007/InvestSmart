@@ -1,5 +1,11 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — verified actual MySQL futures and selected report candidate (CI pending)
+- Exact a77ce044504699acfa286b3c88fbc3b2de313322 / CI47830096297 / job146666420884 completed SUCCESS: 917 discovered/874 backend passed/43 skipped/0 failures/errors; separately enabled actual MySQL 12/12 (futures schema3/service1, basket/alert8); frontend101/101; standalone/lint/build. Actual disposable database migration, cross-product competition, debt, duplicate mark, restart and open/settled restore pass; retained database or trusted-data acceptance not implied.
+- Added unregistered owned read-only FuturesPositionReport with repeatable-read bounded durable mark chain, opening and mark fee, variation, margin and matching journal event reconciliation; verifies final allocation, rejects missing/mismatched events and refuses complete-account/cash-debt attribution. H2 corruption/foreign-owner tests and actual MySQL restart/restore report assertions added. No runtime/API/source activation.
+- New candidate verification pending: full synthetic backend, isolated MySQL futures/basket/alert, standalone and frontend CI. No new tests counted as passing yet. Next verify exact CI, then early closure, guarded margin risk and lifecycle integration, secured options and remaining ordered core work. Do not guess settlement evidence or enable features.
+
+
 ## 7 December 2026 — isolated MySQL futures acceptance candidate (CI pending)
 - Independently verified CI47828543214 on 347924380874e55ee8d9c710f7b1399a73187f33: 874 backend passed, 39 skipped, 0 failures/errors; FuturesPositionsTests6/6 and FuturesSchemaTests2/2; actual basket/alert MySQL8/8; frontend101/101; standalone/lint/build. Latest preceding documentation head 605ff1b394cd3bbd47bdd261b86889d48d87c8da.
 - Added opt-in disposable MySQL futures managed migration replay/legacy preservation and fresh/runtime constraints plus service concurrency against real basket reservations, duplicate opening/mark, uncovered loss/debt, final settlement, restart and open/settled dump restoration with exact wallet/allocation reconciliation. Synthetic evidence only; no provider, runtime or retained database activation. CI workflow now explicitly runs these suites with V3_FUTURES_MYSQL=true.

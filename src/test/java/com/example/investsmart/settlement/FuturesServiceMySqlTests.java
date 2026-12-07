@@ -246,17 +246,17 @@ class FuturesServiceMySqlTests {
         Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
             session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
-        var request=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+uid);
-        request.setAttribute("sessionId",session);
+        var deletionRequest=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+uid);
+        deletionRequest.setAttribute("sessionId",session);
         var markedBefore=snapshot(uid);
         new TransactionTemplate(transactions).executeWithoutResult(tx->{
-            assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic futures rollback",request)>0);
+            assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic futures rollback",deletionRequest)>0);
             assertEquals(0,count("paper_futures_decisions",uid));
             tx.setRollbackOnly();
         });
         assertTrue(users.existsById(uid));assertEquals(markedBefore,snapshot(uid));assertEquals(retained,snapshot(rid));
-        assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic futures deletion",request)>0);
-        assertTrue(admin.deleteUser(actorEmail,cid,closing.getEmail(),"synthetic futures deletion",request)>0);
+        assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic futures deletion",deletionRequest)>0);
+        assertTrue(admin.deleteUser(actorEmail,cid,closing.getEmail(),"synthetic futures deletion",deletionRequest)>0);
         for(long removed:new long[]{uid,cid}){
             assertFalse(users.existsById(removed));
             for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions"))

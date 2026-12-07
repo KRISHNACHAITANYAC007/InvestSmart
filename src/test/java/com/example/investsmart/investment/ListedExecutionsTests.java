@@ -74,4 +74,22 @@ class ListedExecutionsTests {
         cash(u,"599.00");assertEquals(2,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
         assertEquals(n("409.00"),listed.apply(u.getEmail(),sale).cash());cash(u,"1008.00");assertEquals(0,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
     }
+    @Test void historicalJournalAndReviewedTermsCorruptionFailsClosed(){
+        var u=user();var foreign=user();var buy=req("listed-corrupt-buy-01",false,ListedExecutions.Side.BUY,4);
+        review(u,buy,"corrupt-buy","100.00","2.00",true);
+        var p=listed.apply(u.getEmail(),buy);cash(u,"598.00");source.review=null;
+        db.update("UPDATE paper_listed_executions SET terms_version=? WHERE id=?","invalid version",p.id());
+        assertEquals(503,rejected(()->listed.inspect(u.getEmail(),p.id())));
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),buy)));
+        db.update("UPDATE paper_listed_executions SET terms_version=? WHERE id=?","terms",p.id());
+        assertEquals(p,listed.inspect(u.getEmail(),p.id()));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+p.id()+":FULL");
+        assertEquals(503,rejected(()->listed.holding(u.getEmail(),buy.product(),ETF.substring(7))));
+        assertEquals(503,rejected(()->listed.inspect(u.getEmail(),p.id())));
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),buy)));
+        assertEquals(0,listed.holding(foreign.getEmail(),buy.product(),ETF.substring(7)));
+        db.update("DELETE FROM paper_listed_executions WHERE id=?",p.id());
+        assertEquals(503,rejected(()->listed.holding(u.getEmail(),buy.product(),ETF.substring(7))));
+        cash(foreign,"1000.00");
+    }
 }

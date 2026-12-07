@@ -1,5 +1,11 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — default-off in-app alert and notification screen (CI pending)
+
+- Verified worker/source candidate 6f0ec7f231389d8b00e782d82c290a90d7f13750 / run47823215602/job146642913696: every step SUCCESS; 891 backend discovered/856 passed/35 skipped/0 failures/errors, parser2/2, PriceAlertsTests7/7, isolated actual MySQL basket4/4, standalone/frontend/lint/build success. Alert worker sweep and replay verified on synthetic H2; no provider permission or actual alert MySQL acceptance.
+- Added opt-in lazy route and navbar link (VITE_PRICE_ALERTS_ENABLED defaults absent/off); session-keyed, manual refresh, bounded create/cancel/notification list, exact acknowledgement, same request retry on uncertain submission, owned DTO validation, paginated one-row-per-trigger history, accessible labels/status. No automatic polling, browser persistence, external delivery, or production activation. Three frontend validation tests added; rendered keyboard/mobile/device and actual alert MySQL lifecycle still open. API candidate 89e763fe5e77299f613f0ddff3850fae3ade7deb run47823865649 pending when checked. Scheduler and reviewed provider rate/permission/trusted-time acceptance remain open; no guessing or activation.
+- Next verify exact API/UI candidates, address failures, complete actual MySQL alert lifecycle and trusted-time shared AMO adapter; then authorized depth, futures, secured options, mutual funds, SIPs, ETFs/bonds, combined core. No Quant/AI, merge or deployment.
+
 ## 7 December 2026 — owned alert API / notification projection candidate (CI pending)
 
 - Exact report correction f737d05abf1d8f787782b49d659e7277b101d0bd, run 47822755623/job146641197526, all steps SUCCESS: backend 887 discovered / 852 passed / 35 skipped / 0 failures/errors; BasketOrdersTests18/18, JournalActionClassifierTests8/8; focused actual MySQL 4/4 (three schema checks, full service competition/duplicate fill/partial-success/cash/fee/report/restart/queued and filled restore); standalone/frontend/lint/build passed. Basket selected cash change -180.05, reserved change 0.00; complete-account unsupported scopes remain unavailable. Basket API/UI, trusted sources and combined acceptance remain open.

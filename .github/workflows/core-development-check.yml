@@ -35,7 +35,7 @@ jobs:
       # Includes verified durable alert foundation and basket concurrency regressions.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
-      # Recheck journal reconciliation and default-off owned price alert notification API.
+      # Recheck journal reconciliation, owned alert API and in-app notification presentation.
       - name: Run isolated MySQL basket migration and recovery checks
         env:
           V3_BASKET_MYSQL: 'true'

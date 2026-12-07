@@ -38,7 +38,7 @@ function Navbar({ menuOpen, setMenuOpen }) {
 
             </div>
 
-            <div className="navbar-account-actions"><Link to="/account">Account</Link>{user?.role === "ADMIN" && <Link to="/admin">Admin</Link>}{error && <span role="alert">{error}</span>}<button
+            <div className="navbar-account-actions">{import.meta.env.VITE_PRICE_ALERTS_ENABLED === "true" && <Link to="/alerts/price">Alerts</Link>}<Link to="/account">Account</Link>{user?.role === "ADMIN" && <Link to="/admin">Admin</Link>}{error && <span role="alert">{error}</span>}<button
                 className="navbar-logout"
                 onClick={handleLogout}
             >

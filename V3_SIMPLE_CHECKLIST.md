@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): f737d05a fully verified CI47822755623 (852 backend passes/35 skips, 4 focused MySQL passes, frontend/standalone/lint/build passed); basket competition/duplicate fill/migration/restart/restore/reconciliation passed synthetic acceptance. Alert worker 6f0ec7f2 and default-off owned API/notification projection candidate pending exact CI. Remaining core gates open.
+Current checkpoint (7 December 2026): 6f0ec7f2 fully verified CI47823215602 (856 backend passes/35 skips, focused basket MySQL4/4, frontend/standalone/lint/build success); basket migration/races/recovery/reconciliation passed, alert verified-source worker synthetic tests passed. Default-off owned API and in-app screen candidates pending exact CI. Alert MySQL, scheduler, provider/AMO trusted data, rendered and remaining core acceptance open.
 
 Updated: 7 December 2026.
 

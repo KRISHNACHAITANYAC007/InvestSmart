@@ -1,0 +1,22 @@
+import {createElement as h} from 'react';
+import {reportMoney} from '../api/reportPresentation.js';
+import {validCombinedReport} from '../api/combinedReport.js';
+const statuses={INCOMPLETE_EVIDENCE:'Supporting evidence is incomplete.',INVALID_EVIDENCE:'Saved evidence is inconsistent.',POSITION_LIMIT_EXCEEDED:'Futures position limit reached.',MARK_LIMIT_EXCEEDED:'Futures mark limit reached.'};
+const assignmentLabels={assignmentCount:'Verified assignments',grossPremium:'Gross premium',openingFees:'Opening fees',assignmentFees:'Assignment fees',netPremium:'Net premium (not total P&L)',equityPurchaseNotional:'Equity purchase notional',equitySaleNotional:'Equity sale notional',originalCashCollateral:'Original cash collateral',collateralSpent:'Collateral spent',collateralReleased:'Collateral released',additionalCashPaid:'Additional cash paid',assignmentCashReceived:'Assignment cash received'};
+const futuresLabels={positionCount:'Verified positions',markCount:'Posted marks',postedVariation:'Posted variation',recordedFees:'Recorded fees',postedVariationLessFees:'Posted variation less fees',reservedMargin:'Reserved margin'};
+function product(title,section,labels){
+    const content=section.status!=='VERIFIED_SELECTED_LIFECYCLES'
+        ?h('p',{role:'status'},'Unavailable. '+(statuses[section.status]??'Supporting evidence is unavailable.')+' Unavailable is not zero.')
+        :h('dl',null,Object.entries(labels).map(([key,label])=>h('div',{key},h('dt',null,label),h('dd',null,key.endsWith('Count')?section.amounts[key]:reportMoney(section.amounts[key])))));
+    return h('section',{className:'report-product-summary','aria-label':title},h('h3',null,title),
+        h('p',null,'Stored lifecycle evidence as of the loaded response; not restricted to the selected journal period.'),content);
+}
+export default function CombinedReportResults({report}){
+    if(!validCombinedReport(report))return h('p',{role:'alert'},'Combined evidence is unavailable.');
+    return h('section',{'aria-label':'Stored product financial evidence'},
+        h('h2',null,'Separate product evidence'),
+        h('p',null,'Do not add journal changes to these figures or sum notional, collateral and premium measures. Assignment net premium is not total economic P&L.'),
+        h('p',null,'No complete account history, total account profit, historical balances, unrealized profit or tax figures are available.'),
+        h('p',null,'Evidence limits: 100 assignments, 10 futures positions and 1,000 marks; database scan cost is not certified.'),
+        product('Option assignments',report.assignment,assignmentLabels),product('Futures',report.futures,futuresLabels));
+}

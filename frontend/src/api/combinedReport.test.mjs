@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import CombinedReportResults from '../pages/CombinedReportResults.js';
+import {downloadPreparedReport} from './reportDownload.js';
 import {validCombinedReport,prepareCombinedDownload,assignmentFields} from './combinedReport.js';
 function fixture(){
     const bucket=scope=>({scope,status:'VERIFIED_SUPPLIED_CHANGE',change:'0.00',reasonCodes:['SUPPLIED_JOURNAL_ONLY']});
@@ -25,4 +29,23 @@ test('loaded combined export preserves exact decimals, one cash view and exclude
     assert.equal(saved.assignment.amounts.netPremium,'9007199254740993.22');assert.equal(saved.futures.amounts.postedVariationLessFees,'-102.00');
     assert.equal(saved.journal.directChanges,undefined);assert.ok(saved.journal.selectedChanges.every(b=>b.scope.startsWith('SELECTED_GROUPED_')));
     assert.ok(!content.includes('PRIVATE_MARKER'));assert.ok(filename.endsWith('-grouped.json'));assert.deepEqual(r,original);
+});
+
+test('combined renderer separates lifecycle evidence, unknown amounts and exact signed money',()=>{
+    const r=fixture();r.limitations=['PRIVATE_MARKER'];r.assignment.amounts.privateId='PRIVATE_MARKER';
+    let html=renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r}));
+    assert.ok(html.includes('not total economic P&amp;L'));assert.ok(html.includes('-₹102.00'));assert.ok(html.includes('₹0.00'));assert.ok(!html.includes('PRIVATE_MARKER'));
+    r.futures.status='MARK_LIMIT_EXCEEDED';r.futures.amounts=null;
+    html=renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r}));
+    assert.ok(html.includes('Futures mark limit reached'));assert.ok(html.includes('Unavailable is not zero'));assert.ok(!html.includes('-₹102.00'));
+    r.assignment.amounts.netPremium='1.00';assert.ok(renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r})).includes('Combined evidence is unavailable'));
+});
+test('loaded combined download uses projected JSON and releases temporary browser resources',async()=>{
+    const calls=[];const link={click(){calls.push('click');},remove(){calls.push('remove');}};
+    const environment={Blob,document:{createElement(){return link;},body:{appendChild(){calls.push('append');}}},
+        URL:{createObjectURL(blob){calls.push(blob);return 'blob:synthetic';},revokeObjectURL(){calls.push('revoke');}},
+        setTimeout(fn){calls.push(fn);}};
+    const r=fixture();downloadPreparedReport(prepareCombinedDownload(r,'direct'),environment);
+    assert.equal(JSON.parse(await calls[0].text()).assignment.amounts.netPremium,'9007199254740993.22');
+    assert.ok(link.download.endsWith('-direct.json'));assert.equal(calls.at(-1),'remove');calls.find(v=>typeof v==='function')();assert.equal(calls.at(-1),'revoke');
 });

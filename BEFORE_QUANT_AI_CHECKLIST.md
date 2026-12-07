@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): durable basket schema passed exact CI on 979f1239 (824 backend passes/31 skips, 2 schema tests, standalone/frontend/lint/build passed). Shared reservation/cancellation and AMO deletion repair candidates await CI; execution, expiry, recovery, MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): basket schema and shared reservation/replay/cancellation candidates passed CI (latest verified f8d8435f: 827 backend passes/31 skips, 3 basket service tests, standalone/frontend/lint/build passed). AMO cleanup and new expiry/rollback tests await exact CI; execution, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -51,7 +51,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.
 - [x] Immutable normalized basket request key and versioned ordered economic payload fingerprint; 16 standalone Java assertions passed. No persistent replay yet.
 - [x] Durable parent/leg schema, managed migration and matching fresh/runtime baselines; two isolated schema regression tests passed in CI. Actual MySQL migration verification remains open.
-- [~] Internal transactional submission, shared per-leg reservations, replay and cancellation implemented; three Spring/H2 tests written, CI pending. Execution, expiry, concurrency, crash/restart and recovery remain open.
+- [x] Internal transactional submission, shared per-leg reservations, replay and cancellation; three isolated Spring/H2 tests passed in CI. Actual MySQL and concurrent/restart acceptance remains open.
+- [~] Bounded expiry recovery and rollback tests implemented; CI pending. Actual fill, partial execution, concurrency and restart recovery remain open.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 
 ## Price alerts — CORE-04-A (active)

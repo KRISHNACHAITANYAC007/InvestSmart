@@ -24,6 +24,7 @@ class BasketOrdersTests {
     static final Instant NOW=Instant.parse("2026-12-07T05:00:00Z");
     static class Source implements AfterMarketListingEligibility,AfterMarketExecution.Sessions {
         boolean unavailable;
+        volatile Instant now=NOW;
         public Optional<Evidence> current(String exchange,String key){
             return unavailable?Optional.empty():Optional.of(new Evidence(exchange,key,exchange+"_EQ","EQ","amo-listing-v1:"+"a".repeat(64),NOW,NOW.plusSeconds(600),true));
         }
@@ -37,7 +38,7 @@ class BasketOrdersTests {
     }
     @TestConfiguration static class Config {
         @Bean Source basketSource(){return new Source();}
-        @Bean @Primary Clock basketClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
+        @Bean @Primary Clock basketClock(Source source){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(source.now,zone);}public Instant instant(){return source.now;}};}
         @Bean BasketOrders basketOrders(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,PaperPolicy policy,Clock clock,Source source){
             return new BasketOrders(users,stocks,db,accounting,settlement,policy,clock,source,source);
         }
@@ -62,7 +63,7 @@ class BasketOrdersTests {
         new TransactionTemplate(transactions).executeWithoutResult(status->accounting.prepare(users.findByIdForUpdate(user.getId()).orElseThrow()));
     }
     @BeforeEach void setup(){
-        source.unavailable=false;owner=user();other=user();first=stock("BASKETA");second=stock("BASKETB");initialize(owner);
+        source.unavailable=false;source.now=NOW;owner=user();other=user();first=stock("BASKETA");second=stock("BASKETB");initialize(owner);
     }
     @AfterEach void cleanup(){
         for(var u:List.of(owner,other)){
@@ -114,5 +115,38 @@ class BasketOrdersTests {
         var bad=new BasketSubmission("basket-request-0005",List.of(new PaperBasketPreview.Leg(first.getId(),first.getInstrumentKey(),1,new BigDecimal("100.03"))));
         assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),bad));
         assertEquals(0,count("paper_baskets",owner.getId()));assertEquals(0,count("paper_baskets",other.getId()));
+    }
+
+    @Test void expiryRecoveryIsBoundedIdempotentAndIndependentOfSource(){
+        var result=orders.submit(owner.getEmail(),request("basket-request-0006",2));
+        assertTrue(orders.due(100).isEmpty());
+        assertEquals(result,orders.expire(owner.getId(),result.id()));
+        assertThrows(ResponseStatusException.class,()->orders.due(0));
+        assertThrows(ResponseStatusException.class,()->orders.due(101));
+        assertThrows(ResponseStatusException.class,()->orders.expire(other.getId(),result.id()));
+        source.unavailable=true;source.now=NOW.plusSeconds(600);
+        owner.setAccountStatus("SUSPENDED");users.saveAndFlush(owner);
+        assertEquals(List.of(new BasketOrders.Due(owner.getId(),result.id())),orders.due(1));
+        var expired=orders.expire(owner.getId(),result.id());
+        assertTrue(expired.legs().stream().allMatch(l->l.status().equals("EXPIRED")&&l.reservedCash().signum()==0));
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
+        assertEquals(0,settlement.summary(owner.getId()).reserved().signum());
+        int journal=count("settlement_journal",owner.getId());
+        assertEquals(expired,orders.expire(owner.getId(),result.id()));
+        assertEquals(journal,count("settlement_journal",owner.getId()));
+        assertTrue(orders.due(100).isEmpty());
+    }
+    @Test void failureInSecondLegRollsBackFirstLegAndSharedLedger(){
+        int journal=count("settlement_journal",owner.getId());
+        db.execute("ALTER TABLE paper_basket_legs ADD CONSTRAINT synthetic_reject_second CHECK(leg_number<>1)");
+        try{
+            assertThrows(org.springframework.dao.DataAccessException.class,()->orders.submit(owner.getEmail(),request("basket-request-0007",2)));
+            assertEquals(0,count("paper_baskets",owner.getId()));
+            assertEquals(0,count("paper_basket_legs",owner.getId()));
+            assertEquals(0,count("settlement_allocations",owner.getId()));
+            assertEquals(journal,count("settlement_journal",owner.getId()));
+            assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
+            assertEquals(new BigDecimal("1000.00"),users.findById(owner.getId()).orElseThrow().getVirtualBalance());
+        }finally{db.execute("ALTER TABLE paper_basket_legs DROP CONSTRAINT synthetic_reject_second");}
     }
 }

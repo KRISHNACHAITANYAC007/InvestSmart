@@ -1,5 +1,12 @@
 # InvestSmart V3 development roadmap
 
+## 2026-12-07 verified shared reservations and expiry recovery candidate
+
+- [x] Exact shared reservation candidate f8d8435f1fa06c6628c1683c8e299ec94b8e5f05: run47814886420/job146614393681 passed. BasketOrdersTests 3/3 passed; full backend858 total/827 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone and frontend/lint/build steps passed. Shared reserve/replay/conflict/refund and source/owner/debt constraints verified only on isolated H2. No activation or MySQL acceptance.
+- [~] AMO deletion repair candidate 258558ccff578ffaf57b88f751d2e541437fa581, run47815189641 pending at checkpoint.
+- [~] Added internal basket expiry recovery: bounded due scan, shared owner lock and recheck of persisted session close, release only reserved due legs, including suspended accounts, stable idempotent expiry journal; no scheduler, provider access or runtime activation. Added tests for due bounds, early/foreign/duplicate expiry, suspended owner/source failure and complete rollback after an injected second-leg constraint failure. CI pending.
+- [ ] NEXT verify exact latest CI and AMO repair; complete concurrent reservation/recovery and actual fill transaction (one leg atomic, exact fees/refund and holdings/settlement/fill history), source gateway, restart/MySQL; then durable alerts. All report, authorized provider, UI and full-core gates remain open. No merge/deploy/activation/Quant/AI.
+
 ## 2026-12-07 verified basket schema and AMO deletion repair candidate
 
 - [x] Exact schema candidate 979f12394fb0d610630241784d36d31b6c94acf7: run47814449733/job146612923751 success. BasketSchemaTests 2/2 passed; full backend855 total/824 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone and frontend/lint/build steps passed. No real MySQL migration, provider or rendered acceptance.

@@ -112,13 +112,33 @@ public class BasketOrders {
     }
     public View cancel(String email,String id){
         var user=owner(email);long uid=user.getId();var basket=parent(uid,id);var before=view(uid,basket);
-        for(var leg:before.legs()){
-            if(!"RESERVED".equals(leg.status()))continue;
-            accounting.prepare(user);
-            accounting.release(user,KIND,leg.id(),leg.reservedCash(),"CANCEL");
-            if(db.update("UPDATE paper_basket_legs SET status='CANCELLED',reserved_cash=0,updated_at=? WHERE id=? AND basket_id=? AND user_id=? AND status='RESERVED'",Timestamp.from(clock.instant()),leg.id(),id,uid)!=1)
-                throw new IllegalStateException("Basket cancellation was not recorded.");
-        }
+        for(var leg:before.legs())if("RESERVED".equals(leg.status()))finish(user,id,leg,"CANCELLED","CANCEL");
         return view(uid,basket);
+    }
+    private void finish(User user,String basket,LegView leg,String status,String event){
+        accounting.prepare(user);
+        accounting.release(user,KIND,leg.id(),leg.reservedCash(),event);
+        if(db.update("UPDATE paper_basket_legs SET status=?,reserved_cash=0,updated_at=? WHERE id=? AND basket_id=? AND user_id=? AND status='RESERVED'",
+                status,Timestamp.from(clock.instant()),leg.id(),basket,user.getId())!=1)
+            throw new IllegalStateException("Basket terminal transition was not recorded.");
+    }
+    /** Internal owner/id from a durable queue scan only; suspended accounts can recover their funds. */
+    public View expire(long ownerId,String basketId){
+        var user=users.findByIdForUpdate(ownerId).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Basket not found."));
+        var basket=parent(ownerId,basketId);var before=view(ownerId,basket);
+        var now=clock.instant();
+        var due=db.queryForList("SELECT id FROM paper_basket_legs WHERE basket_id=? AND user_id=? AND status='RESERVED' AND session_close<=?",
+                String.class,basketId,ownerId,Timestamp.from(now));
+        var dueIds=new HashSet<>(due);
+        for(var leg:before.legs())if("RESERVED".equals(leg.status())&&dueIds.contains(leg.id()))finish(user,basketId,leg,"EXPIRED","EXPIRE");
+        return view(ownerId,basket);
+    }
+    public record Due(long ownerId,String basketId){}
+    /** Bounded recoverable work list; no scheduler or source calls. Recheck under the shared lock before releasing. */
+    @Transactional(readOnly=true)
+    public List<Due> due(int limit){
+        if(limit<1||limit>100)throw fail(HttpStatus.BAD_REQUEST,"Use limit 1-100.");
+        return List.copyOf(db.query("SELECT user_id,basket_id,MIN(session_close) AS first_close FROM paper_basket_legs WHERE status='RESERVED' AND session_close<=? GROUP BY user_id,basket_id ORDER BY first_close,basket_id LIMIT ?",
+                (rs,n)->new Due(rs.getLong(1),rs.getString(2)),Timestamp.from(clock.instant()),limit));
     }
 }

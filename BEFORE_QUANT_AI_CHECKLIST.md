@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): expiry-only candidate 5548e97c verified CI47826331912 (865 backend passes, 8 isolated MySQL passes, 101 frontend passes). Futures opening 681f03b1 synthetic backend step passed, full CI pending; internal reviewed daily mark/margin/expiry candidate pending exact CI. Trusted sources, full lifecycle, rendered and combined gates open.
+Current checkpoint (7 December 2026): 34792438 fully verified CI47828543214 (874 backend passes/39 skips, actual MySQL basket/alert8/8, frontend101/101, standalone/lint/build). Futures opening and daily mark/expiry synthetic lifecycle passed; actual MySQL futures, risk/early close, trusted data, UI and other core products remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -88,6 +88,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [~] Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay candidate added; CI pending. Actual authorized source and complete lifecycle remain unavailable.
 - [~] Unregistered durable daily marks, reviewed next trading date, cash-settled posted gains/losses, shared margin top-up/deficit and final release candidate added; CI pending. Early closure, liquidation policy, actual trusted source and full risk/fee/debt/recovery acceptance remain open.
 - [ ] Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.
+
+- [x] Exact opening candidate CI47827816121 passed synthetic opening, schema and owned deletion regressions; actual MySQL futures and combined acceptance remain open.
 
 ## Secured option selling — active
 

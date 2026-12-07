@@ -1,5 +1,12 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 7 December 2026 — exact futures verification checkpoint
+
+- Exact opening candidate 681f03b1f98379bb00d17f70afd06d437da82abb / CI47827816121/job146658565607: all steps SUCCESS; 911 discovered/872 backend passed/39 skipped/0 failures/errors, FuturesPositionsTests4/4, FuturesSchemaTests2/2, owned deletion regression, actual basket/alert MySQL8/8, frontend101/101, standalone/lint/build. Opening evidence is synthetic H2, not actual MySQL futures acceptance.
+- Exact daily mark candidate 347924380874e55ee8d9c710f7b1399a73187f33 / CI47828543214/job146661054926 passed all steps: 913 discovered/874 backend passed/39 skipped/0 failures/errors, 8 actual isolated basket/alert MySQL passed, 101 frontend tests, standalone/lint/build. This does not certify actual MySQL futures marks.
+- Market depth and automatic quote polling remain blocked; lawful data scope is recorded only in DEPLOYMENT_CHECKLIST.md. Next finish exact daily mark verification, then futures managed/fresh/runtime MySQL migration, cross-product cash competition, duplicate mark, restart/restore and report reconciliation, followed by remaining ordered core work. Keep features disabled; no retained DB, real accounts, Quant/AI, main merge or deployment.
+- Documentation-only verification update; workflow is intentionally path-filtered. Prior exact code evidence remains scoped to its commit.
+
 ## 7 December 2026 — internal futures daily mark lifecycle candidate (CI pending)
 
 - Opening candidate 681f03b1f98379bb00d17f70afd06d437da82abb / run47827816121/job146658565607 had passed the synthetic backend step; full isolated MySQL and frontend verification still in progress when checked.

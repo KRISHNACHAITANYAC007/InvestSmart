@@ -40,7 +40,11 @@ export function prepareReportDownload(report, mode) {
 
 /** User-initiated local download; no new API call, account lookup or browser storage. */
 export function downloadReport(report, mode, environment = globalThis) {
-    const prepared = prepareReportDownload(report, mode);
+    return downloadPreparedReport(prepareReportDownload(report, mode), environment);
+}
+
+/** Shared cleanup for explicitly validated and projected report data. */
+export function downloadPreparedReport(prepared, environment = globalThis) {
     const {document, URL, Blob, setTimeout} = environment;
     const url = URL.createObjectURL(new Blob([prepared.content], {type:'application/json;charset=utf-8'}));
     let link;

@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): f7bc3f69d verified CI47825097093: 864 backend passes, 8 isolated MySQL passes and 101 frontend passes; alert MySQL lifecycle and default-off screen verified in isolated scope. Quote-free expiry scheduler candidate 5548e97c pending exact CI47826331912; authorized depth source blocked, scheduled quotes, trusted data, browser and other core gates remain open.
+Current checkpoint (7 December 2026): expiry-only candidate 5548e97c verified CI47826331912 (865 backend passes, 8 isolated MySQL passes, 101 frontend passes). Unregistered durable futures opening/shared margin candidate pending CI; daily marks, authorized sources, rendered and combined core gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -69,7 +69,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.
 - [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual isolated MySQL migration/concurrent trigger/restart/restore passed CI47825097093 (4 alert tests).
 - [~] Default-off owned API and notification history projection passed CI47823865649; in-app screen passed CI47824345981 and CI47825097093 (101 frontend tests); rendered lifecycle/accessibility and device evidence remain. External channels or new paid services are not authorized.
-- [~] Separate default-off quote-free expiry job candidate added; exact CI pending. Scheduled quote polling remains unavailable pending shared rate-budget and provider permission evidence.
+- [x] Separate default-off quote-free expiry job passed CI47826331912; bounded expiry without provider calls verified in synthetic scope. Scheduled quote polling remains unavailable pending shared rate-budget and provider permission evidence.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
 - [x] Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight new regressions passed synthetic CI on926465fb. No source worker, external notification or enabled runtime.
@@ -85,7 +85,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
 
-- [ ] Complete supported paper contracts using authorized terms, lot/tick/expiry, required funds and market/settlement evidence.
+- [~] Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay candidate added; CI pending. Actual authorized source and complete lifecycle remain unavailable.
 - [ ] Complete margin, daily mark-to-market gains/losses, risk limits, expiry/closure and accounting without a separate cash ledger.
 - [ ] Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.
 

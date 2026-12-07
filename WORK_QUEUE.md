@@ -1,5 +1,12 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — durable futures opening and shared margin candidate (CI pending)
+
+- Exact expiry-only candidate 5548e97c2c440d2aa2c893e65b776223f21746b4 / CI47826331912/job146653516152: all steps SUCCESS; 904 discovered/865 passed/39 skipped/0 failures/errors, PriceAlertsTests8/8, actual isolated MySQL basket/alert 8/8, frontend101/101, standalone/lint/build passed. Documentation-only head 91db8b2f preserved market-data restriction.
+- Added unregistered internal futures position opening with managed additive migration and identical fresh/runtime baselines, managed-schema validation and owned account deletion. Requires initialized settlement, exact reviewed local evidence matching contract/side/units, lot/tick/expiry/current session/price/margin/fee versions and bounded timestamp. No remote calls, guessed terms or source implementation. Reserves only settled cash under shared user lock, separately pays explicitly supplied fee; owner/request replay before evidence and rollback atomicity. No external API, UI, scheduler, runtime or trading activation.
+- Seven new synthetic regressions (opening/replay, missing/stale/lot/uninitialized, duplicate race/competing cash, rollback; two schema and one account deletion). Exact CI pending; no local execution claimed. Actual MySQL lifecycle, report reconciliation, durable daily marks, losses/debt/margin deficit/expiry, fees/settlement, trusted terms/data, cross-product races and final acceptance remain open.
+- NEXT verify exact new CI and fix failures. Complete durable daily marking under shared user lock, loss/credit/margin/expiry reconciliation and idempotent mark history with independently reviewed next-session evidence. Do not register futures until full lifecycle acceptance. Then secured options, funds/SIPs, listed products and basket owned APIs/UI. Preserve deployment/authorization and Quant/AI holds.
+
 ## 7 December 2026 — market-depth contract and authorization review (documentation only)
 
 - Exact expiry candidate 5548e97c2c440d2aa2c893e65b776223f21746b4 / run47826331912/job146653516152 was in progress when inspected; no new test pass claimed.

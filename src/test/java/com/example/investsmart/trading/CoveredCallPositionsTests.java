@@ -324,6 +324,11 @@ class CoveredCallPositionsTests {
         assertEquals(SecuredOptionStatus.State.OPEN,opened.state());
         assertEquals(money("25.00"),opened.outstandingCashCollateral());assertEquals(10,opened.outstandingShareCollateral());
         assertEquals(money("20.00"),opened.grossPremium());assertNull(opened.terminalDate());assertNull(opened.netOptionPnl());
+        String premiumKey="PENDING:COVERED_CALL_PREMIUM:"+p.id();
+        assertEquals(1,db.update("UPDATE settlement_journal SET amount=19 WHERE user_id=? AND event_key=?",owner.getId(),premiumKey));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=20 WHERE user_id=? AND event_key=?",owner.getId(),premiumKey));}
+        assertEquals(opened,positionStatus.inspect(owner.getEmail(),k,p.id()));
         assertEquals(404,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
         var assigned=assignments.assign(owner.getEmail(),k,p.id());
         var terminal=positionStatus.inspect(owner.getEmail(),k,p.id());
@@ -358,12 +363,22 @@ class CoveredCallPositionsTests {
         var bought=positionStatus.inspect(owner.getEmail(),k,call.id());
         assertEquals(SecuredOptionStatus.State.BOUGHT_BACK,bought.state());assertEquals(money("-25.00"),bought.netOptionPnl());
         assertEquals(money("40.00"),bought.buybackCost());assertEquals(10,bought.sharesReleased());assertNull(bought.assignmentNetPremium());
+        String closeKey="SPEND:PAYMENT:SECURED_CLOSE:"+call.id()+":FULL";
+        assertEquals(1,db.update("UPDATE settlement_journal SET amount=16 WHERE user_id=? AND event_key=?",owner.getId(),closeKey));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,call.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=17 WHERE user_id=? AND event_key=?",owner.getId(),closeKey));}
+        assertEquals(bought,positionStatus.inspect(owner.getEmail(),k,call.id()));
         source.execution="status-expiry-put-open";
         var put=puts.open(owner.getEmail(),new SecuredPutPositions.Request("status-expiry-put","NSE_FO|12345",10));expiryCalendar();
         expiries.expire(owner.getEmail(),pk,put.id());
         var expired=positionStatus.inspect(owner.getEmail(),pk,put.id());
         assertEquals(SecuredOptionStatus.State.EXPIRED_UNASSIGNED,expired.state());assertEquals(money("15.00"),expired.netOptionPnl());
         assertEquals(money("498.00"),expired.collateralReleased());assertNull(expired.buybackCost());assertNull(expired.assignmentNetPremium());
+        String expiryKey="RELEASE:SECURED_PUT:"+put.id()+":EXPIRY:FINAL";
+        assertEquals(1,db.update("UPDATE settlement_journal SET amount=497 WHERE user_id=? AND event_key=?",owner.getId(),expiryKey));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),pk,put.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=498 WHERE user_id=? AND event_key=?",owner.getId(),expiryKey));}
+        assertEquals(expired,positionStatus.inspect(owner.getEmail(),pk,put.id()));
     }
 
 }

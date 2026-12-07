@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Includes reviewed physical assignment and read-only terminal status/financial evidence projection, including durable share-link and assignment equity-order reconciliation.
+      # Includes reviewed physical assignment and read-only terminal status with exact owner-scoped cash journal reconciliation.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

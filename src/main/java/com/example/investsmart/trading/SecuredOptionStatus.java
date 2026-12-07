@@ -7,6 +7,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,51 @@ public class SecuredOptionStatus {
     private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Position unavailable.");}
     private static ResponseStatusException inconsistent(){return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Position evidence does not reconcile.");}
     private static boolean equal(BigDecimal a,BigDecimal b){return a!=null&&b!=null&&a.compareTo(b)==0;}
+    // Expressions are assembled exclusively from closed source constants, never caller input.
+    // Zero amounts produce no journal row in SettlementAccounting; require absence as well as presence.
+    private static String journal(String key,String action,String amount,String referenceKind,String reference){
+        String refs=referenceKind==null?"j.reference_kind IS NULL AND j.reference_id IS NULL":
+            "j.reference_kind='"+referenceKind+"' AND j.reference_id="+reference;
+        return """
+            (SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=o.user_id AND j.event_key=%s)
+              = CASE WHEN COALESCE(%s,0)>0 THEN 1 ELSE 0 END
+            AND (SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=o.user_id AND j.event_key=%s
+              AND j.action='%s' AND j.amount=%s AND %s)
+              = CASE WHEN COALESCE(%s,0)>0 THEN 1 ELSE 0 END
+            """.formatted(key,amount,key,action,amount,refs,amount);
+    }
+    private static String key(String prefix,String suffix){
+        return "CONCAT('"+prefix+"',o.id,'"+suffix+"')";
+    }
+    private static void payment(List<String> checks,String prefix,String amount){
+        String reference=key(prefix,"");
+        checks.add(journal(key("RESERVE:PAYMENT:"+prefix,""),"RESERVE",amount,"PAYMENT",reference));
+        checks.add(journal(key("SPEND:PAYMENT:"+prefix,":FULL"),"SPEND",amount,"PAYMENT",reference));
+    }
+    private static String cashJournal(Kind kind){
+        String k=kind.name();
+        var checks=new ArrayList<String>();
+        checks.add(journal(key("RESERVE:"+k+":",""),"RESERVE","o.collateral_cash",k,"o.id"));
+        payment(checks,k+"_OPEN:","o.opening_fee");
+        checks.add(journal(key("PENDING:"+k+"_PREMIUM:",""),"PENDING_CREDIT","o.premium_price*o.units",null,null));
+        // Original restricted premium obligation remains evidence even after normal settlement.
+        checks.add("""
+            (SELECT COUNT(*) FROM settlement_obligations p WHERE p.user_id=o.user_id
+              AND p.source_key=%s AND p.obligation_kind='CASH_CREDIT' AND p.credit_policy='RESTRICTED'
+              AND p.amount=o.premium_price*o.units AND p.trade_date=o.opened_date
+              AND p.exchange_code=SUBSTRING(o.contract_key,1,3) AND p.segment_code='FNO')=1
+            """.formatted(key(k+"_PREMIUM:","")));
+        String[][] terminals={{"c","CLOSE:BUYBACK","CLOSE:FINAL","SECURED_CLOSE:"},
+            {"e","EXPIRY:FEE","EXPIRY:FINAL","SECURED_EXPIRY:"},
+            {"a","ASSIGNMENT:PAY","ASSIGNMENT:FINAL","SECURED_ASSIGN:"}};
+        for(var t:terminals){
+            checks.add(journal(key("SPEND:"+k+":",":"+t[1]),"SPEND",t[0]+".cash_spent",k,"o.id"));
+            checks.add(journal(key("RELEASE:"+k+":",":"+t[2]),"RELEASE",t[0]+".cash_released",k,"o.id"));
+            payment(checks,t[3],t[0]+".additional_paid");
+        }
+        checks.add(journal(key("CREDIT:SECURED_ASSIGN_RECEIPT:",""),"SETTLED_CREDIT","a.cash_received",null,null));
+        return "CASE WHEN ("+String.join(" AND ",checks)+") THEN 1 ELSE 0 END";
+    }
     @Transactional(readOnly=true)
     public View inspect(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null||id.isBlank())throw missing();
@@ -64,7 +111,7 @@ public class SecuredOptionStatus {
               COALESCE(c.shares_released,e.shares_released,0) AS shares_released,
               a.notional AS assignment_notional,a.cash_received AS assignment_received,a.net_premium,
               COALESCE(a.shares_delivered,0) AS shares_delivered,COALESCE(a.shares_received,0) AS shares_received,
-              a.equity_order_id,
+              a.equity_order_id, %s AS cash_journal_matches,
               (SELECT COUNT(*) FROM orders q JOIN stocks d ON d.id=q.stock_id
                 WHERE q.id=a.equity_order_id AND q.user_id=o.user_id AND q.stock_id=a.stock_id
                   AND d.instrument_key=o.deliverable_key AND q.quantity=o.units
@@ -78,14 +125,14 @@ public class SecuredOptionStatus {
             LEFT JOIN paper_secured_option_expiries e ON e.position_id=o.id AND e.user_id=o.user_id
             LEFT JOIN paper_secured_option_assignments a ON a.position_id=o.id AND a.user_id=o.user_id
             WHERE o.user_id=? AND o.id=?
-            """.formatted(share,linkedShares,opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
+            """.formatted(share,linkedShares,cashJournal(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
         if(rows.size()!=1)throw missing();return rows.getFirst();
     }
     private static View map(ResultSet rs,Kind kind)throws SQLException{
         boolean call=kind==Kind.COVERED_CALL;
         boolean closed=rs.getString("close_id")!=null,expired=rs.getString("expiry_id")!=null,assigned=rs.getString("assign_id")!=null;
         int terminals=(closed?1:0)+(expired?1:0)+(assigned?1:0);
-        if(terminals>1)throw inconsistent();
+        if(terminals>1||rs.getInt("cash_journal_matches")!=1)throw inconsistent();
         State state=closed?State.BOUGHT_BACK:expired?State.EXPIRED_UNASSIGNED:assigned?State.ASSIGNED:State.OPEN;
         int units=rs.getInt("units");
         // Reservation rows persist after terminal outcomes; validate the exact original link in all states.

@@ -1,0 +1,77 @@
+package com.example.investsmart.investment;
+
+import com.example.investsmart.entity.User;
+import com.example.investsmart.repository.UserRepository;
+import com.example.investsmart.settlement.*;
+import java.math.*;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:listed-executions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+@ActiveProfiles("test") @Import(ListedExecutionsTests.Config.class)
+class ListedExecutionsTests {
+    static final LocalDate TRADE=LocalDate.of(2026,12,7),SETTLED=TRADE.plusDays(2);
+    static final Instant NOW=Instant.parse("2026-12-09T05:00:00Z");
+    static final String ETF="NSE_EQ|INE000000001",BOND="NSE_EQ|INE000000002";
+    static BigDecimal n(String s){return new BigDecimal(s);}
+    static class Source implements ListedExecutions.Source{
+        volatile ListedExecutions.Review review;
+        public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(review);}
+    }
+    @TestConfiguration static class Config{
+        @Bean Source listedSource(){return new Source();}
+        @Bean @Primary Clock listedClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
+        @Bean ListedExecutions listed(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){return new ListedExecutions(users,db,a,s,c,source);}
+    }
+    @Autowired ListedExecutions listed;@Autowired Source source;@Autowired UserRepository users;@Autowired JdbcTemplate db;
+    @Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;
+    User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(n("1000.00"));u=users.saveAndFlush(u);
+        long id=u.getId();new TransactionTemplate(transactions).executeWithoutResult(t->accounting.prepare(users.findByIdForUpdate(id).orElseThrow()));return u;}
+    ListedExecutions.Request req(String id,boolean bond,ListedExecutions.Side side,int units){
+        return new ListedExecutions.Request(id,bond?ListedInvestmentPreview.Product.BOND:ListedInvestmentPreview.Product.ETF,bond?BOND:ETF,side,units);
+    }
+    void review(User u,ListedExecutions.Request r,String execution,String price,String fees,boolean posted){
+        boolean bond=r.product()==ListedInvestmentPreview.Product.BOND;
+        var e=new ListedInvestmentPreview.Evidence(r.product(),r.key(),r.key().substring(7),true,bond?2:1,100,
+            bond?ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT:ListedInvestmentPreview.Basis.INR_PER_UNIT,n(price),TRADE,SETTLED,bond?TRADE.plusYears(2):null);
+        source.review=new ListedExecutions.Review(u.getId(),r,execution,e,n(fees),"terms","execution","calendar",NOW.minusSeconds(172800),NOW,posted);
+    }
+    void cash(User u,String amount){assertEquals(n(amount),settlement.summary(u.getId()).settled());}
+    int rejected(Runnable action){return assertThrows(ResponseStatusException.class,action::run).getStatusCode().value();}
+    @Test void etfBuySellReplayAndOwnership(){
+        var u=user();var foreign=user();var buy=req("listed-etf-buy-001",false,ListedExecutions.Side.BUY,4);review(u,buy,"etf-buy","100.00","2.00",true);
+        var p=listed.apply(u.getEmail(),buy);cash(u,"598.00");assertEquals(4,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));
+        assertEquals(404,rejected(()->listed.inspect(foreign.getEmail(),p.id())));
+        source.review=null;assertEquals(p,listed.apply(u.getEmail(),buy));cash(u,"598.00");
+        var wrong=req(buy.requestId(),false,ListedExecutions.Side.BUY,3);assertEquals(409,rejected(()->listed.apply(u.getEmail(),wrong)));
+        var sell=req("listed-etf-sell-01",false,ListedExecutions.Side.SELL,2);review(u,sell,"etf-sell","110.00","1.00",true);
+        assertEquals(n("219.00"),listed.apply(u.getEmail(),sell).cash());cash(u,"817.00");assertEquals(2,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));
+        var excess=req("listed-etf-sell-02",false,ListedExecutions.Side.SELL,3);review(u,excess,"etf-excess","110.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),excess)));cash(u,"817.00");cash(foreign,"1000.00");
+    }
+    @Test void bondDirtyPriceLotAndSettledEvidenceFailClosed(){
+        var u=user();var r=req("listed-bond-buy-01",true,ListedExecutions.Side.BUY,2);source.review=null;
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),r)));review(u,r,"bond-buy","200.00","1.00",false);
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),r)));
+        var odd=req("listed-bond-buy-02",true,ListedExecutions.Side.BUY,3);review(u,odd,"odd-lot","200.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),odd)));
+        review(u,r,"bond-buy","200.00","1.00",true);var p=listed.apply(u.getEmail(),r);assertEquals(n("401.00"),p.cash());cash(u,"599.00");
+        var expensive=req("listed-bond-buy-03",true,ListedExecutions.Side.BUY,4);review(u,expensive,"expensive","200.00","1.00",true);
+        assertEquals(400,rejected(()->listed.apply(u.getEmail(),expensive)));
+        var sale=req("listed-bond-sell-01",true,ListedExecutions.Side.SELL,2);review(u,sale,"bond-sale","205.00","1.00",true);
+        new TransactionTemplate(transactions).executeWithoutResult(t->{listed.apply(u.getEmail(),sale);t.setRollbackOnly();});
+        cash(u,"599.00");assertEquals(2,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
+        assertEquals(n("409.00"),listed.apply(u.getEmail(),sale).cash());cash(u,"1008.00");assertEquals(0,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
+    }
+}

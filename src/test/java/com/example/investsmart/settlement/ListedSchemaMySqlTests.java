@@ -1,0 +1,54 @@
+package com.example.investsmart.settlement;
+
+import com.example.investsmart.deployment.MigrationLedger;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.core.io.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.dao.DataAccessException;
+import static org.junit.jupiter.api.Assertions.*;
+
+@EnabledIfEnvironmentVariable(named="V3_LISTED_MYSQL",matches="true")
+@ResourceLock("investsmart-journal-synthetic-lifecycle")
+class ListedSchemaMySqlTests {
+    static final String FILE="20261208_paper_listed_executions.sql";
+    @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
+    @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
+    void apply(DataSource source)throws Exception{
+        try(var c=source.getConnection()){MigrationLedger.run(c,new String[]{"--apply",FILE,"--backup-confirmed","--writes-stopped"});}
+    }
+    void verify(JdbcTemplate db){
+        String insert="INSERT INTO paper_listed_executions VALUES(?,?,?,?,'ETF','NSE_EQ|INE000000001','INE000000001','BUY',4,1,100,'INR_PER_UNIT',100,400,2,402,'2026-12-07','2026-12-09',NULL,'terms','execution','calendar','2026-12-07 05:00:00','2026-12-09 05:00:00','2026-12-09 05:00:00')";
+        db.update(insert,"a",1,"same","posted");db.update(insert,"b",2,"same","posted");
+        assertThrows(DataAccessException.class,()->db.update(insert,"c",1,"same","other"));
+        assertThrows(DataAccessException.class,()->db.update(insert,"c",1,"other","posted"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_executions SET cash=401 WHERE id='a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_executions SET lot_size=3 WHERE id='a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_executions SET product='BOND' WHERE id='a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_executions SET settlement_date=trade_date WHERE id='a'"));
+        assertEquals(4,db.queryForObject("SELECT units FROM paper_listed_executions WHERE user_id=1",Integer.class));
+    }
+    @Test @Timeout(180) void managedUpgradePreservesExistingFinancialRows()throws Exception{
+        var source=SettlementJournalMySqlTests.readySource();
+        try(var f=new JournalReportFixture(source,true)){
+            ReportingIndexTestSupport.seed(f);var legacy=ReportingIndexTestSupport.rows(f.db);var reports=ReportingIndexTestSupport.reports(f);
+            apply(source);verify(f.db);var rows=f.db.queryForList("SELECT * FROM paper_listed_executions ORDER BY id");
+            apply(source);assertEquals(rows,f.db.queryForList("SELECT * FROM paper_listed_executions ORDER BY id"));
+            assertEquals(legacy,ReportingIndexTestSupport.rows(f.db));assertEquals(reports,ReportingIndexTestSupport.reports(f));
+            assertEquals("APPLIED",f.db.queryForObject("SELECT state FROM investsmart_migrations WHERE version_name=?",String.class,FILE));
+        }
+    }
+    @Test @Timeout(120) void freshSchema()throws Exception{
+        var source=SettlementJournalMySqlTests.readySource();
+        new ResourceDatabasePopulator(new FileSystemResource("deploy/mysql-init/001-app-schema.sql"),new FileSystemResource("deploy/mysql-init/002-security-schema.sql")).execute(source);
+        verify(new JdbcTemplate(source));
+    }
+    @Test @Timeout(120) void runtimeSchema()throws Exception{
+        var source=SettlementJournalMySqlTests.readySource();
+        new ResourceDatabasePopulator(new FileSystemResource("deploy/mysql-init/001-app-schema.sql"),new ClassPathResource("db/security-schema.sql")).execute(source);
+        verify(new JdbcTemplate(source));
+    }
+}

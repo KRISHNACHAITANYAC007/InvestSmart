@@ -234,6 +234,9 @@ class SecuredOptionAssignmentServiceMySqlTests {
         finally{assertEquals(1,db.update("UPDATE orders SET order_type='BUY' WHERE id=? AND user_id=?",pa.equityOrderId(),uid));}
         assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
         String disposalKey="ASSIGNED_LOTS:"+call.id(),deliverySource="SECURED_ASSIGN_DELIVERY:"+put.id();
+        assertEquals("1234567890123456789",db.queryForObject("SELECT CONCAT('',CAST(1234567890123456789 AS SIGNED))",String.class));
+        assertEquals(Long.toString(stock.getId()),db.queryForObject("SELECT reference_id FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,disposalKey));
+        assertEquals(Long.toString(stock.getId()),db.queryForObject("SELECT reference_id FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,"DELIVER:"+deliverySource));
         for(String event:List.of(disposalKey,"DELIVER:"+deliverySource,paymentKey)){
             String originalFingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,event);
             assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),uid,event));

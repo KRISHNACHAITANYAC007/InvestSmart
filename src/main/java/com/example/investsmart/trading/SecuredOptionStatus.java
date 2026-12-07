@@ -131,7 +131,9 @@ public class SecuredOptionStatus {
         String dispose=key("ASSIGNED_LOTS:","");
         String delivery=key("DELIVER:SECURED_ASSIGN_DELIVERY:","");
         String source=key("SECURED_ASSIGN_DELIVERY:","");
-        String stock="CAST(a.stock_id AS CHAR)";
+        // Unspecified CHAR width is dialect-dependent (H2 can truncate multi-digit ids).
+        // Compare the writer's entire decimal reference, not a numeric coercion of journal text.
+        String stock="CONCAT('',a.stock_id)";
         // Use historical acquisition/disposal events; subsequent sales may change remaining units.
         var checks=new ArrayList<String>();
         checks.add(journal(dispose,"DISPOSE",call?"a.shares_delivered":"0","STOCK",stock));

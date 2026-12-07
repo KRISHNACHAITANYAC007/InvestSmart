@@ -32,15 +32,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Verify corrected futures deletion/replay tests and reviewed fund purchase/redemption arithmetic.
+      # Verify durable reviewed fund executions and schema parity with all prior regressions.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.
-      - name: Run isolated MySQL basket, price alert, futures, secured options and share collateral migration and recovery checks
+      - name: Run isolated MySQL basket, price alert, futures, funds, secured options and share collateral migration and recovery checks
         env:
           V3_BASKET_MYSQL: 'true'
           V3_ALERT_MYSQL: 'true'
           V3_FUTURES_MYSQL: 'true'
+          V3_FUND_MYSQL: 'true'
           V3_SECURED_PUT_MYSQL: 'true'
           V3_SHARE_COLLATERAL_MYSQL: 'true'
           V3_COVERED_CALL_MYSQL: 'true'
@@ -49,7 +50,7 @@ jobs:
           V3_SECURED_ASSIGN_MYSQL: 'true'
         run: |
           docker pull mysql:8.4
-          mvn -B -ntp -Dspring.profiles.active=test -Dtest=BasketSchemaMySqlTests,BasketServiceMySqlTests,PriceAlertSchemaMySqlTests,PriceAlertServiceMySqlTests,FuturesSchemaMySqlTests,FuturesServiceMySqlTests,SecuredPutSchemaMySqlTests,SecuredPutServiceMySqlTests,ShareCollateralSchemaMySqlTests,ShareCollateralServiceMySqlTests,CoveredCallSchemaMySqlTests,CoveredCallServiceMySqlTests,SecuredOptionClosureSchemaMySqlTests,SecuredOptionClosureServiceMySqlTests,SecuredOptionExpirySchemaMySqlTests,SecuredOptionExpiryServiceMySqlTests,SecuredOptionAssignmentSchemaMySqlTests,SecuredOptionAssignmentServiceMySqlTests test
+          mvn -B -ntp -Dspring.profiles.active=test -Dtest=BasketSchemaMySqlTests,BasketServiceMySqlTests,PriceAlertSchemaMySqlTests,PriceAlertServiceMySqlTests,FuturesSchemaMySqlTests,FuturesServiceMySqlTests,FundSchemaMySqlTests,SecuredPutSchemaMySqlTests,SecuredPutServiceMySqlTests,ShareCollateralSchemaMySqlTests,ShareCollateralServiceMySqlTests,CoveredCallSchemaMySqlTests,CoveredCallServiceMySqlTests,SecuredOptionClosureSchemaMySqlTests,SecuredOptionClosureServiceMySqlTests,SecuredOptionExpirySchemaMySqlTests,SecuredOptionExpiryServiceMySqlTests,SecuredOptionAssignmentSchemaMySqlTests,SecuredOptionAssignmentServiceMySqlTests test
       - name: Run standalone core contract regressions
         shell: bash
         run: |

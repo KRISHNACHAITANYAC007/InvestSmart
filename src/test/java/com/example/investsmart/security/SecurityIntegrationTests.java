@@ -225,13 +225,18 @@ class SecurityIntegrationTests {
         String insert="INSERT INTO paper_futures_positions VALUES(?,?,?,'NSE_FO|12345','LONG',10,5,DATE '2026-12-17',DATE '2026-12-07',DATE '2026-12-07',100,100,0.05,600,600,2,'contract','session','margin',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00','OPEN')";
         try{
             db.update(insert,owned,target.getId(),owned);db.update(insert,unrelated,admin.getId(),unrelated);
+            String closure="INSERT INTO paper_futures_closures VALUES(?,?,DATE '2026-12-07',100,110,100,600,0,0,600,3,'calendar','execution',TIMESTAMP '2026-12-07 05:45:00',TIMESTAMP '2026-12-07 05:46:00',TIMESTAMP '2026-12-07 05:47:00')";
+            db.update(closure,owned,target.getId());db.update(closure,unrelated,admin.getId());
             db.update("UPDATE auth_sessions SET reauth_at=? WHERE user_id=?",Timestamp.from(Instant.now()),admin.getId());
             mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
                 .content(body(Map.of("confirmation","wrong@example.invalid")))).andExpect(status().isBadRequest());
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,target.getId()));
             mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
                 .content(body(Map.of("confirmation",target.getEmail())))).andExpect(status().isOk());
             assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE position_id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
         }finally{db.update("DELETE FROM paper_futures_positions WHERE id IN (?,?)",owned,unrelated);}
     }

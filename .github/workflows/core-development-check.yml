@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Includes unregistered futures opening, reviewed mark lifecycle, shared margin, owned report reconciliation and full-position early closure.
+      # Includes unregistered futures opening, reviewed mark lifecycle, shared margin, owned report reconciliation full-position early closure and bounded futures recovery.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated basket and price alert migration/restart/restore contracts.

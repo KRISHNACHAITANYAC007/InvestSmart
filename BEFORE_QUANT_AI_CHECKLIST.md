@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): 41ab89e1 fully verified CI47831472442 (875 backend passes/43 skips, isolated MySQL12/12, frontend101/101, standalone/lint/build). Selected futures report passed; durable full-position early closure candidate awaiting exact CI. Remaining risk, guarded lifecycle, authorized data, UI and other core products remain open.
+Current checkpoint (7 December 2026): cc465b35 fully verified CI47832779225 (877 backend passes/43 skips, MySQL12/12, frontend101/101). Early closure verified in synthetic/isolated MySQL; risk/recovery candidate awaiting CI.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -83,10 +83,12 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Futures practice — active
 
+- [~] Added unregistered bounded reviewed-date recovery, short closure/debt/rollback, next-mark deficit recovery, actual MySQL mark-versus-close race and account deletion closure checks; exact CI pending. Source arbitration, trusted-data and runtime/UI acceptance remain open.
+
 - [x] Exact daily mark candidate CI47828543214 verified six futures service and two schema synthetic tests; no actual futures MySQL acceptance yet.
 - [x] Actual isolated futures MySQL schema3/service1 passed CI47830096297; migration/replay, cross-product basket competition, duplicate marks, debt and open/settled restart/restore verified in disposable database.
 - [x] Owned selected futures variation/fee and margin report reconciliation, H2 corruption/ownership and actual MySQL restore assertions passed CI47831472442.
-- [~] Durable full-position early closure with explicit reviewed execution, terminal child, shared funds, report reconciliation and guarded marks/replay added; synthetic and actual MySQL regression candidate awaits exact CI. Remaining risk/closure coverage and guarded lifecycle stay open.
+- [x] Full-position early closure, guarded marks/replay, selected report, isolated MySQL migration and concurrent/restore regressions passed CI47832779225.
 
 - [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
 

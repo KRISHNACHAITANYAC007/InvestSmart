@@ -1,5 +1,7 @@
 # InvestSmart — simple project overview
 
+**Current futures checkpoint (7 December):** Early closure CI47832779225 passed in synthetic and isolated MySQL scope. Bounded recovery and remaining short/debt, rollback, race and deletion regression candidate awaits CI; no new feature enabled.
+
 **Current futures checkpoint (7 December):** selected position variation/fee and report passed CI47831472442 (875 backend passes, 12 isolated MySQL, 101 frontend). Full-position early closure candidate awaiting exact CI; remaining risk and authorized-data gates stay open. No new feature enabled.
 
 **Current futures checkpoint (7 December):** actual isolated futures MySQL4/4 passed CI47830096297, along with basket/alert8/8, 874 backend and 101 frontend passes. Selected variation/fee report candidate awaits CI; early closure and risk remain open. No new feature enabled.

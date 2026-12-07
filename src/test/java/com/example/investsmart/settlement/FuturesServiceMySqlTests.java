@@ -172,5 +172,16 @@ class FuturesServiceMySqlTests {
         byte[] closedDump=backup();var closedRows=snapshot(cid);source.closure=null;
         restore(closedDump);assertEquals(closedRows,snapshot(cid));assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
         assertEquals(closes.getFirst(),futuresClosure.close(closing.getEmail(),cp.id()));
+        // Both candidates deliberately conflict on the opening session; exactly one financial transition may commit.
+        // Production evidence arbitration remains a separate source contract gate.
+        source.now=NOW;var racing=user();initialize(racing);long rid=racing.getId();
+        var rp=positions.open(racing.getEmail(),req("futures-mysql-race01"));
+        closureEvidence(version,rp.id(),DATE,"120.00","3.00",10);
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        var outcomes=race(()->attempt(()->marking.apply(rid,rp.id(),DATE)),()->attempt(()->futuresClosure.close(racing.getEmail(),rp.id())));
+        assertEquals(List.of(200,503),outcomes.stream().sorted().toList());
+        assertEquals(1,count("paper_futures_marks",rid)+count("paper_futures_closures",rid));
+        if(outcomes.getFirst()==200){cash(rid,"498.00","600.00");assertEquals(money("98.00"),futuresReport.read(racing.getEmail(),rp.id()).postedVariationLessFees());}
+        else{cash(rid,"1195.00","0.00");assertEquals(money("195.00"),futuresReport.read(racing.getEmail(),rp.id()).postedVariationLessFees());}
     }
 }

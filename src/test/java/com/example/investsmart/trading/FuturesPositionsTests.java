@@ -187,6 +187,38 @@ class FuturesPositionsTests {
         source.mark=null;assertEquals(mark,marking.apply(owner.getId(),p.id(),DATE));
         assertEquals("CLOSED",positions.inspect(owner.getEmail(),p.id()).status());
     }
+    @Test void shortClosureDebtAndInsertFailureAreAtomic(){
+        String version=reviewed();var request=new FuturesPositions.Request("futures-short-close1","NSE_FO|12345",FuturesMarkPolicy.Side.SHORT,10);
+        var p=positions.open(owner.getEmail(),request);var before=futuresReport.read(owner.getEmail(),p.id());
+        closureEvidence(version,p.id(),DATE,"220.00","3.00",10);
+        var e=source.closure;
+        source.closure=new FuturesEarlyClosure.Evidence(e.positionId(),e.contractKey(),e.contractVersion(),FuturesMarkPolicy.Side.LONG,e.units(),e.date(),e.price(),e.fee(),e.calendarVersion(),e.executionVersion(),e.cashSettlementPosted(),e.sessionOpen(),e.sessionClose(),e.executedAt(),e.publishedAt());
+        db.execute("ALTER TABLE paper_futures_closures ADD CONSTRAINT synthetic_close_failure CHECK(close_price<>220)");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->futuresClosure.close(owner.getEmail(),p.id()));}
+        finally{db.execute("ALTER TABLE paper_futures_closures DROP CONSTRAINT synthetic_close_failure");}
+        assertEquals(before,futuresReport.read(owner.getEmail(),p.id()));assertEquals(p,positions.inspect(owner.getEmail(),p.id()));
+        assertEquals(money("398.00"),settlement.summary(owner.getId()).settled());assertEquals(money("600.00"),settlement.summary(owner.getId()).reserved());
+        var result=futuresClosure.close(owner.getEmail(),p.id());assertEquals(money("-1200.00"),result.variation());assertEquals(money("0.00"),result.releasedMargin());
+        var report=futuresReport.read(owner.getEmail(),p.id());assertEquals(money("600.00"),report.closure().uncoveredLoss());
+        assertEquals(money("-1205.00"),report.postedVariationLessFees());assertEquals(money("-205.00"),settlement.summary(owner.getId()).settled());
+        assertEquals(money("0.00"),settlement.summary(owner.getId()).purchasable());
+        source.now=NOW;assertThrows(ResponseStatusException.class,()->positions.open(owner.getEmail(),req("futures-debt-new01",10)));
+    }
+    @Test void boundedRecoveryWaitsForEvidenceAndReplenishesDeficitOnNextReviewedMark(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-worker-0001",10));
+        var worker=new FuturesMarkWorker(db,marking,new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId z){return Clock.fixed(source.now,z);}public Instant instant(){return source.now;}});
+        assertThrows(IllegalArgumentException.class,()->worker.run(0,null));
+        assertEquals(1,worker.run(100,null).waiting());
+        markEvidence(version,DATE,"40.00","600.00","0.00",false);
+        assertEquals(1,worker.run(100,null).marked());assertEquals("MARGIN_DEFICIT",positions.inspect(owner.getEmail(),p.id()).status());
+        assertEquals(1,worker.run(100,null).waiting());
+        markEvidence(version,DATE.plusDays(2),"70.00","600.00","0.00",false);
+        assertEquals(1,worker.run(100,null).marked());assertEquals("OPEN",positions.inspect(owner.getEmail(),p.id()).status());
+        assertEquals(money("600.00"),settlement.summary(owner.getId()).reserved());assertEquals(money("98.00"),settlement.summary(owner.getId()).settled());
+        markEvidence(version,DATE.plusDays(10),"70.00","0.00","0.00",true);
+        assertEquals(1,worker.run(100,null).marked());assertEquals("SETTLED",positions.inspect(owner.getEmail(),p.id()).status());
+        assertEquals(0,worker.run(100,null).selected());assertEquals(money("698.00"),settlement.summary(owner.getId()).settled());
+    }
     @Test void insertFailureRollsBackMarginAndFee(){
         db.execute("ALTER TABLE paper_futures_positions ADD CONSTRAINT synthetic_futures_failure CHECK(units<>10)");
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->positions.open(owner.getEmail(),req("futures-request-0006",10)));}

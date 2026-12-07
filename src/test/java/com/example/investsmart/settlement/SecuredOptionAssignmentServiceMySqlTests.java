@@ -204,6 +204,14 @@ class SecuredOptionAssignmentServiceMySqlTests {
         try{assertEquals(503,attempt(()->positionStatus.inspect(email,pk,put.id())));}
         finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=2 WHERE user_id=? AND event_key=?",uid,paymentKey));}
         assertEquals(cv,positionStatus.inspect(email,k,call.id()));assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
+        String callRelease="RELEASE:COVERED_CALL:"+call.id()+":ASSIGNMENT:FINAL";
+        assertEquals(1,db.update("UPDATE settlement_allocation_events SET amount=22 WHERE user_id=? AND event_key=?",uid,callRelease));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));}
+        finally{assertEquals(1,db.update("UPDATE settlement_allocation_events SET amount=23 WHERE user_id=? AND event_key=?",uid,callRelease));}
+        assertEquals(1,db.update("UPDATE settlement_allocation_events SET action='RELEASE' WHERE user_id=? AND event_key=?",uid,paymentKey));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,pk,put.id())));}
+        finally{assertEquals(1,db.update("UPDATE settlement_allocation_events SET action='SPEND' WHERE user_id=? AND event_key=?",uid,paymentKey));}
+        assertEquals(cv,positionStatus.inspect(email,k,call.id()));assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
         assertEquals(1,db.update("UPDATE paper_share_collateral SET units=9 WHERE user_id=? AND reference_id=?",uid,call.id()));
         try{assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));}
         finally{assertEquals(1,db.update("UPDATE paper_share_collateral SET units=10 WHERE user_id=? AND reference_id=?",uid,call.id()));}

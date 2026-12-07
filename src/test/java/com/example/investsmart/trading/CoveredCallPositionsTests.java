@@ -329,6 +329,10 @@ class CoveredCallPositionsTests {
         try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
         finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=20 WHERE user_id=? AND event_key=?",owner.getId(),premiumKey));}
         assertEquals(opened,positionStatus.inspect(owner.getEmail(),k,p.id()));
+        assertEquals(1,db.update("UPDATE settlement_allocations SET source_key='WRONG_SOURCE' WHERE user_id=? AND reference_kind='COVERED_CALL' AND reference_id=?",owner.getId(),p.id()));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE settlement_allocations SET source_key='SETTLED' WHERE user_id=? AND reference_kind='COVERED_CALL' AND reference_id=?",owner.getId(),p.id()));}
+        assertEquals(opened,positionStatus.inspect(owner.getEmail(),k,p.id()));
         assertEquals(404,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
         var assigned=assignments.assign(owner.getEmail(),k,p.id());
         var terminal=positionStatus.inspect(owner.getEmail(),k,p.id());
@@ -378,6 +382,14 @@ class CoveredCallPositionsTests {
         assertEquals(1,db.update("UPDATE settlement_journal SET amount=497 WHERE user_id=? AND event_key=?",owner.getId(),expiryKey));
         try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),pk,put.id())).getStatusCode().value());}
         finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=498 WHERE user_id=? AND event_key=?",owner.getId(),expiryKey));}
+        assertEquals(expired,positionStatus.inspect(owner.getEmail(),pk,put.id()));
+        assertEquals(1,db.update("UPDATE settlement_allocation_events SET amount=497 WHERE user_id=? AND event_key=?",owner.getId(),expiryKey));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),pk,put.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE settlement_allocation_events SET amount=498 WHERE user_id=? AND event_key=?",owner.getId(),expiryKey));}
+        String allocationId=db.queryForObject("SELECT id FROM settlement_allocations WHERE user_id=? AND reference_kind='SECURED_PUT' AND reference_id=?",String.class,owner.getId(),put.id());
+        db.update("INSERT INTO settlement_allocation_events(user_id,event_key,allocation_id,action,amount) VALUES(?,?,?,?,?)",owner.getId(),"unexpected-option-event",allocationId,"RELEASE",money("1.00"));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),pk,put.id())).getStatusCode().value());}
+        finally{db.update("DELETE FROM settlement_allocation_events WHERE user_id=? AND event_key=?",owner.getId(),"unexpected-option-event");}
         assertEquals(expired,positionStatus.inspect(owner.getEmail(),pk,put.id()));
     }
 

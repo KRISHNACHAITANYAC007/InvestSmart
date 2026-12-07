@@ -79,6 +79,52 @@ public class SecuredOptionStatus {
         checks.add(journal(key("CREDIT:SECURED_ASSIGN_RECEIPT:",""),"SETTLED_CREDIT","a.cash_received",null,null));
         return "CASE WHEN ("+String.join(" AND ",checks)+") THEN 1 ELSE 0 END";
     }
+    private record AllocationEvent(String key,String action,String amount){}
+    // All secured-option reservations and fee payments use settled-only funding.
+    // Validate both the exact allocation and all attached events, not just aggregate cash.
+    private static String allocation(String kind,String reference,String original,String remaining,List<AllocationEvent> events){
+        String scope="f.user_id=o.user_id AND f.reference_kind='"+kind+"' AND f.reference_id="+reference;
+        String expected="CASE WHEN COALESCE("+original+",0)>0 THEN 1 ELSE 0 END";
+        var checks=new ArrayList<String>();
+        checks.add("(SELECT COUNT(*) FROM settlement_allocations f WHERE "+scope+")="+expected);
+        checks.add("(SELECT COUNT(*) FROM settlement_allocations f WHERE "+scope+
+            " AND f.source_key='SETTLED' AND f.amount="+original+" AND f.remaining_amount="+remaining+
+            " AND f.status=CASE WHEN "+remaining+">0 THEN 'RESERVED' ELSE 'CLOSED' END)="+expected);
+        var expectedEvents=new ArrayList<String>();
+        for(var event:events){
+            String present="CASE WHEN COALESCE("+event.amount()+",0)>0 THEN 1 ELSE 0 END";
+            expectedEvents.add(present);
+            checks.add("(SELECT COUNT(*) FROM settlement_allocation_events v WHERE v.user_id=o.user_id AND v.event_key="+event.key()+")="+present);
+            checks.add("(SELECT COUNT(*) FROM settlement_allocation_events v JOIN settlement_allocations f ON f.id=v.allocation_id AND f.user_id=v.user_id WHERE "+
+                scope+" AND v.event_key="+event.key()+" AND v.action='"+event.action()+"' AND v.amount="+event.amount()+")="+present);
+        }
+        checks.add("(SELECT COUNT(*) FROM settlement_allocation_events v JOIN settlement_allocations f ON f.id=v.allocation_id WHERE "+
+            scope+")=("+String.join("+",expectedEvents)+")");
+        return "("+String.join(" AND ",checks)+")";
+    }
+    private static String paymentAllocation(String prefix,String amount){
+        return allocation("PAYMENT",key(prefix,""),amount,"0",List.of(
+            new AllocationEvent(key("RESERVE:PAYMENT:"+prefix,""),"RESERVE",amount),
+            new AllocationEvent(key("SPEND:PAYMENT:"+prefix,":FULL"),"SPEND",amount)));
+    }
+    private static String cashAllocations(Kind kind){
+        String k=kind.name();
+        var checks=new ArrayList<String>();
+        var events=new ArrayList<AllocationEvent>();
+        events.add(new AllocationEvent(key("RESERVE:"+k+":",""),"RESERVE","o.collateral_cash"));
+        checks.add(paymentAllocation(k+"_OPEN:","o.opening_fee"));
+        String[][] terminals={{"c","CLOSE:BUYBACK","CLOSE:FINAL","SECURED_CLOSE:"},
+            {"e","EXPIRY:FEE","EXPIRY:FINAL","SECURED_EXPIRY:"},
+            {"a","ASSIGNMENT:PAY","ASSIGNMENT:FINAL","SECURED_ASSIGN:"}};
+        for(var t:terminals){
+            events.add(new AllocationEvent(key("SPEND:"+k+":",":"+t[1]),"SPEND",t[0]+".cash_spent"));
+            events.add(new AllocationEvent(key("RELEASE:"+k+":",":"+t[2]),"RELEASE",t[0]+".cash_released"));
+            checks.add(paymentAllocation(t[3],t[0]+".additional_paid"));
+        }
+        checks.add(allocation(k,"o.id","o.collateral_cash",
+            "CASE WHEN c.position_id IS NULL AND e.position_id IS NULL AND a.position_id IS NULL THEN o.collateral_cash ELSE 0 END",events));
+        return "CASE WHEN ("+String.join(" AND ",checks)+") THEN 1 ELSE 0 END";
+    }
     @Transactional(readOnly=true)
     public View inspect(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null||id.isBlank())throw missing();
@@ -111,7 +157,7 @@ public class SecuredOptionStatus {
               COALESCE(c.shares_released,e.shares_released,0) AS shares_released,
               a.notional AS assignment_notional,a.cash_received AS assignment_received,a.net_premium,
               COALESCE(a.shares_delivered,0) AS shares_delivered,COALESCE(a.shares_received,0) AS shares_received,
-              a.equity_order_id, %s AS cash_journal_matches,
+              a.equity_order_id, %s AS cash_journal_matches, %s AS cash_allocations_match,
               (SELECT COUNT(*) FROM orders q JOIN stocks d ON d.id=q.stock_id
                 WHERE q.id=a.equity_order_id AND q.user_id=o.user_id AND q.stock_id=a.stock_id
                   AND d.instrument_key=o.deliverable_key AND q.quantity=o.units
@@ -125,14 +171,14 @@ public class SecuredOptionStatus {
             LEFT JOIN paper_secured_option_expiries e ON e.position_id=o.id AND e.user_id=o.user_id
             LEFT JOIN paper_secured_option_assignments a ON a.position_id=o.id AND a.user_id=o.user_id
             WHERE o.user_id=? AND o.id=?
-            """.formatted(share,linkedShares,cashJournal(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
+            """.formatted(share,linkedShares,cashJournal(kind),cashAllocations(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
         if(rows.size()!=1)throw missing();return rows.getFirst();
     }
     private static View map(ResultSet rs,Kind kind)throws SQLException{
         boolean call=kind==Kind.COVERED_CALL;
         boolean closed=rs.getString("close_id")!=null,expired=rs.getString("expiry_id")!=null,assigned=rs.getString("assign_id")!=null;
         int terminals=(closed?1:0)+(expired?1:0)+(assigned?1:0);
-        if(terminals>1||rs.getInt("cash_journal_matches")!=1)throw inconsistent();
+        if(terminals>1||rs.getInt("cash_journal_matches")!=1||rs.getInt("cash_allocations_match")!=1)throw inconsistent();
         State state=closed?State.BOUGHT_BACK:expired?State.EXPIRED_UNASSIGNED:assigned?State.ASSIGNED:State.OPEN;
         int units=rs.getInt("units");
         // Reservation rows persist after terminal outcomes; validate the exact original link in all states.

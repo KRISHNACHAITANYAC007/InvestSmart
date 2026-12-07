@@ -1,0 +1,47 @@
+name: Core development regression (isolated)
+on:
+  push:
+    branches: [work/v3-progress-20261127]
+    paths: ['.github/workflows/core-development-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: investsmart-core-development-check
+  cancel-in-progress: false
+jobs:
+  isolated-regression:
+    if: github.ref == 'refs/heads/work/v3-progress-20261127'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reject protected local configuration paths
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, subprocess
+          paths = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
+          forbidden = re.compile(r'(?:^|/)(?:test\.http|production\.env|\.env(?:\..*)?|application-local\.(?:properties|ya?ml))$')
+          if any(forbidden.search(p) and not p.endswith('.example') for p in paths):
+              raise SystemExit('Protected local configuration detected; no file contents printed.')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run backend regression with synthetic test profile
+        run: mvn -B -ntp -Dspring.profiles.active=test test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run frontend regression, lint and build
+        working-directory: frontend
+        shell: bash
+        run: |
+          npm ci
+          find src -name '*.test.mjs' -print0 | xargs -0 -r node --test
+          npm run lint
+          npm run build

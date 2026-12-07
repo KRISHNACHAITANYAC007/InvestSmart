@@ -1,5 +1,11 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-07 isolated development CI attempt
+
+- [x] Verified starting head d5182dc76b5835e4ce13477298e41a068a192714. Existing push CI triggers main/master only; no current push run, no local Maven or connected dependency checkout. Added narrowly scoped test-only workflow .github/workflows/core-development-check.yml, triggered by a change to its own workflow file on the existing development branch (and manual dispatch where supported), not by ordinary subsequent code commits. One job, 20-minute timeout, read-only contents permission, no checkout credential persistence, no production secrets passed, no deployment/release artifact, no paid activation.
+- [x] Validated YAML structure via Python PyYAML BaseLoader and bash -n on all three run blocks. Confirmed protected-path check on current tracked tree returned no matches. Exact validated workflow blob 00f98f590e212da46526ce73539dd6e997c808fd. Backend uses existing synthetic test profile; frontend installs locked dependencies and runs Node tests, lint/build. Runtime CI execution/results not yet verified; test-only workflow consumes normal existing runner allocation if available. No new application behavior or acceptance gate promoted.
+- [ ] Next: inspect the exact workflow run if available; verify actual basket source integration and alert persistence in isolated tests, continue independent safe work if runner/host is unavailable. Do not claim passing app tests based on workflow syntax.
+
 ## 2026-12-07 report row meaning compatibility repair
 
 - [x] Verified starting head 410a69b3119c4b4dd6a56a57c4e1eebaca9df91c. Reviewed actual JournalActionClassifier, JournalPeriodService, JournalPeriodReportMapper and existing test fixtures. Frontend allowed independent action and interpretation allowlists, permitting contradictory meanings such as RESERVE/REFUND and INVALID with a numeric amount in display/export.

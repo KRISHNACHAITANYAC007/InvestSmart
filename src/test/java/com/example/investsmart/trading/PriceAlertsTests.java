@@ -129,6 +129,28 @@ class PriceAlertsTests {
         time.value=NOW.plusSeconds(600);assertEquals(1,worker.run(10,null).expired());assertEquals(1,calls.get());
         assertEquals(0,count("paper_price_alert_history",owner.getId()));
     }
+    @Test void expiryOnlySweepIsBoundedAndNeverCallsQuoteSource(){
+        var first=create(owner.getEmail(),"price-alert-expiry-job01");
+        var second=create(other.getEmail(),"price-alert-expiry-job02");
+        var later=alerts.create(owner.getEmail(),"price-alert-expiry-job03",stock.getId(),PriceAlertPolicy.Condition.AT_OR_ABOVE,new BigDecimal("100.00"),NOW.plusSeconds(1200));
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var clock=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(time.value,zone);}public Instant instant(){return time.value;}};
+        var worker=new PriceAlertWorker(db,alerts,(id,key)->{calls.incrementAndGet();return quote("100.00",time.value);},clock);
+        assertEquals(0,worker.runExpired(1,null).selected());
+        time.value=NOW.plusSeconds(600);
+        var batch=worker.runExpired(1,null);assertEquals(1,batch.expired());assertNotNull(batch.next());
+        var resumed=new PriceAlertWorker(db,alerts,(id,key)->{calls.incrementAndGet();return quote("100.00",time.value);},clock);
+        var remaining=resumed.runExpired(1,batch.next());assertEquals(1,remaining.expired());assertNull(remaining.next());
+        assertEquals(0,resumed.runExpired(100,null).selected());
+        assertEquals(PriceAlertTransition.State.EXPIRED,alerts.inspect(owner.getEmail(),id(first)).snapshot().state());
+        assertEquals(PriceAlertTransition.State.EXPIRED,alerts.inspect(other.getEmail(),id(second)).snapshot().state());
+        assertEquals(later,alerts.inspect(owner.getEmail(),id(later)));
+        new PriceAlertExpiryJobs(resumed).run();assertEquals(later,alerts.inspect(owner.getEmail(),id(later)));
+        time.value=NOW.plusSeconds(1200);new PriceAlertExpiryJobs(resumed).run();
+        assertEquals(PriceAlertTransition.State.EXPIRED,alerts.inspect(owner.getEmail(),id(later)).snapshot().state());
+        assertEquals(0,calls.get());assertTrue(alerts.history(owner.getEmail(),10,0).isEmpty());assertTrue(alerts.history(other.getEmail(),10,0).isEmpty());
+        assertEquals(0,count("settlement_journal",owner.getId()));
+    }
     @Test void suspendedAccountsCannotTriggerButExpiryStillWorks(){
         var initial=create(owner.getEmail(),"price-alert-expire-0001");UUID id=id(initial);long uid=owner.getId();
         owner.setAccountStatus("SUSPENDED");users.saveAndFlush(owner);

@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Includes verified durable alert foundation and basket concurrency regressions.
+      # Includes default-off, quote-free alert expiry maintenance and existing core regressions.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated basket and price alert migration/restart/restore contracts.

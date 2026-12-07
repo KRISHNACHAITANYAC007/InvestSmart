@@ -1,5 +1,11 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 7 December 2026 — verified isolated MySQL alerts and expiry-only scheduler candidate
+
+- Exact prior head f7bc3f69d80baa684b9c9ccdb4616a7f71491bca / CI47825097093/job146650269257: every step SUCCESS; synthetic backend 903 discovered/864 passed/39 skipped/0 failures/errors; isolated actual MySQL 8/8 (basket schema 3/service 1; price alert schema 3/service 1); frontend 101/101, standalone/lint/build passed. Actual isolated alert migration, concurrent history, restart and active/triggered restore covered. Earlier UI run47824345981 and shared trade-time run47824691987 also passed every step; latter 899 discovered/864 passed/35 skipped, actual MySQL basket 4/4. No live or retained DB acceptance.
+- Added bounded expiry-only sweep and separately default-off expiry scheduler (requires alert runtime and expiry-scheduler-enabled); no quote fetching in this path, no permission or rate-limit assumptions, no configuration activation. New synthetic regression covers pagination, restart, future alert isolation, job expiry and zero source calls/notifications/financial writes. Exact new CI pending; no local execution claimed.
+- NEXT verify exact candidate, correct verified failures. Scheduled quote polling remains unavailable until reviewed shared provider authorization and rate budget; no guessing or activation. Continue independent authorized depth integration, basket owned API/UI and remaining core units while preserving rendered, financial, security, migration/recovery and trusted-data gates. No Quant/AI, merge or deployment.
+
 ## 7 December 2026 — isolated actual MySQL alert acceptance candidate (CI pending)
 
 - Added opt-in isolated MySQL 8.4 alert managed migration (legacy rows/report preserved, ledger checksum and replay), fresh/runtime constraints/owner/history indexes and timestamp precision, and full service concurrent trigger, one owned notification, restart/active-and-triggered dump restores, worker replay and expiry without provider, no financial writes. Uses same generated loopback container and no operator DB or credentials. Extended isolated CI focused step to cover both basket and alert. Four new actual MySQL tests pending exact CI.

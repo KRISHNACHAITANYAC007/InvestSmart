@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): 89e763fe fully verified CI47823865649; basket isolated MySQL and financial acceptance plus synthetic alert worker/API passed. Default-off in-app screen, shared AMO/basket provider trade-time fix and actual MySQL alert lifecycle candidate pending exact CI. Scheduler, provider, browser and remaining core gates open.
+Current checkpoint (7 December 2026): f7bc3f69d verified CI47825097093: 864 backend passes, 8 isolated MySQL passes and 101 frontend passes; alert MySQL lifecycle and default-off screen verified in isolated scope. Quote-free expiry scheduler candidate pending exact CI; scheduled quotes, trusted data, browser and other core gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -67,8 +67,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
 - [x] Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.
-- [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual MySQL migration/concurrent trigger/restart/restore candidate added pending exact CI.
-- [~] Default-off owned API and notification history projection passed CI47823865649; in-app screen pending exact CI; rendered lifecycle/accessibility and device evidence remain. External channels or new paid services are not authorized.
+- [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual isolated MySQL migration/concurrent trigger/restart/restore passed CI47825097093 (4 alert tests).
+- [~] Default-off owned API and notification history projection passed CI47823865649; in-app screen passed CI47824345981 and CI47825097093 (101 frontend tests); rendered lifecycle/accessibility and device evidence remain. External channels or new paid services are not authorized.
+- [~] Separate default-off quote-free expiry job candidate added; exact CI pending. Scheduled quote polling remains unavailable pending shared rate-budget and provider permission evidence.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
 - [x] Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight new regressions passed synthetic CI on926465fb. No source worker, external notification or enabled runtime.

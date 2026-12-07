@@ -21,13 +21,17 @@ public final class PriceAlertWorker {
     public PriceAlertWorker(JdbcTemplate db,PriceAlerts alerts,Sources sources,Clock clock){
         this.db=Objects.requireNonNull(db);this.alerts=Objects.requireNonNull(alerts);this.sources=Objects.requireNonNull(sources);this.clock=Objects.requireNonNull(clock);
     }
-    public Batch run(int limit,Cursor after){
+    public Batch run(int limit,Cursor after){return sweep(limit,after,false);}
+    /** Expiry-only maintenance never fetches quotes, even if a clock moves backwards. */
+    public Batch runExpired(int limit,Cursor after){return sweep(limit,after,true);}
+    private Batch sweep(int limit,Cursor after,boolean expiryOnly){
         if(limit<1||limit>100)throw new IllegalArgumentException("Choose alert batch size 1-100.");
         if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Alert worker must run outside a transaction.");
         if(!running.compareAndSet(false,true))throw new IllegalStateException("Alert batch already running.");
         try{
             var args=new ArrayList<Object>();String seek="";
-            if(after!=null){seek=" AND (a.expires_at>? OR (a.expires_at=? AND a.id>?))";args.add(Timestamp.from(after.expires()));args.add(Timestamp.from(after.expires()));args.add(after.id().toString());}
+            if(expiryOnly){seek=" AND a.expires_at<=?";args.add(Timestamp.from(clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)));}
+            if(after!=null){seek+=" AND (a.expires_at>? OR (a.expires_at=? AND a.id>?))";args.add(Timestamp.from(after.expires()));args.add(Timestamp.from(after.expires()));args.add(after.id().toString());}
             args.add(limit+1);
             var rows=db.query("SELECT a.user_id,a.id,a.stock_id,a.instrument_key,a.expires_at,u.account_status FROM paper_price_alerts a JOIN users u ON u.id=a.user_id WHERE a.state='ACTIVE'"+seek+" ORDER BY a.expires_at,a.id LIMIT ?",
                 (rs,n)->new Candidate(rs.getLong("user_id"),UUID.fromString(rs.getString("id")),rs.getLong("stock_id"),rs.getString("instrument_key"),rs.getTimestamp("expires_at").toInstant(),"ACTIVE".equals(rs.getString("account_status"))),args.toArray());
@@ -36,7 +40,7 @@ public final class PriceAlertWorker {
             var failedListings=new HashSet<Listing>();
             for(var row:rows.subList(0,selected)){
                 var listing=new Listing(row.stock(),row.key());PriceAlertPolicy.Observation evidence=null;boolean sourceFailed=false;
-                if(row.activeOwner()&&clock.instant().isBefore(row.expires())){
+                if(!expiryOnly&&row.activeOwner()&&clock.instant().isBefore(row.expires())){
                     if(!quotes.containsKey(listing)&&!failedListings.contains(listing)){
                         try{quotes.put(listing,Optional.ofNullable(sources.prepare(row.stock(),row.key())));}
                         catch(RuntimeException unavailable){failedListings.add(listing);}

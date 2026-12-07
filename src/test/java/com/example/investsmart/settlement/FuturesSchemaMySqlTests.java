@@ -1,0 +1,79 @@
+package com.example.investsmart.settlement;
+
+import com.example.investsmart.deployment.MigrationLedger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.core.io.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.dao.DataAccessException;
+import static org.junit.jupiter.api.Assertions.*;
+
+@EnabledIfEnvironmentVariable(named="V3_FUTURES_MYSQL",matches="true")
+@ResourceLock("investsmart-journal-synthetic-lifecycle")
+class FuturesSchemaMySqlTests {
+    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql"};
+    @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
+    @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
+    void apply(DataSource source)throws Exception{
+        try(var c=source.getConnection()){
+            for(String file:FILES)MigrationLedger.run(c,new String[]{"--apply",file,"--backup-confirmed","--writes-stopped"});
+        }
+    }
+    void position(JdbcTemplate db,String id,long owner){
+        db.update("INSERT INTO paper_futures_positions VALUES(?,?,'same','NSE_FO|12345','LONG',10,5,'2026-12-17','2026-12-07','2026-12-07',100,100,0.05,600,600,2,'contract','session','margin','2026-12-07 05:00:00.123456','2026-12-07 05:00:00.123456','2026-12-07 05:00:00.123456','OPEN')",id,owner);
+    }
+    void mark(JdbcTemplate db,String id,long owner){
+        db.update("INSERT INTO paper_futures_marks VALUES(?,?,'2026-12-07',100,110,100,600,0,0,0,0,600,600,0,FALSE,'OPEN','calendar','mark','margin','2026-12-07 10:01:00.123456','2026-12-07 10:02:00.123456')",id,owner);
+    }
+    String columns(JdbcTemplate db,String table,String index){
+        return String.join(",",db.queryForList("SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=? ORDER BY SEQ_IN_INDEX",String.class,table,index));
+    }
+    void verify(JdbcTemplate db){
+        position(db,"a",1);position(db,"b",2);
+        assertThrows(DataAccessException.class,()->position(db,"c",1));
+        assertThrows(DataAccessException.class,()->mark(db,"a",2));
+        mark(db,"a",1);
+        assertThrows(DataAccessException.class,()->mark(db,"a",1));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_positions SET units=11 WHERE id='a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_positions SET status='SETTLED' WHERE id='a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_marks SET margin_after=601 WHERE position_id='a'"));
+        assertThrows(DataAccessException.class,()->db.update("DELETE FROM paper_futures_positions WHERE id='a'"));
+        assertEquals("user_id,opened_at,id",columns(db,"paper_futures_positions","ix_futures_owner"));
+        assertEquals("status,last_mark_date,id",columns(db,"paper_futures_positions","ix_futures_due"));
+        assertEquals("user_id,mark_date,position_id",columns(db,"paper_futures_marks","ix_futures_mark_owner"));
+        assertEquals(123456000,db.queryForObject("SELECT applied_at FROM paper_futures_marks WHERE position_id='a'",java.sql.Timestamp.class).getNanos());
+    }
+    @Test @Timeout(180) void managedUpgradePreservesFinancialRowsAndReplays()throws Exception{
+        var source=SettlementJournalMySqlTests.readySource();
+        try(var f=new JournalReportFixture(source,true)){
+            ReportingIndexTestSupport.seed(f);var legacy=ReportingIndexTestSupport.rows(f.db);var reports=ReportingIndexTestSupport.reports(f);
+            assertEquals(0,f.db.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('paper_futures_positions','paper_futures_marks')",Integer.class));
+            apply(source);verify(f.db);
+            var positions=f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id");
+            var marks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date");
+            apply(source);assertEquals(positions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));assertEquals(marks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date"));
+            assertEquals(legacy,ReportingIndexTestSupport.rows(f.db));assertEquals(reports,ReportingIndexTestSupport.reports(f));
+            for(String file:FILES){
+                var sql=Files.readString(Path.of("src/main/resources/db/migrations",file)).replace("\r\n","\n");
+                var hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(sql.getBytes(StandardCharsets.UTF_8)));
+                assertEquals(hash,f.db.queryForObject("SELECT checksum_sha256 FROM investsmart_migrations WHERE version_name=?",String.class,file));
+                assertEquals("APPLIED",f.db.queryForObject("SELECT state FROM investsmart_migrations WHERE version_name=?",String.class,file));
+                assertEquals(1,f.db.queryForObject("SELECT COUNT(*) FROM investsmart_migrations WHERE version_name=?",Integer.class,file));
+            }
+        }
+    }
+    void fresh(boolean runtime)throws Exception{
+        var source=SettlementJournalMySqlTests.readySource();
+        new ResourceDatabasePopulator(new FileSystemResource("deploy/mysql-init/001-app-schema.sql"),runtime?new ClassPathResource("db/security-schema.sql"):new FileSystemResource("deploy/mysql-init/002-security-schema.sql")).execute(source);
+        verify(new JdbcTemplate(source));
+    }
+    @Test @Timeout(120) void freshSchema()throws Exception{fresh(false);}
+    @Test @Timeout(120) void runtimeSchema()throws Exception{fresh(true);}
+}

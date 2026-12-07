@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — isolated MySQL futures acceptance candidate (CI pending)
+- Independently verified CI47828543214 on 347924380874e55ee8d9c710f7b1399a73187f33: 874 backend passed, 39 skipped, 0 failures/errors; FuturesPositionsTests6/6 and FuturesSchemaTests2/2; actual basket/alert MySQL8/8; frontend101/101; standalone/lint/build. Latest preceding documentation head 605ff1b394cd3bbd47bdd261b86889d48d87c8da.
+- Added opt-in disposable MySQL futures managed migration replay/legacy preservation and fresh/runtime constraints plus service concurrency against real basket reservations, duplicate opening/mark, uncovered loss/debt, final settlement, restart and open/settled dump restoration with exact wallet/allocation reconciliation. Synthetic evidence only; no provider, runtime or retained database activation. CI workflow now explicitly runs these suites with V3_FUTURES_MYSQL=true.
+- Verification pending for this new candidate: mvn -B -ntp -Dspring.profiles.active=test test; isolated CI with V3_FUTURES_MYSQL=true and FuturesSchemaMySqlTests,FuturesServiceMySqlTests alongside existing basket/alert suites; standalone and frontend regression/lint/build. Do not count skipped or unexecuted cases as passes.
+- NEXT inspect exact CI logs, correct verified failures, finish selected-report/fee and risk/early-close gates, then remaining ordered core work. No Quant/AI, main merge, deployment or source activation.
+
+
 ## 7 December 2026 — exact futures verification checkpoint
 
 - Exact opening candidate 681f03b1f98379bb00d17f70afd06d437da82abb / CI47827816121/job146658565607: all steps SUCCESS; 911 discovered/872 backend passed/39 skipped/0 failures/errors, FuturesPositionsTests4/4, FuturesSchemaTests2/2, owned deletion regression, actual basket/alert MySQL8/8, frontend101/101, standalone/lint/build. Opening evidence is synthetic H2, not actual MySQL futures acceptance.

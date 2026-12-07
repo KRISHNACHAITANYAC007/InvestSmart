@@ -1,5 +1,7 @@
 # InvestSmart — simple project overview
 
+**Current futures checkpoint (7 December):** daily marks passed synthetic CI47828543214; isolated MySQL migration, competing cash, duplicate marking, debt and backup/restore tests are added, awaiting exact CI. No new feature enabled; risk/early close and report acceptance remain.
+
 For the essential checks before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.

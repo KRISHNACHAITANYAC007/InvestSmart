@@ -83,6 +83,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Futures practice — active
 
+- [x] Exact daily mark candidate CI47828543214 verified six futures service and two schema synthetic tests; no actual futures MySQL acceptance yet.
+- [~] Opt-in isolated futures MySQL schema and service regression candidate added; migration/replay, basket competition, duplicate marks, debt and open/settled restart/restore checks await exact CI. Selected report/fee and risk/early close remain open.
+
 - [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
 
 - [~] Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay candidate added; CI pending. Actual authorized source and complete lifecycle remain unavailable.

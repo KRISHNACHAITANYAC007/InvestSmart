@@ -15,8 +15,10 @@ public final class BrokerAfterMarketExecutionSources implements AfterMarketWorke
         String status=provider.getExchangeStatus(stock.getExchange());Instant observed=clock.instant();
         var live="NORMAL_OPEN".equals(status)?AfterMarketDispatchPolicy.LiveSession.OPEN:"CLOSED".equals(status)?AfterMarketDispatchPolicy.LiveSession.CLOSED:AfterMarketDispatchPolicy.LiveSession.UNKNOWN;
         if(live!=AfterMarketDispatchPolicy.LiveSession.OPEN)return new AfterMarketExecution.Evidence(stock.getExchange(),key,live,observed,null,null);
-        var quote=provider.getQuote(instrument);
-        if(quote==null||!key.equals(quote.getInstrumentKey())||!stock.getExchange().equals(quote.getExchange()))throw new IllegalStateException("AMO quote identity unavailable.");
-        return new AfterMarketExecution.Evidence(quote.getExchange(),quote.getInstrumentKey(),live,observed,quote.getCurrentPrice(),quote.getLastUpdated()==null?null:quote.getLastUpdated().atZone(ZoneId.of("Asia/Kolkata")).toInstant());
+        var trade=provider.verifiedEquityLastTrade(instrument).orElse(null);
+        if(trade==null)return new AfterMarketExecution.Evidence(stock.getExchange(),key,live,observed,null,null);
+        if(!key.equals(trade.instrumentKey())||!stock.getExchange().equals(trade.exchange()))throw new IllegalStateException("AMO quote identity unavailable.");
+        // Actual provider trade time, never local receipt time; execution rechecks age under the user lock.
+        return new AfterMarketExecution.Evidence(trade.exchange(),trade.instrumentKey(),live,observed,trade.price(),trade.observedAt());
     }
 }

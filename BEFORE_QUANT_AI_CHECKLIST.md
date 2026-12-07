@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): 6f0ec7f2 fully verified CI47823215602 (856 backend passes/35 skips, focused basket MySQL4/4, frontend/standalone/lint/build success); basket migration/races/recovery/reconciliation passed, alert verified-source worker synthetic tests passed. Default-off owned API and in-app screen candidates pending exact CI. Alert MySQL, scheduler, provider/AMO trusted data, rendered and remaining core acceptance open.
+Current checkpoint (7 December 2026): owned alert API candidate 89e763fe fully verified CI47823865649 (859 backend passes/35 skips, 4 basket MySQL passes, 98 frontend, standalone/lint/build). Basket isolated recovery/reconciliation passed; alert worker/API verified synthetic. In-app screen and shared AMO/basket actual trade-time fix pending exact CI. Alert MySQL, scheduler, provider and rendered acceptance remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -20,7 +20,7 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [x] Enforce quantity steps/caps and freeze supported rule snapshots for internal orders.
 - [~] Enforce exact price ticks; synthetic unit policies pass, but real broker tick-unit confirmation remains unfinished.
 - [~] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned API, source-preparation gateway and opt-in runtime wiring pass local checks; real-data/full acceptance remains unfinished.
-- [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; trusted-data acceptance remains.
+- [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; actual provider trade-time source hardening candidate pending CI, trusted-data acceptance remains.
 - [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/worker cases and actual MySQL opening-fill restart/restore tests pass; final integrated acceptance remains.
 - [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry, refresh recovery and owned actual-fill/fee/waiting display passed current CI98frontend tests/lint/build on8e6d45b9; rendered/mobile acceptance remains.
 - [x] Owned AMO queue deletion cleanup repair passed synthetic security regression in CI; wrong confirmation and unrelated-row isolation tested. Full AMO acceptance remains open.
@@ -68,7 +68,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
 - [x] Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.
 - [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual MySQL lifecycle remains.
-- [~] Default-off owned API, notification history projection and in-app screen implemented, exact CI pending; rendered lifecycle/accessibility and device evidence remain. External channels or new paid services are not authorized.
+- [~] Default-off owned API and notification history projection passed CI47823865649; in-app screen pending exact CI; rendered lifecycle/accessibility and device evidence remain. External channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
 - [x] Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight new regressions passed synthetic CI on926465fb. No source worker, external notification or enabled runtime.

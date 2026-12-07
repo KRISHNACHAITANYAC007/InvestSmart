@@ -1,5 +1,11 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — shared AMO/basket trusted quote-time correction (CI pending)
+
+- Exact owned API candidate 89e763fe5e77299f613f0ddff3850fae3ade7deb / CI47823865649/job146645004492: all steps SUCCESS; 894 discovered/859 backend passes/35 skipped/0 failures/errors, PriceAlertApiTests2/2 plus default-off test, actual MySQL basket4/4, frontend98/98 and standalone/lint/build success. Alert owned API/notification DTO tested; in-app screen 31bd86087d6f55286509218526359cc6f808e567 / run47824345981 pending when checked.
+- Corrected existing BrokerAfterMarketExecutionSources (shared with basket worker gateway) to require verified EquityLastTrade, with actual provider timestamp and exact instrument identity, no legacy receipt-time or symbol fallback. Missing evidence returns unavailable quote; existing session/rules/financial locks and age check preserved. Added negative/positive source, stale timestamp, provider loopback response, oversize and denied-response regressions. No real provider accounts called. Actual provider authorization, tick units, session provenance and rendered acceptance remain open; no feature activation.
+- Recheck exact CI, complete isolated price-alert MySQL lifecycle and scheduler authorization/rate-budget recovery, rendered acceptance and remaining market depth/futures/options/fund/SIP/listed products. Preserve all gates, no Quant/AI, deployment or main merge.
+
 ## 7 December 2026 — default-off in-app alert and notification screen (CI pending)
 
 - Verified worker/source candidate 6f0ec7f231389d8b00e782d82c290a90d7f13750 / run47823215602/job146642913696: every step SUCCESS; 891 backend discovered/856 passed/35 skipped/0 failures/errors, parser2/2, PriceAlertsTests7/7, isolated actual MySQL basket4/4, standalone/frontend/lint/build success. Alert worker sweep and replay verified on synthetic H2; no provider permission or actual alert MySQL acceptance.

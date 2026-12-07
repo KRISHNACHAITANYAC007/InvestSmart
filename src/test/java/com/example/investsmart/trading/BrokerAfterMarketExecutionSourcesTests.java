@@ -16,10 +16,19 @@ class BrokerAfterMarketExecutionSourcesTests {
     MarketInstrument instrument(String key){return new MarketInstrument(key,"SYNTHETIC","Synthetic fixture","NSE","INE000000001");}
     @Test void exactIdentityAndProviderTimestampArePreservedOutsideTransaction(){
         doAnswer(call->{assertFalse(TransactionSynchronizationManager.isActualTransactionActive());var i=(MarketInstrument)call.getArgument(0);assertEquals(stock.getInstrumentKey(),i.getInstrumentKey());assertEquals(stock.getIsin(),i.getIsin());return null;}).when(listings).prepare(any());
-        var at=now.minusSeconds(30);when(provider.getQuote(any(MarketInstrument.class))).thenReturn(new MarketQuote("SYNTHETIC",new BigDecimal("90.00"),null,at.atZone(ZoneId.of("Asia/Kolkata")).toLocalDateTime()).withInstrument(instrument(stock.getInstrumentKey())));
+        var at=now.minusSeconds(30);when(provider.verifiedEquityLastTrade(any(MarketInstrument.class))).thenReturn(Optional.of(new EquityLastTrade("NSE",stock.getInstrumentKey(),new BigDecimal("90.00"),at)));
         var evidence=sources.prepare(1,stock.getInstrumentKey());assertEquals(at,evidence.quoteAt());assertEquals(now,evidence.sessionObservedAt());assertEquals(new BigDecimal("90.00"),evidence.price());assertEquals(AfterMarketDispatchPolicy.LiveSession.OPEN,evidence.liveSession());verify(listings).prepare(any());
     }
-    @Test void closedAndUnknownStatusNeverFetchQuote(){for(String status:new String[]{"CLOSED","PRE_OPEN"}){when(provider.getExchangeStatus("NSE")).thenReturn(status);var evidence=sources.prepare(1,stock.getInstrumentKey());assertNotEquals(AfterMarketDispatchPolicy.LiveSession.OPEN,evidence.liveSession());assertNull(evidence.price());}verify(provider,never()).getQuote(any(MarketInstrument.class));}
-    @Test void mismatchedQuoteIdentityCannotAuthorizeExecution(){when(provider.getQuote(any(MarketInstrument.class))).thenReturn(new MarketQuote("SYNTHETIC",new BigDecimal("90"),null,LocalDateTime.now()).withInstrument(instrument("NSE_EQ|OTHER")));assertThrows(IllegalStateException.class,()->sources.prepare(1,stock.getInstrumentKey()));}
+    @Test void closedAndUnknownStatusNeverFetchQuote(){for(String status:new String[]{"CLOSED","PRE_OPEN"}){when(provider.getExchangeStatus("NSE")).thenReturn(status);var evidence=sources.prepare(1,stock.getInstrumentKey());assertNotEquals(AfterMarketDispatchPolicy.LiveSession.OPEN,evidence.liveSession());assertNull(evidence.price());}verify(provider,never()).verifiedEquityLastTrade(any(MarketInstrument.class));verify(provider,never()).getQuote(any(MarketInstrument.class));}
+    @Test void mismatchedQuoteIdentityCannotAuthorizeExecution(){when(provider.verifiedEquityLastTrade(any(MarketInstrument.class))).thenReturn(Optional.of(new EquityLastTrade("NSE","NSE_EQ|OTHER",new BigDecimal("90"),now)));assertThrows(IllegalStateException.class,()->sources.prepare(1,stock.getInstrumentKey()));}
+    @Test void missingTrustedTradeNeverFallsBackToDisplayQuote(){
+        when(provider.verifiedEquityLastTrade(any(MarketInstrument.class))).thenReturn(Optional.empty());
+        var evidence=sources.prepare(1,stock.getInstrumentKey());assertNull(evidence.price());assertNull(evidence.quoteAt());verify(provider,never()).getQuote(any(MarketInstrument.class));
+    }
+    @Test void staleActualTradeTimeIsNotReplacedByReceiptTime(){
+        var stale=now.minusSeconds(61);when(provider.verifiedEquityLastTrade(any(MarketInstrument.class))).thenReturn(Optional.of(new EquityLastTrade("NSE",stock.getInstrumentKey(),new BigDecimal("90"),stale)));
+        var evidence=sources.prepare(1,stock.getInstrumentKey());assertEquals(stale,evidence.quoteAt());
+        assertEquals(AfterMarketDispatchPolicy.Decision.WAIT_FRESH_QUOTE,AfterMarketDispatchPolicy.decide(AfterMarketDispatchPolicy.State.QUEUED,now,new AfterMarketDispatchPolicy.Window(now.minusSeconds(300),now.plusSeconds(300)),evidence.liveSession(),evidence.quoteAt()));
+    }
     @Test void changedStockAndAmbientTransactionPreventRemotePreparation(){assertThrows(IllegalStateException.class,()->sources.prepare(1,"NSE_EQ|OTHER"));verifyNoInteractions(listings,provider);TransactionSynchronizationManager.setActualTransactionActive(true);try{assertThrows(IllegalStateException.class,()->sources.prepare(1,stock.getInstrumentKey()));}finally{TransactionSynchronizationManager.clear();}verifyNoInteractions(listings,provider);}
 }

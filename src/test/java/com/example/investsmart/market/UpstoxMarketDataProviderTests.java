@@ -37,6 +37,15 @@ class UpstoxMarketDataProviderTests {
         assertEquals(0,quotes.get(1).getCurrentPrice().compareTo(new java.math.BigDecimal("1501")));
         assertEquals("BSE",provider.getQuote(bse).getExchange());
     }
+    @Test void verifiedLastTradeUsesBoundedExactIdentityAndActualProviderTime(){
+        quoteBody.set("{\"status\":\"success\",\"data\":{\"NSE_EQ:INFY\":{\"instrument_token\":\"NSE_EQ|INE009A01021\",\"last_price\":1500.25,\"last_trade_time\":\"1796619600123\"}}}");
+        var trade=provider.verifiedEquityLastTrade(infy()).orElseThrow();
+        assertEquals("NSE_EQ|INE009A01021",trade.instrumentKey());assertEquals(java.time.Instant.ofEpochMilli(1796619600123L),trade.observedAt());assertEquals(new java.math.BigDecimal("1500.25"),trade.price());
+        assertTrue(requestPath.get().contains("NSE_EQ%7CINE009A01021"));
+        quoteBody.set(QUOTE_BODY);assertTrue(provider.verifiedEquityLastTrade(infy()).isEmpty());
+        quoteBody.set(" ".repeat(65537));assertTrue(provider.verifiedEquityLastTrade(infy()).isEmpty());
+        laterStatus.set(403);assertTrue(provider.verifiedEquityLastTrade(infy()).isEmpty());
+    }
     @Test void quoteAccessFailureIsSanitizedAndClassified(){
         firstStatus.set(401);laterStatus.set(401);
         var failure=assertThrows(com.example.investsmart.exception.MarketStatusUnavailableException.class,()->provider.getQuote(infy()));

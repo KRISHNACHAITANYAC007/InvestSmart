@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): basket schema, shared reservation/replay/cancellation and AMO deletion repair passed CI (latest verified 258558cc: 828 backend passes/31 skips, standalone/frontend/lint/build passed). Expiry/rollback candidate 436854c0 CI pending at evidence capture; fill, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): basket schema, shared reservation/replay/cancellation, AMO deletion repair and expiry/rollback passed CI (latest application 436854c0: 830 backend passes/31 skips, 5 basket service tests, standalone/frontend/lint/build passed). Actual fill, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -52,7 +52,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Immutable normalized basket request key and versioned ordered economic payload fingerprint; 16 standalone Java assertions passed. No persistent replay yet.
 - [x] Durable parent/leg schema, managed migration and matching fresh/runtime baselines; two isolated schema regression tests passed in CI. Actual MySQL migration verification remains open.
 - [x] Internal transactional submission, shared per-leg reservations, replay and cancellation; three isolated Spring/H2 tests passed in CI. Actual MySQL and concurrent/restart acceptance remains open.
-- [~] Bounded expiry recovery and rollback tests implemented; CI pending. Actual fill, partial execution, concurrency and restart recovery remain open.
+- [x] Bounded expiry recovery and second-leg transactional rollback passed isolated Spring/H2 regression. Actual fill, partial execution, concurrency and restart recovery remain open.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 
 ## Price alerts — CORE-04-A (active)

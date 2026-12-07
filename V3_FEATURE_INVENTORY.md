@@ -1,5 +1,10 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 2026-12-07 verified basket expiry and rollback checkpoint
+
+- [x] Exact application candidate 436854c0a205732ef1656c73cbd369e851588d8a passed run47815555014/job146616741170: BasketOrdersTests5/5, full Maven861 total/830 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone and frontend/lint/build passed. Bounded expiry and suspended-owner recovery without source, duplicate/foreign rejection and injected second-leg rollback are verified on synthetic H2. No real MySQL, restart or retained-data acceptance.
+- [ ] NEXT implement actual per-leg guarded fill and aggregate partial success, concurrency and recovery tests, trusted-source gateway and MySQL/restart/restore, then price alerts. Preserve existing AMO, reporting, authorized source, rendered/device and combined gates. No merge, deployment, feature activation or Quant/AI.
+
 ## 2026-12-07 verified AMO deletion and current basket recovery checkpoint
 
 - [x] Exact AMO repair candidate 258558ccff578ffaf57b88f751d2e541437fa581 passed run47815189641/job146615446935: SecurityIntegrationTests38/38, full Maven859 total/828 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone/frontend/lint/build passed. Owned deletion preserves unrelated queue and failed confirmation leaves target untouched. No retained account operation or trusted-data/device acceptance.

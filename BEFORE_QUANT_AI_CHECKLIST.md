@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): hardened AMO submit/cancel acknowledgement validation; all 10 isolated frontend helper tests pass. Earlier waiting-label fix and 1080 synthetic dispatch combinations remain verified in scope. Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) remains historical. Full current frontend build/lint, rendered acceptance, verified tick units and integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026): reviewed AMO security, financial, calendar and frontend source boundaries; fixed malformed/duplicate saved-order and contradictory reservation responses. All 12 isolated frontend helper tests pass (2 new tests failed before repair). Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) and 1080 isolated dispatch cases remain scoped historical evidence. Full current frontend build/lint, rendered acceptance, verified broker units and trusted-data/integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
 Updated: 7 December 2026. User explicitly requests the complete AMO feature before resuming Quant/AI.
 

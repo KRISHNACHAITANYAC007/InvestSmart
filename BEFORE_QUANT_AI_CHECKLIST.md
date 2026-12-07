@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): 0c276de8 fully verified CI47833752700 (879 backend passes/43 skips, MySQL12/12, frontend101/101). Secured-put opening CI failed before compilation on Maven Central HTTP429; retry and new actual MySQL candidate pending.
+Current checkpoint (7 December 2026): 1a9aed77 fully verified CI47835574589 attempt2 (885 backend passes/43 skips, existing MySQL12/12, frontend101/101). Secured-put opening verified in synthetic scope; actual MySQL candidate CI47836857354 running.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -101,13 +101,13 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Secured option selling — active
 
-- [~] Disposable MySQL migration/fresh/runtime, actual shared futures cash competition, rollback, duplicate identity, restricted premium and restart/backup restore regressions added; exact CI pending. Initial opening CI attempt failed before compilation (HTTP429), not a verified code failure.
+- [~] Disposable MySQL migration/fresh/runtime, actual shared futures cash competition, rollback, duplicate identity, restricted premium and restart/backup restore regressions added; exact CI pending. Opening retry passed; new actual MySQL CI47836857354 running.
 
 - [x] Offline covered-call/cash-secured-put coverage preview; 22 assertions pass. Not full margin or collateral reservation.
-- [~] Unregistered cash-secured put opening candidate: reviewed owner/request-bound execution, shared settled-only cash collateral at least full strike notional, fee payment, restricted premium, durable replay and matching schema; synthetic CI pending. No release/assignment, live source, covered-call or actual MySQL acceptance yet.
+- [x] Unregistered cash-secured put opening: reviewed owner/request-bound execution, shared settled-only cash collateral at least full strike notional, fee payment, restricted premium, durable replay and matching schema passed synthetic CI47835574589 attempt2 (4 service + 2 schema tests). No release/assignment, live source, covered-call or actual MySQL acceptance yet.
 
 - [ ] Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.
-- [ ] Reserve sufficient shares or cash under shared locks; prevent double use of collateral and unsupported naked positions.
+- [~] Shared cash reservation verified for secured-put opening in synthetic scope; delivered-share collateral integration paths reviewed (direct/conditional/paper sales, OCO exits and central lot disposal). Implement and verify shared protection before covered-call opening; no unsupported naked positions.
 - [ ] Verify expiry/closure, collateral release, losses/fees, retries, concurrency, recovery and trusted-data/UI acceptance.
 
 ## Mutual funds and SIPs — active

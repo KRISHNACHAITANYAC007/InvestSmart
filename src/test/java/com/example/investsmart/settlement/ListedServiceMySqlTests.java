@@ -1,0 +1,158 @@
+package com.example.investsmart.settlement;
+
+import com.example.investsmart.entity.User;
+import com.example.investsmart.repository.UserRepository;
+import com.example.investsmart.investment.*;
+import com.example.investsmart.security.AdminService;
+import java.math.*;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties={"spring.sql.init.mode=always","spring.sql.init.schema-locations=file:deploy/mysql-init/001-app-schema.sql,file:deploy/mysql-init/002-security-schema.sql","spring.jpa.hibernate.ddl-auto=validate","investsmart.security.initialize-schema=false"})
+@ActiveProfiles("test") @Import(ListedServiceMySqlTests.Config.class)
+@EnabledIfEnvironmentVariable(named="V3_LISTED_MYSQL",matches="true")
+@ResourceLock("investsmart-journal-synthetic-lifecycle") @DirtiesContext
+class ListedServiceMySqlTests {
+    static String databaseUrl;
+    static final LocalDate TRADE=LocalDate.of(2026,12,7),SETTLED=TRADE.plusDays(2);
+    static final Instant NOW=Instant.parse("2026-12-09T05:00:00Z");
+    static BigDecimal n(String value){return new BigDecimal(value);}
+    static class Source implements ListedExecutions.Source{
+        final Map<String,ListedExecutions.Review> reviews=new ConcurrentHashMap<>();
+        public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){
+            return Optional.ofNullable(reviews.get(request.requestId()));
+        }
+    }
+    @TestConfiguration static class Config{
+        @Bean Source listedSource(){return new Source();}
+        @Bean @Primary Clock listedClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
+        @Bean ListedExecutions listed(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
+            return new ListedExecutions(users,db,a,s,c,source);
+        }
+    }
+    @DynamicPropertySource static void database(DynamicPropertyRegistry registry)throws Exception{
+        SettlementJournalMySqlTests.startStable();var source=SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120));databaseUrl=source.getUrl();
+        registry.add("spring.datasource.url",source::getUrl);registry.add("spring.datasource.username",source::getUsername);
+        registry.add("spring.datasource.password",source::getPassword);registry.add("spring.datasource.driver-class-name",()->"com.mysql.cj.jdbc.Driver");
+        registry.add("spring.jpa.database-platform",()->"org.hibernate.dialect.MySQLDialect");
+    }
+    @AfterAll static void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
+    @MockitoBean com.example.investsmart.market.MarketDataService market;
+    @MockitoBean com.example.investsmart.service.NseMarketSessionService sessions;
+    @MockitoBean com.example.investsmart.options.OptionMarket options;
+    @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;
+    @Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;@Autowired AdminService admin;
+    @Autowired ListedExecutions listed;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
+    User user(String role){
+        var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole(role);u.setEmailVerified(true);u.setVirtualBalance(n("1000.00"));return users.saveAndFlush(u);
+    }
+    void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(t->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
+    static final String ETF="INE000000001",BOND="INE000000002";
+    ListedExecutions.Request review(User u,String id,boolean bond,ListedExecutions.Side side,int units,String price,String fee){
+        var product=bond?ListedInvestmentPreview.Product.BOND:ListedInvestmentPreview.Product.ETF;
+        var req=new ListedExecutions.Request(id,product,"NSE_EQ|"+(bond?BOND:ETF),side,units);
+        var e=new ListedInvestmentPreview.Evidence(product,req.key(),req.key().substring(7),true,bond?2:1,100,
+            bond?ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT:ListedInvestmentPreview.Basis.INR_PER_UNIT,n(price),
+            TRADE,SETTLED,bond?TRADE.plusYears(2):null);
+        source.reviews.put(id,new ListedExecutions.Review(u.getId(),req,"posted-"+id,e,n(fee),"terms","execution","calendar",NOW.minusSeconds(172800),NOW,true));
+        return req;
+    }
+    void cash(User u,String v){assertEquals(n(v),settlement.summary(u.getId()).settled());assertEquals(n(v),db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,u.getId()));}
+    void units(User u,long v){assertEquals(v,listed.holding(u.getEmail(),ListedInvestmentPreview.Product.ETF,ETF));}
+    int count(User u){return db.queryForObject("SELECT COUNT(*) FROM paper_listed_executions WHERE user_id=?",Integer.class,u.getId());}
+    Map<String,Object> snapshot(User u){
+        var rows=new LinkedHashMap<String,Object>();
+        for(String t:List.of("paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+            rows.put(t,db.queryForList("SELECT * FROM "+t+" WHERE user_id=? ORDER BY 1,2,3",u.getId()));
+        rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,u.getId()));return rows;
+    }
+    <T> List<T> race(Callable<T> one,Callable<T> two)throws Exception{
+        var pool=Executors.newFixedThreadPool(2);var barrier=new CyclicBarrier(2);
+        try{
+            var a=pool.submit(()->{barrier.await(10,TimeUnit.SECONDS);return one.call();});
+            var b=pool.submit(()->{barrier.await(10,TimeUnit.SECONDS);return two.call();});
+            return List.of(a.get(30,TimeUnit.SECONDS),b.get(30,TimeUnit.SECONDS));
+        }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
+    }
+    int attempt(Runnable action){try{action.run();return 200;}catch(ResponseStatusException rejected){return rejected.getStatusCode().value();}}
+    byte[] backup()throws Exception{return SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),null,"exec","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysqldump","--user=journal_test","--single-transaction","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF",SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);}
+    void restore(byte[] dump)throws Exception{SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),dump,"exec","--interactive","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysql","--user=journal_test",SettlementJournalMySqlTests.DATABASE);}
+    @Test @Timeout(300) void settledListedLifecycleConcurrencyRollbackRestoreAndAdminDeletion()throws Exception{
+        assertEquals(databaseUrl,assertInstanceOf(com.zaxxer.hikari.HikariDataSource.class,pooledSource).getJdbcUrl());
+        var owner=user("USER");initialize(owner);var other=user("USER");initialize(other);
+        var competing=user("USER");initialize(competing);
+        var comp=review(competing,"listed-mysql-compete-01",false,ListedExecutions.Side.BUY,4,"100.00","2.00");
+        var results=race(()->attempt(()->listed.apply(competing.getEmail(),comp)),()->attempt(()->new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            var u=users.findByIdForUpdate(competing.getId()).orElseThrow();
+            if(settlement.summary(u.getId()).settled().compareTo(n("950.00"))<0)throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+            accounting.reserve(u,"PAPER_BASKET","listed-mysql-competing-cash",n("950.00"),false);
+        })));
+        assertEquals(List.of(200,400),results.stream().sorted().toList());
+        assertTrue(settlement.summary(competing.getId()).settled().signum()>=0);
+        var purchase=review(owner,"listed-mysql-purchase-01",false,ListedExecutions.Side.BUY,4,"100.00","2.00");
+        var before=snapshot(owner);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{listed.apply(owner.getEmail(),purchase);tx.setRollbackOnly();});
+        assertEquals(before,snapshot(owner));
+        db.execute("ALTER TABLE paper_listed_executions ADD CONSTRAINT synthetic_listed_post_failure CHECK(request_id<>'listed-mysql-purchase-01')");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->listed.apply(owner.getEmail(),purchase));}
+        finally{db.execute("ALTER TABLE paper_listed_executions DROP CHECK synthetic_listed_post_failure");}
+        assertEquals(before,snapshot(owner));
+        var duplicate=race(()->listed.apply(owner.getEmail(),purchase),()->listed.apply(owner.getEmail(),purchase));
+        assertEquals(duplicate.getFirst(),duplicate.getLast());assertEquals(1,count(owner));cash(owner,"598.00");units(owner,4);
+        assertEquals(404,attempt(()->listed.inspect(other.getEmail(),duplicate.getFirst().id())));
+        var retainedPurchase=review(other,"listed-mysql-retained-01",true,ListedExecutions.Side.BUY,2,"200.00","1.00");
+        listed.apply(other.getEmail(),retainedPurchase);cash(other,"599.00");assertEquals(2,listed.holding(other.getEmail(),ListedInvestmentPreview.Product.BOND,BOND));
+        var retained=snapshot(other);
+        var expensive=review(owner,"listed-mysql-expensive-01",true,ListedExecutions.Side.BUY,4,"200.00","1.00");
+        assertEquals(400,attempt(()->listed.apply(owner.getEmail(),expensive)));cash(owner,"598.00");assertEquals(1,count(owner));
+        var first=review(owner,"listed-mysql-sale-01",false,ListedExecutions.Side.SELL,3,"110.00","1.00");
+        var second=review(owner,"listed-mysql-sale-02",false,ListedExecutions.Side.SELL,3,"110.00","1.00");
+        var outcomes=race(()->attempt(()->listed.apply(owner.getEmail(),first)),()->attempt(()->listed.apply(owner.getEmail(),second)));
+        assertEquals(List.of(200,503),outcomes.stream().sorted().toList());
+        var winner=outcomes.getFirst()==200?first:second;
+        var posted=listed.apply(owner.getEmail(),winner);
+        cash(owner,"927.00");units(owner,1);assertEquals(2,count(owner));assertEquals(retained,snapshot(other));
+        var saved=snapshot(owner);byte[] dump=backup();assertTrue(dump.length>1000);
+        source.reviews.clear();
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(saved,snapshot(owner));assertEquals(posted,listed.apply(owner.getEmail(),winner));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:LISTED:"+posted.id());
+        assertEquals(503,attempt(()->listed.inspect(owner.getEmail(),posted.id())));
+        assertEquals(503,attempt(()->listed.apply(owner.getEmail(),winner)));
+        assertEquals(503,attempt(()->listed.holding(owner.getEmail(),ListedInvestmentPreview.Product.ETF,ETF)));
+        db.update("DELETE FROM paper_listed_executions WHERE user_id=?",owner.getId());
+        assertEquals(503,attempt(()->listed.holding(owner.getEmail(),ListedInvestmentPreview.Product.ETF,ETF)));
+        restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));units(owner,1);cash(owner,"927.00");
+        assertEquals(posted,listed.apply(owner.getEmail(),winner));
+        var actor=user("ADMIN");String session=UUID.randomUUID().toString();
+        Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+owner.getId());deletion.setAttribute("sessionId",session);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic listed rollback",deletion)>0);
+            assertEquals(0,count(owner));tx.setRollbackOnly();
+        });
+        assertTrue(users.existsById(owner.getId()));assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
+        assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic listed deletion",deletion)>0);
+        assertFalse(users.existsById(owner.getId()));assertEquals(0,count(owner));assertEquals(retained,snapshot(other));
+    }
+}

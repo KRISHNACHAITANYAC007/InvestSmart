@@ -169,6 +169,24 @@ public class UpstoxMarketDataProvider
         ).withInstrument(instrument);
     }
 
+    /** Strict alert-specific capability; never fall back to a symbol or receipt timestamp. */
+    @Override public java.util.Optional<EquityLastTrade> verifiedEquityLastTrade(MarketInstrument instrument){
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Verified quote fetch must run outside a transaction.");
+        if(instrument==null||accessToken==null||accessToken.isBlank()||!EquityLastTrade.validListing(instrument.getExchange(),instrument.getInstrumentKey()))
+            return java.util.Optional.empty();
+        try{
+            var request=HttpRequest.newBuilder(URI.create(baseUrl+"/v3/market-quote/quotes?instrument_key="+instrument.getInstrumentKey().replace("|","%7C")))
+                .timeout(Duration.ofSeconds(10)).header("Accept","application/json").header("Authorization","Bearer "+accessToken).GET().build();
+            var response=sendTracked(request,BoundedMarketResponse.bytes(UpstoxEquityLastTradeParser.MAX_BYTES,Duration.ofSeconds(10)));
+            if(response.statusCode()!=200)return java.util.Optional.empty();
+            var trade=UpstoxEquityLastTradeParser.parse(response.body(),instrument.getExchange(),instrument.getInstrumentKey());
+            if(trade.isEmpty())recordFailure("VERIFIED_EQUITY_TRADE_UNAVAILABLE");
+            return trade;
+        }catch(InterruptedException interrupted){Thread.currentThread().interrupt();return java.util.Optional.empty();}
+        catch(Exception unavailable){return java.util.Optional.empty();}
+    }
+
     private MarketQuote getQuote(String symbol, String instrumentKey) {
 
         String url =

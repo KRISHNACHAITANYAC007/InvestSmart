@@ -106,6 +106,29 @@ class PriceAlertsTests {
             else{assertEquals(PriceAlertTransition.State.CANCELLED,result.snapshot().state());assertEquals(0,count("paper_price_alert_history",uid));}
         }finally{start.countDown();pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
     }
+    @Test void durableWorkerResumesCursorAndDeduplicatesQuotesAndHistory(){
+        var first=create(owner.getEmail(),"price-alert-worker-0001");var second=create(other.getEmail(),"price-alert-worker-0002");
+        time.value=NOW.plusSeconds(1);var calls=new java.util.concurrent.atomic.AtomicInteger();
+        PriceAlertWorker.Sources source=(stockId,key)->{assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());calls.incrementAndGet();return quote("100.00",time.value);};
+        var clock=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(time.value,zone);}public Instant instant(){return time.value;}};
+        var worker=new PriceAlertWorker(db,alerts,source,clock);
+        var batch=worker.run(1,null);assertEquals(1,batch.selected());assertEquals(1,batch.triggered());assertNotNull(batch.next());
+        var restarted=new PriceAlertWorker(db,alerts,source,clock);var rest=restarted.run(1,batch.next());assertEquals(1,rest.triggered());assertNull(rest.next());
+        assertEquals(0,restarted.run(100,null).selected());assertEquals(2,calls.get());
+        assertEquals(1,alerts.history(owner.getEmail(),10,0).size());assertEquals(1,alerts.history(other.getEmail(),10,0).size());
+        assertEquals(PriceAlertTransition.State.TRIGGERED,alerts.inspect(owner.getEmail(),id(first)).snapshot().state());assertEquals(PriceAlertTransition.State.TRIGGERED,alerts.inspect(other.getEmail(),id(second)).snapshot().state());
+        create(owner.getEmail(),"price-alert-worker-0003");create(other.getEmail(),"price-alert-worker-0004");
+        assertEquals(2,restarted.run(100,null).triggered());assertEquals(3,calls.get());
+        assertEquals(2,count("paper_price_alert_history",owner.getId()));assertEquals(2,count("paper_price_alert_history",other.getId()));
+    }
+    @Test void workerFailureLeavesActiveAndExpiryNeedsNoProvider(){
+        var initial=create(owner.getEmail(),"price-alert-worker-fail01");var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var clock=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(time.value,zone);}public Instant instant(){return time.value;}};
+        var worker=new PriceAlertWorker(db,alerts,(id,key)->{calls.incrementAndGet();throw new IllegalStateException("synthetic provider failure");},clock);
+        assertEquals(1,worker.run(10,null).failed());assertEquals(initial,alerts.inspect(owner.getEmail(),id(initial)));assertEquals(1,calls.get());
+        time.value=NOW.plusSeconds(600);assertEquals(1,worker.run(10,null).expired());assertEquals(1,calls.get());
+        assertEquals(0,count("paper_price_alert_history",owner.getId()));
+    }
     @Test void suspendedAccountsCannotTriggerButExpiryStillWorks(){
         var initial=create(owner.getEmail(),"price-alert-expire-0001");UUID id=id(initial);long uid=owner.getId();
         owner.setAccountStatus("SUSPENDED");users.saveAndFlush(owner);

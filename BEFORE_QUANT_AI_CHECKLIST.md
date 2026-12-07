@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): durable alerts verified at 926465fb; basket concurrency and MySQL schema passed at dfbf1062 (run 47821498430); actual service report failed at acquisition metadata, correction committed pending exact CI. Restart/restore, authorized alert worker and remaining core acceptance stay open.
+Current checkpoint (7 December 2026): durable alerts verified at 926465fb; basket H2 races and MySQL schema passed, exact service report correction f737d05a pending CI; bounded verified trade source and durable worker implemented pending CI, no runtime activation. Basket restore, alert API/UI, provider and remaining core acceptance open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 

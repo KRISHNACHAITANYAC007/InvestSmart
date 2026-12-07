@@ -1,5 +1,11 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — bounded verified quote source and durable alert worker (CI pending)
+
+- Added optional provider capability EquityLastTrade, exact Upstox V3 instrument_token/last_price/last_trade_time parsing (official endpoint documentation https://upstox.com/developer/api-documentation/get-full-market-quote-v3/), bounded 64KiB response and deadline, exact price validation, no symbol/receipt-time fallback; unsupported/demo providers return empty. No provider accounts contacted. Existing AMO display-quote adapter needs separate trusted-time hardening before acceptance; do not enable it.
+- Added internal BrokerPriceAlertSources and PriceAlertWorker: owner/listing revalidation, freshness guard, bounded keyset sweep, per-batch listing reuse, no remote fetch inside transaction, expiry without provider, recovery by resweep/cursor, unique existing durable history. No runtime bean, scheduler, endpoint or UI notification activated. Synthetic parser and worker regression coverage added; verify exact CI. API ownership, runtime feature gate, history notification UI, actual MySQL alert lifecycle and provider authorization remain pending.
+- Previous report correction candidate f737d05abf1d8f787782b49d659e7277b101d0bd / run 47822755623 still requires exact complete verification; no gate promotion.
+
 ## 7 December 2026 — basket MySQL report regression correction (CI pending)
 
 - Run 47821498430 / job 146636895211 on `dfbf1062d9861a51ff6fd4f156f3961a8d5563d4`: synthetic Maven 886 discovered / 851 passed / 35 skipped / 0 failures/errors; basket H2 races passed; isolated MySQL schema 3/3 passed. Service test reached successful shared-funds race, duplicate fill and exact wallet/refund assertions, then failed selected report (-180.05 expected, null actual). Standalone/frontend/lint/build skipped by CI after failure. Restart/restore not yet accepted.

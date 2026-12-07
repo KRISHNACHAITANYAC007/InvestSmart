@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): development CI on 1216fae7 passed820 backend tests/31 opt-in skips,98 frontend tests,lint/build; report row-meaning repair included. New default-off internal basket preview integration candidate uses existing ticket checks and one read-only ledger snapshot; two application tests added, exact-candidate CI pending. Combined standalone core runner locally passed193 assertions against unchanged verified policy/test blobs. All feature acceptance, AMO trusted data, rendered/device and Quant/AI holds remain. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): exact application candidate 8e6d45b9 passed GitHub Actions run47810688152:822 backend passes/31 opt-in skips,98 frontend passes,193 standalone assertions,lint/build successful. Two new Spring/H2 basket tests passed; internal concrete preview remains default off and no route or money write exists. Reporting guard repair verified; AMO/full-core MySQL, trusted-data and rendered/device acceptance remain open. Next: durable basket reservation/idempotency and price-alert persistence/atomic history. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -22,13 +22,13 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [~] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned API, source-preparation gateway and opt-in runtime wiring pass local checks; real-data/full acceptance remains unfinished.
 - [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; trusted-data acceptance remains.
 - [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/worker cases and actual MySQL opening-fill restart/restore tests pass; final integrated acceptance remains.
-- [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry, refresh recovery and owned actual-fill/fee/waiting display pass70frontend tests/lint/build; browser host is unavailable, so rendered/mobile acceptance remains.
+- [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry, refresh recovery and owned actual-fill/fee/waiting display passed current CI98frontend tests/lint/build on8e6d45b9; rendered/mobile acceptance remains.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
 **Latest evidence:** full local backend package passed820tests, with31opt-in tests skipped and0failures/errors; frontend70tests/lint/build passed. Separate enabled MySQL opening-fill recovery and receipt projection check passed after restart/restore. Skips are not passes and the local build is not release acceptance. Browser/rendered/mobile, primary broker tick-unit/trusted-data and final acceptance remain open. Flags stay off; full AMO remains active.
 
 
-**Current state:** isolated verification passes for the changed helpers; full current frontend regression, build and lint remain pending. The next acceptance checks are waiting on the canonical AMO inputs in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md#open-items-needed-from-you). Do not reopen completed work or mark AMO complete while rendered and trusted-data evidence is missing.
+**Current state:** full frontend regression/lint/build and backend synthetic CI passed on8e6d45b9; rendered/accessibility, opt-in MySQL and trusted-data acceptance remain pending. The next acceptance checks are waiting on the canonical AMO inputs in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md#open-items-needed-from-you). Do not reopen completed work or mark AMO complete while rendered and trusted-data evidence is missing.
 
 Feature acceptance requires the full safe path: reviewed source/session preparation, owned APIs, opening-session fill/accounting, cancellation/expiry/recovery, usable screens and scoped browser verification, then integrated data/security/financial/restart checks. Missing trusted inputs must stay unavailable; no guessed prices, tick units or calendars. Local synthetic tests do not establish live-data acceptance.
 
@@ -39,14 +39,15 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Verified two additional export compatibility tests for inconsistent coverage, unavailable summaries, exact money and separate alternatives.
 - [x] Enforce matching journal action/interpretation and null invalid-row magnitude; 15 focused tests pass after one reproduced failure.
 - [~] Complete supported period-report scope, using existing evidence only; preserve missing history, alternative direct/grouped views and unavailable complete-account totals.
-- [ ] Complete current full frontend regression/lint/build, rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
+- [x] Full current frontend regression/lint/build passed on8e6d45b9.
+- [ ] Complete rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
 - [ ] Verify selected release report money movements without double counting.
 
 ## Basket orders — CORE-03 (active)
 
 - [x] Offline bounded CASH equity limit-buy basket definition and supplied-preview aggregation; 22 synthetic checks passed. No runtime or reservation.
 - [x] Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.
-- [~] Concrete default-off internal server source implemented using actual ticket checks and one initialized settlement snapshot; two application tests added, exact candidate CI pending. Preview reserves nothing and never guarantees fills.
+- [x] Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.
 - [ ] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger.
 - [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.

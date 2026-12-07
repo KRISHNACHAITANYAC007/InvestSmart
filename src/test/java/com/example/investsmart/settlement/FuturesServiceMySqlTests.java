@@ -37,6 +37,20 @@ class FuturesServiceMySqlTests {
         volatile Instant now=NOW;
         volatile FuturesMarking.Evidence mark;
         volatile FuturesEarlyClosure.Evidence closure;
+        // Test-only decision authority. No provider or production wiring.
+        volatile FuturesTransitionReview.Action selected;
+        volatile boolean reviewMissing,reviewChanges;
+        final java.util.concurrent.atomic.AtomicInteger reviewReads=new java.util.concurrent.atomic.AtomicInteger();
+        Optional<FuturesTransitionReview.Decision> review(FuturesTransitionReview.Proposal p,Instant checked){
+            if(reviewMissing)return Optional.empty();
+            boolean conflict=mark!=null&&closure!=null&&p.positionId().equals(closure.positionId())&&
+                p.date().equals(mark.date())&&p.date().equals(closure.date());
+            var action=conflict?selected:p.action();
+            if(action==null)return Optional.empty();
+            return Optional.of(new FuturesTransitionReview.Decision(p,action,
+                reviewChanges?"changed-"+reviewReads.incrementAndGet():"synthetic-review",p.action()==FuturesTransitionReview.Action.MARK?p.mark().publishedAt():p.closure().publishedAt()));
+        }
+
         Optional<FuturesMarking.Evidence> mark(String key,LocalDate date,Instant now){return Optional.ofNullable(mark);}
         public Optional<FuturesPositions.Evidence> current(FuturesPositions.Request r,Instant now){
             if(unavailable)return Optional.empty();
@@ -50,13 +64,13 @@ class FuturesServiceMySqlTests {
             return new BasketOrders(users,stocks,db,accounting,settlement,policy,clock,source,source);
         }
         @Bean FuturesEarlyClosure futuresClosure(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
-            return new FuturesEarlyClosure(users,db,a,s,c,(id,now)->Optional.ofNullable(source.closure));
+            return new FuturesEarlyClosure(users,db,a,s,c,(id,now)->Optional.ofNullable(source.closure),source::review);
         }
         @Bean FuturesPositionReport futuresReport(UserRepository users,JdbcTemplate db){return new FuturesPositionReport(users,db);}
         @Bean Source futuresSource(){return new Source();}
         @Bean @Primary Clock futuresClock(Source s){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(s.now,zone);}public Instant instant(){return s.now;}};}
         @Bean FuturesMarking futuresMarking(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementFunds f,SettlementStatus s,Clock c,Source source){
-            return new FuturesMarking(users,db,a,f,s,c,source::mark);
+            return new FuturesMarking(users,db,a,f,s,c,source::mark,source::review);
         }
         @Bean FuturesPositions futuresPositions(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
             return new FuturesPositions(users,db,a,s,c,source);
@@ -182,16 +196,20 @@ class FuturesServiceMySqlTests {
         byte[] closedDump=backup();var closedRows=snapshot(cid);source.closure=null;
         restore(closedDump);assertEquals(closedRows,snapshot(cid));assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
         assertEquals(closes.getFirst(),futuresClosure.close(closing.getEmail(),cp.id()));
-        // Both candidates deliberately conflict on the opening session; exactly one financial transition may commit.
-        // Production evidence arbitration remains a separate source contract gate.
+        // Both candidates conflict. Neither can commit without an explicit reviewed decision.
         source.now=NOW;var racing=user();initialize(racing);long rid=racing.getId();
         var rp=positions.open(racing.getEmail(),req("futures-mysql-race01"));
         closureEvidence(version,rp.id(),DATE,"120.00","3.00",10);
         markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        var unresolved=snapshot(rid);
         var outcomes=race(()->attempt(()->marking.apply(rid,rp.id(),DATE)),()->attempt(()->futuresClosure.close(racing.getEmail(),rp.id())));
-        assertEquals(List.of(200,503),outcomes.stream().sorted().toList());
-        assertEquals(1,count("paper_futures_marks",rid)+count("paper_futures_closures",rid));
-        if(outcomes.getFirst()==200){cash(rid,"498.00","600.00");assertEquals(money("98.00"),futuresReport.read(racing.getEmail(),rp.id()).postedVariationLessFees());}
-        else{cash(rid,"1195.00","0.00");assertEquals(money("195.00"),futuresReport.read(racing.getEmail(),rp.id()).postedVariationLessFees());}
+        assertEquals(List.of(503,503),outcomes);assertEquals(unresolved,snapshot(rid));
+        source.selected=FuturesTransitionReview.Action.CLOSE;
+        outcomes=race(()->attempt(()->marking.apply(rid,rp.id(),DATE)),()->attempt(()->futuresClosure.close(racing.getEmail(),rp.id())));
+        assertEquals(List.of(503,200),outcomes);
+        assertEquals(0,count("paper_futures_marks",rid));assertEquals(1,count("paper_futures_closures",rid));
+        cash(rid,"1195.00","0.00");assertEquals(money("195.00"),futuresReport.read(racing.getEmail(),rp.id()).postedVariationLessFees());
+        source.reviewMissing=true;source.closure=null;
+        assertEquals(money("200.00"),futuresClosure.close(racing.getEmail(),rp.id()).variation());
     }
 }

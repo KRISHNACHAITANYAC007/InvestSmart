@@ -20,9 +20,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class FuturesEarlyClosure {
     private static final BigDecimal ZERO=new BigDecimal("0.00");
     private final UserRepository users;private final JdbcTemplate db;private final SettlementAccounting accounting;
-    private final SettlementStatus settlement;private final Clock clock;private final Source source;
-    public FuturesEarlyClosure(UserRepository users,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,Clock clock,Source source){
-        this.users=users;this.db=db;this.accounting=accounting;this.settlement=settlement;this.clock=clock;this.source=source;
+    private final SettlementStatus settlement;private final Clock clock;private final Source source;private final FuturesTransitionReview.Source reviews;
+    public FuturesEarlyClosure(UserRepository users,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,Clock clock,Source source,FuturesTransitionReview.Source reviews){
+        this.users=users;this.db=db;this.accounting=accounting;this.settlement=settlement;this.clock=clock;this.source=source;this.reviews=Objects.requireNonNull(reviews);
     }
     public record Evidence(String positionId,String contractKey,String contractVersion,FuturesMarkPolicy.Side closingSide,int units,
             LocalDate date,BigDecimal price,BigDecimal fee,String calendarVersion,String executionVersion,
@@ -58,6 +58,8 @@ public class FuturesEarlyClosure {
         if(versions.size()!=1)throw unavailable();String calendar=versions.getFirst();
         Instant now=clock.instant();var e=source.current(id,now).orElseThrow(FuturesEarlyClosure::unavailable);
         validate(id,p,e,calendar,now);
+        var proposal=FuturesTransitionReview.Proposal.close(owner,id,e);
+        var review=FuturesTransitionReview.require(reviews,proposal,now);
         var coverage=db.queryForObject("SELECT COUNT(*) FROM settlement_calendar_versions WHERE id=? AND first_date<=? AND last_date>=?",Integer.class,calendar,p.last(),e.date());
         var next=db.query("SELECT calendar_date FROM settlement_calendar_days WHERE version_id=? AND calendar_date "+(first?">=":">")+" ? AND trading_open=TRUE AND calendar_date<? ORDER BY calendar_date LIMIT 1",
             (rs,n)->rs.getDate(1).toLocalDate(),calendar,p.last(),p.expiry());
@@ -65,6 +67,7 @@ public class FuturesEarlyClosure {
         if(!settlement.summary(owner).initialized()||allocation(owner,id).compareTo(p.margin())!=0)throw unavailable();
         Instant checked=clock.instant();if(checked.isBefore(now)||!e.equals(source.current(id,checked).orElse(null)))throw unavailable();
         validate(id,p,e,calendar,checked);
+        FuturesTransitionReview.recheck(reviews,proposal,review,checked);
         BigDecimal variation=e.price().subtract(p.lastPrice()).multiply(BigDecimal.valueOf(p.units())).setScale(2);
         if(p.side()==FuturesMarkPolicy.Side.SHORT)variation=variation.negate();
         BigDecimal loss=variation.negate().max(ZERO),spent=p.margin().min(loss),uncovered=loss.subtract(spent),released=p.margin().subtract(spent);

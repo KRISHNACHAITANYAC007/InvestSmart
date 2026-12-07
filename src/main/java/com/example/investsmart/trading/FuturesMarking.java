@@ -24,9 +24,10 @@ public class FuturesMarking {
     private final SettlementStatus settlement;
     private final Clock clock;
     private final Source source;
+    private final FuturesTransitionReview.Source reviews;
     public FuturesMarking(UserRepository users,JdbcTemplate db,SettlementAccounting accounting,SettlementFunds funds,
-            SettlementStatus settlement,Clock clock,Source source){
-        this.users=users;this.db=db;this.accounting=accounting;this.funds=funds;this.settlement=settlement;this.clock=clock;this.source=source;
+            SettlementStatus settlement,Clock clock,Source source,FuturesTransitionReview.Source reviews){
+        this.users=users;this.db=db;this.accounting=accounting;this.funds=funds;this.settlement=settlement;this.clock=clock;this.source=source;this.reviews=Objects.requireNonNull(reviews);
     }
     public record Evidence(String contractKey,String contractVersion,LocalDate date,BigDecimal price,
             boolean finalSettlement,boolean cashSettlementPosted,BigDecimal requiredMargin,BigDecimal fee,
@@ -68,6 +69,8 @@ public class FuturesMarking {
         if(next.size()!=1||!date.equals(next.getFirst())||(first&&!date.equals(p.opened())))throw unavailable();
         Instant now=clock.instant();var e=source.current(p.key(),date,now).orElseThrow(FuturesMarking::unavailable);
         validate(p,date,version,e,now);
+        var proposal=FuturesTransitionReview.Proposal.mark(owner,id,e);
+        var review=FuturesTransitionReview.require(reviews,proposal,now);
         var pos=new FuturesMarkPolicy.Position(owner,p.key(),p.side(),p.units(),p.expiry(),p.last(),p.lastPrice());
         var observation=new FuturesMarkPolicy.Settlement(p.key(),date,e.price(),e.finalSettlement());
         var result=first?FuturesMarkPolicy.calculateOpening(owner,pos,date,observation,true):FuturesMarkPolicy.calculate(owner,pos,date,observation,true);
@@ -75,6 +78,7 @@ public class FuturesMarking {
         Instant checked=clock.instant();
         if(checked.isBefore(now)||!e.equals(source.current(p.key(),date,checked).orElse(null)))throw unavailable();
         validate(p,date,version,e,checked);
+        FuturesTransitionReview.recheck(reviews,proposal,review,checked);
         String event="FUTURES:"+id+":"+date;
         accounting.prepare(user);
         BigDecimal spent=p.margin().min(result.cashDebit()),uncovered=result.cashDebit().subtract(spent);

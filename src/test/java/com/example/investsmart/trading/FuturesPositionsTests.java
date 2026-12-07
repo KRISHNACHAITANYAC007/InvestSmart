@@ -29,6 +29,20 @@ class FuturesPositionsTests {
         volatile Instant now=NOW;
         volatile FuturesMarking.Evidence mark;
         volatile FuturesEarlyClosure.Evidence closure;
+        // Test-only decision authority. No provider or production wiring.
+        volatile FuturesTransitionReview.Action selected;
+        volatile boolean reviewMissing,reviewChanges;
+        final java.util.concurrent.atomic.AtomicInteger reviewReads=new java.util.concurrent.atomic.AtomicInteger();
+        Optional<FuturesTransitionReview.Decision> review(FuturesTransitionReview.Proposal p,Instant checked){
+            if(reviewMissing)return Optional.empty();
+            boolean conflict=mark!=null&&closure!=null&&p.positionId().equals(closure.positionId())&&
+                p.date().equals(mark.date())&&p.date().equals(closure.date());
+            var action=conflict?selected:p.action();
+            if(action==null)return Optional.empty();
+            return Optional.of(new FuturesTransitionReview.Decision(p,action,
+                reviewChanges?"changed-"+reviewReads.incrementAndGet():"synthetic-review",p.action()==FuturesTransitionReview.Action.MARK?p.mark().publishedAt():p.closure().publishedAt()));
+        }
+
         Optional<FuturesMarking.Evidence> mark(String key,LocalDate date,Instant now){return Optional.ofNullable(mark);}
         public Optional<FuturesPositions.Evidence> current(FuturesPositions.Request r,Instant now){
             if(unavailable)return Optional.empty();
@@ -38,13 +52,13 @@ class FuturesPositionsTests {
     }
     @TestConfiguration static class Config{
         @Bean FuturesEarlyClosure futuresClosure(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
-            return new FuturesEarlyClosure(users,db,a,s,c,(id,now)->Optional.ofNullable(source.closure));
+            return new FuturesEarlyClosure(users,db,a,s,c,(id,now)->Optional.ofNullable(source.closure),source::review);
         }
         @Bean FuturesPositionReport futuresReport(UserRepository users,JdbcTemplate db){return new FuturesPositionReport(users,db);}
         @Bean Source futuresSource(){return new Source();}
         @Bean @Primary Clock futuresClock(Source s){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(s.now,zone);}public Instant instant(){return s.now;}};}
         @Bean FuturesMarking futuresMarking(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementFunds f,SettlementStatus s,Clock c,Source source){
-            return new FuturesMarking(users,db,a,f,s,c,source::mark);
+            return new FuturesMarking(users,db,a,f,s,c,source::mark,source::review);
         }
         @Bean FuturesPositions futuresPositions(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
             return new FuturesPositions(users,db,a,s,c,source);
@@ -58,7 +72,7 @@ class FuturesPositionsTests {
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
-    @BeforeEach void setup(){source.unavailable=false;source.stale=false;source.now=NOW;source.mark=null;source.closure=null;owner=user();other=user();initialize(owner);}
+    @BeforeEach void setup(){source.unavailable=false;source.stale=false;source.now=NOW;source.mark=null;source.closure=null;source.selected=null;source.reviewMissing=false;source.reviewChanges=false;owner=user();other=user();initialize(owner);}
     @AfterEach void cleanup(){for(var u:List.of(owner,other)){db.update("DELETE FROM paper_futures_marks WHERE user_id=?",u.getId());db.update("DELETE FROM paper_futures_positions WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}}
     FuturesPositions.Request req(String id,int units){return new FuturesPositions.Request(id,"NSE_FO|12345",FuturesMarkPolicy.Side.LONG,units);}
     int count(long uid){return db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,uid);}
@@ -235,5 +249,23 @@ class FuturesPositionsTests {
         finally{db.execute("ALTER TABLE paper_futures_positions DROP CONSTRAINT synthetic_futures_failure");}
         assertEquals(0,count(owner.getId()));assertEquals(money("1000.00"),settlement.summary(owner.getId()).settled());assertEquals(money("0.00"),settlement.summary(owner.getId()).reserved());
         assertEquals(money("600.00"),positions.open(owner.getEmail(),req("futures-request-0006",10)).reservedMargin());
+    }
+    @Test void unresolvedOrChangedTransitionReviewCannotMutatePaperFunds(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-review-0001",10));
+        closureEvidence(version,p.id(),DATE,"120.00","3.00",10);
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        var before=futuresReport.read(owner.getEmail(),p.id());
+        var cash=settlement.summary(owner.getId());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE)).getStatusCode().value());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id())).getStatusCode().value());
+        source.selected=FuturesTransitionReview.Action.MARK;source.reviewChanges=true;
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE)).getStatusCode().value());
+        source.reviewChanges=false;source.reviewMissing=true;
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE)).getStatusCode().value());
+        assertEquals(before,futuresReport.read(owner.getEmail(),p.id()));assertEquals(cash,settlement.summary(owner.getId()));
+        source.reviewMissing=false;
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id())).getStatusCode().value());
+        var mark=marking.apply(owner.getId(),p.id(),DATE);assertEquals(money("100.00"),mark.variation());
+        source.reviewMissing=true;source.mark=null;assertEquals(mark,marking.apply(owner.getId(),p.id(),DATE));
     }
 }

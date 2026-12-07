@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Preserved basket adapter (12 assertions), alert transitions (16) and equity depth validation (25); added offline futures variation calculation (32 assertions) and secured-option collateral preview (22). No runtime integration, margin authorization, collateral reservation or live source acceptance implied. Reporting/AMO and all prior gates remain open. Next independent work: mutual funds/SIPs and eligible ETF/bond evidence, then integration and combined acceptance. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Preserved basket adapter (12 assertions), alert transitions (16), equity depth (25), futures variation (32), secured-option coverage (22); added offline mutual-fund NAV preview (9), SIP occurrence identity (9), ETF/bond estimates (18). All are scoped synthetic checks; no runtime integration, eligibility, data permission, reservation or execution acceptance implied. Reporting/AMO gates remain open. Next: concrete owned service and durable lifecycle integration plus combined acceptance. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -84,11 +84,15 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Mutual funds and SIPs — active
 
+- [x] Offline NAV subscription preview and SIP occurrence identity; 9 + 9 assertions pass. No actual NAV/source, schedule or purchase integration.
+
 - [ ] Complete supported purchases using verified NAV, eligibility and trading/settlement rules; missing evidence stays unavailable.
 - [ ] Complete bounded paper SIP scheduling, idempotent per-occurrence purchases, cancellation, retries and explicit failure outcomes.
 - [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
 
 ## Additional eligible ETFs and bonds — active
+
+- [x] Offline explicitly reviewed product/quote-basis and cash estimate; 18 assertions pass. No eligible instrument expansion or actual execution.
 
 - [ ] Inspect and extend existing services only for supported instruments with verified eligibility, contract terms, price and settlement data.
 - [ ] Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.

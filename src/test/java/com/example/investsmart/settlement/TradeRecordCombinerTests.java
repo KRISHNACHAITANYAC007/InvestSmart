@@ -12,6 +12,35 @@ class TradeRecordCombinerTests {
     Key equity(String id){return new Key(Source.EQUITY_ORDER,id);}
     Key option(String id){return new Key(Source.OPTION_ORDER,id);}
     EquityLegacyEvidence matched(String fill,long order){return new EquityLegacyEvidence(fill,EquityLegacyEvidence.Verification.MATCHED_DUPLICATE,"verified",order);}
+    Key assignment(String id){return new Key(Source.SECURED_OPTION_ASSIGNMENT,id);}
+    TradeRecordCombiner.AssignmentLink assigned(String id,long order){return new TradeRecordCombiner.AssignmentLink(id,order,true);}
+    @Test void verifiedAssignmentGroupsOnlyItsExactEquityOrder(){
+        var records=List.of(equity("10"),assignment("position"),equity("11"),option("10"));
+        var result=combiner.combine(records,List.of(),List.of(),List.of(assigned("position",10)),false);
+        assertEquals(Status.COMBINED_SUPPLIED_RECORDS,result.status());
+        assertEquals(List.of(assignment("position"),equity("11"),option("10")),result.groups().stream().map(Group::representative).toList());
+        assertEquals(List.of(assignment("position"),equity("10")),result.groups().getFirst().records());
+    }
+    @Test void competingAssignmentAndPaperFillClaimsRetainAllRecords(){
+        var records=List.of(fill("fill"),assignment("position"),equity("10"));
+        for(var link:List.of(assigned("position",10),new TradeRecordCombiner.AssignmentLink("position",10L,false))){
+            var result=combiner.combine(records,List.of(matched("fill",10)),List.of(),List.of(link),false);
+            assertEquals(Status.INCOMPLETE,result.status());assertEquals(3,result.groups().size());
+        }
+    }
+    @Test void missingUnverifiedRepeatedAndOutsideAssignmentProofsFailIncomplete(){
+        var records=List.of(assignment("position"),equity("10"));
+        var sets=List.of(List.<TradeRecordCombiner.AssignmentLink>of(),
+            List.of(new TradeRecordCombiner.AssignmentLink("position",10L,false)),
+            List.of(assigned("position",10),assigned("position",10)),
+            List.of(assigned("position",10),assigned("outside",10)),
+            List.of(assigned("position",11)));
+        for(var links:sets){
+            var result=combiner.combine(records,List.of(),List.of(),links,false);
+            assertEquals(Status.INCOMPLETE,result.status());assertEquals(2,result.groups().size());
+        }
+        assertTrue(combiner.combine(records,List.of(),List.of(),Collections.nCopies(1001,assigned("position",10)),false).groups().isEmpty());
+    }
     @Test void sameIdInTwoNamespacesRemainsTwoTrades(){
         var records=List.of(fill("share"),equity("100"),fill("option"),option("100"));
         var result=combiner.combine(records,List.of(matched("share",100)),List.of(new OptionLegacyEvidence("option",OptionLegacyEvidence.Verification.MATCHED_DUPLICATE,"verified","100")),false);

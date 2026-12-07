@@ -111,7 +111,8 @@ class ReportApiTests {
             .andReturn().getResponse().getContentAsString();
         assertEquals(json,exported);for(String hidden:new String[]{"private-combined-key","foreign-combined-key","referenceId","eventKey","fingerprint","allocationId","positionId",owner.getEmail(),other.getEmail()})assertFalse(exported.contains(hidden));
         assertEquals(before,financialRows());verify(combinedReports,times(2)).read(owner.getEmail(),Instant.parse(FROM),Instant.parse(TO));
-        verifyNoInteractions(reports);
+        // Combined service uses the internal journal snapshot reader, not its independent public read.
+        verify(reports,never()).read(anyString(),any(),any());
     }
     @Test void combinedRoutesRejectAnonymousForeignAndMalformedRequestsBeforeReading()throws Exception{
         for(String route:new String[]{COMBINED,EXPORT}){

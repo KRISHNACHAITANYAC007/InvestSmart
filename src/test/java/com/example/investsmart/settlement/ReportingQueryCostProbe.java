@@ -264,7 +264,7 @@ final class ReportingQueryCostProbe {
             measure(source,capture,output,"charge-batch-"+size,2000,()->journal.read(f.owner.getEmail(),at,end));measure(source,capture,output,"mis-batch-"+size,2000,()->execution.read(f.owner.getEmail(),at,end));
         }return results;
     }
-    private static void measure(DataSource source,ReportingQueryCapture capture,List<Map<String,Object>> output,String reader,int foreignRows,Supplier<Object> request)throws Exception{
+    static void measure(DataSource source,ReportingQueryCapture capture,List<Map<String,Object>> output,String reader,int foreignRows,Supplier<Object> request)throws Exception{
         assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive(),"Measured reads must follow committed fixture seeding");
         capture.clear();var expected=request.get();var queries=capture.snapshot();assertFalse(queries.isEmpty());var readerMs=new ArrayList<Double>();
         for(int repeat=0;repeat<3;repeat++){long start=System.nanoTime();assertEquals(expected,request.get());readerMs.add((System.nanoTime()-start)/1_000_000.0);}

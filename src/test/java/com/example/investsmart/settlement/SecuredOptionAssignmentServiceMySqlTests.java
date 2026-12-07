@@ -224,6 +224,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var report=combinedMapper.map(combinedFinancial.read(email,Instant.parse("2026-12-01T00:00:00Z"),Instant.parse("2027-01-01T00:00:00Z")));
         assertEquals("VERIFIED_SELECTED_LIFECYCLES",report.assignment().status());assertEquals("30.00",report.assignment().amounts().netPremium());
         assertEquals("500.00",report.assignment().amounts().equityPurchaseNotional());assertEquals("500.00",report.assignment().amounts().equitySaleNotional());
+        observeAssignmentQueryCost(email,k,call.id(),cv,pk,put.id(),pv);
         String receiptKey="CREDIT:SECURED_ASSIGN_RECEIPT:"+call.id();
         assertEquals(1,db.update("UPDATE settlement_journal SET amount=499 WHERE user_id=? AND event_key=?",uid,receiptKey));
         try{
@@ -375,5 +376,31 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(404,attempt(()->assignments.inspect(email,k,call.id())));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE target_id=? AND action_name='DELETE_USER'",Integer.class,uid));
 
+    }
+    // Exact query shape on the already committed disposable MySQL fixture. This is an observation,
+    // not a production latency threshold, account-load test or certification of every subquery.
+    void observeAssignmentQueryCost(String email,SecuredOptionEarlyClosure.Kind callKind,String callId,SecuredOptionStatus.View call,
+            SecuredOptionEarlyClosure.Kind putKind,String putId,SecuredOptionStatus.View put)throws Exception{
+        var capture=new ReportingQueryCapture(pooledSource);
+        var reader=new SecuredOptionStatus(users,new JdbcTemplate(capture));
+        var observations=new ArrayList<Map<String,Object>>();
+        var requests=List.<java.util.function.Supplier<Object>>of(()->reader.inspect(email,callKind,callId),()->reader.inspect(email,putKind,putId));
+        for(int i=0;i<requests.size();i++){
+            var request=requests.get(i);capture.clear();
+            assertEquals(i==0?call:put,request.get());
+            // Only projection JDBC SELECTs captured; JPA owner lookup is outside this wrapper.
+            assertEquals(1,capture.snapshot().size());
+            ReportingQueryCostProbe.measure(pooledSource,capture,observations,i==0?"covered-call-assignment":"secured-put-assignment",0,request);
+        }
+        assertEquals(2,observations.size());
+        for(var observation:observations){
+            assertNotNull(observation.get("estimatedPlan"));assertNotNull(observation.get("actualIteratorPlan"));
+            System.out.println("Secured assignment synthetic query cost: "+observation.get("reader")+
+                "; projectionQueries=1; repeatedMs="+observation.get("readerRepeatedMs")+"; observations="+observation.get("queryRepeats"));
+        }
+        // Plans contain only this synthetic fixture's statement shapes and observations.
+        java.nio.file.Files.createDirectories(java.nio.file.Path.of("target"));
+        java.nio.file.Files.writeString(java.nio.file.Path.of("target/secured-assignment-query-cost.json"),
+            new tools.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(observations));
     }
 }

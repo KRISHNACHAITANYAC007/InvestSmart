@@ -71,7 +71,21 @@ class FuturesSchemaMySqlTests {
         try(var f=new JournalReportFixture(source,true)){
             ReportingIndexTestSupport.seed(f);var legacy=ReportingIndexTestSupport.rows(f.db);var reports=ReportingIndexTestSupport.reports(f);
             assertEquals(0,f.db.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('paper_futures_positions','paper_futures_marks','paper_futures_closures')",Integer.class));
-            apply(source);verify(f.db);
+            // Apply the original migrations and commit real pre-provenance lifecycle rows first.
+            try(var c=source.getConnection()){
+                for(int i=0;i<3;i++)MigrationLedger.run(c,new String[]{"--apply",FILES[i],"--backup-confirmed","--writes-stopped"});
+            }
+            position(f.db,"legacy-mark",3);mark(f.db,"legacy-mark",3);
+            position(f.db,"legacy-close",4);close(f.db,"legacy-close",4);
+            var oldPositions=f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id");
+            var oldMarks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id");
+            var oldClosures=f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id");
+            apply(source);
+            assertEquals(oldPositions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));
+            assertEquals(oldMarks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id"));
+            assertEquals(oldClosures,f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id"));
+            assertEquals(0,f.db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions",Integer.class));
+            verify(f.db);
             var positions=f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id");
             var marks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date");
             var closures=f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id");

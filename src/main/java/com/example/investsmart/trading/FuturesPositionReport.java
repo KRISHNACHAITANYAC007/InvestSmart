@@ -27,7 +27,7 @@ public class FuturesPositionReport {
             boolean completeFinancialHistory,String limitation){
         public Report{marks=List.copyOf(marks);}
     }
-    private record Position(String side,int units,LocalDate opened,LocalDate expiry,LocalDate last,BigDecimal entry,
+    private record Position(String key,String version,String side,int units,LocalDate opened,LocalDate expiry,LocalDate last,BigDecimal entry,
             BigDecimal price,BigDecimal initialMargin,BigDecimal margin,BigDecimal openingFee,String status){}
     private record StoredMark(LocalDate date,BigDecimal previous,BigDecimal price,BigDecimal variation,BigDecimal before,
             BigDecimal spent,BigDecimal uncovered,BigDecimal added,BigDecimal released,BigDecimal after,BigDecimal required,
@@ -51,13 +51,14 @@ public class FuturesPositionReport {
         if(email==null||email.isBlank()||id==null||!id.matches("[0-9a-f-]{36}"))throw missing();
         var user=users.findByEmailIgnoreCase(email).orElseThrow(FuturesPositionReport::missing);user.requireActive();long uid=user.getId();
         var positions=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND id=?",(row,n)->new Position(
-            row.getString("side_code"),row.getInt("units"),date(row,"opened_date"),date(row,"expiry_date"),date(row,"last_mark_date"),
+            row.getString("contract_key"),row.getString("contract_version"),row.getString("side_code"),row.getInt("units"),date(row,"opened_date"),date(row,"expiry_date"),date(row,"last_mark_date"),
             amount(row,"entry_price"),amount(row,"last_price"),amount(row,"initial_margin"),amount(row,"reserved_margin"),amount(row,"opening_fee"),row.getString("status")),uid,id);
         if(positions.size()!=1)throw missing();var p=positions.getFirst();
-        var marks=db.query("SELECT * FROM paper_futures_marks WHERE user_id=? AND position_id=? ORDER BY mark_date LIMIT 1001",(row,n)->new StoredMark(
+        var provenance=new FuturesDecisionReconciliation(db,uid,id,p.key(),p.version(),p.side(),p.units());
+        var marks=db.query("SELECT * FROM paper_futures_marks WHERE user_id=? AND position_id=? ORDER BY mark_date LIMIT 1001",(row,n)->{provenance.verify(row,true);return new StoredMark(
             date(row,"mark_date"),amount(row,"previous_price"),amount(row,"mark_price"),amount(row,"variation"),amount(row,"margin_before"),
             amount(row,"margin_spent"),amount(row,"uncovered_loss"),amount(row,"margin_added"),amount(row,"margin_released"),amount(row,"margin_after"),
-            amount(row,"required_margin"),amount(row,"mark_fee"),row.getBoolean("final_settlement"),row.getString("position_status")),uid,id);
+            amount(row,"required_margin"),amount(row,"mark_fee"),row.getBoolean("final_settlement"),row.getString("position_status"));},uid,id);
         require(marks.size()<=MAX_MARKS);
         require(Set.of("LONG","SHORT").contains(p.side())&&p.units()>0);
         String kind=FuturesPositions.KIND,open="FUTURES_OPEN:"+id,prefix="FUTURES:"+id+":";
@@ -101,9 +102,9 @@ public class FuturesPositionReport {
             result.add(new Mark(last,price,change,m.fee(),m.spent(),m.uncovered(),m.added(),m.released(),margin,status));
         }
         require(last.equals(p.last())&&eq(price,p.price())&&eq(margin,p.margin())&&status.equals(p.status()));
-        var closures=db.query("SELECT * FROM paper_futures_closures WHERE user_id=? AND position_id=?",(row,n)->new StoredClosure(
+        var closures=db.query("SELECT * FROM paper_futures_closures WHERE user_id=? AND position_id=?",(row,n)->{provenance.verify(row,false);return new StoredClosure(
             date(row,"close_date"),amount(row,"previous_price"),amount(row,"close_price"),amount(row,"variation"),amount(row,"margin_before"),
-            amount(row,"margin_spent"),amount(row,"uncovered_loss"),amount(row,"margin_released"),amount(row,"close_fee")),uid,id);
+            amount(row,"margin_spent"),amount(row,"uncovered_loss"),amount(row,"margin_released"),amount(row,"close_fee"));},uid,id);
         require(closures.size()<=1);Closure closure=null;
         if(!closures.isEmpty()){
             var c=closures.getFirst();require(!"SETTLED".equals(status)&&(first?last.equals(c.date()):c.date().isAfter(last))&&c.date().isBefore(p.expiry()));
@@ -124,6 +125,6 @@ public class FuturesPositionReport {
         BigDecimal allocation=db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",BigDecimal.class,uid,kind,id);
         require(eq(allocation,margin));
         return new Report(id,status,p.openingFee(),result,closure,variation,fees,variation.subtract(fees),margin,false,
-            "Selected posted futures variation and recorded fee magnitudes only. Not complete account history, cash movement totals, unrealized P&L, tax, or attribution of composite-charge cash versus debt.");
+            "Selected posted futures variation and recorded fee magnitudes only. Not complete account history, cash movement totals, unrealized P&L, tax, or attribution of composite-charge cash versus debt."+provenance.finish());
     }
 }

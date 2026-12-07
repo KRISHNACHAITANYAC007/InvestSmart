@@ -193,6 +193,15 @@ class FuturesServiceMySqlTests {
         assertEquals(closes.getFirst(),closes.getLast());assertEquals(1,count("paper_futures_closures",cid));cash(cid,"1095.00","0.00");
         assertEquals("CLOSED",positions.inspect(closing.getEmail(),cp.id()).status());
         var closedReport=futuresReport.read(closing.getEmail(),cp.id());assertEquals(money("95.00"),closedReport.postedVariationLessFees());
+        assertTrue(closedReport.limitation().contains("1 reconciled, 0 unknown"));
+        String closeDigest=db.queryForObject("SELECT evidence_sha256 FROM paper_futures_decisions WHERE position_id=?",String.class,cp.id());
+        db.update("UPDATE paper_futures_decisions SET evidence_sha256=? WHERE position_id=?","0".repeat(64),cp.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(closing.getEmail(),cp.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_decisions SET evidence_sha256=? WHERE position_id=?",closeDigest,cp.id());
+        db.update("UPDATE paper_futures_closures SET execution_version='changed' WHERE position_id=?",cp.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(closing.getEmail(),cp.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_closures SET execution_version='synthetic-executed-close' WHERE position_id=?",cp.id());
+        assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
         byte[] closedDump=backup();var closedRows=snapshot(cid);source.closure=null;
         restore(closedDump);assertEquals(closedRows,snapshot(cid));assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
         assertEquals(closes.getFirst(),futuresClosure.close(closing.getEmail(),cp.id()));

@@ -250,6 +250,29 @@ class FuturesPositionsTests {
         assertEquals(0,count(owner.getId()));assertEquals(money("1000.00"),settlement.summary(owner.getId()).settled());assertEquals(money("0.00"),settlement.summary(owner.getId()).reserved());
         assertEquals(money("600.00"),positions.open(owner.getEmail(),req("futures-request-0006",10)).reservedMargin());
     }
+    @Test void storedDecisionReconciliationDetectsCorruptionAndReportsUnknownWithoutInventingReviews(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-proof-0001",10));
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);marking.apply(owner.getId(),p.id(),DATE);
+        var report=futuresReport.read(owner.getEmail(),p.id());
+        assertTrue(report.limitation().contains("1 reconciled, 0 unknown"));
+        String digest=db.queryForObject("SELECT evidence_sha256 FROM paper_futures_decisions WHERE position_id=?",String.class,p.id());
+        db.update("UPDATE paper_futures_decisions SET evidence_sha256=? WHERE position_id=?","0".repeat(64),p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_decisions SET evidence_sha256=? WHERE position_id=?",digest,p.id());
+        db.update("UPDATE paper_futures_marks SET mark_version='changed' WHERE position_id=?",p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_marks SET mark_version='synthetic-mark' WHERE position_id=?",p.id());
+        assertEquals(report,futuresReport.read(owner.getEmail(),p.id()));
+        db.update("UPDATE paper_futures_decisions SET review_version='changed' WHERE position_id=?",p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_decisions SET review_version='synthetic-review' WHERE position_id=?",p.id());
+        assertEquals(report,futuresReport.read(owner.getEmail(),p.id()));
+        db.update("DELETE FROM paper_futures_decisions WHERE position_id=?",p.id());
+        var unknown=futuresReport.read(owner.getEmail(),p.id());
+        assertTrue(unknown.limitation().contains("0 reconciled, 1 unknown"));
+        assertEquals(report.postedVariation(),unknown.postedVariation());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE position_id=?",Integer.class,p.id()));
+    }
     @Test void unresolvedOrChangedTransitionReviewCannotMutatePaperFunds(){
         String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-review-0001",10));
         closureEvidence(version,p.id(),DATE,"120.00","3.00",10);

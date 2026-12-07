@@ -1,14 +1,17 @@
 # Before Quant and AI - active work
 
-- [~] Full posted physical assignment of secured puts and covered calls implemented with reviewed final transfer evidence, exact shared ledger/holding/order reconciliation and mutually exclusive terminal outcomes; synthetic CI and actual MySQL/deletion/status/report acceptance remain open.
+**Current checkpoint (7 December):** Exact d92a12352b167ab1eb2fa7d852c06a4c1bb8aa2d / CI47857349036 / job146761788693 passed 908 backend tests (63 skipped), actual MySQL32/32 including expiry schema3/service1. Exact 892ca7532f73d52eb34eafaa62c52a1cc7e547eb / CI47858664406 / job146767944956 passed 913 backend tests (63 skipped), CoveredCallPositionsTests13/13, assignment schema2/2, security40/40, actual MySQL32/32 (assignment-specific MySQL not included), frontend101/101, standalone/lint/build. Zero failures/errors. Added opt-in assignment schema3/service1 covering migration replay and legacy preservation, constraints, both option transfers, linked collateral protection, rollback, owner isolation, duplicate identities, competing expiry, restart and dump restore; extended synthetic admin deletion fixture. Exact new candidate tests pending; actual MySQL admin deletion, terminal projection/reporting and broader acceptance remain open. No feature enabled.
 
-- [~] Reviewed final unassigned expiry, exact fee/collateral release and immutable mutually exclusive terminal evidence verified synthetic CI47846493170. Actual MySQL/deletion tests added; candidate pending, assignment remains open.
+
+- [~] Full posted physical assignment of secured puts and covered calls implemented with reviewed final transfer evidence, exact shared ledger/holding/order reconciliation and mutually exclusive terminal outcomes; synthetic CI passed CI47858664406; assignment-specific MySQL/deletion/status/report acceptance remains open.
+
+- [x] Reviewed final unassigned expiry, exact fee/collateral release, immutable mutually exclusive terminal evidence, actual MySQL migration, race, rollback, restart/restore and synthetic deletion regression passed CI47857349036 in tested scope.
 
 - [x] Early buyback and linked cash/share release, actual MySQL migration/concurrency/rollback/recovery and owner deletion verified CI47846493170.
 
 - [x] Internal covered-call opening, reviewed contract/execution/listing, shared share/cash collateral, restricted premium, fees, owner replay, cross-option execution checks and deletion verified in CI47842909003 including actual MySQL4/4.
 
-Current checkpoint (7 December 2026): 037842ed fully verified CI47846493170 (908 backend passes/59 skips, actual MySQL28/28, frontend101/101). Actual expiry candidate synthetic stage passed, MySQL32 pending; assignment candidate pending.
+Earlier checkpoint (7 December 2026): 037842ed fully verified CI47846493170 (908 backend passes/59 skips, actual MySQL28/28, frontend101/101).
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 

@@ -46,9 +46,10 @@ jobs:
           V3_COVERED_CALL_MYSQL: 'true'
           V3_SECURED_CLOSE_MYSQL: 'true'
           V3_SECURED_EXPIRY_MYSQL: 'true'
+          V3_SECURED_ASSIGN_MYSQL: 'true'
         run: |
           docker pull mysql:8.4
-          mvn -B -ntp -Dspring.profiles.active=test -Dtest=BasketSchemaMySqlTests,BasketServiceMySqlTests,PriceAlertSchemaMySqlTests,PriceAlertServiceMySqlTests,FuturesSchemaMySqlTests,FuturesServiceMySqlTests,SecuredPutSchemaMySqlTests,SecuredPutServiceMySqlTests,ShareCollateralSchemaMySqlTests,ShareCollateralServiceMySqlTests,CoveredCallSchemaMySqlTests,CoveredCallServiceMySqlTests,SecuredOptionClosureSchemaMySqlTests,SecuredOptionClosureServiceMySqlTests,SecuredOptionExpirySchemaMySqlTests,SecuredOptionExpiryServiceMySqlTests test
+          mvn -B -ntp -Dspring.profiles.active=test -Dtest=BasketSchemaMySqlTests,BasketServiceMySqlTests,PriceAlertSchemaMySqlTests,PriceAlertServiceMySqlTests,FuturesSchemaMySqlTests,FuturesServiceMySqlTests,SecuredPutSchemaMySqlTests,SecuredPutServiceMySqlTests,ShareCollateralSchemaMySqlTests,ShareCollateralServiceMySqlTests,CoveredCallSchemaMySqlTests,CoveredCallServiceMySqlTests,SecuredOptionClosureSchemaMySqlTests,SecuredOptionClosureServiceMySqlTests,SecuredOptionExpirySchemaMySqlTests,SecuredOptionExpiryServiceMySqlTests,SecuredOptionAssignmentSchemaMySqlTests,SecuredOptionAssignmentServiceMySqlTests test
       - name: Run standalone core contract regressions
         shell: bash
         run: |

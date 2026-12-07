@@ -1,6 +1,9 @@
 # InvestSmart — simple project overview
 
-**Current checkpoint (7 December):** expiry-specific MySQL candidate CI47857349036 synthetic stage passed; actual MySQL32 pending. Full posted physical assignment for both secured-option types implemented with exact equity order/lot/holding/cash reconciliation and mutually exclusive terminal outcomes; new CI pending. Last fully verified 037842ed.
+**Current checkpoint (7 December):** Exact d92a12352b167ab1eb2fa7d852c06a4c1bb8aa2d / CI47857349036 / job146761788693 passed 908 backend tests (63 skipped), actual MySQL32/32 including expiry schema3/service1. Exact 892ca7532f73d52eb34eafaa62c52a1cc7e547eb / CI47858664406 / job146767944956 passed 913 backend tests (63 skipped), CoveredCallPositionsTests13/13, assignment schema2/2, security40/40, actual MySQL32/32 (assignment-specific MySQL not included), frontend101/101, standalone/lint/build. Zero failures/errors. Added opt-in assignment schema3/service1 covering migration replay and legacy preservation, constraints, both option transfers, linked collateral protection, rollback, owner isolation, duplicate identities, competing expiry, restart and dump restore; extended synthetic admin deletion fixture. Exact new candidate tests pending; actual MySQL admin deletion, terminal projection/reporting and broader acceptance remain open. No feature enabled.
+
+
+**Earlier checkpoint (7 December):** expiry-specific MySQL candidate CI47857349036 synthetic stage passed; actual MySQL32 pending. Full posted physical assignment for both secured-option types implemented with exact equity order/lot/holding/cash reconciliation and mutually exclusive terminal outcomes; new CI pending. Last fully verified 037842ed.
 
 **Earlier checkpoint (7 December):** early closure actual MySQL and synthetic unassigned expiry passed exact CI47846493170 (908 backend passes/59 skips, actual MySQL28/28, frontend101/101). Added actual expiry MySQL and deletion acceptance; exact new CI pending.
 

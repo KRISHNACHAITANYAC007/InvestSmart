@@ -1,5 +1,12 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — exact expiry and assignment candidate verified; assignment MySQL acceptance candidate
+
+- Exact d92a12352b167ab1eb2fa7d852c06a4c1bb8aa2d / CI47857349036 / job146761788693 passed 908 backend tests (63 skipped), actual MySQL32/32 including expiry schema3/service1. Exact 892ca7532f73d52eb34eafaa62c52a1cc7e547eb / CI47858664406 / job146767944956 passed 913 backend tests (63 skipped), CoveredCallPositionsTests13/13, assignment schema2/2, security40/40, actual MySQL32/32 (assignment-specific MySQL not included), frontend101/101, standalone/lint/build. Zero failures/errors.
+- Added opt-in assignment schema3/service1 covering migration replay and legacy preservation, constraints, both option transfers, linked collateral protection, rollback, owner isolation, duplicate identities, competing expiry, restart and dump restore; extended synthetic admin deletion fixture. Exact new candidate tests pending; actual MySQL admin deletion, terminal projection/reporting and broader acceptance remain open. No feature enabled.
+- NEXT verify the new exact CI; resolve verified defects, complete actual deletion and terminal projection/reporting before futures risk and remaining ordered core. Preserve all AMO, source, Quant/AI and deployment gates.
+
+
 ## 7 December 2026 — reviewed physical assignment candidate
 
 - Exact d92a12352b167ab1eb2fa7d852c06a4c1bb8aa2d / CI47857349036 / job146761788693: synthetic backend step SUCCESS, actual isolated MySQL step running; detailed logs not yet available. New expiry-specific MySQL32 acceptance not claimed. Last fully verified 037842ed / CI47846493170: 908 backend passes/59 skips, actual MySQL28/28, frontend101/101, standalone/lint/build.

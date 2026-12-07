@@ -1,5 +1,11 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-07 basket shared reservation and cancellation candidate
+
+- [~] Added internal transactional BasketOrders (not registered or exposed): owner lock and owner-scoped payload replay, distinct leg reservations via existing SettlementAccounting, current reviewed session and broker contract terms checked twice locally, exact persisted policy/terms/cash, initialized authoritative purchasable funds, atomic parent and all legs, cancellation releases only still-reserved legs under the same lock. Same request after cancellation returns terminal state; conflicting payload rejected. No provider fetch under lock or default runtime flag change. Source preparation gateway and actual fill/expiry/recovery still pending.
+- [~] Added three Spring/H2 BasketOrdersTests for exact reserve and refund, replay without source, conflict/foreign rejection, insufficient/unavailable source and uninitialized/off-tick rejection. New tests not yet executed; isolated CI candidate pending. No actual MySQL, retained-data or market acceptance claimed.
+- [ ] NEXT verify schema run47814449733 and new exact CI, resolve defects before advancing; add rollback/concurrency/restart/expiry and fill transaction tests, then AMO cleanup and price alert persistence. All trusted-data, report and device gates remain open; no activation, deployment, merge or Quant/AI.
+
 ## 2026-12-07 durable basket schema implementation candidate
 
 - [x] Starting head 0723425a0c684112aac4259899f654a893a4ea9a; previous CI run47812798452 completed success, Maven853 total/822 passed/31 skipped/0 failures/errors, basket identity16/16 and frontend/lint/build passed (previously inspected job logs).

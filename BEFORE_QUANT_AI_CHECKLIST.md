@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): basket identity CI passed on 0723425a (822 backend passes/31 skips, 16 basket assertions, frontend/lint/build successful). Durable basket parent/leg migration and matching baselines implemented with constraint tests; new CI pending. No reservations or execution yet; MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): basket identity CI passed on 0723425a; durable schema and internal shared reservation/replay/cancellation implementation added, with schema and application regression candidates pending verification. Fill, expiry, recovery, MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -50,7 +50,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.
 - [x] Immutable normalized basket request key and versioned ordered economic payload fingerprint; 16 standalone Java assertions passed. No persistent replay yet.
 - [~] Durable parent/leg schema, migration, matching baselines and constraint tests implemented; CI and MySQL verification pending. Shared-lock transaction and reservation implementation next.
-- [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
+- [~] Internal transactional submission, shared per-leg reservations, replay and cancellation implemented; three Spring/H2 tests written, CI pending. Execution, expiry, concurrency, crash/restart and recovery remain open.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 
 ## Price alerts — CORE-04-A (active)

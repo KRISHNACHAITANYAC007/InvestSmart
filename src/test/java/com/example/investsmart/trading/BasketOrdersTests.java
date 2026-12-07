@@ -1,0 +1,118 @@
+package com.example.investsmart.trading;
+
+import com.example.investsmart.entity.*;
+import com.example.investsmart.repository.*;
+import com.example.investsmart.settlement.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:basket-orders;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+@ActiveProfiles("test") @Import(BasketOrdersTests.Config.class)
+class BasketOrdersTests {
+    static final Instant NOW=Instant.parse("2026-12-07T05:00:00Z");
+    static class Source implements AfterMarketListingEligibility,AfterMarketExecution.Sessions {
+        boolean unavailable;
+        public Optional<Evidence> current(String exchange,String key){
+            return unavailable?Optional.empty():Optional.of(new Evidence(exchange,key,exchange+"_EQ","EQ","amo-listing-v1:"+"a".repeat(64),NOW,NOW.plusSeconds(600),true));
+        }
+        public BrokerOrderRules.Terms requireOrder(String exchange,AfterMarketSubmission request,Instant now){
+            var result=new BrokerOrderRules.Terms(requireVersion(exchange,request.instrumentKey(),now),BrokerOrderRules.TickUnit.RUPEES,new BigDecimal("0.05"),1,10000);
+            result.validate(request);return result;
+        }
+        public Optional<AfterMarketOrders.Session> current(String exchange,Instant now){
+            return unavailable?Optional.empty():Optional.of(new AfterMarketOrders.Session(exchange,"synthetic-session",new AfterMarketDispatchPolicy.Window(NOW.minusSeconds(600),NOW.plusSeconds(600))));
+        }
+    }
+    @TestConfiguration static class Config {
+        @Bean Source basketSource(){return new Source();}
+        @Bean @Primary Clock basketClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
+        @Bean BasketOrders basketOrders(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,PaperPolicy policy,Clock clock,Source source){
+            return new BasketOrders(users,stocks,db,accounting,settlement,policy,clock,source,source);
+        }
+    }
+    @Autowired BasketOrders orders;
+    @Autowired Source source;
+    @Autowired UserRepository users;
+    @Autowired StockRepository stocks;
+    @Autowired SettlementAccounting accounting;
+    @Autowired SettlementStatus settlement;
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired JdbcTemplate db;
+    User owner,other;Stock first,second;
+    private User user(){
+        var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(new BigDecimal("1000.00"));
+        return users.saveAndFlush(u);
+    }
+    private Stock stock(String key){
+        var s=new Stock();s.setSymbol(key);s.setInstrumentKey("NSE_EQ|"+key);s.setExchange("NSE");return stocks.saveAndFlush(s);
+    }
+    private void initialize(User user){
+        new TransactionTemplate(transactions).executeWithoutResult(status->accounting.prepare(users.findByIdForUpdate(user.getId()).orElseThrow()));
+    }
+    @BeforeEach void setup(){
+        source.unavailable=false;owner=user();other=user();first=stock("BASKETA");second=stock("BASKETB");initialize(owner);
+    }
+    @AfterEach void cleanup(){
+        for(var u:List.of(owner,other)){
+            db.update("DELETE FROM paper_basket_legs WHERE user_id=?",u.getId());
+            db.update("DELETE FROM paper_baskets WHERE user_id=?",u.getId());
+            SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());
+        }
+        stocks.deleteById(first.getId());stocks.deleteById(second.getId());
+    }
+    private BasketSubmission request(String key,int quantity){
+        return new BasketSubmission(key,List.of(new PaperBasketPreview.Leg(first.getId(),first.getInstrumentKey(),quantity,new BigDecimal("100.00")),
+                new PaperBasketPreview.Leg(second.getId(),second.getInstrumentKey(),1,new BigDecimal("200.00"))));
+    }
+    private int count(String table,long uid){return db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,uid);}
+    @Test void atomicReserveReplayAndCancelWithoutSource(){
+        var request=request("basket-request-0001",2);
+        var result=orders.submit(owner.getEmail(),request);
+        assertEquals(2,result.legs().size());
+        var amount=result.legs().stream().map(BasketOrders.LegView::reservedCash).reduce(BigDecimal.ZERO,BigDecimal::add);
+        assertEquals(new BigDecimal("400.12"),amount);
+        assertEquals(new BigDecimal("599.88"),settlement.summary(owner.getId()).purchasable());
+        assertEquals(amount,settlement.summary(owner.getId()).reserved());
+        assertEquals(2,count("settlement_allocations",owner.getId()));
+        source.unavailable=true;
+        assertEquals(result,orders.submit(owner.getEmail(),request));
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),request(request.requestId(),3))).getStatusCode().value());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->orders.cancel(other.getEmail(),result.id())).getStatusCode().value());
+        var cancelled=orders.cancel(owner.getEmail(),result.id());
+        assertTrue(cancelled.legs().stream().allMatch(l->l.status().equals("CANCELLED")&&l.reservedCash().signum()==0));
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
+        assertEquals(0,settlement.summary(owner.getId()).reserved().signum());
+        int journal=count("settlement_journal",owner.getId());
+        assertEquals(cancelled,orders.cancel(owner.getEmail(),result.id()));
+        assertEquals(cancelled,orders.submit(owner.getEmail(),request));
+        assertEquals(journal,count("settlement_journal",owner.getId()));
+    }
+    @Test void insufficientCashAndUnavailableSourceDoNotCreateOrdersOrJournal(){
+        int before=count("settlement_journal",owner.getId());
+        assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),request("basket-request-0002",10)));
+        source.unavailable=true;
+        assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),request("basket-request-0003",1)));
+        assertEquals(0,count("paper_baskets",owner.getId()));assertEquals(0,count("paper_basket_legs",owner.getId()));
+        assertEquals(before,count("settlement_journal",owner.getId()));
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
+    }
+    @Test void uninitializedAccountAndOffTickRequestsFailClosed(){
+        assertThrows(ResponseStatusException.class,()->orders.submit(other.getEmail(),request("basket-request-0004",1)));
+        assertEquals(0,count("settlement_accounts",other.getId()));
+        var bad=new BasketSubmission("basket-request-0005",List.of(new PaperBasketPreview.Leg(first.getId(),first.getInstrumentKey(),1,new BigDecimal("100.03"))));
+        assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),bad));
+        assertEquals(0,count("paper_baskets",owner.getId()));assertEquals(0,count("paper_baskets",other.getId()));
+    }
+}

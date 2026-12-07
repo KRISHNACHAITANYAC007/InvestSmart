@@ -1,5 +1,13 @@
 # InvestSmart Project Handoff
 
+## 2026-12-07 AMO acceptance review resumed (documentation only)
+
+- [x] Re-read the candidate and current acceptance boundaries at 1caa413cd3bd6e7cdfee21ad32455541e59a267b; preserved the 3 December evidence (820 backend passes, 31 opt-in skips, 70 frontend tests/lint/build and separate MySQL receipt/recovery). No fresh execution or release certification claimed.
+- [~] Reviewed Upstox Instrument Search, BOD Instruments and official Upstox skills reference; they establish field/structure correspondence but not explicit currency units for both equity segments. Independent public implementation evidence suggests paise for BOD data, not definitive endpoint authority. Retain UNVERIFIED and all AMO runtime flags off.
+- [~] Connected browser inventory rejected this chat because the originating browser context is required. No rendered page inspected, no browser control attempted or alternate route used. Current owner inputs remain solely in DEPLOYMENT_CHECKLIST.md.
+- [x] Expanded CORE02_AMO_DESIGN.md with a scoped acceptance matrix, explicit evidence requirements and a fail-closed decision rule. This is test preparation, not acceptance.
+- [ ] Next: obtain canonical owner inputs, execute the synthetic rendered acceptance matrix on an authorized test host and review the exact endpoint/segment unit evidence before any mapping. Complete trusted-data and integrated acceptance; preserve full AMO active and Quant/AI learning hold. No code/config changes, live calls, deployment, or new regression runs in this checkpoint.
+
 ## 2026-12-03 AMO acceptance waiting on external inputs; local checks complete
 
 - [x] Re-read latest checkpoint and full checklist. Current source tree clean except preserved untracked node_modules. Full candidate local proof remains820backend passed/31opt-in skips/0failures/errors, frontend70tests/lint/build plus separately enabled MySQL receipt recovery. No unverified subunit marked feature-complete.

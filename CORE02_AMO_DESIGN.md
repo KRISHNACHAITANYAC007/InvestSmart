@@ -108,3 +108,32 @@ The current code candidate passed full local backend packaging (820passed/31opt-
 Browser inventory again timed out at service_info before page inspection. No alternate control route was used. The official Instrument Search reference (https://upstox.com/developer/api-documentation/instrument-search/) says its response structure matches BOD instruments; neither the reviewed response field description nor the reviewed Instruments page (https://upstox.com/developer/api-documentation/instruments/) establishes the tick currency unit. An example numeric value or a different endpoint is not sufficient mapping authority. No live source called and no unit policy enabled.
 
 The next acceptance work depends on canonical AMO inputs in DEPLOYMENT_CHECKLIST.md. Once available, inspect synthetic desktop/narrow-width/keyboard submission, uncertain retry/refresh, owned list/fill/fee/waiting messages and cancellation; retain separate actual-device and authorized trusted-data acceptance. Do not add unrelated implementation or repeatedly rerun already-green suites to label this feature complete.
+
+## 2026-12-07 scoped acceptance preparation (not executed)
+
+Reviewed public sources on 7 December 2026:
+- [Instrument Search](https://upstox.com/developer/api-documentation/instrument-search/) describes the tick field as the minimum price movement and says the response structure matches BOD JSON.
+- [BOD Instruments](https://upstox.com/developer/api-documentation/instruments/) includes numeric examples but does not explicitly define the currency unit for NSE_EQ and BSE_EQ.
+- [Official Upstox skills instrument reference](https://github.com/upstox/upstox-skills/blob/master/skills/upstox/references/instruments.md) confirms search/BOD field correspondence, not the unit.
+- [Independent BOD consumer](https://github.com/marketcalls/upstox-visualizer) documents paise conversion for the downloadable master. This supports a hypothesis only; it is neither Upstox confirmation nor exact search-endpoint evidence. Do not activate or infer a mapping from it.
+
+Browser context was unavailable in the current chat. No rendered acceptance executed. Owner dependencies remain exclusively in DEPLOYMENT_CHECKLIST.md.
+
+### Scoped acceptance matrix
+
+Use only a disposable isolated installation, synthetic accounts and fixtures, no retained balances, no real order path. Record exact candidate SHA, environment, viewport, steps, expected/observed results, evidence and PASS/FAIL/BLOCKED for each case. The matrix is pending, not a test result.
+
+| Case | Expected observation |
+| --- | --- |
+| AMO-R01 default-off | Route/link unavailable when the feature is disabled; no live runtime activation. |
+| AMO-R02 desktop and narrow layouts | On an explicitly enabled isolated fixture, submit/list/cancel controls and labels usable at desktop and 320/400/768 CSS px; no clipped content or horizontal page overflow. |
+| AMO-R03 keyboard and validation | Logical focus order, visible focus, accessible labels and errors; malformed price/quantity and unavailable source cannot reserve funds. |
+| AMO-R04 uncertain submission | Simulate timeout/503/429, retain exact attempt identity and immutable payload; refresh reconciles only a matching owned record; retry does not duplicate reservation. |
+| AMO-R05 owned list and receipt | Show actual fill price/fee separately from limit, reserved cash and bounded waiting state; missing/foreign receipt remains unavailable; no cross-account disclosure. |
+| AMO-R06 cancellation and expiry | Correct terminal status and exactly-once refund; stale UI/late response cannot override confirmed terminal state. |
+| AMO-R07 opening execution | Before opening or outside a reviewed session, do not fill; stale/suspended/unknown/changed eligibility blocks execution; valid synthetic improved-price fill conserves funds and holdings. |
+| AMO-R08 recovery | Match recorded queue/receipt/ledger before and after isolated restart/restore; no duplicate fills or refunds. Reuse prior exact-code local evidence only for its scope. |
+| AMO-R09 trusted source contract | Dated authoritative currency-unit evidence for the exact Instrument Search endpoint and both supported equity segments; test raw-to-INR conversion, off-tick rejection, changed/stale or unsupported values and preserve original source facts. |
+| AMO-R10 integrated acceptance | On the reviewed candidate, reconcile financial invariants, ownership, calendar coverage, trusted source/quotes, retry and recovery; distinguish synthetic browser results, physical-device checks and actual authorized data acceptance. |
+
+Until R09 evidence is authoritative and reviewed, the unit remains UNVERIFIED: no guessed conversion, no real order experiment and no enabling AMO. The previous local tests do not substitute for R02–R06 rendered observations or trusted-data acceptance.

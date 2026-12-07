@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket snapshot adapter and revision-bound alert transitions (12 + 16 assertions), then offline equity depth validation (25 assertions). Existing AMO/report and prior basket/alert evidence preserved. Concrete owned services, persistence, trusted-data and full application acceptance remain open. Next safe units: futures, secured option selling, funds/SIPs, eligible ETFs/bonds and combined acceptance, with blocked earlier integrations remaining active. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Preserved basket adapter (12 assertions), alert transitions (16) and equity depth validation (25); added offline futures variation calculation (32 assertions) and secured-option collateral preview (22). No runtime integration, margin authorization, collateral reservation or live source acceptance implied. Reporting/AMO and all prior gates remain open. Next independent work: mutual funds/SIPs and eligible ETF/bond evidence, then integration and combined acceptance. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026.
 

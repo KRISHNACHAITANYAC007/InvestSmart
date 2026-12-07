@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket snapshot adapter and revision-bound alert transitions (12 + 16 assertions), then offline equity depth validation (25 assertions). Existing AMO/report and prior basket/alert evidence preserved. Concrete owned services, persistence, trusted-data and full application acceptance remain open. Next safe units: futures, secured option selling, funds/SIPs, eligible ETFs/bonds and combined acceptance, with blocked earlier integrations remaining active. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Preserved basket adapter (12 assertions), alert transitions (16) and equity depth validation (25); added offline futures variation calculation (32 assertions) and secured-option collateral preview (22). No runtime integration, margin authorization, collateral reservation or live source acceptance implied. Reporting/AMO and all prior gates remain open. Next independent work: mutual funds/SIPs and eligible ETF/bond evidence, then integration and combined acceptance. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -68,11 +68,15 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Futures practice — active
 
+- [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
+
 - [ ] Complete supported paper contracts using authorized terms, lot/tick/expiry, required funds and market/settlement evidence.
 - [ ] Complete margin, daily mark-to-market gains/losses, risk limits, expiry/closure and accounting without a separate cash ledger.
 - [ ] Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.
 
 ## Secured option selling — active
+
+- [x] Offline covered-call/cash-secured-put coverage preview; 22 assertions pass. Not full margin or collateral reservation.
 
 - [ ] Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.
 - [ ] Reserve sufficient shares or cash under shared locks; prevent double use of collateral and unsupported naked positions.

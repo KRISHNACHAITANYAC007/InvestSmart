@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class JournalActionClassifier {
     public enum Kind { SETTLED_CREDIT, WITHDRAWAL, PENDING_CREDIT, RESERVATION, RESERVED_SPEND,
-        REFUND, SETTLEMENT_TRANSFER, COMPOSITE_CHARGE, DELIVERY_METADATA, UNSUPPORTED, INVALID }
+        REFUND, SETTLEMENT_TRANSFER, COMPOSITE_CHARGE, DELIVERY_METADATA, LOT_ACQUISITION_METADATA, UNSUPPORTED, INVALID }
     /** Deltas describe this action only, not sibling events or a complete transaction.
      * Null means unknown; zero means this action does not change that bucket.
      * No result is a P&L, expense total, historical balance or reconciliation verdict. */
@@ -20,7 +20,7 @@ public class JournalActionClassifier {
             case "PENDING_CREDIT"->Kind.PENDING_CREDIT;case "RESERVE"->Kind.RESERVATION;
             case "SPEND"->Kind.RESERVED_SPEND;case "RELEASE"->Kind.REFUND;
             case "SETTLE"->Kind.SETTLEMENT_TRANSFER;case "REALIZED_CHARGE"->Kind.COMPOSITE_CHARGE;
-            case "LINK_DELIVERIES"->Kind.DELIVERY_METADATA;default->Kind.UNSUPPORTED;
+            case "LINK_DELIVERIES"->Kind.DELIVERY_METADATA;case "PURCHASE_LOT"->Kind.LOT_ACQUISITION_METADATA;default->Kind.UNSUPPORTED;
         };
         if(kind==Kind.UNSUPPORTED)return empty(kind,"UNKNOWN_OR_NON_CASH_ACTION");
         if(!exact(amount)||amount.signum()<0)return empty(Kind.INVALID,"INVALID_MAGNITUDE");
@@ -30,9 +30,11 @@ public class JournalActionClassifier {
             return empty(Kind.INVALID,"INVALID_MAGNITUDE");
         boolean allocation=kind==Kind.RESERVATION||kind==Kind.RESERVED_SPEND||kind==Kind.REFUND;
         boolean obligation=metadata||kind==Kind.SETTLEMENT_TRANSFER;
+        boolean lot=kind==Kind.LOT_ACQUISITION_METADATA;
         if(allocation&&(!text(referenceKind,24)||!referenceKind.matches("[A-Z_]+")||!text(referenceId,100))
             ||obligation&&(!"OBLIGATION".equals(referenceKind)||!text(referenceId,36))
-            ||!allocation&&!obligation&&(referenceKind!=null||referenceId!=null))
+            ||lot&&(!"STOCK".equals(referenceKind)||!stockId(referenceId))
+            ||!allocation&&!obligation&&!lot&&(referenceKind!=null||referenceId!=null))
             return empty(Kind.INVALID,"INVALID_REFERENCE");
         return switch(kind){
             case SETTLED_CREDIT->new Interpretation(kind,amount,ZERO,"Not necessarily income or profit.");
@@ -44,10 +46,12 @@ public class JournalActionClassifier {
             case SETTLEMENT_TRANSFER->new Interpretation(kind,amount,ZERO,"Transfers remaining credit; no new income, and delivery settlement may carry zero cash.");
             case COMPOSITE_CHARGE->empty(kind,"Linked reserve/spend and uncovered debt require separate evidence; never add all magnitudes as expenses.");
             case DELIVERY_METADATA->new Interpretation(kind,ZERO,ZERO,"Links delivery dependencies; no cash movement.");
+            case LOT_ACQUISITION_METADATA->new Interpretation(kind,ZERO,ZERO,"Acquisition cost metadata only; funding actions record the cash movement separately.");
             default->throw new IllegalStateException("Unexpected interpretation");
         };
     }
     private static Interpretation empty(Kind kind,String reason){return new Interpretation(kind,null,null,reason);}
     private static boolean exact(BigDecimal value){if(value==null)return false;try{return value.setScale(2,RoundingMode.UNNECESSARY).precision()<=19;}catch(ArithmeticException invalid){return false;}}
+    private static boolean stockId(String value){if(value==null||!value.matches("[1-9][0-9]{0,18}"))return false;try{return Long.parseLong(value)>0;}catch(NumberFormatException invalid){return false;}}
     private static boolean text(String value,int max){return value!=null&&!value.isBlank()&&value.length()<=max&&value.chars().noneMatch(Character::isISOControl);}
 }

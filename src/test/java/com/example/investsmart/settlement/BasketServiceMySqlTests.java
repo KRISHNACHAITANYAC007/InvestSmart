@@ -111,9 +111,10 @@ class BasketServiceMySqlTests {
     private void exactReport(String email,String otherEmail){
         var report=report(email);
         for(var changes:List.of(report.directChanges(),report.groupedChanges())){
-            assertEquals("-180.05",changes.getFirst().change());assertEquals("0.00",changes.getLast().change());
+            assertEquals("-180.05",changes.getFirst().change(),changes::toString);assertEquals("0.00",changes.getLast().change(),changes::toString);
             assertTrue(changes.stream().allMatch(c->"VERIFIED_SUPPLIED_CHANGE".equals(c.status())));
         }
+        assertEquals(1,report.rows().stream().filter(row->"PURCHASE_LOT".equals(row.action())&&"LOT_ACQUISITION_METADATA".equals(row.interpretationStatus())).count());
         assertFalse(report.coverage().completeFinancialHistory());
         assertTrue(report.unavailableScopes().stream().allMatch(s->"UNAVAILABLE".equals(s.status())));
         assertTrue(periods.read(otherEmail,NOW,NOW.plusSeconds(1)).entries().isEmpty());

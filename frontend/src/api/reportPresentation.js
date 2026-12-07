@@ -17,7 +17,7 @@ const timestamp=value=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\
 const magnitude=value=>typeof value==='string'&&/^(0|[1-9]\d{0,16})\.\d{2}$/.test(value);
 const change=value=>typeof value==='string'&&/^-?(0|[1-9]\d{0,19})\.\d{2}$/.test(value);
 // Preserve the action/kind pairing emitted by JournalActionClassifier and the public mapper.
-const rowKinds=new Map([['SETTLED_CREDIT','SETTLED_CREDIT'],['WITHDRAW','WITHDRAWAL'],['PENDING_CREDIT','PENDING_CREDIT'],['RESERVE','RESERVATION'],['SPEND','RESERVED_SPEND'],['RELEASE','REFUND'],['SETTLE','SETTLEMENT_TRANSFER'],['REALIZED_CHARGE','COMPOSITE_CHARGE'],['LINK_DELIVERIES','DELIVERY_METADATA'],['UNKNOWN','UNSUPPORTED']]);
+const rowKinds=new Map([['SETTLED_CREDIT','SETTLED_CREDIT'],['WITHDRAW','WITHDRAWAL'],['PENDING_CREDIT','PENDING_CREDIT'],['RESERVE','RESERVATION'],['SPEND','RESERVED_SPEND'],['RELEASE','REFUND'],['SETTLE','SETTLEMENT_TRANSFER'],['REALIZED_CHARGE','COMPOSITE_CHARGE'],['LINK_DELIVERIES','DELIVERY_METADATA'],['PURCHASE_LOT','LOT_ACQUISITION_METADATA'],['UNKNOWN','UNSUPPORTED']]);
 function rowMeaning(row){
     if(!rowKinds.has(row.action))return false;
     if(row.interpretationStatus==='INVALID')return row.action!=='UNKNOWN'&&row.amount===null;

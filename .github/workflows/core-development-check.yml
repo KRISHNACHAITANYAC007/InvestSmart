@@ -35,6 +35,7 @@ jobs:
       # Includes verified durable alert foundation and basket concurrency regressions.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
+      # Recheck exact journal cash effects without counting acquisition metadata twice.
       - name: Run isolated MySQL basket migration and recovery checks
         env:
           V3_BASKET_MYSQL: 'true'

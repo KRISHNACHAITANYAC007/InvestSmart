@@ -40,9 +40,16 @@ class JournalActionClassifierTests {
         assertEquals(n("99999999999999999.99"),classify("SETTLED_CREDIT","99999999999999999.99").settledDelta());
     }
     @Test void unknownAndLotQuantitiesAreNeverTreatedAsCash(){
-        for(var action:new String[]{null,"UNKNOWN","DISPOSE","PURCHASE_LOT","DELIVER_SETTLED","withdraw"}){
+        for(var action:new String[]{null,"UNKNOWN","DISPOSE","DELIVER_SETTLED","withdraw"}){
             var result=classifier.classify(action,n("100"),"STOCK","1");assertEquals(UNSUPPORTED,result.kind());assertNull(result.settledDelta());assertNull(result.reservedDelta());
         }
+    }
+    @Test void purchaseLotCostIsMetadataNotAnotherCashDebit(){
+        var result=classifier.classify("PURCHASE_LOT",n("180.00"),"STOCK","1");
+        assertEquals(LOT_ACQUISITION_METADATA,result.kind());assertEquals(n("0.00"),result.settledDelta());assertEquals(n("0.00"),result.reservedDelta());
+        for(String id:new String[]{null,"0","-1","abc","9223372036854775808"})assertEquals(INVALID,classifier.classify("PURCHASE_LOT",n("180.00"),"STOCK",id).kind());
+        assertEquals(INVALID,classifier.classify("PURCHASE_LOT",n("0"),"STOCK","1").kind());
+        assertEquals(INVALID,classifier.classify("PURCHASE_LOT",n("180"),"ORDER","1").kind());
     }
     @Test void actualMixedSourceRefundRemainsUnknownEvenAfterSourceSettles(){
         var f=new SettlementFundsTests();f.setup();f.cash("deposit","20");

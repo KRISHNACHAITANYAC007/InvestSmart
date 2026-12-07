@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class JournalPeriodReportMapper {
-    private static final Set<String> ACTIONS=Set.of("SETTLED_CREDIT","WITHDRAW","PENDING_CREDIT","RESERVE","SPEND","RELEASE","SETTLE","REALIZED_CHARGE","LINK_DELIVERIES");
+    private static final Set<String> ACTIONS=Set.of("SETTLED_CREDIT","WITHDRAW","PENDING_CREDIT","RESERVE","SPEND","RELEASE","SETTLE","REALIZED_CHARGE","LINK_DELIVERIES","PURCHASE_LOT");
     private static final Set<String> REASONS;
     static {
         var reasons=new HashSet<String>();for(var reason:PeriodSummaryEligibility.Reason.values())reasons.add(reason.name());

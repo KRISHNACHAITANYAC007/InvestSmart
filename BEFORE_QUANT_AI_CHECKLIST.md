@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): exact price-alert candidate 926465fb passed CI (849 backend passes/31 skips, 5 alert service tests, 2 schema tests, 39 security tests, 98 frontend tests, standalone/lint/build passed). Basket duplicate-fill and AMO competition regressions, opt-in MySQL migration/restart/restore and selected financial-report reconciliation tests added; CI pending. Authorized quote worker, API/UI, trusted data and combined acceptance remain open.
+Current checkpoint (7 December 2026): durable alerts verified at 926465fb; basket concurrency and MySQL schema passed at dfbf1062 (run 47821498430); actual service report failed at acquisition metadata, correction committed pending exact CI. Restart/restore, authorized alert worker and remaining core acceptance stay open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 

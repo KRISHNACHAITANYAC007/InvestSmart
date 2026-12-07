@@ -1,5 +1,11 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 7 December 2026 — basket MySQL report regression correction (CI pending)
+
+- Run 47821498430 / job 146636895211 on `dfbf1062d9861a51ff6fd4f156f3961a8d5563d4`: synthetic Maven 886 discovered / 851 passed / 35 skipped / 0 failures/errors; basket H2 races passed; isolated MySQL schema 3/3 passed. Service test reached successful shared-funds race, duplicate fill and exact wallet/refund assertions, then failed selected report (-180.05 expected, null actual). Standalone/frontend/lint/build skipped by CI after failure. Restart/restore not yet accepted.
+- Traced the report blocker to the genuine PURCHASE_LOT journal row: SettlementLots.acquire records acquisition metadata but never debits cash; the classifier previously treated this action as unsupported. Added explicit validated stock-reference acquisition metadata, zero cash effects, public projection and frontend action/kind pairing, and negative tests. Do not count cost again; other unsupported actions remain fail-closed. Exact MySQL reconciliation assertions retained, with diagnostic reasons and metadata check. Verify new exact candidate before acceptance.
+- Authorized alert inspection: existing Upstox display quote lastUpdated is local receipt time, not verified last-trade timestamp. Do not reuse that path as trigger evidence. Add a separately verified instrument-token and provider timestamp capability, bounded parser and worker; preserve AMO gates. No real account or provider call, deployment or feature activation.
+
 ## 2026-12-07 basket MySQL and reporting acceptance candidate
 
 - [~] Previous test-only candidate eff79c58c6ac7d49414d5e48b407911cfb6f2772 was pushed successfully with two new H2 concurrency regressions; exact CI had no run because the existing workflow triggers only on its own path. No new test pass claimed.

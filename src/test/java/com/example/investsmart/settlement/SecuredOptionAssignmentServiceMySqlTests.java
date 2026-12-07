@@ -162,9 +162,13 @@ class SecuredOptionAssignmentServiceMySqlTests {
     CoveredCallPositions.Request req(String id){return new CoveredCallPositions.Request(id,"NSE_FO|12345",10);}
     SecuredPutPositions.Request putReq(String id){return new SecuredPutPositions.Request(id,"NSE_FO|12346",10);}
     void cash(long uid,String settled,String reserved,String restricted){
+        cash(uid,settled,reserved,restricted,"0.00");
+    }
+    void cash(long uid,String settled,String reserved,String restricted,String reusable){
         var b=settlement.summary(uid);
         assertEquals(money(settled),b.settled());assertEquals(money(reserved),b.reserved());assertEquals(money(restricted),b.restricted());
-        assertEquals(money(settled),db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));
+        assertEquals(money(reusable),b.reusable());
+        assertEquals(money(settled).add(money(reusable)),db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));
     }
     Map<String,Object> snapshot(long uid){
         var rows=new LinkedHashMap<String,Object>();
@@ -299,8 +303,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
             assertEquals(0,money("500.00").compareTo(db.queryForObject("SELECT cost_amount FROM settlement_lots WHERE user_id=? AND id=?",BigDecimal.class,uid,deliveredLot)));
             assertEquals(10-left,db.queryForObject("SELECT COALESCE(SUM(units),0) FROM settlement_lot_events WHERE user_id=? AND lot_id=? AND event_key LIKE 'SELL_LOTS:%' AND action='DISPOSE' AND settled_at_event=TRUE",Integer.class,uid,deliveredLot));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_obligations WHERE user_id=? AND segment_code='EQUITY' AND credit_policy='REUSABLE' AND status='PENDING' AND amount=600 AND remaining_credit=600 AND trade_date=? AND expected_date=? AND calendar_version=?",Integer.class,uid,saleDate,saleDate.plusDays(3),equityCalendar));
-            cash(uid,"990.00","0.00","40.00");
-            assertEquals(money("600.00"),settlement.summary(uid).reusable());
+            cash(uid,"990.00","0.00","40.00","600.00");
             assertEquals(acquisitionBefore,db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,"DELIVER:"+deliverySource));
             assertEquals(disposalBefore,db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,disposalKey));
             assertEquals(assignmentJournalBefore,db.queryForList("SELECT * FROM settlement_journal WHERE user_id=? AND event_key IN (?,?) ORDER BY event_key",uid,disposalKey,"DELIVER:"+deliverySource));

@@ -62,14 +62,22 @@ public class BasketOrders {
         var rows=db.queryForList("SELECT * FROM paper_baskets WHERE id=? AND user_id=? FOR UPDATE",id,owner);
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Basket not found.");return rows.getFirst();
     }
+    /** Owner-bound replay before source preparation; no ledger initialization or provider access. */
+    public Optional<View> replay(String email,BasketSubmission request){
+        if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Basket required.");
+        return replayLocked(owner(email).getId(),request);
+    }
+    private Optional<View> replayLocked(long uid,BasketSubmission request){
+        var prior=db.queryForList("SELECT * FROM paper_baskets WHERE user_id=? AND request_id=? FOR UPDATE",uid,request.requestId());
+        if(prior.isEmpty())return Optional.empty();
+        if(!request.payloadSha256().equals(prior.getFirst().get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID already used for different basket details.");
+        return Optional.of(view(uid,prior.getFirst()));
+    }
     public View submit(String email,BasketSubmission request){
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Basket required.");
         var user=owner(email);long uid=user.getId();
-        var prior=db.queryForList("SELECT * FROM paper_baskets WHERE user_id=? AND request_id=? FOR UPDATE",uid,request.requestId());
-        if(!prior.isEmpty()){
-            if(!request.payloadSha256().equals(prior.getFirst().get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID already used for different basket details.");
-            return view(uid,prior.getFirst());
-        }
+        var prior=replayLocked(uid,request);
+        if(prior.isPresent())return prior.get();
         var now=clock.instant();
         var rate=policy.feeRate.setScale(6,RoundingMode.UNNECESSARY);var cap=policy.feeCap.setScale(2,RoundingMode.UNNECESSARY);
         var prepared=new ArrayList<Prepared>();BigDecimal total=new BigDecimal("0.00");

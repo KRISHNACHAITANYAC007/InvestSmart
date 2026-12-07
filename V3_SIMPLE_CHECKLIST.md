@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): concurrent basket regression e65e33e9 passed (833 backend passes/31 skips, 8 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Internal guarded full-leg execution, partial-success aggregation and four fill/reconciliation tests added; CI pending. Source gateway, worker recovery, actual MySQL, trusted data, rendered/device and combined acceptance remain open.
+Current checkpoint (7 December 2026): exact basket fill candidate c8cb71f5 passed CI (837 backend passes/31 skips, 12 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Source-preparation gateway and bounded durable worker with four new tests added; CI pending. Cross-product/duplicate fill, actual MySQL/restart/restore, trusted data, rendered/device and combined acceptance remain open.
 
 Updated: 7 December 2026.
 

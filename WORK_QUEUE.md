@@ -1,5 +1,12 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-07 basket submission source gateway and durable worker candidate
+
+- [x] Exact fill candidate c8cb71f51c2d5189057c2cadfd4dd4b83a9e811a passed run47817822425/job146624372591: BasketOrdersTests12/12, BasketSchemaTests2/2, full Maven868 total/837 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone (including16 identity assertions) and frontend/lint/build passed. Full-leg fill, price improvement/refund, aggregate partial success, owner/source guards, rollback/retry and fill/cancel race verified on synthetic H2 only.
+- [~] Added unregistered BasketSubmissionGateway: checks authenticated owned replay before provider preparation, resolves all listing identities, reuses existing broker preparation interface outside money transactions; second source failure prevents submission, conflict/replay remains source-independent. Final revalidation, funds and all writes remain inside BasketOrders under the shared user lock.
+- [~] Added unregistered BasketWorker: bounded 1-100 durable reserved-leg scan ordered by existing expiry index (session close/id), stable seek cursor, shared transactional BasketExecution, existing server source interface, expiry without provider and terminal/retry protection. Worker-instance recovery, source failure and resumed bounded cursor are covered by four new synthetic tests alongside gateway checks; CI pending. Not a scheduler, runtime registration, actual database restart/restore or live-provider acceptance.
+- [ ] NEXT verify exact new CI; add duplicate fill, cross-product shared-lock competition and actual MySQL migration/concurrency/restart/restore and financial report reconciliation. Then durable price alerts, remaining products and guarded APIs/screens. No enablement, merge, deployment, real-account operation or Quant/AI resumption.
+
 ## 2026-12-07 basket full-leg execution and partial-success candidate
 
 - [x] Exact concurrent test candidate e65e33e9084ac93eed60da2694662b6979917e3e passed run47816846239/job146621078064: BasketOrdersTests8/8, BasketSchemaTests2/2, Maven864 total/833 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone including16 basket identity assertions and frontend/lint/build passed. Same-key replay, competing reservations and cancellation/expiry race verified on synthetic H2, not MySQL.

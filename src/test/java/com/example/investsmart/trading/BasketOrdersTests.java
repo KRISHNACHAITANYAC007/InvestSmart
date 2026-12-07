@@ -63,7 +63,7 @@ class BasketOrdersTests {
         return users.saveAndFlush(u);
     }
     private Stock stock(String key){
-        var s=new Stock();s.setSymbol(key);s.setInstrumentKey("NSE_EQ|"+key);s.setExchange("NSE");return stocks.saveAndFlush(s);
+        var s=new Stock();s.setSymbol(key);s.setInstrumentKey("NSE_EQ|"+key);s.setExchange("NSE");s.setIsin("BASKETA".equals(key)?"INE000000001":"INE000000002");return stocks.saveAndFlush(s);
     }
     private void initialize(User user){
         new TransactionTemplate(transactions).executeWithoutResult(status->accounting.prepare(users.findByIdForUpdate(user.getId()).orElseThrow()));
@@ -301,5 +301,69 @@ class BasketOrdersTests {
             assertEquals(new BigDecimal("1000.00"),settlement.summary(uid).purchasable());
         }
         assertEquals(0,settlement.summary(uid).reserved().signum());
+    }
+
+    @Test void gatewayPreparesAllOwnedListingsOutsideMoneyTransactionAndReplaysWithoutSources(){
+        var seen=new ArrayList<String>();var gateway=new BasketSubmissionGateway(orders,stocks,instrument->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            seen.add(instrument.getInstrumentKey());
+        });
+        var request=request("basket-gateway-replay-01",2);
+        var result=gateway.submit(owner.getEmail(),request);
+        assertEquals(List.of(first.getInstrumentKey(),second.getInstrumentKey()),seen);
+        source.unavailable=true;seen.clear();
+        assertEquals(result,gateway.submit(owner.getEmail(),request));
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->gateway.submit(owner.getEmail(),request(request.requestId(),3))).getStatusCode().value());
+        assertTrue(seen.isEmpty());
+        assertEquals(1,count("paper_baskets",owner.getId()));
+        assertEquals(new BigDecimal("400.12"),settlement.summary(owner.getId()).reserved());
+    }
+    @Test void gatewaySecondSourceFailureOrInvalidIdentityMakesNoReservation(){
+        var seen=new ArrayList<String>();var gateway=new BasketSubmissionGateway(orders,stocks,instrument->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            seen.add(instrument.getInstrumentKey());
+            if(seen.size()==2)throw new IllegalStateException("synthetic provider failure");
+        });
+        long uid=owner.getId();int journal=count("settlement_journal",uid);
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->gateway.submit(owner.getEmail(),request("basket-gateway-fail-001",2))).getStatusCode().value());
+        assertEquals(2,seen.size());seen.clear();
+        var wrong=new BasketSubmission("basket-gateway-bad-0001",List.of(new PaperBasketPreview.Leg(first.getId(),first.getInstrumentKey(),1,new BigDecimal("100.00")),
+                new PaperBasketPreview.Leg(second.getId(),"NSE_EQ|WRONG",1,new BigDecimal("200.00"))));
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->gateway.submit(owner.getEmail(),wrong)).getStatusCode().value());
+        assertTrue(seen.isEmpty());assertEquals(0,count("paper_baskets",uid));assertEquals(0,count("settlement_allocations",uid));
+        assertEquals(journal,count("settlement_journal",uid));assertEquals(new BigDecimal("1000.00"),settlement.summary(uid).purchasable());
+    }
+    @Test void workerRecoversAfterSourceOutageAndResumesBoundedCursorWithoutDuplicateFills(){
+        reviewedCalendar();var request=request("basket-worker-recover-01",2);orders.submit(owner.getEmail(),request);
+        var failed=new BasketWorker(db,execution,(stock,key)->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            throw new IllegalStateException("synthetic source outage");
+        },Clock.fixed(source.now,ZoneOffset.UTC));
+        assertEquals(2,failed.run(10,null).failed());
+        long uid=owner.getId();assertEquals(0,count("orders",uid));assertEquals(new BigDecimal("400.12"),settlement.summary(uid).reserved());
+        AfterMarketWorker.Sources valid=(stock,key)->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            if(stock==first.getId()){assertEquals(first.getInstrumentKey(),key);return quote(first,"90.00");}
+            assertEquals(second.getId().longValue(),stock);assertEquals(second.getInstrumentKey(),key);return quote(second,"190.00");
+        };
+        var firstBatch=new BasketWorker(db,execution,valid,Clock.fixed(source.now,ZoneOffset.UTC)).run(1,null);
+        assertEquals(1,firstBatch.selected());assertEquals(1,firstBatch.filled());assertNotNull(firstBatch.next());
+        var restarted=new BasketWorker(db,execution,valid,Clock.fixed(source.now,ZoneOffset.UTC));
+        var secondBatch=restarted.run(1,firstBatch.next());assertEquals(1,secondBatch.selected());assertEquals(1,secondBatch.filled());assertNull(secondBatch.next());
+        assertEquals(0,restarted.run(1,null).selected());
+        assertThrows(IllegalArgumentException.class,()->restarted.run(0,null));
+        assertThrows(IllegalArgumentException.class,()->restarted.run(101,null));
+        assertEquals("FILLED",orders.submit(owner.getEmail(),request).status());assertEquals(2,count("orders",uid));assertEquals(2,count("paper_fills",uid));
+        assertEquals(new BigDecimal("629.89"),settlement.summary(uid).purchasable());
+        assertEquals(0,settlement.summary(uid).reserved().signum());
+    }
+    @Test void workerExpiryReturnsCashWithoutProviderAndCannotSelectTerminalRows(){
+        var request=request("basket-worker-expire-01",2);orders.submit(owner.getEmail(),request);
+        source.now=NOW.plusSeconds(600);
+        var worker=new BasketWorker(db,execution,(stock,key)->{fail("Expired legs must not request source data");return null;},Clock.fixed(source.now,ZoneOffset.UTC));
+        assertEquals(1,worker.run(1,null).expired());assertEquals(0,worker.run(1,null).selected());
+        assertEquals("EXPIRED",orders.submit(owner.getEmail(),request).status());
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
+        assertEquals(0,settlement.summary(owner.getId()).reserved().signum());
     }
 }

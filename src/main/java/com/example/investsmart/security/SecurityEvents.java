@@ -33,7 +33,23 @@ public class SecurityEvents {
     public String masked(HttpServletRequest request){String ip=address(request);if(ip==null)return "Unknown";if(ip.contains(":"))return ip.substring(0,Math.min(9,ip.length()))+"…";int dot=ip.lastIndexOf('.');return dot<0?"Unknown":ip.substring(0,dot)+".*";}
     public void record(String type,Long userId,String identity,HttpServletRequest request,String details){
         independent.executeWithoutResult(status->{
-            db.queryForObject("SELECT id FROM security_mutex WHERE id=1 FOR UPDATE",Integer.class);
+            lockEventWrites();
+            recordLocked(type,userId,identity,request,details);
+        });
+    }
+    private void lockEventWrites(){
+        db.queryForObject("SELECT id FROM security_mutex WHERE id=1 FOR UPDATE",Integer.class);
+    }
+    /** Deletion anonymizes security rows; serialize before taking those row locks. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForAccountDeletion(){lockEventWrites();}
+    /** Successful deletion evidence must commit or roll back with the deletion itself. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void recordAccountDeletion(Long actor,String identity,HttpServletRequest request){
+        lockEventWrites();
+        recordLocked("ADMIN_ACTION",actor,identity,request,"DELETE_USER");
+    }
+    private void recordLocked(String type,Long userId,String identity,HttpServletRequest request,String details){
             Instant now=Instant.now();String key=subject(identity),src=source(request);
             db.update("INSERT INTO security_events(occurred_at,event_type,user_id,subject_key,source_key,source_label,route,details) VALUES(?,?,?,?,?,?,?,?)",Timestamp.from(now),type,userId,key,src,masked(request),bounded(request.getRequestURI(),160),bounded(details,300));
             if("LOGIN_FAILURE".equals(type)){
@@ -45,7 +61,6 @@ public class SecurityEvents {
             if("REQUEST_RESET".equals(type)||"REQUEST_VERIFY".equals(type)){int n=count(type,"subject_key",key,900);if(n>=3)alert("Repeated account recovery requests",key,userId,"MEDIUM",n,now);}
             if("ORDER_REJECTED".equals(type)){int n=count(type,"subject_key",key,900);if(n>=5)alert("Repeated rejected orders",key,userId,"HIGH",n,now);}
             if("ADMIN_ACTION".equals(type)){int n=count(type,"subject_key",key,600);if(n>=5)alert("Unusual administrator activity",key,userId,"HIGH",n,now);}
-        });
     }
     private int count(String type,String column,String key,int seconds){return db.queryForObject("SELECT COUNT(*) FROM security_events WHERE event_type=? AND "+column+"=? AND occurred_at>?",Integer.class,type,key,Timestamp.from(Instant.now().minusSeconds(seconds)));}
     private void alert(String rule,String key,Long userId,String severity,int count,Instant now){

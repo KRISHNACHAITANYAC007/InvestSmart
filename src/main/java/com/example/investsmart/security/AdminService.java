@@ -62,6 +62,8 @@ public class AdminService {
         String expectedConfirmation=hasUsableEmail?SecurityAccounts.normalize(user.getEmail()):SecurityAccounts.normalize("DELETE "+target);
         if(!expectedConfirmation.equals(SecurityAccounts.normalize(confirmation)))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,hasUsableEmail?"Enter the user's exact email address to confirm deletion.":"Enter DELETE "+target+" to confirm removal of this account without an email address.");
         String email=user.getEmail(),name=user.getName(),auditReason=reason==null?"":reason.trim();
+        // Take the event mutex before anonymizing logs; never suspend a transaction holding their locks.
+        events.lockForAccountDeletion();
         db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",target);
         db.update("DELETE FROM passkey_challenges WHERE user_id=?",target);
         db.update("DELETE FROM auth_sessions WHERE user_id=?",target);
@@ -83,7 +85,7 @@ public class AdminService {
         db.update("UPDATE admin_balance_adjustments SET user_id=NULL WHERE user_id=?",target);
         db.update("UPDATE security_alerts SET user_id=NULL,status='RESOLVED',seen=TRUE,reviewed_by=? WHERE user_id=?",actor.getId(),target);
         users.delete(user);
-        events.audit(actor.getId(),target,"DELETE_USER",auditReason);events.record("ADMIN_ACTION",actor.getId(),actor.getEmail(),request,"DELETE_USER");
+        events.audit(actor.getId(),target,"DELETE_USER",auditReason);events.recordAccountDeletion(actor.getId(),actor.getEmail(),request);
         return hasUsableEmail?mail.queueAccountDeletion(email,name,reason):0;
     }
     public Page alerts(String status,int page){events.archiveStaleAlerts();if(!List.of("ALL","OPEN","INVESTIGATING","RESOLVED").contains(status))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid alert status.");String from="FROM security_alerts a LEFT JOIN users u ON u.id=a.user_id"+("ALL".equals(status)?"":" WHERE a.status=?");return page("SELECT a.id,a.rule_name,a.user_id,u.email AS user_email,a.severity,a.status,a.occurrences,a.first_at,a.last_at,a.notes,a.reviewed_by,a.seen",from,"ALL".equals(status)?List.of():List.of(status),page,"a.id DESC");}

@@ -242,7 +242,21 @@ class SecuredOptionAssignmentServiceMySqlTests {
         request.setAttribute("sessionId",session);
         assertEquals(400,attempt(()->admin.deleteUser(actorEmail,uid,"wrong@example.invalid","synthetic deletion",request)));
         assertEquals(saved,snapshot(uid));assertEquals(retainedBefore,snapshot(retained.getId()));
+        long actorId=actor.getId();
+        db.update("INSERT INTO security_events(occurred_at,event_type,user_id,subject_key,source_key,details) VALUES(?,?,?,?,?,?)",
+            timestamp,"LOGIN_FAILURE",uid,"synthetic-target","synthetic-source","synthetic retained event");
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic rollback",request)>0);
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE user_id=? AND event_type='ADMIN_ACTION' AND details='DELETE_USER'",Integer.class,actorId));
+            t.setRollbackOnly();
+        });
+        assertTrue(users.existsById(uid));assertEquals(saved,snapshot(uid));assertEquals(retainedBefore,snapshot(retained.getId()));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE user_id=? AND subject_key='synthetic-target'",Integer.class,uid));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE user_id=? AND event_type='ADMIN_ACTION' AND details='DELETE_USER'",Integer.class,actorId));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE target_id=? AND action_name='DELETE_USER'",Integer.class,uid));
         assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic deletion",request)>0);
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE user_id=? AND event_type='ADMIN_ACTION' AND details='DELETE_USER'",Integer.class,actorId));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE user_id IS NULL AND subject_key='synthetic-target'",Integer.class));
         assertFalse(users.existsById(uid));
         for(String table:saved.keySet())if(!table.equals("wallet"))assertEquals(0,count(table,uid),table);
         assertEquals(retainedBefore,snapshot(retained.getId()));

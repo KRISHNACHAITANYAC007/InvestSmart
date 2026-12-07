@@ -35,7 +35,7 @@ jobs:
       # Includes reviewed physical assignment and read-only terminal status/financial evidence projection, including durable share-link and assignment equity-order reconciliation.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
-      # Recheck isolated financial migration/restart/restore and actual assignment account deletion with explicitly initialized retained synthetic owner.
+      # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.
       - name: Run isolated MySQL basket, price alert, futures, secured options and share collateral migration and recovery checks
         env:
           V3_BASKET_MYSQL: 'true'

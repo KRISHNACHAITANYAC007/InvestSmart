@@ -1,6 +1,8 @@
 # V3 work checklist - simple words
 
-**Current checkpoint (7 December):** share collateral synthetic backend stage passed CI47839132050; full run pending. Added isolated MySQL migration, real sale race, partial fill, cancel/replace, rollback and restart/restore tests; new exact CI pending. No covered-call activation.
+**Current checkpoint (7 December):** shared delivered-share collateral passed exact CI47840117936 (892 backend passes/51 skips, actual MySQL20/20, frontend101/101). Covered-call opening using shared delivered collateral, reviewed additional cash, fee and restricted premium implemented; exact CI pending. No terminal release or feature activation.
+
+**Earlier checkpoint (7 December):** share collateral synthetic backend stage passed CI47839132050; full run pending. Added isolated MySQL migration, real sale race, partial fill, cancel/replace, rollback and restart/restore tests; new exact CI pending. No covered-call activation.
 
 **Earlier checkpoint (7 December):** actual secured-put opening passed CI47836857354 (885 backend passes/47 skips, actual MySQL16/16, frontend101/101). Durable shared delivered-share collateral and direct/conditional/paper/OCO protections implemented; new exact CI pending. No covered-call activation or terminal release.
 

@@ -1,6 +1,8 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): 80e9f503 fully verified CI47836857354 (885 backend passes/47 skips, actual MySQL16/16, frontend101/101). Share collateral synthetic stage passed CI47839132050; final result and new actual MySQL candidate pending.
+- [~] Internal covered-call opening implemented with reviewed contract/execution, exact listing, share and reviewed cash collateral, fee, restricted premium, owner replay and cross-option execution checks. Exact synthetic CI pending; actual MySQL and terminal lifecycle remain open.
+
+Current checkpoint (7 December 2026): ec453c97 fully verified CI47840117936 (892 backend passes/51 skips, actual MySQL20/20, frontend101/101). Covered-call opening candidate CI pending.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -107,7 +109,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Unregistered cash-secured put opening: reviewed owner/request-bound execution, shared settled-only cash collateral at least full strike notional, fee payment, restricted premium, durable replay and matching schema passed synthetic CI47835574589 attempt2 (4 service + 2 schema tests). No release/assignment, live source, covered-call or actual MySQL acceptance yet.
 
 - [ ] Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.
-- [~] Shared cash reservation and actual secured-put MySQL verified; durable owner/listing share collateral, protected lot disposal, direct/conditional/paper admission and automatic exit/OCO guards implemented. Synthetic backend stage passed; full CI pending. Actual MySQL schema/race/partial-fill/replace/cancel/restart/restore tests added; exact verification and terminal release remain open.
+- [x] Shared cash and delivered-share reservation, protected lot disposal, direct/conditional/paper and OCO guards passed CI47839132050; actual MySQL sale race, partial-fill, replace/cancel, rollback and restart/restore passed CI47840117936. Terminal collateral release remains separate.
 - [ ] Verify expiry/closure, collateral release, losses/fees, retries, concurrency, recovery and trusted-data/UI acceptance.
 
 ## Mutual funds and SIPs — active

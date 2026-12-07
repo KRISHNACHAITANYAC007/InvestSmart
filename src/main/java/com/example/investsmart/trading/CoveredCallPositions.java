@@ -90,6 +90,8 @@ public class CoveredCallPositions {
         // A reviewed immutable execution identity may not be reused in either secured option product.
         if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=? AND execution_version=?",Integer.class,uid,e.executionVersion())>0)
             throw fail(HttpStatus.CONFLICT,"Reviewed execution already used for a secured put opening.");
+        if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_closures WHERE user_id=? AND execution_version=?",Integer.class,uid,e.executionVersion())>0)
+            throw fail(HttpStatus.CONFLICT,"Reviewed execution already used for a secured option closure.");
         var balance=settlement.summary(uid);
         if(!balance.initialized()||balance.settled()==null)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Initialized settlement account required.");
         if(balance.settled().compareTo(e.requiredCash().add(e.openingFee()))<0)

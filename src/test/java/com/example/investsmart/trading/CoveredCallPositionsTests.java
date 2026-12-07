@@ -38,7 +38,20 @@ class CoveredCallPositionsTests {
                 stale?NOW.minusSeconds(61):NOW,NOW.minusSeconds(600),NOW.plusSeconds(600)));
         }
     }
+    static class CloseSource implements SecuredOptionEarlyClosure.Source{
+        volatile boolean missing,partial,wrongOwner;
+        volatile String calendar,execution="close-execution";
+        volatile BigDecimal price=money("4.00");
+        public Optional<SecuredOptionEarlyClosure.Evidence> current(long owner,SecuredOptionEarlyClosure.Kind kind,String id,Instant now){
+            if(missing)return Optional.empty();
+            return Optional.of(new SecuredOptionEarlyClosure.Evidence(wrongOwner?owner+1:owner,id,kind,"NSE_FO|12345","contract",partial?5:10,DAY,price,money("2.00"),"fee",calendar,execution,true,NOW.minusSeconds(600),NOW.plusSeconds(600),NOW,NOW));
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean CloseSource closeSource(){return new CloseSource();}
+        @Bean SecuredOptionEarlyClosure closures(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar c,Clock clock,CloseSource source){
+            return new SecuredOptionEarlyClosure(u,d,a,s,c,clock,source);
+        }
         @Bean Source callSource(){return new Source();}
         @Bean @Primary Clock callClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
         @Bean CoveredCallPositions callPositions(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar c,Clock clock,Source source,StockRepository stocks,SettlementLots lots){
@@ -53,6 +66,7 @@ class CoveredCallPositionsTests {
     @Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;@Autowired JdbcTemplate db;
     @Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;@Autowired SettlementLots lots;
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;@Autowired Source source;
+    @Autowired CloseSource closeSource;@Autowired SecuredOptionEarlyClosure closures;
     User owner,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     @BeforeEach void setup(){
@@ -65,6 +79,9 @@ class CoveredCallPositionsTests {
         });
         source.calendar=calendar.activate(new ReviewedCalendar("NSE","FNO","https://example.invalid/synthetic.csv","e".repeat(64),
             List.of(new ReviewedCalendar.Day(DAY,true,true,"synthetic"),new ReviewedCalendar.Day(DAY.plusDays(1),true,true,"synthetic"))),"TEST","Synthetic call settlement calendar");
+    }
+    @BeforeEach void resetClosure(){
+        closeSource.missing=false;closeSource.partial=false;closeSource.wrongOwner=false;closeSource.execution="close-execution";closeSource.price=money("4.00");
     }
     @AfterEach void cleanup(){for(var u:List.of(owner,other)){
         db.update("DELETE FROM paper_covered_call_openings WHERE user_id=?",u.getId());db.update("DELETE FROM paper_secured_put_openings WHERE user_id=?",u.getId());
@@ -120,5 +137,48 @@ class CoveredCallPositionsTests {
         finally{db.execute("ALTER TABLE paper_covered_call_openings DROP CONSTRAINT synthetic_call_failure");}
         assertEquals(0,count());assertEquals(0L,pledged());assertEquals(before,settlement.summary(owner.getId()));
         assertEquals(10,calls.open(owner.getEmail(),r).collateralUnits());
+    }
+
+    @Test void callBuybackReleasesOnlyItsSharesAndPreservesOpeningAndRestrictedPremium(){
+        var p=calls.open(owner.getEmail(),req("covered-close-call-01",10));
+        closeSource.calendar=source.calendar;
+        var before=db.queryForMap("SELECT * FROM paper_covered_call_openings WHERE id=?",p.id());
+        var reserved=db.queryForMap("SELECT * FROM paper_share_collateral WHERE id=?",p.shareCollateralId());
+        var closed=closures.close(owner.getEmail(),SecuredOptionEarlyClosure.Kind.COVERED_CALL,p.id());
+        assertEquals(money("40.00"),closed.buybackCost());assertEquals(money("25.00"),closed.spent());
+        assertEquals(money("17.00"),closed.additionalPaid());assertEquals(money("0.00"),closed.released());assertEquals(money("-25.00"),closed.netOptionPnl());
+        assertEquals(10,closed.sharesReleased());assertEquals(0L,pledged());assertEquals(15,holdings.findByUserIdAndStockId(owner.getId(),stock.getId()).orElseThrow().getQuantity());
+        var balance=settlement.summary(owner.getId());assertEquals(money("955.00"),balance.settled());assertEquals(money("0.00"),balance.reserved());assertEquals(money("20.00"),balance.restricted());
+        assertEquals(before,db.queryForMap("SELECT * FROM paper_covered_call_openings WHERE id=?",p.id()));assertEquals(reserved,db.queryForMap("SELECT * FROM paper_share_collateral WHERE id=?",p.shareCollateralId()));
+        closeSource.missing=true;assertEquals(closed,closures.close(owner.getEmail(),SecuredOptionEarlyClosure.Kind.COVERED_CALL,p.id()));
+        assertEquals(closed,closures.inspect(owner.getEmail(),SecuredOptionEarlyClosure.Kind.COVERED_CALL,p.id()));
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->closures.inspect(other.getEmail(),SecuredOptionEarlyClosure.Kind.COVERED_CALL,p.id())).getStatusCode().value());
+        assertEquals(balance,settlement.summary(owner.getId()));
+    }
+    @Test void putBuybackSpendsAndReturnsExactCollateralWithConcurrentReplay()throws Exception{
+        var p=puts.open(owner.getEmail(),new SecuredPutPositions.Request("secured-put-close-01","NSE_FO|12345",10));
+        closeSource.calendar=source.calendar;var pool=Executors.newFixedThreadPool(2);
+        try{
+            var latch=new CountDownLatch(1);
+            Callable<SecuredOptionEarlyClosure.Closed> task=()->{latch.await();return closures.close(owner.getEmail(),SecuredOptionEarlyClosure.Kind.SECURED_PUT,p.id());};
+            var a=pool.submit(task);var b=pool.submit(task);latch.countDown();var c=a.get(30,TimeUnit.SECONDS);assertEquals(c,b.get(30,TimeUnit.SECONDS));
+            assertEquals(money("42.00"),c.spent());assertEquals(money("458.00"),c.released());assertEquals(money("0.00"),c.additionalPaid());assertEquals(0,c.sharesReleased());
+            var balance=settlement.summary(owner.getId());assertEquals(money("955.00"),balance.settled());assertEquals(money("0.00"),balance.reserved());assertEquals(money("20.00"),balance.restricted());
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_closures WHERE user_id=?",Integer.class,owner.getId()));
+            source.execution=closeSource.execution;assertEquals(409,assertThrows(ResponseStatusException.class,()->calls.open(owner.getEmail(),req("covered-close-conflict",10))).getStatusCode().value());
+        }finally{pool.shutdownNow();}
+    }
+    @Test void invalidBuybackAndFailedTerminalInsertLeaveCollateralIntact(){
+        var p=calls.open(owner.getEmail(),req("covered-close-fail-01",10));closeSource.calendar=source.calendar;
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var before=settlement.summary(owner.getId());
+        closeSource.partial=true;assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id()));closeSource.partial=false;
+        closeSource.wrongOwner=true;assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id()));closeSource.wrongOwner=false;
+        closeSource.execution=source.execution;assertEquals(409,assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id())).getStatusCode().value());closeSource.execution="close-execution";
+        closeSource.price=money("1000.00");assertEquals(400,assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id())).getStatusCode().value());closeSource.price=money("4.00");
+        db.execute("ALTER TABLE paper_secured_option_closures ADD CONSTRAINT synthetic_close_failure CHECK(close_price<>4)");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->closures.close(owner.getEmail(),k,p.id()));}
+        finally{db.execute("ALTER TABLE paper_secured_option_closures DROP CONSTRAINT synthetic_close_failure");}
+        assertEquals(10L,pledged());assertEquals(before,settlement.summary(owner.getId()));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_closures WHERE user_id=?",Integer.class,owner.getId()));
+        assertEquals(10,closures.close(owner.getEmail(),k,p.id()).sharesReleased());assertEquals(0L,pledged());
     }
 }

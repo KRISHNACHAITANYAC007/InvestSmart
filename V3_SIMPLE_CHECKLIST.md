@@ -1,6 +1,8 @@
 # V3 work checklist - simple words
 
-**Current checkpoint (7 December):** covered-call service4/4 and schema2/2 passed, but exact CI47842077711 failed one deletion fixture assertion (missing inserted rows). Corrected fixture and added actual MySQL covered-call acceptance; new CI pending. Last full pass ec453c97.
+**Current checkpoint (7 December):** covered-call actual MySQL and deletion passed exact CI47842909003 (898 backend passes/55 skips, actual MySQL24/24, frontend101/101). Full-position secured-option buyback and exact linked collateral release implemented; new CI pending. Expiry/assignment and runtime activation remain unavailable.
+
+**Earlier checkpoint (7 December):** covered-call service4/4 and schema2/2 passed, but exact CI47842077711 failed one deletion fixture assertion (missing inserted rows). Corrected fixture and added actual MySQL covered-call acceptance; new CI pending. Last full pass ec453c97.
 
 **Earlier checkpoint (7 December):** shared delivered-share collateral passed exact CI47840117936 (892 backend passes/51 skips, actual MySQL20/20, frontend101/101). Covered-call opening using shared delivered collateral, reviewed additional cash, fee and restricted premium implemented; exact CI pending. No terminal release or feature activation.
 

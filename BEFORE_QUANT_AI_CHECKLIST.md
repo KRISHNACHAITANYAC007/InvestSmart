@@ -1,8 +1,10 @@
 # Before Quant and AI - active work
 
-- [~] Internal covered-call opening implemented with reviewed contract/execution, exact listing, share and reviewed cash collateral, fee, restricted premium, owner replay and cross-option execution checks. Covered-call service4/4 and schema2/2 passed; full CI failed one deletion fixture assertion, corrected in new candidate. Actual MySQL tests added, exact verification and terminal lifecycle remain open.
+- [~] Full-position secured-option early buyback with immutable terminal evidence, exact cash spend/release and linked share release implemented; synthetic CI pending, actual MySQL/closure deletion, expiry and assignment remain open.
 
-Current checkpoint (7 December 2026): ec453c97 fully verified CI47840117936 (892 backend passes/51 skips, actual MySQL20/20, frontend101/101). Covered-call CI failed one missing fixture assertion; corrected candidate and actual MySQL tests pending.
+- [x] Internal covered-call opening, reviewed contract/execution/listing, shared share/cash collateral, restricted premium, fees, owner replay, cross-option execution checks and deletion verified in CI47842909003 including actual MySQL4/4.
+
+Current checkpoint (7 December 2026): 9dbe8a54 fully verified CI47842909003 (898 backend passes/55 skips, actual MySQL24/24, frontend101/101). Secured-option early closure candidate CI pending.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 

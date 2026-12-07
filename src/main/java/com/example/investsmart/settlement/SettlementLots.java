@@ -44,14 +44,14 @@ public class SettlementLots {
         return new Units(settled, unsettled);
     }
 
-    /** Internal opening reservation only. No release until a reviewed terminal lifecycle exists.
+    /** Internal opening reservation; durable terminal closure releases only its linked reservation.
      * All pending equity sells are conservatively assumed to need delivered shares.
      * Legacy opening snapshots are not independently reviewed delivery evidence.
      */
     public record Collateral(String id,long ownerId,long stockId,String referenceId,int units){}
     public long protectedUnits(long owner,long stock){
         funds.lock(owner);
-        return db.queryForObject("SELECT COALESCE(SUM(units),0) FROM paper_share_collateral WHERE user_id=? AND stock_id=?",Long.class,owner,stock);
+        return db.queryForObject("SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=? AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL')",Long.class,owner,stock);
     }
     public Collateral reserveDeliveredCollateral(long owner,long stock,String reference,int quantity){
         validUnits(stock,quantity);

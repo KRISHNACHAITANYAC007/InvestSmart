@@ -1,6 +1,8 @@
 # Before Quant and AI - active work
 
-Updated: 3 December 2026. User explicitly requests the complete AMO feature before resuming Quant/AI.
+Current checkpoint (7 December 2026): fixed an unexpected waiting-message value in AMO and passed all8 focused frontend tests; 1080 isolated synthetic dispatch combinations also passed. Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) remains historical. Full current frontend build/lint, rendered acceptance, verified tick units and integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+
+Updated: 7 December 2026. User explicitly requests the complete AMO feature before resuming Quant/AI.
 
 The earlier three essential foundation reviews remain complete with evidence in [PRE_QUANT_AI_FOUNDATION_REVIEW.md](PRE_QUANT_AI_FOUNDATION_REVIEW.md). The user has now returned the whole after-market paper-order feature to this checklist. Individual tested components do not complete the feature. Other products/reports stay in [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md).
 

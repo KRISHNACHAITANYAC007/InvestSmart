@@ -137,3 +137,7 @@ Use only a disposable isolated installation, synthetic accounts and fixtures, no
 | AMO-R10 integrated acceptance | On the reviewed candidate, reconcile financial invariants, ownership, calendar coverage, trusted source/quotes, retry and recovery; distinguish synthetic browser results, physical-device checks and actual authorized data acceptance. |
 
 Until R09 evidence is authoritative and reviewed, the unit remains UNVERIFIED: no guessed conversion, no real order experiment and no enabling AMO. The previous local tests do not substitute for R02–R06 rendered observations or trusted-data acceptance.
+
+### 2026-12-07 isolated execution evidence
+
+R04/R05: exact-source focused Node tests now pass8/8 after a reproduced waiting-label defect was fixed with a strict own-string-key check. R07: exact-source Java21 pure dispatch harness passed1080 combinations, with9 eligible only for lock revalidation. These are partial synthetic checks; no financial integration, actual browser, physical device, or trusted provider acceptance was executed. R09 remains blocked: the [17 March 2026 Instrument Search announcement](https://upstox.com/developer/api-documentation/announcements/instrument-search-api/) also does not establish the currency units. R01–R10 remain subject to full scoped acceptance. See PROJECT_HANDOFF.md for exact commands, blob IDs and limits.

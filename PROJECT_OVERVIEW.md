@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (3 December 2026): full AMO acceptance is waiting on canonical external inputs in DEPLOYMENT_CHECKLIST.md. Local checks are complete for this candidate:820backend passes/31opt-in skips,70frontend tests/lint/build and separate MySQL receipt recovery. Browser inventory again timed out; exact broker tick currency units remain unconfirmed in reviewed official references. No repeated code tests or unrelated implementation added. Full AMO remains active/off; Quant/AI held.
+Current checkpoint (7 December 2026): fixed an unexpected waiting-message value in AMO and passed all8 focused frontend tests; 1080 isolated synthetic dispatch combinations also passed. Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) remains historical. Full current frontend build/lint, rendered acceptance, verified tick units and integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
 Updated: 2 December 2026.
 

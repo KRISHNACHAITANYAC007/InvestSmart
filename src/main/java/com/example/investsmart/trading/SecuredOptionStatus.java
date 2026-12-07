@@ -65,6 +65,12 @@ public class SecuredOptionStatus {
               a.notional AS assignment_notional,a.cash_received AS assignment_received,a.net_premium,
               COALESCE(a.shares_delivered,0) AS shares_delivered,COALESCE(a.shares_received,0) AS shares_received,
               a.equity_order_id,
+              (SELECT COUNT(*) FROM orders q JOIN stocks d ON d.id=q.stock_id
+                WHERE q.id=a.equity_order_id AND q.user_id=o.user_id AND q.stock_id=a.stock_id
+                  AND d.instrument_key=o.deliverable_key AND q.quantity=o.units
+                  AND q.price=o.strike_price AND a.strike_price=o.strike_price AND q.total_amount=a.notional
+                  AND q.status='COMPLETED' AND q.source='OPTION_ASSIGNMENT'
+                  AND q.order_type=CASE WHEN a.kind='COVERED_CALL' THEN 'SELL' ELSE 'BUY' END) AS linked_assignment_order,
               COALESCE((SELECT SUM(f.remaining_amount) FROM settlement_allocations f WHERE f.user_id=o.user_id
                 AND f.reference_kind=? AND f.reference_id=o.id),0) AS outstanding_cash
             FROM %s o
@@ -101,7 +107,7 @@ public class SecuredOptionStatus {
             BigDecimal expected=premium.subtract(openingFee).subtract(fee);
             if(assigned){
                 BigDecimal strikeNotional=rs.getBigDecimal("strike_price").multiply(BigDecimal.valueOf(units));
-                if(!equal(expected,netPremium)||!equal(notional,strikeNotional)||!equal(received,call?notional:ZERO)||
+                if(rs.getInt("linked_assignment_order")!=1||!equal(expected,netPremium)||!equal(notional,strikeNotional)||!equal(received,call?notional:ZERO)||
                     !equal(spent.add(additional),fee.add(call?ZERO:notional))||
                     rs.getInt("shares_delivered")!=(call?units:0)||rs.getInt("shares_received")!=(call?0:units))throw inconsistent();
             }else{

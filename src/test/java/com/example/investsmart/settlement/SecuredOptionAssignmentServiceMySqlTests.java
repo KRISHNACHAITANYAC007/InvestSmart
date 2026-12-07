@@ -199,6 +199,14 @@ class SecuredOptionAssignmentServiceMySqlTests {
         try{assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));}
         finally{assertEquals(1,db.update("UPDATE paper_share_collateral SET units=10 WHERE user_id=? AND reference_id=?",uid,call.id()));}
         assertEquals(cv,positionStatus.inspect(email,k,call.id()));
+        assertEquals(1,db.update("UPDATE orders SET total_amount=499.00 WHERE id=? AND user_id=?",assigned.equityOrderId(),uid));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));}
+        finally{assertEquals(1,db.update("UPDATE orders SET total_amount=500.00 WHERE id=? AND user_id=?",assigned.equityOrderId(),uid));}
+        assertEquals(cv,positionStatus.inspect(email,k,call.id()));
+        assertEquals(1,db.update("UPDATE orders SET order_type='SELL' WHERE id=? AND user_id=?",pa.equityOrderId(),uid));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,pk,put.id())));}
+        finally{assertEquals(1,db.update("UPDATE orders SET order_type='BUY' WHERE id=? AND user_id=?",pa.equityOrderId(),uid));}
+        assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
         assertEquals(15,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());
         assertEquals("SELL",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,assigned.equityOrderId()));
         assertEquals("BUY",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,pa.equityOrderId()));

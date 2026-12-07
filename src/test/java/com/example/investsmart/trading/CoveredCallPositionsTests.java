@@ -330,6 +330,10 @@ class CoveredCallPositionsTests {
         assertEquals(SecuredOptionStatus.State.ASSIGNED,terminal.state());assertEquals(money("0.00"),terminal.outstandingCashCollateral());assertEquals(0,terminal.outstandingShareCollateral());
         assertEquals(money("25.00"),terminal.originalCashCollateral());assertEquals(money("15.00"),terminal.assignmentNetPremium());assertNull(terminal.netOptionPnl());
         assertEquals(money("500.00"),terminal.assignmentCashReceived());assertEquals(10,terminal.sharesDelivered());assertEquals(assigned.equityOrderId(),terminal.equityOrderId().longValue());
+        assertEquals(1,db.update("UPDATE orders SET source='MARKET' WHERE id=? AND user_id=?",assigned.equityOrderId(),owner.getId()));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE orders SET source='OPTION_ASSIGNMENT' WHERE id=? AND user_id=?",assigned.equityOrderId(),owner.getId()));}
+        assertEquals(terminal,positionStatus.inspect(owner.getEmail(),k,p.id()));
         db.update("UPDATE paper_secured_option_assignments SET contract_version='contradiction' WHERE position_id=?",p.id());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
     }

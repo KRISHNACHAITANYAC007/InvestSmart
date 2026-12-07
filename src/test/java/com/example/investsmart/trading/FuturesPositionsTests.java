@@ -273,11 +273,26 @@ class FuturesPositionsTests {
         db.update("UPDATE paper_futures_marks SET decision_sha256=? WHERE position_id=?",digest,p.id());
         db.update("DELETE FROM paper_futures_decisions WHERE position_id=?",p.id());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        var before=settlement.summary(owner.getId());
+        source.mark=null;source.reviewMissing=true;
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE)).getStatusCode().value());
+        source.reviewMissing=false;
+        markEvidence(version,DATE.plusDays(2),"120.00","600.00","0.00",false);
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE.plusDays(2))).getStatusCode().value());
+        closureEvidence(version,p.id(),DATE.plusDays(2),"120.00","3.00",10);
+        source.mark=null;
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id())).getStatusCode().value());
+        assertEquals(before,settlement.summary(owner.getId()));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE position_id=?",Integer.class,p.id()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE position_id=?",Integer.class,p.id()));
         // Explicitly model unmarked pre-upgrade history, not an inferred or fabricated review.
         db.update("UPDATE paper_futures_marks SET decision_sha256=NULL WHERE position_id=?",p.id());
         var unknown=futuresReport.read(owner.getEmail(),p.id());
         assertTrue(unknown.limitation().contains("0 reconciled, 1 unknown"));
         assertEquals(report.postedVariation(),unknown.postedVariation());
+        source.reviewMissing=true;source.closure=null;
+        assertEquals(money("100.00"),marking.apply(owner.getId(),p.id(),DATE).variation());
+        assertEquals(before,settlement.summary(owner.getId()));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE position_id=?",Integer.class,p.id()));
     }
     @Test void unresolvedOrChangedTransitionReviewCannotMutatePaperFunds(){

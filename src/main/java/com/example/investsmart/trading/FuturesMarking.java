@@ -42,7 +42,7 @@ public class FuturesMarking {
         return new Mark(rs.getString("position_id"),rs.getDate("mark_date").toLocalDate(),rs.getBigDecimal("mark_price"),rs.getBigDecimal("variation"),rs.getBigDecimal("margin_after"),rs.getString("position_status"));
     }
     private Optional<Mark> history(long owner,String id,LocalDate date){
-        return db.query("SELECT * FROM paper_futures_marks WHERE user_id=? AND position_id=? AND mark_date=?",FuturesMarking::map,owner,id,date).stream().findFirst();
+        return db.query("SELECT * FROM paper_futures_marks WHERE user_id=? AND position_id=? AND mark_date=? FOR UPDATE",FuturesMarking::map,owner,id,date).stream().findFirst();
     }
     public Mark apply(long owner,String id,LocalDate date){
         if(owner<1||id==null||date==null)throw missing();
@@ -53,7 +53,9 @@ public class FuturesMarking {
             rs.getInt("units"),rs.getDate("opened_date").toLocalDate(),rs.getDate("expiry_date").toLocalDate(),rs.getDate("last_mark_date").toLocalDate(),
             rs.getBigDecimal("last_price"),rs.getBigDecimal("price_tick"),rs.getBigDecimal("reserved_margin"),rs.getString("status")),owner,id);
         if(rows.isEmpty())throw missing();
-        var p=rows.getFirst();var prior=history(owner,id,date);if(prior.isPresent())return prior.get();
+        var p=rows.getFirst();
+        FuturesDecisionReconciliation.verifyLockedHistory(db,owner,id,p.key(),p.contractVersion(),p.side().name(),p.units());
+        var prior=history(owner,id,date);if(prior.isPresent())return prior.get();
         if("SETTLED".equals(p.status())||db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)throw unavailable();
         int markCount=db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,owner,id);
         boolean first=markCount==0;

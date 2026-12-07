@@ -215,6 +215,9 @@ class FuturesServiceMySqlTests {
         assertEquals(closeDigest,db.queryForObject("SELECT decision_sha256 FROM paper_futures_closures WHERE position_id=?",String.class,cp.id()));
         db.update("DELETE FROM paper_futures_decisions WHERE position_id=?",cp.id());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(closing.getEmail(),cp.id())).getStatusCode().value());
+        var corrupted=snapshot(cid);
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(closing.getEmail(),cp.id())).getStatusCode().value());
+        assertEquals(corrupted,snapshot(cid));
         restore(closedDump);assertEquals(closedRows,snapshot(cid));assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
         assertEquals(closes.getFirst(),futuresClosure.close(closing.getEmail(),cp.id()));
         // Both candidates conflict. Neither can commit without an explicit reviewed decision.

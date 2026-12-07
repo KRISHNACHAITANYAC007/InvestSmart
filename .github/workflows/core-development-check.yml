@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Verify assignment grouping and explicit settled/reusable wallet projection after subsequent sale.
+      # Verify bounded assignment amounts and explicit settled/reusable wallet projection after subsequent sale.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

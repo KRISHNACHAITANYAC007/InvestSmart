@@ -212,12 +212,19 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var combined=combinedTrades.read(email);
         assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Status.COMBINED_SUPPLIED_RECORDS,combined.status());
         assertEquals(2,combined.groups().size());assertTrue(combined.groups().stream().allMatch(g->g.records().size()==2));
+        var assignmentSummary=combined.assignmentSummary();assertNotNull(assignmentSummary);assertEquals(2,assignmentSummary.assignments());
+        assertEquals(money("40.00"),assignmentSummary.grossPremium());assertEquals(money("6.00"),assignmentSummary.openingFees());
+        assertEquals(money("4.00"),assignmentSummary.assignmentFees());assertEquals(money("30.00"),assignmentSummary.netPremium());
+        assertEquals(money("500.00"),assignmentSummary.equityPurchaseNotional());assertEquals(money("500.00"),assignmentSummary.equitySaleNotional());
+        assertEquals(money("525.00"),assignmentSummary.originalCashCollateral());assertEquals(money("502.00"),assignmentSummary.collateralSpent());
+        assertEquals(money("23.00"),assignmentSummary.collateralReleased());assertEquals(money("2.00"),assignmentSummary.additionalCashPaid());
+        assertEquals(money("500.00"),assignmentSummary.assignmentCashReceived());
         String receiptKey="CREDIT:SECURED_ASSIGN_RECEIPT:"+call.id();
         assertEquals(1,db.update("UPDATE settlement_journal SET amount=499 WHERE user_id=? AND event_key=?",uid,receiptKey));
         try{
             assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));
             var incomplete=combinedTrades.read(email);assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Status.INCOMPLETE,incomplete.status());
-            assertEquals(3,incomplete.groups().size());
+            assertEquals(3,incomplete.groups().size());assertNull(incomplete.assignmentSummary());
         }
         finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=500 WHERE user_id=? AND event_key=?",uid,receiptKey));}
         String paymentKey="SPEND:PAYMENT:SECURED_ASSIGN:"+put.id()+":FULL";
@@ -294,6 +301,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
             var afterSale=combinedTrades.read(email);
             assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Status.COMBINED_SUPPLIED_RECORDS,afterSale.status());
             assertEquals(3,afterSale.groups().size());assertEquals(2,afterSale.groups().stream().filter(g->g.records().size()==2).count());
+            assertEquals(assignmentSummary,afterSale.assignmentSummary());
             assertEquals(OrderType.SELL,sold.getOrderType());assertEquals(OrderStatus.COMPLETED,sold.getStatus());
             assertEquals(10,sold.getQuantity());assertEquals(0,money("600.00").compareTo(sold.getTotalAmount()));
             assertEquals(5,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());assertEquals(5L,pledged(uid));
@@ -317,6 +325,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
         db.update("DELETE FROM paper_secured_option_assignments WHERE user_id=?",uid);
         restore(dump);assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.inspect(email,k,call.id()));assertEquals(pa,assignments.inspect(email,pk,put.id()));
         assertEquals(cv,positionStatus.inspect(email,k,call.id()));assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
+        assertEquals(assignmentSummary,combinedTrades.read(email).assignmentSummary());
         // Exercise the real transactional account-deletion service on this disposable database only.
         assignmentSource.missing=false;
         var retained=user();initialize(retained);

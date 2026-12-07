@@ -40,6 +40,8 @@ class CombinedTradeServiceTests {
         var result=service.read(f.owner.getEmail());
         assertEquals(Status.COMBINED_SUPPLIED_RECORDS,result.status());assertEquals(3,result.groups().size());
         assertEquals(5,result.groups().stream().mapToInt(g->g.records().size()).sum());
+        assertEquals(0,result.assignmentSummary().assignments());
+        assertEquals(new java.math.BigDecimal("0.00"),result.assignmentSummary().netPremium());
         assertEquals(2,result.groups().stream().filter(g->g.records().size()==2).count());
         assertEquals(before,f.db.queryForList("SELECT * FROM users ORDER BY id"));
         assertEquals(0,f.db.queryForObject("SELECT COUNT(*) FROM settlement_accounts",Integer.class));
@@ -78,6 +80,7 @@ class CombinedTradeServiceTests {
         assertEquals(Status.INCOMPLETE,result.status());assertEquals(2,result.groups().size());
         assertTrue(result.groups().stream().allMatch(g->g.records().size()==1));
         assertTrue(result.limitations().contains("UNVERIFIED_ASSIGNMENT_ORDER_RETAINED"));
+        assertNull(result.assignmentSummary());
     }
     @Test void foreignAssignmentReferenceBlocksOrdinaryCollapseWithoutLeakingIdentity(){
         equity(100,1);ticket("owned",1,true);fill("visible","owned",1,"100");
@@ -89,6 +92,7 @@ class CombinedTradeServiceTests {
         for(int i=1;i<=101;i++)f.db.update("INSERT INTO paper_secured_option_assignments VALUES(?,1,'COVERED_CALL',?)","a-"+i,i);
         var result=service.read(f.owner.getEmail());assertEquals(Status.INCOMPLETE,result.status());
         assertTrue(result.groups().isEmpty());assertTrue(result.limitations().contains("ASSIGNMENT_EVIDENCE_LIMIT_EXCEEDED"));
+        assertNull(result.assignmentSummary());
     }
     @Test void exactGlobalLimitRetainsAllAndOverflowWithholdsPartialGroups(){
         f.db.batchUpdate("INSERT INTO orders(id,user_id,stock_id,order_type,quantity,price,total_amount,status) VALUES(?,1,1,'BUY',2,10,20,'COMPLETED')",new org.springframework.jdbc.core.BatchPreparedStatementSetter(){
@@ -97,7 +101,7 @@ class CombinedTradeServiceTests {
         assertEquals(1000,service.read(f.owner.getEmail()).groups().size());
         fill("extra","missing",1,null);var result=service.read(f.owner.getEmail());
         assertEquals(Status.INCOMPLETE,result.status());assertTrue(result.groups().isEmpty());
-        assertTrue(result.limitations().contains("OWNED_RECORD_LIMIT_EXCEEDED"));
+        assertTrue(result.limitations().contains("OWNED_RECORD_LIMIT_EXCEEDED"));assertNull(result.assignmentSummary());
     }
     @Test void readsOnceWithinIndependentReadOnlyRepeatableSnapshot(){
         ticket("owned",1,true);fill("visible","owned",1,"100");equity(100,1);

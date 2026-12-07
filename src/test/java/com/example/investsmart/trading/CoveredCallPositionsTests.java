@@ -353,7 +353,14 @@ class CoveredCallPositionsTests {
         assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Status.COMBINED_SUPPLIED_RECORDS,grouped.status());
         assertEquals(1,grouped.groups().size());assertEquals(2,grouped.groups().getFirst().records().size());
         assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Source.SECURED_OPTION_ASSIGNMENT,grouped.groups().getFirst().representative().source());
-        assertTrue(combinedTrades.read(other.getEmail()).groups().isEmpty());
+        var summary=grouped.assignmentSummary();assertNotNull(summary);assertEquals(1,summary.assignments());
+        assertEquals(money("20.00"),summary.grossPremium());assertEquals(money("3.00"),summary.openingFees());
+        assertEquals(money("2.00"),summary.assignmentFees());assertEquals(money("15.00"),summary.netPremium());
+        assertEquals(money("0.00"),summary.equityPurchaseNotional());assertEquals(money("500.00"),summary.equitySaleNotional());
+        assertEquals(money("25.00"),summary.originalCashCollateral());assertEquals(money("2.00"),summary.collateralSpent());
+        assertEquals(money("23.00"),summary.collateralReleased());assertEquals(money("0.00"),summary.additionalCashPaid());
+        assertEquals(money("500.00"),summary.assignmentCashReceived());
+        var foreign=combinedTrades.read(other.getEmail());assertTrue(foreign.groups().isEmpty());assertEquals(0,foreign.assignmentSummary().assignments());
         String disposalKey="ASSIGNED_LOTS:"+p.id();
         assertEquals("1234567890123456789",db.queryForObject("SELECT CONCAT('',CAST(1234567890123456789 AS BIGINT))",String.class));
         String stockReference=Long.toString(stock.getId());

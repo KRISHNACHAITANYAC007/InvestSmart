@@ -1,6 +1,8 @@
 # InvestSmart — simple project overview
 
-**Current checkpoint (7 December):** actual secured-put opening passed CI47836857354 (885 backend passes/47 skips, actual MySQL16/16, frontend101/101). Durable shared delivered-share collateral and direct/conditional/paper/OCO protections implemented; new exact CI pending. No covered-call activation or terminal release.
+**Current checkpoint (7 December):** share collateral synthetic backend stage passed CI47839132050; full run pending. Added isolated MySQL migration, real sale race, partial fill, cancel/replace, rollback and restart/restore tests; new exact CI pending. No covered-call activation.
+
+**Earlier checkpoint (7 December):** actual secured-put opening passed CI47836857354 (885 backend passes/47 skips, actual MySQL16/16, frontend101/101). Durable shared delivered-share collateral and direct/conditional/paper/OCO protections implemented; new exact CI pending. No covered-call activation or terminal release.
 
 **Earlier checkpoint (7 December):** cash-secured put opening passed exact CI47835574589 attempt2 (885 backend passes/43 skips, existing MySQL12/12, frontend101/101). Actual secured-put MySQL candidate CI47836857354 running; shared delivered-share collateral paths reviewed, implementation still pending. No feature enabled.
 

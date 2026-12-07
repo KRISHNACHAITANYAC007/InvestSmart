@@ -1,5 +1,13 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — actual delivered-share collateral acceptance candidate
+
+- Exact 8fddb7096d42a91fde6e2b975539eb381157a8c0 / CI47839132050 / job146697838338: synthetic backend step SUCCESS, remaining isolated MySQL/standalone/frontend steps not yet complete at checkpoint. Completed job logs temporarily unavailable (GitHub log blob not present); verify exact final counts. Last fully verified implementation remains 80e9f503 / CI47836857354 (885 backend passes/47 skips, actual MySQL16/16, frontend101/101).
+- Added disposable actual MySQL share collateral schema3/service1: managed migration/checksum/replay/legacy report preservation, fresh/runtime parity, uniqueness and bounds, simultaneous real OrderService sale versus reservation, same-reference concurrent replay, outer rollback, conditional reservation/cancellation, paper iceberg partial sell/cancellation, failed and valid replacement, protected floor and dump/restart restoration. Synthetic delivered acquisition recorded through existing ledger and aggregate projection; no real data, retained database or new feature activation.
+- Existing isolated workflow now explicitly enables V3_SHARE_COLLATERAL_MYSQL and includes all four tests alongside previous16. New candidate CI pending; do not count unexecuted tests as passes. No runtime implementation changed in this test-only unit.
+- NEXT verify both exact CI runs and resolve confirmed failures; finish shared route acceptance and covered-call opening with reviewed contract/fee/execution and durable collateral. Reviewed terminal close/expiry/assignment/release and reports remain open. Preserve source gates, AMO, Quant/AI hold and no deployment.
+
+
 ## 7 December 2026 — actual secured-put MySQL verified; shared share collateral candidate
 
 - Exact 80e9f5034c1d17a73bb9986d74db9b91d0c35f94 / CI47836857354 / job146691402069 SUCCESS: 932 discovered/885 backend passed/47 skipped/0 failures/errors, separate actual disposable MySQL16/16 including secured-put schema3/service1, frontend101/101, standalone/lint/build. Opening migration/replay, owner/execution isolation, futures cash competition, duplicate requests, insufficient cash, insert rollback, restricted premium, restart and dump restoration verified in tested scope.

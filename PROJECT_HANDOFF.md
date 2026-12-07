@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — actual secured-option early closure acceptance candidate
+
+- Exact 26d994afee7000cea8bc0f780fc834ac8bec2264 / CI47844168764 / job146715384987: synthetic backend stage SUCCESS, actual isolated MySQL stage running at checkpoint. Completed job logs unavailable (GitHub log blob not present). No exact new counts or full success claimed. Latest fully verified implementation remains 9dbe8a54 / CI47842909003 (898 backend passes/55 skips, actual MySQL24/24, frontend101/101).
+- Added actual disposable MySQL early closure schema3/service1: managed migration/checksum/replay/legacy financial report preservation, fresh/runtime parity, unique execution/share and financial reconciliation constraints; both covered-call and put buyback, shared cash/restricted premium, concurrent terminal replay, cross-position execution duplicate rejection, failed terminal insert rollback, released share selling, owner isolation, restart and actual dump restoration. Added seeded owned/unrelated closure records to existing confirmed account deletion regression, including wrong confirmation preservation. Existing path-filtered CI explicitly enables four new isolated tests alongside previous24. No runtime implementation changed in this unit.
+- NEXT inspect exact results of both candidates, correct confirmed defects, then reviewed expiry and physical assignment with immutable terminal evidence, mutual exclusion with early closure, exact cash/share settlement, status projection and recovery. Actual closure candidate unverified; no source rights, runtime activation, real accounts, Quant/AI, main merge or deployment.
+
+
 ## 7 December 2026 — covered-call MySQL verified; secured-option early closure candidate
 
 - Exact 9dbe8a549d7b9be3eaa82d86d620aacd2f17ecf6 / CI47842909003 / job146710977249 SUCCESS: 953 discovered/898 passed/55 skipped/0 failures/errors, CoveredCallPositionsTests4/4, CoveredCallSchemaTests2/2, SecurityIntegrationTests40/40, isolated actual MySQL24/24 including covered-call schema3/service1, frontend101/101, standalone/lint/build. Corrected owner-only deletion and covered-call migration/replay/cross-option execution race/financial reconciliation/rollback/sell protection/restart/backup restoration verified in tested scope.

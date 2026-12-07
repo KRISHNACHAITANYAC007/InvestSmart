@@ -30,6 +30,7 @@ class SettlementOpeningTests {
         }
         db.execute("CREATE TABLE ipo_applications(id BIGINT PRIMARY KEY,user_id BIGINT,reserved_amount DECIMAL(19,2),status VARCHAR(24))");
         new ResourceDatabasePopulator(new ClassPathResource("db/migrations/20261111_settlement_accounting.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migrations/20261207_share_collateral.sql")).execute(source);
         db.update("INSERT INTO users VALUES(1,1234.56),(2,200)");
         db.update("INSERT INTO holdings VALUES(10,1,5,13),(11,1,6,0),(12,2,5,2)");
         tx = new TransactionTemplate(new DataSourceTransactionManager(source));

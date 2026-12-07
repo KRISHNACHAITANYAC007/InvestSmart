@@ -18,6 +18,23 @@ import static org.mockito.Mockito.*;
 @SpringBootTest @ActiveProfiles("test") @org.springframework.context.annotation.Import(ConditionalOrdersTests.TimeConfig.class)
 class ConditionalOrdersTests {
     @Autowired WalletService wallet;
+    @Autowired com.example.investsmart.settlement.SettlementLots collateralLots;
+    @Autowired org.springframework.transaction.PlatformTransactionManager collateralTx;
+    @Test void deliveredCollateralBlocksDirectAndConditionalSales(){
+        orders.buyStock(user.getEmail(),request(10));
+        // Synthetic cleared delivery fixture; no external data or live settlement.
+        db.update("UPDATE settlement_lots SET settled=TRUE WHERE user_id=? AND stock_id=?",user.getId(),stock.getId());
+        new org.springframework.transaction.support.TransactionTemplate(collateralTx).executeWithoutResult(t->
+            collateralLots.reserveDeliveredCollateral(user.getId(),stock.getId(),"collateral-route-001",7));
+        assertThrows(RuntimeException.class,()->orders.sellStock(user.getEmail(),request(4)));
+        assertThrows(RuntimeException.class,()->conditional.submit(user.getEmail(),ticket("SELL","LIMIT","12",4)));
+        var pending=conditional.submit(user.getEmail(),ticket("SELL","LIMIT","12",3));
+        assertThrows(RuntimeException.class,()->orders.sellStock(user.getEmail(),request(1)));
+        conditional.cancel(user.getEmail(),(String)pending.get("id"));
+        orders.sellStock(user.getEmail(),request(3));
+        assertEquals(7,holdings.findByUserIdAndStockId(user.getId(),stock.getId()).orElseThrow().getQuantity());
+        assertEquals(7L,db.queryForObject("SELECT SUM(remaining_units) FROM settlement_lots WHERE user_id=? AND stock_id=? AND settled=TRUE",Long.class,user.getId(),stock.getId()));
+    }
     @Autowired ConditionalOrders conditional;@Autowired OrderService orders;@Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;@Autowired OrderRepository history;@Autowired JdbcTemplate db;@Autowired PortfolioService portfolio;
     @MockitoBean MarketDataService market;@MockitoBean NseMarketSessionService sessions;@Autowired MutableClock clock;
     static class MutableClock extends Clock { Instant now=Instant.parse("2026-11-10T04:30:00Z");public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(now,zone);}public Instant instant(){return now;} }

@@ -119,7 +119,8 @@ public class PaperTrading {
         else held=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_positions WHERE user_id=? AND instrument_key=? AND expiry=?",Integer.class,user.getId(),q.key(),t.expiry());
         int reserved=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND instrument_key=? AND status IN ('PENDING','TRIGGERED','PART_FILLED') AND (position_id=? OR (position_id IS NULL AND ? IS NULL))",Integer.class,user.getId(),q.key(),t.positionId(),t.positionId());
         if(t.positionId()==null)reserved+=t.stockId()!=null?db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),t.stockId()):db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_orders WHERE user_id=? AND instrument_key=? AND expiry=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),q.key(),t.expiry());
-        if(held-reserved<t.quantity())throw bad("Insufficient unreserved units on the selected position/listing.");
+        long collateral=t.positionId()==null&&t.stockId()!=null?accounting.protectedShareUnits(user,t.stockId()):0;
+        if(held-reserved-collateral<t.quantity())throw bad("Insufficient unreserved units on the selected position/listing.");
     }
     public List<String> pending(){return db.queryForList("SELECT id FROM paper_tickets WHERE status IN ('PENDING','TRIGGERED','PART_FILLED') ORDER BY COALESCE(last_checked_at,created_at) LIMIT 20",String.class);}
     @Transactional public void process(String id){if(intraday.ticket(id)){intraday.process(id);return;}triggers.commitObservation(()->observeLocked(id));var candidate=row(id);var user=users.findByIdForUpdate(userId(candidate)).orElseThrow();db.update("UPDATE paper_tickets SET last_checked_at=? WHERE id=?",Timestamp.from(now()),id);processLocked(user,row(id));}
@@ -163,9 +164,23 @@ public class PaperTrading {
         if(t.validity().equals("IOC")&&!done)release(user,row(id),"CANCELLED");
     }
     private void ioc(User u,Map<String,Object> r){if("IOC".equals(r.get("validity")))release(u,row((String)r.get("id")),"CANCELLED");}
+    /** Guard automatic CASH-equity exit admission and OCO reservation transfer.
+     * Existing collateral is never consumed by an automatic child reservation.
+     */
+    private void requireCollateralExitCapacity(User user,Map<String,Object> r,int quantity){
+        if(!"CASH".equals(r.get("product"))||r.get("stock_id")==null||r.get("position_id")!=null)return;
+        long stock=((Number)r.get("stock_id")).longValue();
+        long pledged=accounting.protectedShareUnits(user,stock);
+        if(pledged==0)return;
+        long held=holdings.findByUserIdAndStockId(user.getId(),stock).map(Holding::getQuantity).orElse(0);
+        long pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),stock);
+        pending+=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND id<>? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Long.class,user.getId(),stock,r.get("id"));
+        if(held-pending-pledged<quantity)throw bad("Insufficient unreserved shares for automatic exit.");
+    }
     private void claimGroup(User user,Map<String,Object> r){
         if(r.get("group_id")==null)return;
         for(var sibling:db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND group_id=? AND id<>? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",user.getId(),r.get("group_id"),r.get("id")))release(user,view(sibling),"OCO_CANCELLED");
+        requireCollateralExitCapacity(user,r,number(r,"quantity")-number(r,"filled_units"));
         db.update("UPDATE paper_tickets SET reserved_units=? WHERE id=?",number(r,"quantity")-number(r,"filled_units"),r.get("id"));
         if("GTT".equals(r.get("validity")))db.update("UPDATE paper_tickets SET validity='DAY',expires_at=? WHERE id=?",Timestamp.from(india().toLocalDate().atTime(15,30).atZone(OptionMarket.INDIA).toInstant()),r.get("id"));
     }
@@ -186,6 +201,7 @@ public class PaperTrading {
         BigDecimal basis=amount(parent,"fill_value").divide(BigDecimal.valueOf(number(parent,"quantity")),8,RoundingMode.HALF_UP);String group=UUID.randomUUID().toString();boolean reserved=false;
         for(boolean loss:List.of(true,false)){BigDecimal percent=loss?stop:target,absolute=amount(parent,loss?"stop_price":"target_price");if(percent==null&&absolute==null)continue;BigDecimal price=absolute!=null?absolute:money(basis.multiply(BigDecimal.ONE.add(percent.divide(new BigDecimal("100")).multiply(loss?BigDecimal.ONE.negate():BigDecimal.ONE))));if(price.signum()<=0)continue;
             String id=UUID.randomUUID().toString();Instant expires=now().plus(Duration.ofDays(365));LocalDate expiry=date(parent.get("expiry"));if(expiry!=null&&expiry.atTime(15,30).atZone(OptionMarket.INDIA).toInstant().isBefore(expires))expires=expiry.atTime(15,30).atZone(OptionMarket.INDIA).toInstant();
+            if(!reserved)requireCollateralExitCapacity(user,parent,number(parent,"quantity"));
             db.update("INSERT INTO paper_tickets(id,user_id,request_id,stock_id,instrument_key,expiry,position_id,side,product,variety,order_kind,validity,quantity,legs,lot_size,limit_price,trigger_price,ceiling_price,group_id,parent_id,reserved_cash,reserved_units,status,policy_version,expires_at,created_at) VALUES(?,?,?,?,?,?,?,'SELL',?,'REGULAR',?,'GTT',?,1,?,?,?,?,?,?,0,?,'PENDING',?,?,?)",id,user.getId(),id,parent.get("stock_id"),parent.get("instrument_key"),expiry,parent.get("position_id"),parent.get("product"),loss?"STOP_LIMIT":"LIMIT",parent.get("quantity"),parent.get("lot_size"),price,loss?price:null,price,group,parent.get("id"),reserved?0:parent.get("quantity"),policy.version(),Timestamp.from(expires),Timestamp.from(now()));reserved=true;
         }
     }

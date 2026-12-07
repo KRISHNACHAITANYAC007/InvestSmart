@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class SettlementTestCleanup {
     private SettlementTestCleanup() {}
     public static void account(JdbcTemplate db,long user) {
-        for(String table:java.util.List.of("settlement_checks","settlement_dependencies","settlement_lot_events","settlement_allocation_events","settlement_journal","settlement_allocations","settlement_lots","settlement_obligations","settlement_accounts")) {
+        for(String table:java.util.List.of("paper_share_collateral","settlement_checks","settlement_dependencies","settlement_lot_events","settlement_allocation_events","settlement_journal","settlement_allocations","settlement_lots","settlement_obligations","settlement_accounts")) {
             db.update("DELETE FROM "+table+" WHERE user_id=?",user);
         }
     }

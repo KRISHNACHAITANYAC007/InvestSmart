@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Includes unregistered futures lifecycle/recovery and cash-secured put opening, shared settled collateral, restricted premium, replay, rollback and schema checks.
+      # Includes durable delivered-share collateral, legacy and paper selling route protection, OCO exits, and existing futures/secured-put regression.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated basket and price alert migration/restart/restore contracts.

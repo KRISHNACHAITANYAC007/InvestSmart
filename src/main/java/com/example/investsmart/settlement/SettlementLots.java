@@ -44,6 +44,40 @@ public class SettlementLots {
         return new Units(settled, unsettled);
     }
 
+    /** Internal opening reservation only. No release until a reviewed terminal lifecycle exists.
+     * All pending equity sells are conservatively assumed to need delivered shares.
+     * Legacy opening snapshots are not independently reviewed delivery evidence.
+     */
+    public record Collateral(String id,long ownerId,long stockId,String referenceId,int units){}
+    public long protectedUnits(long owner,long stock){
+        funds.lock(owner);
+        return db.queryForObject("SELECT COALESCE(SUM(units),0) FROM paper_share_collateral WHERE user_id=? AND stock_id=?",Long.class,owner,stock);
+    }
+    public Collateral reserveDeliveredCollateral(long owner,long stock,String reference,int quantity){
+        validUnits(stock,quantity);
+        if(owner<1||quantity>1000000||reference==null||!reference.matches("[a-z0-9-]{16,80}"))
+            throw new IllegalArgumentException("Invalid share collateral identity.");
+        funds.lock(owner);
+        var prior=db.query("SELECT id,user_id,stock_id,reference_id,units FROM paper_share_collateral WHERE user_id=? AND reference_id=? FOR UPDATE",
+            (rs,n)->new Collateral(rs.getString(1),rs.getLong(2),rs.getLong(3),rs.getString(4),rs.getInt(5)),owner,reference);
+        if(!prior.isEmpty()){
+            var p=prior.getFirst();
+            if(p.stockId()!=stock||p.units()!=quantity)throw new IllegalArgumentException("Share collateral reference already used with different details.");
+            return p;
+        }
+        long delivered=db.queryForObject("SELECT COALESCE(SUM(remaining_units),0) FROM settlement_lots WHERE user_id=? AND stock_id=? AND settled=TRUE AND cost_amount IS NOT NULL",Long.class,owner,stock);
+        long aggregate=db.queryForObject("SELECT COALESCE(SUM(quantity),0) FROM holdings WHERE user_id=? AND stock_id=?",Long.class,owner,stock);
+        var held=units(owner,stock);
+        if(aggregate!=held.settled()+held.unsettled())throw new IllegalArgumentException("Holding and settlement lots do not reconcile.");
+        long pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Long.class,owner,stock);
+        pending+=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Long.class,owner,stock);
+        if(delivered-protectedUnits(owner,stock)-pending<quantity)
+            throw new IllegalArgumentException("Insufficient unreserved reviewed delivered shares.");
+        String id=UUID.randomUUID().toString();
+        db.update("INSERT INTO paper_share_collateral(id,user_id,stock_id,reference_id,units,created_at) VALUES(?,?,?,?,?,?)",id,owner,stock,reference,quantity,Timestamp.from(clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)));
+        return new Collateral(id,owner,stock,reference,quantity);
+    }
+
     /** Frozen disposition events retain the original BTST dependencies after a delivery clears. */
     public List<String> unsettledDeliveries(long userId, String disposalEvent) {
         funds.lock(userId);
@@ -62,19 +96,27 @@ public class SettlementLots {
             if ((long)settled + unsettled != units) throw new IllegalStateException("Disposal journal does not reconcile.");
             return new Disposal(settled, unsettled);
         }
-        var rows = db.queryForList("SELECT id,remaining_units,settled FROM settlement_lots WHERE user_id=? AND stock_id=? AND remaining_units>0 ORDER BY settled DESC,created_at,id", userId, stockId);
+        var rows = db.queryForList("SELECT id,remaining_units,settled,cost_amount FROM settlement_lots WHERE user_id=? AND stock_id=? AND remaining_units>0 ORDER BY settled DESC,created_at,id", userId, stockId);
         long available = rows.stream().mapToLong(row -> ((Number)row.get("remaining_units")).longValue()).sum();
-        if (available < units) throw new IllegalArgumentException("Insufficient settlement lots for this account and listing.");
+        long pledged=protectedUnits(userId,stockId);
+        long eligible=rows.stream().filter(row->Boolean.TRUE.equals(row.get("settled"))&&row.get("cost_amount")!=null)
+            .mapToLong(row->((Number)row.get("remaining_units")).longValue()).sum();
+        if(pledged>eligible)throw new IllegalStateException("Delivered-share collateral does not reconcile.");
+        if (available-pledged < units) throw new IllegalArgumentException("Insufficient unreserved settlement lots for this account and listing.");
+        long freeEligible=eligible-pledged;
         int left = units, settled = 0, unsettled = 0;
         for (var row : rows) {
             int take = Math.min(left, ((Number)row.get("remaining_units")).intValue());
             boolean cleared = (Boolean)row.get("settled");
+            if(cleared&&row.get("cost_amount")!=null){take=(int)Math.min(take,freeEligible);freeEligible-=take;}
+            if(take==0)continue;
             db.update("UPDATE settlement_lots SET remaining_units=remaining_units-? WHERE id=? AND user_id=?", take, row.get("id"), userId);
             db.update("INSERT INTO settlement_lot_events(user_id,event_key,lot_id,action,units,settled_at_event) VALUES(?,?,?,?,?,?)", userId, event, row.get("id"), "DISPOSE", take, cleared);
             if (cleared) settled += take; else unsettled += take;
             left -= take;
             if (left == 0) break;
         }
+        if(left!=0)throw new IllegalStateException("Share collateral disposal did not reconcile.");
         return new Disposal(settled, unsettled);
     }
 

@@ -64,6 +64,9 @@ public class SettlementAccounting {
         if(amount.signum()==0)return;
         apply(user,()->funds.creditPending(user.getId(),"PENDING:"+id,id,exchange,segment,date,amount,restricted?SettlementFunds.CreditPolicy.RESTRICTED:SettlementFunds.CreditPolicy.REUSABLE));
     }
+    public long protectedShareUnits(User user,long stock) {
+        return lots.protectedUnits(user.getId(),stock);
+    }
     public void purchase(User user,String id,long stock,int quantity,BigDecimal cost,String exchange) {
         apply(user,()->lots.purchase(user.getId(),"BUY_LOT:"+id,id,stock,quantity,cost,exchange,tradeDate()));
     }

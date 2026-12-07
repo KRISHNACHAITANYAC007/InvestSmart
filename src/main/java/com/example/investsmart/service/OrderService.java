@@ -172,7 +172,7 @@ public class OrderService {
 
         int reserved=pendingOrders==null?0:pendingOrders.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),stock.getId());
         if(pendingOrders!=null)reserved+=pendingOrders.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Integer.class,user.getId(),stock.getId());
-        if (holding.getQuantity()-reserved < quantity) {
+        if (holding.getQuantity()-reserved-accounting.protectedShareUnits(user,stock.getId()) < quantity) {
             throw new BadRequestException(
                     "Insufficient holdings"
             );

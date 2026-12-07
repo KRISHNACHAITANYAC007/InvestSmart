@@ -57,6 +57,22 @@ class PaperTradingTests {
     static class MutableClock extends Clock {Instant at=Instant.parse("2026-11-11T04:30:00Z");public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId z){return Clock.fixed(at,z);}public Instant instant(){return at;}}
     @org.springframework.boot.test.context.TestConfiguration static class TimeConfig {@org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary MutableClock paperClock(){return new MutableClock();}}
     @Autowired BasketPreviewService basketPreview;
+    @Autowired com.example.investsmart.settlement.SettlementLots collateralLots;
+    @Autowired org.springframework.transaction.PlatformTransactionManager collateralTx;
+    @Test void deliveredCollateralSurvivesAutomaticOcoExitAndBlocksPaperSell(){
+        submit(ticket("CASH","MARKET",10,null,null,null));
+        db.update("UPDATE settlement_lots SET settled=TRUE WHERE user_id=? AND stock_id=?",user.getId(),stock.getId());
+        new org.springframework.transaction.support.TransactionTemplate(collateralTx).executeWithoutResult(t->
+            collateralLots.reserveDeliveredCollateral(user.getId(),stock.getId(),"collateral-paper-001",10));
+        var sell=new PaperTrading.Ticket(stock.getId(),null,null,1,"SELL","CASH","REGULAR","LIMIT","DAY",new BigDecimal("100"),null,1,null,null,null,UUID.randomUUID().toString());
+        assertThrows(RuntimeException.class,()->submit(sell));
+        String parent=submit(ticket("CASH","MARKET",3,null,new BigDecimal("10"),new BigDecimal("10")));
+        String stop=db.queryForObject("SELECT id FROM paper_tickets WHERE parent_id=? AND order_kind='STOP_LIMIT'",String.class,parent);
+        quote("90");paper.process(stop);
+        assertEquals("FILLED",order(stop).get("status"));
+        assertEquals(10,holdings.findByUserIdAndStockId(user.getId(),stock.getId()).orElseThrow().getQuantity());
+        assertEquals(10L,db.queryForObject("SELECT SUM(remaining_units) FROM settlement_lots WHERE user_id=? AND stock_id=? AND settled=TRUE",Long.class,user.getId(),stock.getId()));
+    }
     @Autowired PaperTrading paper;@Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;@Autowired JdbcTemplate db;@Autowired MutableClock clock;@Autowired WalletService wallet;@Autowired OrderService legacy;@Autowired PortfolioService portfolio;
     @MockitoBean MarketDataService market;@MockitoBean NseMarketSessionService sessions;
     @MockitoBean com.example.investsmart.options.OptionMarket optionMarket;

@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Reporting action/interpretation response guard repaired; 15 focused presentation/export tests pass, with one new regression failing on the original helper. Previous offline core checks remain scoped historical evidence. Full database reconciliation, actual file saving, concrete integration and application acceptance remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): development CI on 1216fae7 passed820 backend tests/31 opt-in skips,98 frontend tests,lint/build; report row-meaning repair included. New default-off internal basket preview integration candidate uses existing ticket checks and one read-only ledger snapshot; two application tests added, exact-candidate CI pending. Combined standalone core runner locally passed193 assertions against unchanged verified policy/test blobs. All feature acceptance, AMO trusted data, rendered/device and Quant/AI holds remain. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -46,7 +46,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Offline bounded CASH equity limit-buy basket definition and supplied-preview aggregation; 22 synthetic checks passed. No runtime or reservation.
 - [x] Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.
-- [~] Implement actual server source using existing per-ticket checks and one consistent cash snapshot. A preview reserves nothing and never guarantees fills.
+- [~] Concrete default-off internal server source implemented using actual ticket checks and one initialized settlement snapshot; two application tests added, exact candidate CI pending. Preview reserves nothing and never guarantees fills.
 - [ ] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger.
 - [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.

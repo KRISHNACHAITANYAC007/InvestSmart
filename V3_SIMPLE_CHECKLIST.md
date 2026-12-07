@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Reporting action/interpretation response guard repaired; 15 focused presentation/export tests pass, with one new regression failing on the original helper. Previous offline core checks remain scoped historical evidence. Full database reconciliation, actual file saving, concrete integration and application acceptance remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): development CI on 1216fae7 passed820 backend tests/31 opt-in skips,98 frontend tests,lint/build; report row-meaning repair included. New default-off internal basket preview integration candidate uses existing ticket checks and one read-only ledger snapshot; two application tests added, exact-candidate CI pending. Combined standalone core runner locally passed193 assertions against unchanged verified policy/test blobs. All feature acceptance, AMO trusted data, rendered/device and Quant/AI holds remain. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026.
 
@@ -43,7 +43,7 @@ Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKL
 ### **1c. Reactivated core features — before Quant/AI**
 
 - [~] Financial reports: owned bounded reports and JSON exports exist; 15 focused presentation/export checks passed after a row-meaning fix. Reconcile supported period scope and finish full app/rendered/download acceptance.
-- [~] Basket orders: offline 1–10 distinct CASH limit-buy preview contract passes 22 checks; 12 new adapter assertions pass; concrete owned source, shared reservations and per-leg outcomes remain.
+- [~] Basket orders: offline 1–10 distinct CASH limit-buy preview contract passes 22 checks; 12 new adapter assertions pass; default-off concrete source candidate with CI pending; shared reservations and per-leg outcomes remain.
 - [~] Price alerts: one-shot offline threshold policy passes 28 checks; 16 new revision-bound transition assertions pass; owned management, transactional persistence, atomic trigger/history and notifications remain. Market depth is separately active below.
 
 ### **1d. Remaining reactivated core features and combined acceptance — before Quant/AI**

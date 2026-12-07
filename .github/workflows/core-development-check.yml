@@ -34,6 +34,18 @@ jobs:
           java-version: '21'
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
+      - name: Run standalone core contract regressions
+        shell: bash
+        run: |
+          classes=$(mktemp -d)
+          trap 'rm -rf "$classes"' EXIT
+          trading=src/main/java/com/example/investsmart/trading
+          investment=src/main/java/com/example/investsmart/investment
+          market=src/main/java/com/example/investsmart/market
+          javac -d "$classes" "$trading"/{PaperBasketPreview,BasketPreviewAdapter,PriceAlertPolicy,PriceAlertTransition,FuturesMarkPolicy,SecuredOptionCoverage}.java "$investment"/{FundPurchasePolicy,ListedInvestmentPreview}.java "$market/EquityDepthPolicy.java" scripts/{CoreOfflineContractChecks,CoreLifecycleChecks,EquityDepthChecks,DerivativeOfflineChecks,InvestmentOfflineChecks}.java
+          for suite in CoreOfflineContractChecks CoreLifecycleChecks EquityDepthChecks DerivativeOfflineChecks InvestmentOfflineChecks; do
+            java -cp "$classes" "$suite"
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

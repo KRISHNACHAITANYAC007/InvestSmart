@@ -94,6 +94,13 @@ public class PaperTrading {
         Instant expires=local.toLocalDate().atTime(15,30).atZone(OptionMarket.INDIA).toInstant();if(t.validity().equals("GTT")){expires=now().plus(Duration.ofDays(365));if(t.expiry()!=null)expires=expires.isBefore(t.expiry().atTime(15,30).atZone(OptionMarket.INDIA).toInstant())?expires:t.expiry().atTime(15,30).atZone(OptionMarket.INDIA).toInstant();}
         return new Prepared(t,q,t.legs(),ceiling,cash,fee,expires);
     }
+    /** Reuse the actual bounded CASH limit-buy ticket checks; bind the resolved listing, not the request key. */
+    BasketPreviewAdapter.TicketPreview prepareBasketLeg(PaperBasketPreview.Leg leg){
+        var p=prepare(new Ticket(leg.stockId(),null,null,leg.quantity(),"BUY","CASH","REGULAR","LIMIT","DAY",leg.limitPrice(),null,1,null,null,null,null));
+        Instant expires=now().plusSeconds(30);
+        if(p.expiry().isBefore(expires))expires=p.expiry();
+        return new BasketPreviewAdapter.TicketPreview(p.ticket().stockId(),p.quote().key(),p.ticket().quantity(),p.ticket().limitPrice(),p.cash(),p.fees(),policy.version(),expires);
+    }
     @Transactional(readOnly=true) public Map<String,Object> preview(String email,Ticket ticket){if(ticket!=null&&"MIS".equals(ticket.product()))return intraday.preview(email,ticket);var user=users.findByEmailIgnoreCase(email).orElseThrow();user.requireActive();var p=prepare(ticket);Map<String,Object> result=new LinkedHashMap<>();result.put("requiredCash",p.cash());result.put("availableCash",user.getVirtualBalance());result.put("estimatedFees",p.fees());result.put("taxes",BigDecimal.ZERO);result.put("feeRate",policy.feeRate);result.put("feeCap",policy.feeCap);result.put("referencePrice",p.quote().price());result.put("ceilingPrice",p.ceiling());result.put("lotSize",p.quote().lot());result.put("leverage",p.ticket().product().equals("CASH")?BigDecimal.ONE:policy.leverage);result.put("annualInterest",policy.annualInterest);result.put("policyVersion",policy.version());result.put("expiresAt",now().plusSeconds(30));return result;}
     @Transactional public Map<String,Object> submit(String email,Ticket raw){
         if(raw!=null&&"MIS".equals(raw.product()))return intraday.submit(email,raw);

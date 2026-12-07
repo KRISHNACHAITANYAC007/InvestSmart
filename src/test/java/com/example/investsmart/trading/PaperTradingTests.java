@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:paper-ticket-tests;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE") @ActiveProfiles("test") @org.springframework.context.annotation.Import(PaperTradingTests.TimeConfig.class)
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:paper-ticket-tests;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.basket.preview-enabled=true"}) @ActiveProfiles("test") @org.springframework.context.annotation.Import(PaperTradingTests.TimeConfig.class)
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc(print=org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint.NONE)
 class PaperTradingTests {
     @Autowired com.example.investsmart.settlement.TicketFeeService feeEvidence;
@@ -56,6 +56,7 @@ class PaperTradingTests {
     }
     static class MutableClock extends Clock {Instant at=Instant.parse("2026-11-11T04:30:00Z");public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId z){return Clock.fixed(at,z);}public Instant instant(){return at;}}
     @org.springframework.boot.test.context.TestConfiguration static class TimeConfig {@org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary MutableClock paperClock(){return new MutableClock();}}
+    @Autowired BasketPreviewService basketPreview;
     @Autowired PaperTrading paper;@Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;@Autowired JdbcTemplate db;@Autowired MutableClock clock;@Autowired WalletService wallet;@Autowired OrderService legacy;@Autowired PortfolioService portfolio;
     @MockitoBean MarketDataService market;@MockitoBean NseMarketSessionService sessions;
     @MockitoBean com.example.investsmart.options.OptionMarket optionMarket;
@@ -109,4 +110,38 @@ class PaperTradingTests {
         cash("10000");mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/orders/paper").cookie(cookie).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).contentType("application/json").content(body)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("PENDING"));cash("9099.73");
     }
     @Test void ocoTriggerSurvivesAFillRejectionWithoutCommittingAFinancialMutation(){String parent=submit(ticket("CASH","MARKET",10,null,new BigDecimal("10"),new BigDecimal("10")));String stop=db.queryForObject("SELECT id FROM paper_tickets WHERE parent_id=? AND order_kind='STOP_LIMIT'",String.class,parent);var q90=new MarketQuote(stock.getSymbol(),new BigDecimal("90"),null,clock.instant().atZone(com.example.investsmart.options.OptionMarket.INDIA).toLocalDateTime()).withInstrument(new MarketInstrument(stock.getInstrumentKey(),stock.getSymbol(),"Fixture","NSE"));var q85=new MarketQuote(stock.getSymbol(),new BigDecimal("85"),null,q90.getLastUpdated()).withInstrument(new MarketInstrument(stock.getInstrumentKey(),stock.getSymbol(),"Fixture","NSE"));when(market.getQuote(any(MarketInstrument.class))).thenReturn(q90,q90,q85);assertThrows(RuntimeException.class,()->paper.process(stop));cash("8999.70");assertEquals("TRIGGERED",order(stop).get("status"));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_tickets WHERE parent_id=? AND status='OCO_CANCELLED'",Integer.class,parent));quote("90");paper.process(stop);cash("8999.43");assertEquals(new BigDecimal("900.00"),db.queryForObject("SELECT SUM(remaining_credit) FROM settlement_obligations WHERE user_id=? AND credit_policy='RESTRICTED'",BigDecimal.class,user.getId()));}
+    @Test void basketPreviewUsesActualTicketChecksAndOneReadOnlyLedgerSnapshot(){
+        stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT));stocks.saveAndFlush(stock);
+        var second=new Stock();second.setSymbol(UUID.randomUUID().toString());second.setInstrumentKey("NSE_EQ|"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT));second.setExchange("NSE");second.setCurrentPrice(new BigDecimal("100"));second=stocks.saveAndFlush(second);
+        try{
+            when(market.getQuote(any(MarketInstrument.class))).thenAnswer(call->{MarketInstrument instrument=call.getArgument(0);return new MarketQuote(instrument.getSymbol(),new BigDecimal("100"),null,clock.instant().atZone(com.example.investsmart.options.OptionMarket.INDIA).toLocalDateTime()).withInstrument(instrument);});
+            var legs=List.of(new PaperBasketPreview.Leg(stock.getId(),stock.getInstrumentKey(),2,new BigDecimal("100")),new PaperBasketPreview.Leg(second.getId(),second.getInstrumentKey(),1,new BigDecimal("100")));
+            assertEquals(PaperBasketPreview.Status.UNAVAILABLE,basketPreview.preview(user.getEmail(),legs).status());
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,user.getId()));
+            verify(market,never()).getQuote(any(MarketInstrument.class));
+            db.update("INSERT INTO settlement_accounts(user_id,opening_cash,settled_cash,initialized_at) VALUES(?,?,?,?)",user.getId(),new BigDecimal("300.09"),new BigDecimal("300.09"),java.sql.Timestamp.from(clock.instant()));
+            var fit=basketPreview.preview(user.getEmail(),legs);
+            assertEquals(PaperBasketPreview.Status.FITS_SNAPSHOT_CASH,fit.status());assertEquals(new BigDecimal("300.09"),fit.requiredCash());assertEquals(new BigDecimal("0.09"),fit.estimatedFees());
+            db.update("UPDATE settlement_accounts SET settled_cash=? WHERE user_id=?",new BigDecimal("300.08"),user.getId());
+            assertEquals(PaperBasketPreview.Status.INSUFFICIENT_SNAPSHOT_CASH,basketPreview.preview(user.getEmail(),legs).status());
+            db.update("UPDATE settlement_accounts SET settled_cash=? WHERE user_id=?",new BigDecimal("-0.01"),user.getId());
+            assertEquals(PaperBasketPreview.Status.INSUFFICIENT_SNAPSHOT_CASH,basketPreview.preview(user.getEmail(),legs).status());
+            cash("10000");assertEquals(new BigDecimal("-0.01"),db.queryForObject("SELECT settled_cash FROM settlement_accounts WHERE user_id=?",BigDecimal.class,user.getId()));
+            for(String table:List.of("paper_tickets","settlement_journal","settlement_allocations"))assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,user.getId()));
+        }finally{stocks.deleteById(second.getId());}
+    }
+    @Test void basketPreviewRejectsMissingIdentityInactiveAccountAndUnavailableQuote(){
+        stock.setInstrumentKey("NSE_EQ|"+UUID.randomUUID().toString().replace("-","").toUpperCase(Locale.ROOT));stocks.saveAndFlush(stock);quote("100");
+        db.update("INSERT INTO settlement_accounts(user_id,opening_cash,settled_cash,initialized_at) VALUES(?,?,?,?)",user.getId(),new BigDecimal("10000"),new BigDecimal("10000"),java.sql.Timestamp.from(clock.instant()));
+        var valid=List.of(new PaperBasketPreview.Leg(stock.getId(),stock.getInstrumentKey(),1,new BigDecimal("100")));
+        var mismatched=List.of(new PaperBasketPreview.Leg(stock.getId(),"BSE_EQ|"+stock.getInstrumentKey().substring(7),1,new BigDecimal("100")));
+        assertEquals(PaperBasketPreview.Status.UNAVAILABLE,basketPreview.preview("missing@example.invalid",valid).status());
+        assertEquals(PaperBasketPreview.Status.UNAVAILABLE,basketPreview.preview(user.getEmail(),mismatched).status());
+        when(market.getQuote(any(MarketInstrument.class))).thenThrow(new IllegalStateException("synthetic unavailable"));
+        assertEquals(PaperBasketPreview.Status.UNAVAILABLE,basketPreview.preview(user.getEmail(),valid).status());
+        user.setAccountStatus("SUSPENDED");users.saveAndFlush(user);
+        clearInvocations(market);
+        assertEquals(PaperBasketPreview.Status.UNAVAILABLE,basketPreview.preview(user.getEmail(),valid).status());verify(market,never()).getQuote(any(MarketInstrument.class));
+        cash("10000");assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_tickets WHERE user_id=?",Integer.class,user.getId()));
+    }
 }

@@ -14,9 +14,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class FuturesSchemaTests {
     static final String MIGRATION="db/migrations/20261207_futures_positions.sql";
     @Test void migrationMatchesFreshAndRuntime()throws Exception{
-        String sql=Files.readString(Path.of("src/main/resources/"+MIGRATION)).replace("\r\n","\n").strip();
+        for(String migration:new String[]{MIGRATION,"db/migrations/20261208_futures_decision_provenance.sql"}){
+        String sql=Files.readString(Path.of("src/main/resources/"+migration)).replace("\r\n","\n").strip();
         for(String p:new String[]{"src/main/resources/db/security-schema.sql","deploy/mysql-init/002-security-schema.sql"})
             assertTrue(Files.readString(Path.of(p)).replace("\r\n","\n").contains(sql));
+        }
     }
     @Test void ownerRequestAndMarginConstraintsPreserveLegacy()throws Exception{
         try(var c=DriverManager.getConnection("jdbc:h2:mem:futures-schema-"+UUID.randomUUID()+";MODE=MySQL","sa","")){

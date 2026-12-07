@@ -38,6 +38,56 @@ public final class FuturesTransitionReview {
     static void recheck(Source source,Proposal proposal,Decision prior,Instant now){
         if(!prior.equals(require(source,proposal,now)))throw unavailable();
     }
+    /**
+     * Persist the exact adjudicated proposal alongside its resulting lifecycle event, in the
+     * caller's existing financial transaction. One decision per position and reviewed session.
+     * The length-prefixed v1 payload is unambiguous, preserves original decimal scales and
+     * nanosecond timestamps, and does not depend on Java record toString formatting.
+     * The digest is a consistency aid, not a signature or proof of source authority.
+     */
+    static void persist(org.springframework.jdbc.core.JdbcTemplate db,Decision decision,Instant appliedAt){
+        Proposal p=decision.proposal();
+        String payload=payload(decision);
+        Instant published=p.action()==Action.MARK?p.mark().publishedAt():p.closure().publishedAt();
+        db.update("""
+            INSERT INTO paper_futures_decisions(position_id,user_id,session_date,selected_action,review_version,
+            reviewed_at,published_at,applied_at,evidence_payload,evidence_sha256) VALUES(?,?,?,?,?,?,?,?,?,?)
+            """,p.positionId(),p.owner(),p.date(),decision.selected().name(),decision.reviewVersion(),
+            stamp(decision.reviewedAt()),stamp(published),stamp(appliedAt),payload,digest(payload));
+    }
+    private static java.sql.Timestamp stamp(Instant instant){
+        return java.sql.Timestamp.from(instant.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+    }
+    static String payload(Decision decision){
+        Proposal p=decision.proposal();
+        StringBuilder result=new StringBuilder();
+        append(result,"futures-decision-v1",p.owner(),p.positionId(),p.date(),p.action(),decision.selected(),
+            decision.reviewVersion(),decision.reviewedAt());
+        if(p.action()==Action.MARK){
+            var e=p.mark();
+            append(result,e.contractKey(),e.contractVersion(),e.date(),e.price(),e.finalSettlement(),
+                e.cashSettlementPosted(),e.requiredMargin(),e.fee(),e.calendarVersion(),e.markVersion(),
+                e.marginVersion(),e.sessionClose(),e.publishedAt());
+        }else{
+            var e=p.closure();
+            append(result,e.positionId(),e.contractKey(),e.contractVersion(),e.closingSide(),e.units(),
+                e.date(),e.price(),e.fee(),e.calendarVersion(),e.executionVersion(),e.cashSettlementPosted(),
+                e.sessionOpen(),e.sessionClose(),e.executedAt(),e.publishedAt());
+        }
+        return result.toString();
+    }
+    private static void append(StringBuilder result,Object... values){
+        for(Object value:values){
+            String field=value.toString();
+            result.append(field.length()).append(':').append(field);
+        }
+    }
+    static String digest(String payload){
+        try{
+            return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        }catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+    }
     private static ResponseStatusException unavailable(){
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed futures transition decision unavailable or inconsistent.");
     }

@@ -126,7 +126,7 @@ class FuturesServiceMySqlTests {
     }
     Map<String,Object> snapshot(long uid){
         var rows=new LinkedHashMap<String,Object>();
-        for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+        for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
@@ -163,7 +163,7 @@ class FuturesServiceMySqlTests {
         assertThrows(ResponseStatusException.class,()->positions.open(email,req("futures-debt-block-01")));
         markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);
         var end=marking.apply(uid,id,DATE.plusDays(10));assertEquals("SETTLED",end.status());assertEquals(money("490.00"),end.variation());cash(uid,"476.00","0.00");
-        assertEquals(3,count("paper_futures_marks",uid));assertEquals(1,count("paper_futures_positions",uid));
+        assertEquals(3,count("paper_futures_decisions",uid));assertEquals(3,count("paper_futures_marks",uid));assertEquals(1,count("paper_futures_positions",uid));
         var finalReport=futuresReport.read(email,id);assertEquals(money("-500.00"),finalReport.postedVariation());
         assertEquals(money("24.00"),finalReport.recordedFees());assertEquals(money("-524.00"),finalReport.postedVariationLessFees());
         assertFalse(finalReport.completeFinancialHistory());assertEquals(money("0.00"),finalReport.reservedMargin());
@@ -208,6 +208,10 @@ class FuturesServiceMySqlTests {
         outcomes=race(()->attempt(()->marking.apply(rid,rp.id(),DATE)),()->attempt(()->futuresClosure.close(racing.getEmail(),rp.id())));
         assertEquals(List.of(503,200),outcomes);
         assertEquals(0,count("paper_futures_marks",rid));assertEquals(1,count("paper_futures_closures",rid));
+        assertEquals(1,count("paper_futures_decisions",rid));
+        assertEquals("CLOSE",db.queryForObject("SELECT selected_action FROM paper_futures_decisions WHERE user_id=? AND position_id=?",String.class,rid,rp.id()));
+        assertEquals("synthetic-review",db.queryForObject("SELECT review_version FROM paper_futures_decisions WHERE user_id=? AND position_id=?",String.class,rid,rp.id()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE user_id=? AND position_id=?",Integer.class,cid,rp.id()));
         cash(rid,"1195.00","0.00");assertEquals(money("195.00"),futuresReport.read(racing.getEmail(),rp.id()).postedVariationLessFees());
         source.reviewMissing=true;source.closure=null;
         assertEquals(money("200.00"),futuresClosure.close(racing.getEmail(),rp.id()).variation());

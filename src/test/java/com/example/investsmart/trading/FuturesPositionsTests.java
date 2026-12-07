@@ -265,7 +265,20 @@ class FuturesPositionsTests {
         assertEquals(before,futuresReport.read(owner.getEmail(),p.id()));assertEquals(cash,settlement.summary(owner.getId()));
         source.reviewMissing=false;
         assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id())).getStatusCode().value());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE user_id=?",Integer.class,owner.getId()));
+        db.execute("ALTER TABLE paper_futures_decisions ADD CONSTRAINT synthetic_review_failure CHECK(review_version<>'synthetic-review')");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->marking.apply(owner.getId(),p.id(),DATE));}
+        finally{db.execute("ALTER TABLE paper_futures_decisions DROP CONSTRAINT synthetic_review_failure");}
+        assertEquals(before,futuresReport.read(owner.getEmail(),p.id()));assertEquals(cash,settlement.summary(owner.getId()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE position_id=?",Integer.class,p.id()));
+        var expected=source.review(FuturesTransitionReview.Proposal.mark(owner.getId(),p.id(),source.mark),source.now).orElseThrow();
         var mark=marking.apply(owner.getId(),p.id(),DATE);assertEquals(money("100.00"),mark.variation());
+        var evidence=db.queryForMap("SELECT selected_action,review_version,evidence_payload,evidence_sha256 FROM paper_futures_decisions WHERE user_id=? AND position_id=?",owner.getId(),p.id());
+        String payload=FuturesTransitionReview.payload(expected);
+        assertEquals("MARK",evidence.get("selected_action"));assertEquals("synthetic-review",evidence.get("review_version"));
+        assertEquals(payload,evidence.get("evidence_payload"));assertEquals(FuturesTransitionReview.digest(payload),evidence.get("evidence_sha256"));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE user_id=? AND position_id=?",Integer.class,other.getId(),p.id()));
         source.reviewMissing=true;source.mark=null;assertEquals(mark,marking.apply(owner.getId(),p.id(),DATE));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE position_id=?",Integer.class,p.id()));
     }
 }

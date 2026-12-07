@@ -85,6 +85,7 @@ public class FuturesEarlyClosure {
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,id,owner,e.date(),p.lastPrice(),e.price(),variation,p.margin(),spent,uncovered,released,e.fee(),calendar,e.executionVersion(),
             stamp(e.executedAt()),stamp(e.publishedAt()),stamp(checked));
+        FuturesTransitionReview.persist(db,review,checked);
         return history(owner,id).orElseThrow();
     }
     private BigDecimal allocation(long owner,String id){

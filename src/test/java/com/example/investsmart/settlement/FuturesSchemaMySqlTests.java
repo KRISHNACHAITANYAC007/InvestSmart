@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="V3_FUTURES_MYSQL",matches="true")
 @ResourceLock("investsmart-journal-synthetic-lifecycle")
 class FuturesSchemaMySqlTests {
-    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql"};
+    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql","20261208_futures_decision_provenance.sql"};
     @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
     @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
     void apply(DataSource source)throws Exception{
@@ -51,6 +51,16 @@ class FuturesSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->close(db,"b",1));close(db,"b",2);
         assertThrows(DataAccessException.class,()->close(db,"b",2));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_closures SET margin_released=601 WHERE position_id='b'"));
+        // Existing rows have no fabricated review; a decision cannot bind another owner or duplicate a session.
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions",Integer.class));
+        String decision="INSERT INTO paper_futures_decisions VALUES(?,?,'2026-12-07',?,'review','2026-12-07 10:01:30','2026-12-07 10:01:00','2026-12-07 10:02:00','synthetic',?)";
+        assertThrows(DataAccessException.class,()->db.update(decision,"a",2,"MARK","a".repeat(64)));
+        db.update(decision,"a",1,"MARK","a".repeat(64));
+        assertThrows(DataAccessException.class,()->db.update(decision,"a",1,"CLOSE","a".repeat(64)));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_decisions SET reviewed_at=applied_at+INTERVAL 1 SECOND WHERE position_id='a'"));
+        db.update(decision,"b",2,"CLOSE","b".repeat(64));
+        db.update("DELETE FROM paper_futures_positions WHERE id='b'");
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE position_id='b'",Integer.class));
         assertEquals("user_id,opened_at,id",columns(db,"paper_futures_positions","ix_futures_owner"));
         assertEquals("status,last_mark_date,id",columns(db,"paper_futures_positions","ix_futures_due"));
         assertEquals("user_id,mark_date,position_id",columns(db,"paper_futures_marks","ix_futures_mark_owner"));
@@ -65,7 +75,8 @@ class FuturesSchemaMySqlTests {
             var positions=f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id");
             var marks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date");
             var closures=f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id");
-            apply(source);assertEquals(positions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));assertEquals(marks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date"));
+            var decisions=f.db.queryForList("SELECT * FROM paper_futures_decisions ORDER BY position_id,session_date");
+            apply(source);assertEquals(decisions,f.db.queryForList("SELECT * FROM paper_futures_decisions ORDER BY position_id,session_date"));assertEquals(positions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));assertEquals(marks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date"));
             assertEquals(closures,f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id"));
             assertEquals(legacy,ReportingIndexTestSupport.rows(f.db));assertEquals(reports,ReportingIndexTestSupport.reports(f));
             for(String file:FILES){

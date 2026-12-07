@@ -1,5 +1,13 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 7 December 2026 — internal futures daily mark lifecycle candidate (CI pending)
+
+- Opening candidate 681f03b1f98379bb00d17f70afd06d437da82abb / run47827816121/job146658565607 had passed the synthetic backend step; full isolated MySQL and frontend verification still in progress when checked.
+- Added separate managed mark-history migration and matching baselines, owner/date unique history, child-before-parent account cleanup, explicit cash-settled opening scope, new-futures block on margin deficit. Existing opening day mark previously needed an explicit same-session transition; preserved strict later-session policy and added opening-only calculation for durable first mark.
+- Internal unregistered mark service locks shared user and active reviewed FNO calendar pointer, requires next explicit trading date and version-matched locally reviewed posted cash settlement, frozen contract identity/tick, final flag and explicit margin/fee evidence. Spends owned margin for loss first, uses existing composite charge/debt accounting for uncovered loss/fees, credits posted gains, tops up from settled cash only, records deficit or releases final margin and atomically writes unique history. No live source, guessed values, physical delivery, early exit, liquidation job or runtime registration.
+- Added synthetic full opening-day gain, skipped closed date, loss/deficit/top-up, final release/replay/foreign owner and rollback/retry cases. New CI pending; actual MySQL mark migration, concurrent/restart/restore/report and deficit/debt policy acceptance, verified source contracts, physical-settlement exclusion evidence, UI and full risk/fee/early-close lifecycle remain open.
+- NEXT verify both exact runs, fix verified failures, expand futures actual MySQL and loss/debt/race/recovery/report acceptance, then secured options, funds/SIPs, listed products and basket APIs/UI. Preserve authorization/learning/deployment holds.
+
 ## 7 December 2026 — durable futures opening and shared margin candidate (CI pending)
 
 - Exact expiry-only candidate 5548e97c2c440d2aa2c893e65b776223f21746b4 / CI47826331912/job146653516152: all steps SUCCESS; 904 discovered/865 passed/39 skipped/0 failures/errors, PriceAlertsTests8/8, actual isolated MySQL basket/alert 8/8, frontend101/101, standalone/lint/build passed. Documentation-only head 91db8b2f preserved market-data restriction.

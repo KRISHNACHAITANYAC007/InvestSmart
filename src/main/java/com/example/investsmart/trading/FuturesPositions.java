@@ -41,7 +41,7 @@ public class FuturesPositions {
     public record Evidence(String contractKey,FuturesMarkPolicy.Side side,int units,int lotSize,
             LocalDate sessionDate,LocalDate expiry,BigDecimal price,BigDecimal tick,
             BigDecimal requiredMargin,BigDecimal openingFee,String contractVersion,String sessionVersion,
-            String marginVersion,Instant observedAt,Instant sessionOpen,Instant sessionClose){}
+            String marginVersion,boolean cashSettled,Instant observedAt,Instant sessionOpen,Instant sessionClose){}
     @FunctionalInterface public interface EvidenceSource {
         Optional<Evidence> current(Request request,Instant now);
     }
@@ -77,6 +77,8 @@ public class FuturesPositions {
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Futures request required.");
         var user=owner(email,true);long uid=user.getId();
         var prior=replay(uid,request);if(prior.isPresent())return prior.get();
+        if(db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=? AND status='MARGIN_DEFICIT'",Integer.class,uid)>0)
+            throw fail(HttpStatus.BAD_REQUEST,"Existing futures margin deficit blocks new futures positions.");
         Instant now=clock.instant();
         var e=source.current(request,now).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed futures evidence unavailable."));
         validate(request,e,now);
@@ -107,7 +109,7 @@ public class FuturesPositions {
     }
     private static boolean version(String s){return s!=null&&s.matches("[A-Za-z0-9_.:-]{1,120}");}
     private static void validate(Request r,Evidence e,Instant now){
-        if(e==null||!r.contractKey().equals(e.contractKey())||r.side()!=e.side()||r.units()!=e.units()||e.lotSize()<1||r.units()%e.lotSize()!=0||
+        if(e==null||!e.cashSettled()||!r.contractKey().equals(e.contractKey())||r.side()!=e.side()||r.units()!=e.units()||e.lotSize()<1||r.units()%e.lotSize()!=0||
             e.sessionDate()==null||e.expiry()==null||!e.sessionDate().equals(now.atZone(SettlementCalendar.INDIA).toLocalDate())||!e.expiry().isAfter(e.sessionDate())||
             !exact(e.price(),true)||!exact(e.tick(),true)||e.price().compareTo(new BigDecimal("10000000"))>0||e.price().remainder(e.tick()).signum()!=0||
             !exact(e.requiredMargin(),true)||!exact(e.openingFee(),false)||e.requiredMargin().add(e.openingFee()).setScale(2).precision()>19||

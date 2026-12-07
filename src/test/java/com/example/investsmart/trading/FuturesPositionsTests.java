@@ -26,27 +26,34 @@ class FuturesPositionsTests {
     static final LocalDate DATE=LocalDate.of(2026,12,7);
     static class Source implements FuturesPositions.EvidenceSource{
         volatile boolean unavailable,stale;
+        volatile Instant now=NOW;
+        volatile FuturesMarking.Evidence mark;
+        Optional<FuturesMarking.Evidence> mark(String key,LocalDate date,Instant now){return Optional.ofNullable(mark);}
         public Optional<FuturesPositions.Evidence> current(FuturesPositions.Request r,Instant now){
             if(unavailable)return Optional.empty();
             return Optional.of(new FuturesPositions.Evidence(r.contractKey(),r.side(),r.units(),5,DATE,DATE.plusDays(10),money("100.00"),money("0.05"),
-                money("600.00"),money("2.00"),"synthetic-contract","synthetic-session","synthetic-margin",stale?NOW.minusSeconds(61):NOW,NOW.minusSeconds(600),NOW.plusSeconds(600)));
+                money("600.00"),money("2.00"),"synthetic-contract","synthetic-session","synthetic-margin",true,stale?NOW.minusSeconds(61):NOW,NOW.minusSeconds(600),NOW.plusSeconds(600)));
         }
     }
     @TestConfiguration static class Config{
         @Bean Source futuresSource(){return new Source();}
-        @Bean @Primary Clock futuresClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
+        @Bean @Primary Clock futuresClock(Source s){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(s.now,zone);}public Instant instant(){return s.now;}};}
+        @Bean FuturesMarking futuresMarking(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementFunds f,SettlementStatus s,Clock c,Source source){
+            return new FuturesMarking(users,db,a,f,s,c,source::mark);
+        }
         @Bean FuturesPositions futuresPositions(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
             return new FuturesPositions(users,db,a,s,c,source);
         }
     }
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
+    @Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;
     User owner,other;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
-    @BeforeEach void setup(){source.unavailable=false;source.stale=false;owner=user();other=user();initialize(owner);}
-    @AfterEach void cleanup(){for(var u:List.of(owner,other)){db.update("DELETE FROM paper_futures_positions WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}}
+    @BeforeEach void setup(){source.unavailable=false;source.stale=false;source.now=NOW;source.mark=null;owner=user();other=user();initialize(owner);}
+    @AfterEach void cleanup(){for(var u:List.of(owner,other)){db.update("DELETE FROM paper_futures_marks WHERE user_id=?",u.getId());db.update("DELETE FROM paper_futures_positions WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}}
     FuturesPositions.Request req(String id,int units){return new FuturesPositions.Request(id,"NSE_FO|12345",FuturesMarkPolicy.Side.LONG,units);}
     int count(long uid){return db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,uid);}
     @Test void ownedDurableMarginAndFeeReplayWithoutSource(){
@@ -81,6 +88,46 @@ class FuturesPositionsTests {
             }));
             assertEquals(money("398.00"),settlement.summary(owner.getId()).settled());assertEquals(money("600.00"),settlement.summary(owner.getId()).reserved());
         }finally{start.countDown();pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
+    }
+    String reviewed(){
+        var days=new ArrayList<ReviewedCalendar.Day>();
+        for(int i=0;i<=10;i++)days.add(new ReviewedCalendar.Day(DATE.plusDays(i),i==0||i==2||i==10,i==0||i==2||i==10,"synthetic"));
+        return calendar.activate(new ReviewedCalendar("NSE","FNO","https://example.invalid/synthetic.csv","d".repeat(64),days),"TEST","Synthetic futures calendar");
+    }
+    void markEvidence(String calendarVersion,LocalDate day,String price,String margin,String fee,boolean finalSettlement){
+        Instant close=day.atTime(15,30).atZone(SettlementCalendar.INDIA).toInstant();
+        source.now=close.plusSeconds(120);
+        source.mark=new FuturesMarking.Evidence("NSE_FO|12345","synthetic-contract",day,money(price),finalSettlement,true,money(margin),money(fee),calendarVersion,
+            "synthetic-mark","synthetic-margin",close,close.plusSeconds(60));
+    }
+    @Test void openingDayMarkNextReviewedSessionDeficitAndFinalReleaseReconcile(){
+        String version=reviewed();var request=req("futures-mark-path-01",10);var p=positions.open(owner.getEmail(),request);
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        var first=marking.apply(owner.getId(),p.id(),DATE);assertEquals(money("100.00"),first.variation());assertEquals(money("498.00"),settlement.summary(owner.getId()).settled());
+        source.mark=null;assertEquals(first,marking.apply(owner.getId(),p.id(),DATE));
+        markEvidence(version,DATE.plusDays(1),"40.00","600.00","0.00",false);
+        assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE.plusDays(1)));
+        markEvidence(version,DATE.plusDays(2),"40.00","600.00","0.00",false);
+        var loss=marking.apply(owner.getId(),p.id(),DATE.plusDays(2));
+        assertEquals(money("-700.00"),loss.variation());assertEquals("MARGIN_DEFICIT",loss.status());
+        assertEquals(money("398.00"),loss.marginAfter());assertEquals(money("0.00"),settlement.summary(owner.getId()).settled());
+        assertThrows(ResponseStatusException.class,()->positions.open(owner.getEmail(),req("futures-deficit-new1",10)));
+        markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);
+        var end=marking.apply(owner.getId(),p.id(),DATE.plusDays(10));
+        assertEquals(money("100.00"),end.variation());assertEquals("SETTLED",end.status());assertEquals(money("0.00"),end.marginAfter());
+        assertEquals(money("496.00"),settlement.summary(owner.getId()).settled());assertEquals(money("0.00"),settlement.summary(owner.getId()).reserved());
+        source.mark=null;assertEquals(end,marking.apply(owner.getId(),p.id(),DATE.plusDays(10)));
+        assertThrows(ResponseStatusException.class,()->marking.apply(other.getId(),p.id(),DATE.plusDays(10)));
+        assertEquals(3,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=?",Integer.class,owner.getId()));
+    }
+    @Test void markHistoryFailureRollsBackAndRetries(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-mark-retry1",10));
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        db.execute("ALTER TABLE paper_futures_marks ADD CONSTRAINT synthetic_mark_failure CHECK(mark_price<>110)");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->marking.apply(owner.getId(),p.id(),DATE));}
+        finally{db.execute("ALTER TABLE paper_futures_marks DROP CONSTRAINT synthetic_mark_failure");}
+        assertEquals(p,positions.inspect(owner.getEmail(),p.id()));assertEquals(money("398.00"),settlement.summary(owner.getId()).settled());
+        assertEquals(money("100.00"),marking.apply(owner.getId(),p.id(),DATE).variation());
     }
     @Test void insertFailureRollsBackMarginAndFee(){
         db.execute("ALTER TABLE paper_futures_positions ADD CONSTRAINT synthetic_futures_failure CHECK(units<>10)");

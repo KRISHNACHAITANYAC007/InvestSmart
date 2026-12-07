@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): expiry-only candidate 5548e97c verified CI47826331912 (865 backend passes, 8 isolated MySQL passes, 101 frontend passes). Unregistered durable futures opening/shared margin candidate pending CI; daily marks, authorized sources, rendered and combined core gates remain open.
+Current checkpoint (7 December 2026): expiry-only candidate 5548e97c verified CI47826331912 (865 backend passes, 8 isolated MySQL passes, 101 frontend passes). Futures opening 681f03b1 synthetic backend step passed, full CI pending; internal reviewed daily mark/margin/expiry candidate pending exact CI. Trusted sources, full lifecycle, rendered and combined gates open.
 
 Updated: 7 December 2026.
 

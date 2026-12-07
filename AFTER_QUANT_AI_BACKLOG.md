@@ -1,29 +1,17 @@
 # Work moved after Quant and AI
 
-Updated: 2 December 2026. User-approved priority change.
+Updated: 7 December 2026. User-approved priority change.
 
-These features are unfinished and deferred, not cancelled or completed. They no longer block resuming scoped Quant/AI development. Preserve their existing code, default-off settings and verification evidence. The general backlog follows Quant/AI; on2December the user explicitly selected a bounded AMO acceptance task while learning remains held. That selection does not reactivate every deferred item. Assess final release scope before deployment. Feature-specific financial/data/security checks remain required before enabling each feature.
+These features are unfinished and deferred, not cancelled or completed. They no longer block resuming scoped Quant/AI development. Preserve their existing code, default-off settings and verification evidence. On 7 December the owner explicitly reactivated reports, basket orders and price alerts alongside AMO, before Quant/AI. Their unfinished requirements and evidence now live in BEFORE_QUANT_AI_CHECKLIST.md. Market depth, other products and release-wide checks remain deferred. Assess final release scope before deployment. Feature-specific financial/data/security checks remain required before enabling each feature.
 
 Reports here means complete period reports and report/export UI acceptance. The existing equity-only AI reader does not need whole-account reporting; future AI questions about fees, interest or complete account returns must wait for verified supporting readers and must otherwise say unavailable. Quant backtests need their own tested research ledger, costs, sessions and data provenance, not a completed AMO or derivatives product.
 
 ## Deferred work and preserved status
 
-AMO has returned to the active before-Quant/AI checklist by explicit user instruction on2December2026. Its unfinished scope is tracked there; other sections remain deferred.
+AMO, financial reports, basket orders and price alerts are active by explicit owner instruction; see [BEFORE_QUANT_AI_CHECKLIST.md](BEFORE_QUANT_AI_CHECKLIST.md). This is a priority change, not completion.
 
-## **Reports**
+## **Order-book information (market depth)**
 
-- [~] Finish the supported period-reporting scope; keep missing history and unsupported totals unavailable.
-- [~] Complete real-browser report-screen and actual JSON file-saving checks. Code/protocol checks already pass.
-- [ ] Verify that the selected release's report views explain money movements without double counting.
-
-## **Order baskets**
-
-- [ ] Prepare several paper orders together and show which individual orders succeeded or failed.
-- [ ] Check funds, retries, partial outcomes and cancellation without assuming the whole basket succeeded.
-
-## **Price alerts and order-book information**
-
-- [ ] Finish price-alert creation, triggering and notification behavior within the approved app scope.
 - [ ] Show buy/sell levels only when permitted data is available; mark missing or stale data clearly.
 
 ## **Futures practice**

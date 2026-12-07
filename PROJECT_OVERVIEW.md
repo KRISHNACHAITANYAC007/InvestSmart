@@ -4,11 +4,11 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): reviewed AMO security, financial, calendar and frontend source boundaries; fixed malformed/duplicate saved-order and contradictory reservation responses. All 12 isolated frontend helper tests pass (2 new tests failed before repair). Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) and 1080 isolated dispatch cases remain scoped historical evidence. Full current frontend build/lint, rendered acceptance, verified broker units and trusted-data/integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026): owner reactivated financial reports, basket orders and price alerts before Quant/AI alongside the outstanding AMO acceptance. Reporting coverage now rejects inconsistent initialization timestamps/flags; 11 focused tests pass (2 failed before the fix). AMO 12 helper tests and previous dispatch/full regression remain scoped historical evidence. Full app build, rendered acceptance and trusted-data gates remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
-Updated: 2 December 2026.
+Updated: 7 December 2026.
 
-Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). The essential checks are complete for the reviewed scope; independent core features follow Quant/AI. Further Quant and AI implementation is held for learning.
+Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). The essential checks are complete for the reviewed scope; AMO, reports, baskets and price alerts now precede Quant/AI. Other products remain deferred. Further Quant and AI implementation is held for learning.
 
 ## What we are building
 

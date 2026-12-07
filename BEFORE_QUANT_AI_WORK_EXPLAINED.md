@@ -1,5 +1,9 @@
 # InvestSmart: core work now and the experience after Quant + AI
 
+## 2026-12-07 latest priority decision — current authority
+
+Owner reactivated financial reports (CORE-05), basket orders (CORE-03) and price alerts (CORE-04-A) before Quant/AI, alongside whole-feature AMO acceptance. Earlier deferrals below are superseded only for these selected features. Market depth (CORE-04-B), futures, secured options, mutual funds/SIPs, additional ETFs/bonds and final release-wide checks remain deferred. Current work and acceptance are tracked in BEFORE_QUANT_AI_CHECKLIST.md; deferred scope in AFTER_QUANT_AI_BACKLOG.md. Reports remain partial: contradictory initialization coverage guard fixed and 11 isolated tests passed; next bounded report reconciliation and export compatibility, followed by offline basket preview and price-alert definition/evaluation. Full app and rendered acceptance are still pending. No unverified feature activation, real orders, Quant/AI learning resumption, merge or deployment authorized.
+
 ## 2026-12-02 latest priority clarification
 
 The user now requests the whole AMO feature completed before Quant/AI, rather than only isolated acceptance units. BEFORE_QUANT_AI_CHECKLIST.md tracks that complete active scope; other independent products remain deferred. Earlier same-day scope notes below are superseded for AMO only. Quant/AI learning hold, activation safeguards and deployment pause remain.

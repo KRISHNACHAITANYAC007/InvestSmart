@@ -30,6 +30,9 @@ export function validReport(data,requestedRange){
     if(requestedRange&&(data.fromInclusive!==requestedRange.from||data.toExclusive!==requestedRange.to))return false;
     const coverage=data.coverage,limits=data.limits;
     if(!object(coverage)||coverage.completeFinancialHistory!==false||typeof coverage.initialized!=='boolean'||typeof coverage.startsBeforeInitialization!=='boolean'||(coverage.initialized?!timestamp(coverage.initializedAt):coverage.initializedAt!==null))return false;
+    // Match the server Instant comparison, including sub-millisecond initialization times.
+    const initializedAfterStart=coverage.initialized&&(coverage.initializedAt.slice(0,19)>data.fromInclusive.slice(0,19)||(coverage.initializedAt.slice(0,19)===data.fromInclusive.slice(0,19)&&/[1-9]/.test(coverage.initializedAt.slice(19,-1))));
+    if(coverage.startsBeforeInitialization!==initializedAfterStart)return false;
     if(!object(limits)||limits.selectedRowLimit!==1000||typeof limits.rowsTruncated!=='boolean'||typeof limits.fundingEvidenceTruncated!=='boolean')return false;
     if(!Array.isArray(data.rows)||data.rows.length>1000||!data.rows.every((row,i)=>object(row)&&row.ordinal===i+1&&timestamp(row.occurredAt)&&Date.parse(row.occurredAt)>=from&&Date.parse(row.occurredAt)<to&&rowActions.has(row.action)&&kinds.has(row.interpretationStatus)&&(row.amount===null||magnitude(row.amount))&&codes(row.reasonCodes)))return false;
     const limited=!coverage.initialized||coverage.startsBeforeInitialization||limits.rowsTruncated||limits.fundingEvidenceTruncated;

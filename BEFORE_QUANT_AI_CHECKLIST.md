@@ -1,10 +1,10 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): reviewed AMO security, financial, calendar and frontend source boundaries; fixed malformed/duplicate saved-order and contradictory reservation responses. All 12 isolated frontend helper tests pass (2 new tests failed before repair). Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) and 1080 isolated dispatch cases remain scoped historical evidence. Full current frontend build/lint, rendered acceptance, verified broker units and trusted-data/integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026): owner reactivated financial reports, basket orders and price alerts before Quant/AI alongside the outstanding AMO acceptance. Reporting coverage now rejects inconsistent initialization timestamps/flags; 11 focused tests pass (2 failed before the fix). AMO 12 helper tests and previous dispatch/full regression remain scoped historical evidence. Full app build, rendered acceptance and trusted-data gates remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
-Updated: 7 December 2026. User explicitly requests the complete AMO feature before resuming Quant/AI.
+Updated: 7 December 2026. Owner explicitly requests complete AMO, reports, basket orders and price alerts before resuming Quant/AI.
 
-The earlier three essential foundation reviews remain complete with evidence in [PRE_QUANT_AI_FOUNDATION_REVIEW.md](PRE_QUANT_AI_FOUNDATION_REVIEW.md). The user has now returned the whole after-market paper-order feature to this checklist. Individual tested components do not complete the feature. Other products/reports stay in [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md).
+The earlier three essential foundation reviews remain complete with evidence in [PRE_QUANT_AI_FOUNDATION_REVIEW.md](PRE_QUANT_AI_FOUNDATION_REVIEW.md). The user has now returned the whole after-market paper-order feature to this checklist. Individual tested components do not complete the feature. Reports, baskets and price alerts were reactivated on 7 December. Unselected products, market depth and release-wide checks stay in [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md).
 
 ## **After-market paper orders - complete feature required**
 
@@ -32,6 +32,28 @@ The earlier three essential foundation reviews remain complete with evidence in 
 
 Feature acceptance requires the full safe path: reviewed source/session preparation, owned APIs, opening-session fill/accounting, cancellation/expiry/recovery, usable screens and scoped browser verification, then integrated data/security/financial/restart checks. Missing trusted inputs must stay unavailable; no guessed prices, tick units or calendars. Local synthetic tests do not establish live-data acceptance.
 
+## Financial reports — CORE-05 (active)
+
+- [x] Existing owned, bounded journal API, report UI and JSON export have earlier scoped verification; unsupported full-account totals remain unavailable.
+- [x] Reject contradictory coverage flags at exact initialization instant, including nanosecond boundaries. Two new tests reproduced the defect; all 11 focused presentation tests pass after repair.
+- [~] Complete supported period-report scope, using existing evidence only; preserve missing history, alternative direct/grouped views and unavailable complete-account totals.
+- [ ] Complete current full frontend regression/lint/build, rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
+- [ ] Verify selected release report money movements without double counting.
+
+## Basket orders — CORE-03 (active)
+
+- [ ] Start with bounded paper basket definition and preview; reuse existing per-ticket checks. A preview reserves nothing and never guarantees fills.
+- [ ] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger.
+- [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
+- [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
+
+## Price alerts — CORE-04-A (active; market depth stays deferred)
+
+- [ ] Define bounded owned price alerts and read-only previews using explicit instrument identity and trusted fresh prices.
+- [ ] Implement management and evaluation with idempotent trigger/history, unavailable/stale-data behavior and restart recovery.
+- [ ] Verify owned API, in-app notification behavior, lifecycle and accessibility; external channels or new paid services are not authorized.
+- [ ] Final trusted-data and integrated acceptance before activation.
+
 ## Learning hold and completion rule
 
-Quant/AI remains on hold. No live model or deployment is authorized. Owner dependencies stay exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). Remove this AMO section only when all its work is complete with evidence, or following a new explicit user deferral. Keep the whole feature active across implementation checkpoints; do not present a tested subunit as full completion.
+Quant/AI remains on hold. No live model or deployment is authorized. Owner dependencies stay exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). Remove this AMO section only when all its work is complete with evidence, or following a new explicit user deferral. Keep each reactivated feature active across implementation checkpoints until scoped completion or explicit owner deferral; do not present a tested subunit as full completion.

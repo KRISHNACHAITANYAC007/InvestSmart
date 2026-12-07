@@ -4,9 +4,9 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): reviewed AMO security, financial, calendar and frontend source boundaries; fixed malformed/duplicate saved-order and contradictory reservation responses. All 12 isolated frontend helper tests pass (2 new tests failed before repair). Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) and 1080 isolated dispatch cases remain scoped historical evidence. Full current frontend build/lint, rendered acceptance, verified broker units and trusted-data/integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026): owner reactivated financial reports, basket orders and price alerts before Quant/AI alongside the outstanding AMO acceptance. Reporting coverage now rejects inconsistent initialization timestamps/flags; 11 focused tests pass (2 failed before the fix). AMO 12 helper tests and previous dispatch/full regression remain scoped historical evidence. Full app build, rendered acceptance and trusted-data gates remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
-Updated: 2 December 2026.
+Updated: 7 December 2026.
 
 **Where we are:** building better reports about your virtual money. A small portfolio helper also works in a local test preview. No real AI model is connected to that helper yet. V3 is unfinished and public launch is paused.
 
@@ -24,7 +24,7 @@ A checked item does not mean the whole feature is ready for public use. These ar
 
 ## **Road from the next task to deployment checks**
 
-Priority updated 2 December: the three essential checks in BEFORE_QUANT_AI_CHECKLIST.md are now complete for the reviewed scope; the recorded learning resume gate still applies. Independent trading products, complete reporting and final release-wide acceptance are deferred to AFTER_QUANT_AI_BACKLOG.md. Existing foundations and the learning hold stay preserved.
+Priority updated 7 December: essential checks remain complete for their reviewed scope; AMO, financial reports, basket orders and price alerts now precede Quant/AI. Market depth, remaining products and final release-wide acceptance stay deferred in AFTER_QUANT_AI_BACKLOG.md. The learning hold remains.
 
 Work in this order. A checked task means that specific work passed its checks; it does not mean the whole app is ready. Requests needing your involvement stay only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md).
 
@@ -34,11 +34,17 @@ Work in this order. A checked task means that specific work passed its checks; i
 - [x] Reviewed ownership, consent, stale/missing data and deterministic money boundaries.
 - [x] Reviewed existing feature inputs/interfaces and recorded bounded next-unit requirements in [the foundation review](PRE_QUANT_AI_FOUNDATION_REVIEW.md). Research ledger/backtester is still unfinished; no real-data readiness inferred.
 
-Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKLIST.md). Further Quant/AI implementation still follows the canonical learning resume gate. Complete reports, AMO and independent products remain in [the later backlog](AFTER_QUANT_AI_BACKLOG.md).
+Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKLIST.md). Further Quant/AI implementation still follows the canonical learning resume gate. AMO, reports, baskets and price alerts are active in the focused checklist; unselected products remain in [the later backlog](AFTER_QUANT_AI_BACKLOG.md).
 
 ### **1b. Full AMO feature - active before Quant/AI**
 
 - [~] Complete after-market paper orders end to end: prepared sources, guarded APIs, opening execution/accounting, races/recovery, screens and final acceptance. The39earlier tests cover components only. Track all remaining items in BEFORE_QUANT_AI_CHECKLIST.md; keep the whole feature active until verified complete. Other deferred products remain later work.
+
+### **1c. Reactivated core features — before Quant/AI**
+
+- [~] Financial reports: owned bounded reports and JSON exports exist; initialization coverage fix passes 11 focused tests. Reconcile supported period scope and finish full app/rendered/download acceptance.
+- [ ] Basket orders: define bounded preview, shared reservations and per-leg outcomes; no all-or-nothing claim.
+- [ ] Price alerts: owned in-app alert management, fresh-price evaluation and deduplicated history/notifications. Market depth is not reactivated.
 
 ### **2. AI ? on hold for learning**
 

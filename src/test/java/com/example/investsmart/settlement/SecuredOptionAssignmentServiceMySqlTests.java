@@ -224,6 +224,17 @@ class SecuredOptionAssignmentServiceMySqlTests {
         try{assertEquals(503,attempt(()->positionStatus.inspect(email,pk,put.id())));}
         finally{assertEquals(1,db.update("UPDATE orders SET order_type='BUY' WHERE id=? AND user_id=?",pa.equityOrderId(),uid));}
         assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
+        String disposalKey="ASSIGNED_LOTS:"+call.id(),deliverySource="SECURED_ASSIGN_DELIVERY:"+put.id();
+        assertEquals(1,db.update("UPDATE settlement_lot_events SET units=9 WHERE user_id=? AND event_key=?",uid,disposalKey));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));}
+        finally{assertEquals(1,db.update("UPDATE settlement_lot_events SET units=10 WHERE user_id=? AND event_key=?",uid,disposalKey));}
+        assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=499 WHERE user_id=? AND source_key=?",uid,deliverySource));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,pk,put.id())));}
+        finally{assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=500 WHERE user_id=? AND source_key=?",uid,deliverySource));}
+        assertEquals(1,db.update("UPDATE settlement_lot_events SET action='DISPOSE' WHERE user_id=? AND event_key=?",uid,"DELIVER:"+deliverySource));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,pk,put.id())));}
+        finally{assertEquals(1,db.update("UPDATE settlement_lot_events SET action='ACQUIRE' WHERE user_id=? AND event_key=?",uid,"DELIVER:"+deliverySource));}
+        assertEquals(cv,positionStatus.inspect(email,k,call.id()));assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
         assertEquals(15,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());
         assertEquals("SELL",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,assigned.equityOrderId()));
         assertEquals("BUY",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,pa.equityOrderId()));

@@ -125,6 +125,40 @@ public class SecuredOptionStatus {
             "CASE WHEN c.position_id IS NULL AND e.position_id IS NULL AND a.position_id IS NULL THEN o.collateral_cash ELSE 0 END",events));
         return "CASE WHEN ("+String.join(" AND ",checks)+") THEN 1 ELSE 0 END";
     }
+    private static String assignmentLots(Kind kind){
+        boolean call=kind==Kind.COVERED_CALL;
+        String dispose=key("ASSIGNED_LOTS:","");
+        String delivery=key("DELIVER:SECURED_ASSIGN_DELIVERY:","");
+        String source=key("SECURED_ASSIGN_DELIVERY:","");
+        String stock="CAST(a.stock_id AS CHAR)";
+        // Use historical acquisition/disposal events; subsequent sales may change remaining units.
+        var checks=new ArrayList<String>();
+        checks.add(journal(dispose,"DISPOSE",call?"a.shares_delivered":"0","STOCK",stock));
+        checks.add(journal(delivery,"DELIVER_SETTLED",call?"0":"a.notional","STOCK",stock));
+        checks.add("""
+            (SELECT COALESCE(SUM(v.units),0) FROM settlement_lot_events v
+                WHERE v.user_id=o.user_id AND v.event_key=%s)=COALESCE(%s,0)
+            """.formatted(dispose,call?"a.shares_delivered":"0"));
+        checks.add("""
+            NOT EXISTS (SELECT 1 FROM settlement_lot_events v
+                LEFT JOIN settlement_lots l ON l.id=v.lot_id AND l.user_id=v.user_id
+                WHERE v.user_id=o.user_id AND v.event_key=%s AND
+                (l.id IS NULL OR a.stock_id IS NULL OR l.stock_id<>a.stock_id OR v.action<>'DISPOSE'
+                 OR v.settled_at_event<>TRUE OR l.settled<>TRUE OR l.cost_amount IS NULL
+                 OR v.units<=0 OR v.units>l.initial_units))
+            """.formatted(dispose));
+        String expected=call?"0":"CASE WHEN a.position_id IS NULL THEN 0 ELSE 1 END";
+        checks.add("(SELECT COUNT(*) FROM settlement_lots l WHERE l.user_id=o.user_id AND l.source_key="+source+")="+expected);
+        checks.add("(SELECT COUNT(*) FROM settlement_lot_events v WHERE v.user_id=o.user_id AND v.event_key="+delivery+")="+expected);
+        checks.add("""
+            (SELECT COUNT(*) FROM settlement_lot_events v JOIN settlement_lots l ON l.id=v.lot_id AND l.user_id=v.user_id
+                WHERE v.user_id=o.user_id AND v.event_key=%s AND v.action='ACQUIRE' AND v.settled_at_event=TRUE
+                AND l.source_key=%s AND l.stock_id=a.stock_id AND l.obligation_id IS NULL AND l.settled=TRUE
+                AND l.initial_units=a.shares_received AND v.units=a.shares_received AND l.cost_amount=a.notional)=%s
+            """.formatted(delivery,source,expected));
+        if(call)checks.add("(a.position_id IS NULL OR a.stock_id=o.stock_id)");
+        return "CASE WHEN ("+String.join(" AND ",checks)+") THEN 1 ELSE 0 END";
+    }
     @Transactional(readOnly=true)
     public View inspect(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null||id.isBlank())throw missing();
@@ -157,7 +191,7 @@ public class SecuredOptionStatus {
               COALESCE(c.shares_released,e.shares_released,0) AS shares_released,
               a.notional AS assignment_notional,a.cash_received AS assignment_received,a.net_premium,
               COALESCE(a.shares_delivered,0) AS shares_delivered,COALESCE(a.shares_received,0) AS shares_received,
-              a.equity_order_id, %s AS cash_journal_matches, %s AS cash_allocations_match,
+              a.equity_order_id, %s AS cash_journal_matches, %s AS cash_allocations_match, %s AS assignment_lots_match,
               (SELECT COUNT(*) FROM orders q JOIN stocks d ON d.id=q.stock_id
                 WHERE q.id=a.equity_order_id AND q.user_id=o.user_id AND q.stock_id=a.stock_id
                   AND d.instrument_key=o.deliverable_key AND q.quantity=o.units
@@ -171,14 +205,14 @@ public class SecuredOptionStatus {
             LEFT JOIN paper_secured_option_expiries e ON e.position_id=o.id AND e.user_id=o.user_id
             LEFT JOIN paper_secured_option_assignments a ON a.position_id=o.id AND a.user_id=o.user_id
             WHERE o.user_id=? AND o.id=?
-            """.formatted(share,linkedShares,cashJournal(kind),cashAllocations(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
+            """.formatted(share,linkedShares,cashJournal(kind),cashAllocations(kind),assignmentLots(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
         if(rows.size()!=1)throw missing();return rows.getFirst();
     }
     private static View map(ResultSet rs,Kind kind)throws SQLException{
         boolean call=kind==Kind.COVERED_CALL;
         boolean closed=rs.getString("close_id")!=null,expired=rs.getString("expiry_id")!=null,assigned=rs.getString("assign_id")!=null;
         int terminals=(closed?1:0)+(expired?1:0)+(assigned?1:0);
-        if(terminals>1||rs.getInt("cash_journal_matches")!=1||rs.getInt("cash_allocations_match")!=1)throw inconsistent();
+        if(terminals>1||rs.getInt("cash_journal_matches")!=1||rs.getInt("cash_allocations_match")!=1||rs.getInt("assignment_lots_match")!=1)throw inconsistent();
         State state=closed?State.BOUGHT_BACK:expired?State.EXPIRED_UNASSIGNED:assigned?State.ASSIGNED:State.OPEN;
         int units=rs.getInt("units");
         // Reservation rows persist after terminal outcomes; validate the exact original link in all states.

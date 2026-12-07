@@ -343,6 +343,11 @@ class CoveredCallPositionsTests {
         try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
         finally{assertEquals(1,db.update("UPDATE orders SET source='OPTION_ASSIGNMENT' WHERE id=? AND user_id=?",assigned.equityOrderId(),owner.getId()));}
         assertEquals(terminal,positionStatus.inspect(owner.getEmail(),k,p.id()));
+        String disposalKey="ASSIGNED_LOTS:"+p.id();
+        assertEquals(1,db.update("UPDATE settlement_lot_events SET settled_at_event=FALSE WHERE user_id=? AND event_key=?",owner.getId(),disposalKey));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
+        finally{assertEquals(1,db.update("UPDATE settlement_lot_events SET settled_at_event=TRUE WHERE user_id=? AND event_key=?",owner.getId(),disposalKey));}
+        assertEquals(terminal,positionStatus.inspect(owner.getEmail(),k,p.id()));
         db.update("UPDATE paper_secured_option_assignments SET contract_version='contradiction' WHERE position_id=?",p.id());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
     }

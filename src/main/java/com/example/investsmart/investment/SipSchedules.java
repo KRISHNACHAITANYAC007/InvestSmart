@@ -70,6 +70,25 @@ public class SipSchedules {
         var at=now();db.update("INSERT INTO paper_sip_schedules VALUES(?,?,?,?,0,TRUE,?,?,?)",id.toString(),uid,scheme,amount,firstDue,at,at);
         return schedule(uid,id,true);
     }
+    public record Candidate(UUID id,long revision,LocalDate due,boolean prepared){}
+    public record Page(List<Candidate> candidates,UUID nextCursor){public Page{candidates=List.copyOf(candidates);}}
+    /** Bounded owner-only selection; an overdue date is eligible only when already reviewed and persisted. */
+    @Transactional(readOnly=true)
+    public Page duePage(String email,UUID after,int limit){
+        if(limit<1||limit>50)throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP page limit.");
+        long uid=owner(email,false);LocalDate day=today();
+        var rows=db.query("""
+            SELECT s.id,s.revision,s.next_due,o.schedule_id AS prepared
+            FROM paper_sip_schedules s LEFT JOIN paper_sip_occurrences o
+              ON o.schedule_id=s.id AND o.user_id=s.user_id AND o.due_date=s.next_due AND o.revision=s.revision AND o.status='PENDING'
+            WHERE s.user_id=? AND s.active=TRUE AND s.id>? AND
+              (s.next_due=? OR (s.next_due<? AND o.schedule_id IS NOT NULL))
+            ORDER BY s.id LIMIT ?
+            """,(rs,n)->new Candidate(UUID.fromString(rs.getString(1)),rs.getLong(2),rs.getDate(3).toLocalDate(),rs.getString(4)!=null),
+            uid,after==null?"":after.toString(),day,day,limit+1);
+        boolean more=rows.size()>limit;var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        return new Page(page,more?page.getLast().id():null);
+    }
     @Transactional(readOnly=true)
     public Schedule inspect(String email,UUID id){return schedule(owner(email,false),id,false);}
     @Transactional(readOnly=true)

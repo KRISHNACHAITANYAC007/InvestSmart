@@ -200,4 +200,27 @@ class FundServiceMySqlTests {
         assertEquals(retained,snapshot(other));
     }
 
+    long selectCount(){
+        return db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst();
+    }
+    long measureHolding(User u,String expected){
+        return new TransactionTemplate(transactions).execute(t->{
+            long start=selectCount(),began=System.nanoTime();
+            units(u,expected);
+            long elapsed=System.nanoTime()-began,delta=selectCount()-start;
+            System.out.printf("Fund holding reconciliation: selects=%d elapsed_ms=%.3f%n",delta,elapsed/1000000.0);
+            return delta;
+        });
+    }
+    @Test @Timeout(120) void fundReconciliationSelectCountDoesNotGrowPerExecution(){
+        var u=user("USER");initialize(u);
+        funds.apply(u.getEmail(),buy(u,"fund-query-cost-0001"));
+        long small=measureHolding(u,"8.019000");
+        for(int i=2;i<=7;i++)funds.apply(u.getEmail(),buy(u,"fund-query-cost-000"+i));
+        long larger=measureHolding(u,"56.133000");
+        assertTrue(small>0&&small<=10,"Expected bounded initial select count");
+        assertTrue(larger<=small+1,"Reconciliation must not issue per-execution SELECTs");
+        cash(u,"300.00");
+    }
+
 }

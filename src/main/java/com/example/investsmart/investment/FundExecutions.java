@@ -63,19 +63,37 @@ public class FundExecutions {
         verifyCash(uid,p);
         return Optional.of(p);
     }
-    private void verifyCash(long uid,Posted p){
-        String ref="FUND:"+p.id();
-        if(p.action()==FundExecutionPolicy.Action.PURCHASE){
-            journal(uid,"RESERVE:PAYMENT:"+ref,"RESERVE",p.cash(),"PAYMENT",ref,"false");
-            journal(uid,"SPEND:PAYMENT:"+ref+":FULL","SPEND",p.cash(),"PAYMENT",ref);
-            if(db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id=?",BigDecimal.class,uid,ref).signum()!=0)throw unavailable();
-        }else journal(uid,"CREDIT:"+ref,"SETTLED_CREDIT",p.cash(),null,null);
+    private record ExpectedEvent(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
+    private record ActualEvent(String key,String action,BigDecimal amount,String kind,String reference,String fingerprint){}
+    private void verifyCash(long uid,Posted p){verifyCashBatch(uid,List.of(p));}
+    private static void expect(Map<String,ExpectedEvent> expected,String key,String action,BigDecimal amount,String kind,String ref,String... extra){
+        if(expected.put(key,new ExpectedEvent(action,amount,kind,ref,SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,ref,extra)))!=null)throw unavailable();
     }
-    private void journal(long uid,String key,String action,BigDecimal amount,String kind,String ref,String... extra){
-        String fingerprint=SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,ref,extra);
-        var rows=db.query("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
-            (rs,n)->action.equals(rs.getString(1))&&amount.compareTo(rs.getBigDecimal(2))==0&&Objects.equals(kind,rs.getString(3))&&Objects.equals(ref,rs.getString(4))&&fingerprint.equals(rs.getString(5)),uid,key);
-        if(rows.size()!=1||!rows.getFirst())throw unavailable();
+    // At most three bounded selects per 200 executions, instead of two or three per execution.
+    private void verifyCashBatch(long uid,List<Posted> posts){
+        for(int offset=0;offset<posts.size();offset+=200){
+            var expected=new HashMap<String,ExpectedEvent>();var refs=new ArrayList<String>();
+            for(var p:posts.subList(offset,Math.min(offset+200,posts.size()))){
+                String ref="FUND:"+p.id();
+                if(p.action()==FundExecutionPolicy.Action.PURCHASE){
+                    expect(expected,"RESERVE:PAYMENT:"+ref,"RESERVE",p.cash(),"PAYMENT",ref,"false");
+                    expect(expected,"SPEND:PAYMENT:"+ref+":FULL","SPEND",p.cash(),"PAYMENT",ref);
+                    refs.add(ref);
+                }else expect(expected,"CREDIT:"+ref,"SETTLED_CREDIT",p.cash(),null,null);
+            }
+            var args=new ArrayList<Object>();args.add(uid);args.addAll(expected.keySet());
+            var rows=db.query("SELECT event_key,action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key IN ("+String.join(",",Collections.nCopies(expected.size(),"?"))+")",
+                (rs,n)->new ActualEvent(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getString(4),rs.getString(5),rs.getString(6)),args.toArray());
+            for(var row:rows){
+                var e=expected.remove(row.key());
+                if(e==null||!e.action().equals(row.action())||e.amount().compareTo(row.amount())!=0||!Objects.equals(e.kind(),row.kind())||!Objects.equals(e.reference(),row.reference())||!e.fingerprint().equals(row.fingerprint()))throw unavailable();
+            }
+            if(!expected.isEmpty())throw unavailable();
+            if(!refs.isEmpty()){
+                args.clear();args.add(uid);args.addAll(refs);
+                if(db.queryForObject("SELECT COUNT(*) FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+String.join(",",Collections.nCopies(refs.size(),"?"))+") AND remaining_amount<>0",Integer.class,args.toArray())!=0)throw unavailable();
+            }
+        }
     }
     private Historical historical(java.sql.ResultSet r,int n)throws java.sql.SQLException{
         var p=map(r,n);int scale=r.getInt("unit_scale");
@@ -111,9 +129,10 @@ public class FundExecutions {
                 OR (f.action_code='REDEMPTION' AND j.event_key=CONCAT('CREDIT:FUND:',f.id))))
             """,Integer.class,uid);
         if(orphan!=0)throw unavailable();
+        verifyCashBatch(uid,rows.stream().map(Historical::posted).toList());
         BigDecimal units=BigDecimal.ZERO;Integer scale=null;Instant latest=null;
         for(var row:rows){
-            verifyHistoryRow(row);verifyCash(uid,row.posted());
+            verifyHistoryRow(row);
             if(scale!=null&&!scale.equals(row.scale()))throw unavailable();
             Instant at=row.evidence().postedAt();
             if(latest!=null&&!latest.equals(at)&&units.signum()<0)throw unavailable();

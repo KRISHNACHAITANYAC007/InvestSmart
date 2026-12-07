@@ -156,4 +156,32 @@ class FundExecutionsTests {
         assertFalse(sip.cancel(owner.getEmail(),id,1).active());cash(owner,"1000.00");assertEquals(0,count(owner));
     }
 
+    @Test void boundedRecoveryPagesOnlyOwnedDueSchedulesAndReplaysSafely(){
+        var a=UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var b=UUID.fromString("00000000-0000-0000-0000-000000000002");
+        var future=UUID.fromString("00000000-0000-0000-0000-000000000003");
+        var foreign=UUID.fromString("00000000-0000-0000-0000-000000000004");
+        var first=sip.create(owner.getEmail(),a,"synthetic-1",n("100.00"),SETTLED);
+        sip.create(owner.getEmail(),b,"synthetic-1",n("100.00"),SETTLED);
+        sip.create(owner.getEmail(),future,"synthetic-1",n("100.00"),SETTLED.plusDays(1));
+        sip.create(other.getEmail(),foreign,"synthetic-1",n("100.00"),SETTLED);
+        var worker=new SipRecoveryWorker(sip);
+        sipSource.value=null;source.value=null;
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->worker.recover(owner.getEmail(),null,51)).getStatusCode().value());
+        var page=worker.recover(owner.getEmail(),null,1);
+        assertEquals(a,page.nextCursor());assertEquals(a,page.outcomes().getFirst().scheduleId());assertEquals(503,page.outcomes().getFirst().failure());
+        var last=worker.recover(owner.getEmail(),page.nextCursor(),1);
+        assertNull(last.nextCursor());assertEquals(b,last.outcomes().getFirst().scheduleId());
+        sipSource.value=new SipSchedules.Review(owner.getId(),a,0,first.scheme(),first.amount(),SETTLED,SETTLED,SETTLED.plusDays(30),"review");
+        var pending=sip.prepare(owner.getEmail(),a,0,SETTLED);
+        var request=new FundExecutions.Request(pending.requestId(),pending.scheme(),FundExecutionPolicy.Action.PURCHASE,pending.amount());
+        var e=new FundExecutionPolicy.Evidence(request.action(),request.scheme(),new FundPurchasePolicy.Nav(request.scheme(),SETTLED,n("12.345678"),3),
+            true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,POSTED.minusSeconds(60),POSTED,true);
+        source.value=new FundExecutions.Reviewed(owner.getId(),request,"sip-worker-posted",SETTLED,SETTLED,e);
+        var result=worker.recover(owner.getEmail(),null,1);assertEquals("POSTED",result.outcomes().getFirst().status());assertEquals(a,result.nextCursor());
+        assertEquals(1,count(owner));cash(owner,"900.00");cash(other,"1000.00");
+        assertEquals(b,worker.recover(owner.getEmail(),null,1).outcomes().getFirst().scheduleId());
+        assertEquals(1,count(owner));assertEquals(0,count(other));
+    }
+
 }

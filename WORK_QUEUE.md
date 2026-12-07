@@ -1,5 +1,12 @@
 # Approved work queue and resume checkpoint
 
+## 2026-12-07 basket MySQL and reporting acceptance candidate
+
+- [~] Previous test-only candidate eff79c58c6ac7d49414d5e48b407911cfb6f2772 was pushed successfully with two new H2 concurrency regressions; exact CI had no run because the existing workflow triggers only on its own path. No new test pass claimed.
+- [~] Added opt-in isolated MySQL 8.4 schema and full-service regressions using the existing uniquely labelled loopback container harness (no operator URL, credentials or retained data). Managed upgrade checks preserved prior fixture rows/reports, migration checksum and replay; fresh/runtime contracts enforce ownership, uniqueness, terminal cash, and indexes. Full-service test races AMO and basket reservation, same-key submission and duplicate fill, checks selected journal and ticket-fee report evidence, restores queued and filled snapshots after restart, and asserts exact ledger and wallet state. Scope is synthetic; no live provider or retained database acceptance.
+- [~] Updated the existing isolated CI workflow with explicit focused MySQL step and image pull, leaving branch-only trigger, read-only permissions, synthetic test profile and all previous regression steps intact. New candidate CI pending; no local Maven/MySQL run available. No broader feature enablement.
+- [ ] NEXT verify exact candidate CI including focused MySQL step; fix verified failures; check broader basket integration/financial evidence, then price-alert authorized quote worker, owned APIs/notification and remaining core. Preserve AMO, trusted source and rendered acceptance. No merge, deployment, real account use, Quant/AI or activation.
+
 ## 2026-12-07 verified durable alerts and basket concurrency regression candidate
 
 - [x] Exact price-alert candidate 926465fbad7f4104191fc537c080bef1b2c27a4d passed run47819746450/job146630899624: Maven880 total/849 passed/31 skipped/0 failures/errors, BUILD SUCCESS; PriceAlertsTests5/5, PriceAlertSchemaTests2/2, SecurityIntegrationTests39/39, BasketOrdersTests16/16, BasketSchemaTests2/2; standalone contracts and98frontend tests/lint/build passed. Durable owner-bound management, atomic revision/history and owned account deletion are verified on isolated synthetic H2 only; no provider, runtime or MySQL acceptance.

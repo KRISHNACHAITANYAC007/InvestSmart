@@ -1,18 +1,20 @@
 # V3 work checklist - simple words
 
-**Current futures checkpoint (7 December):** Early closure CI47832779225 passed in synthetic and isolated MySQL scope. Bounded recovery and remaining short/debt, rollback, race and deletion regression candidate awaits CI; no new feature enabled.
+**Current checkpoint (7 December):** futures bounded recovery and terminal risk regressions passed exact CI47833752700 (879 backend passes/43 skips, isolated MySQL12/12, frontend101/101, standalone/lint/build). Cash-secured put opening candidate awaiting CI: shared settled cash, restricted premium, durable owner replay and rollback. Covered calls, expiry/assignment, collateral release, actual MySQL and trusted-data/UI acceptance remain open. No feature enabled.
 
-**Current futures checkpoint (7 December):** selected position variation/fee and report passed CI47831472442 (875 backend passes, 12 isolated MySQL, 101 frontend). Full-position early closure candidate awaiting exact CI; remaining risk and authorized-data gates stay open. No new feature enabled.
+**Earlier futures checkpoint (7 December):** Early closure CI47832779225 passed in synthetic and isolated MySQL scope. Bounded recovery and remaining short/debt, rollback, race and deletion regression candidate awaits CI; no new feature enabled.
 
-**Current futures checkpoint (7 December):** actual isolated futures MySQL4/4 passed CI47830096297, along with basket/alert8/8, 874 backend and 101 frontend passes. Selected variation/fee report candidate awaits CI; early closure and risk remain open. No new feature enabled.
+**Earlier futures checkpoint (7 December):** selected position variation/fee and report passed CI47831472442 (875 backend passes, 12 isolated MySQL, 101 frontend). Full-position early closure candidate awaiting exact CI; remaining risk and authorized-data gates stay open. No new feature enabled.
 
-**Current futures checkpoint (7 December):** daily marks passed synthetic CI47828543214; isolated MySQL migration, competing cash, duplicate marking, debt and backup/restore tests are added, awaiting exact CI. No new feature enabled; risk/early close and report acceptance remain.
+**Earlier futures checkpoint (7 December):** actual isolated futures MySQL4/4 passed CI47830096297, along with basket/alert8/8, 874 backend and 101 frontend passes. Selected variation/fee report candidate awaits CI; early closure and risk remain open. No new feature enabled.
+
+**Earlier futures checkpoint (7 December):** daily marks passed synthetic CI47828543214; isolated MySQL migration, competing cash, duplicate marking, debt and backup/restore tests are added, awaiting exact CI. No new feature enabled; risk/early close and report acceptance remain.
 
 For the essential checks before resuming Quant/AI, follow [the before-Quant/AI checklist](BEFORE_QUANT_AI_CHECKLIST.md).
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): 34792438 fully verified CI47828543214 (874 backend passes/39 skips, actual MySQL basket/alert8/8, frontend101/101, standalone/lint/build). Futures opening and daily mark/expiry synthetic lifecycle passed; actual MySQL futures, risk/early close, trusted data, UI and other core products remain open.
+Current verified candidate: 0c276de8 / CI47833752700. New secured-put opening candidate CI pending; futures authorized-data/runtime and all remaining core acceptance stay open.
 
 Updated: 7 December 2026.
 

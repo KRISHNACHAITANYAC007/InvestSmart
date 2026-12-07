@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): cc465b35 fully verified CI47832779225 (877 backend passes/43 skips, MySQL12/12, frontend101/101). Early closure verified in synthetic/isolated MySQL; risk/recovery candidate awaiting CI.
+Current checkpoint (7 December 2026): 0c276de8 fully verified CI47833752700 (879 backend passes/43 skips, MySQL12/12, frontend101/101). Futures risk/recovery regressions passed in tested scope; cash-secured put opening candidate awaiting CI.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -83,7 +83,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Futures practice — active
 
-- [~] Added unregistered bounded reviewed-date recovery, short closure/debt/rollback, next-mark deficit recovery, actual MySQL mark-versus-close race and account deletion closure checks; exact CI pending. Source arbitration, trusted-data and runtime/UI acceptance remain open.
+- [x] Unregistered bounded reviewed-date recovery, short closure/debt/rollback, next-mark deficit recovery, actual MySQL mark-versus-close race and account deletion closure checks passed exact CI47833752700.
+- [~] Authoritative mark/closure arbitration, reviewed liquidation policy (if supported), trusted-data and guarded runtime/UI acceptance remain open; do not guess rules.
 
 - [x] Exact daily mark candidate CI47828543214 verified six futures service and two schema synthetic tests; no actual futures MySQL acceptance yet.
 - [x] Actual isolated futures MySQL schema3/service1 passed CI47830096297; migration/replay, cross-product basket competition, duplicate marks, debt and open/settled restart/restore verified in disposable database.
@@ -101,6 +102,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 ## Secured option selling — active
 
 - [x] Offline covered-call/cash-secured-put coverage preview; 22 assertions pass. Not full margin or collateral reservation.
+- [~] Unregistered cash-secured put opening candidate: reviewed owner/request-bound execution, shared settled-only cash collateral at least full strike notional, fee payment, restricted premium, durable replay and matching schema; synthetic CI pending. No release/assignment, live source, covered-call or actual MySQL acceptance yet.
 
 - [ ] Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.
 - [ ] Reserve sufficient shares or cash under shared locks; prevent double use of collateral and unsupported naked positions.

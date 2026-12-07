@@ -227,18 +227,23 @@ class SecurityIntegrationTests {
             db.update(insert,owned,target.getId(),owned);db.update(insert,unrelated,admin.getId(),unrelated);
             String closure="INSERT INTO paper_futures_closures VALUES(?,?,DATE '2026-12-07',100,110,100,600,0,0,600,3,'calendar','execution',TIMESTAMP '2026-12-07 05:45:00',TIMESTAMP '2026-12-07 05:46:00',TIMESTAMP '2026-12-07 05:47:00')";
             db.update(closure,owned,target.getId());db.update(closure,unrelated,admin.getId());
+            String put="INSERT INTO paper_secured_put_openings VALUES(?,?,?,'NSE_FO|12345','NSE_EQ|INE123',10,5,100,DATE '2026-12-17',DATE '2026-12-07',50,2,0.05,600,3,'contract','session','collateral','execution','calendar',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00')";
+            db.update(put,owned,target.getId(),owned);db.update(put,unrelated,admin.getId(),unrelated);
             db.update("UPDATE auth_sessions SET reauth_at=? WHERE user_id=?",Timestamp.from(Instant.now()),admin.getId());
             mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
                 .content(body(Map.of("confirmation","wrong@example.invalid")))).andExpect(status().isBadRequest());
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,target.getId()));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=?",Integer.class,target.getId()));
             mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
                 .content(body(Map.of("confirmation",target.getEmail())))).andExpect(status().isOk());
             assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,target.getId()));
             assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE position_id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
-        }finally{db.update("DELETE FROM paper_futures_positions WHERE id IN (?,?)",owned,unrelated);}
+        }finally{db.update("DELETE FROM paper_secured_put_openings WHERE id IN (?,?)",owned,unrelated);db.update("DELETE FROM paper_futures_positions WHERE id IN (?,?)",owned,unrelated);}
     }
     @Test void adminPermanentlyDeletesOnlyConfirmedNonAdminUsersAfterFreshMfa()throws Exception{
         User owner=user(true,"ADMIN"),target=user(true,"USER");Cookie ownerCookie=cookie(owner),targetCookie=cookie(target);

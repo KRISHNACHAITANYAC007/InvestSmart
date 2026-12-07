@@ -81,10 +81,10 @@ public class FuturesEarlyClosure {
         if(allocation(owner,id).signum()!=0)throw new IllegalStateException("Futures close allocation did not reconcile.");
         db.update("""
             INSERT INTO paper_futures_closures(position_id,user_id,close_date,previous_price,close_price,variation,margin_before,margin_spent,
-            uncovered_loss,margin_released,close_fee,calendar_version,execution_version,executed_at,published_at,applied_at)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            uncovered_loss,margin_released,close_fee,calendar_version,execution_version,executed_at,published_at,applied_at,decision_sha256)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,id,owner,e.date(),p.lastPrice(),e.price(),variation,p.margin(),spent,uncovered,released,e.fee(),calendar,e.executionVersion(),
-            stamp(e.executedAt()),stamp(e.publishedAt()),stamp(checked));
+            stamp(e.executedAt()),stamp(e.publishedAt()),stamp(checked),FuturesTransitionReview.digest(FuturesTransitionReview.payload(review)));
         FuturesTransitionReview.persist(db,review,checked);
         return history(owner,id).orElseThrow();
     }

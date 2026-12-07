@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="V3_FUTURES_MYSQL",matches="true")
 @ResourceLock("investsmart-journal-synthetic-lifecycle")
 class FuturesSchemaMySqlTests {
-    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql","20261208_futures_decision_provenance.sql"};
+    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql","20261208_futures_decision_provenance.sql","20261208_futures_event_review_marker.sql"};
     @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
     @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
     void apply(DataSource source)throws Exception{
@@ -30,10 +30,10 @@ class FuturesSchemaMySqlTests {
         db.update("INSERT INTO paper_futures_positions VALUES(?,?,'same','NSE_FO|12345','LONG',10,5,'2026-12-17','2026-12-07','2026-12-07',100,100,0.05,600,600,2,'contract','session','margin','2026-12-07 05:00:00.123456','2026-12-07 05:00:00.123456','2026-12-07 05:00:00.123456','OPEN')",id,owner);
     }
     void mark(JdbcTemplate db,String id,long owner){
-        db.update("INSERT INTO paper_futures_marks VALUES(?,?,'2026-12-07',100,110,100,600,0,0,0,0,600,600,0,FALSE,'OPEN','calendar','mark','margin','2026-12-07 10:01:00.123456','2026-12-07 10:02:00.123456')",id,owner);
+        db.update("INSERT INTO paper_futures_marks(position_id,user_id,mark_date,previous_price,mark_price,variation,margin_before,margin_spent,uncovered_loss,margin_added,margin_released,margin_after,required_margin,mark_fee,final_settlement,position_status,calendar_version,mark_version,margin_version,published_at,applied_at) VALUES(?,?,'2026-12-07',100,110,100,600,0,0,0,0,600,600,0,FALSE,'OPEN','calendar','mark','margin','2026-12-07 10:01:00.123456','2026-12-07 10:02:00.123456')",id,owner);
     }
     void close(JdbcTemplate db,String id,long owner){
-        db.update("INSERT INTO paper_futures_closures VALUES(?,?,'2026-12-07',100,110,100,600,0,0,600,3,'calendar','execution','2026-12-07 05:45:00.123456','2026-12-07 05:46:00.123456','2026-12-07 05:47:00.123456')",id,owner);
+        db.update("INSERT INTO paper_futures_closures(position_id,user_id,close_date,previous_price,close_price,variation,margin_before,margin_spent,uncovered_loss,margin_released,close_fee,calendar_version,execution_version,executed_at,published_at,applied_at) VALUES(?,?,'2026-12-07',100,110,100,600,0,0,600,3,'calendar','execution','2026-12-07 05:45:00.123456','2026-12-07 05:46:00.123456','2026-12-07 05:47:00.123456')",id,owner);
     }
     String columns(JdbcTemplate db,String table,String index){
         return String.join(",",db.queryForList("SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=? ORDER BY SEQ_IN_INDEX",String.class,table,index));
@@ -52,7 +52,7 @@ class FuturesSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->close(db,"b",2));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_closures SET margin_released=601 WHERE position_id='b'"));
         // Existing rows have no fabricated review; a decision cannot bind another owner or duplicate a session.
-        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions WHERE position_id IN ('a','b')",Integer.class));
         String decision="INSERT INTO paper_futures_decisions VALUES(?,?,'2026-12-07',?,'review','2026-12-07 10:01:30','2026-12-07 10:01:00','2026-12-07 10:02:00','synthetic',?)";
         assertThrows(DataAccessException.class,()->db.update(decision,"a",2,"MARK","a".repeat(64)));
         db.update(decision,"a",1,"MARK","a".repeat(64));
@@ -80,11 +80,18 @@ class FuturesSchemaMySqlTests {
             var oldPositions=f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id");
             var oldMarks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id");
             var oldClosures=f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id");
+            // Upgrade a database with both legacy history and an already persisted review.
+            try(var c=source.getConnection()){
+                MigrationLedger.run(c,new String[]{"--apply",FILES[3],"--backup-confirmed","--writes-stopped"});
+            }
+            f.db.update("INSERT INTO paper_futures_decisions VALUES('legacy-mark',3,'2026-12-07','MARK','review','2026-12-07 10:01:30','2026-12-07 10:01:00','2026-12-07 10:02:00','synthetic',?)","c".repeat(64));
             apply(source);
+            assertEquals("c".repeat(64),f.db.queryForObject("SELECT decision_sha256 FROM paper_futures_marks WHERE position_id='legacy-mark'",String.class));
+            assertNull(f.db.queryForObject("SELECT decision_sha256 FROM paper_futures_closures WHERE position_id='legacy-close'",String.class));
             assertEquals(oldPositions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));
-            assertEquals(oldMarks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id"));
-            assertEquals(oldClosures,f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id"));
-            assertEquals(0,f.db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions",Integer.class));
+            assertEquals(oldMarks,f.db.queryForList("SELECT position_id,user_id,mark_date,previous_price,mark_price,variation,margin_before,margin_spent,uncovered_loss,margin_added,margin_released,margin_after,required_margin,mark_fee,final_settlement,position_status,calendar_version,mark_version,margin_version,published_at,applied_at FROM paper_futures_marks ORDER BY position_id"));
+            assertEquals(oldClosures,f.db.queryForList("SELECT position_id,user_id,close_date,previous_price,close_price,variation,margin_before,margin_spent,uncovered_loss,margin_released,close_fee,calendar_version,execution_version,executed_at,published_at,applied_at FROM paper_futures_closures ORDER BY position_id"));
+            assertEquals(1,f.db.queryForObject("SELECT COUNT(*) FROM paper_futures_decisions",Integer.class));
             verify(f.db);
             var positions=f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id");
             var marks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date");

@@ -1,0 +1,6 @@
+-- Apply after 20261208_futures_decision_provenance.sql with writes stopped.
+-- Copy only existing decision fingerprints, never create a review for an old event.
+ALTER TABLE paper_futures_marks ADD COLUMN decision_sha256 VARCHAR(64) NULL;
+ALTER TABLE paper_futures_closures ADD COLUMN decision_sha256 VARCHAR(64) NULL;
+UPDATE paper_futures_marks SET decision_sha256=(SELECT d.evidence_sha256 FROM paper_futures_decisions d WHERE d.position_id=paper_futures_marks.position_id AND d.user_id=paper_futures_marks.user_id AND d.session_date=paper_futures_marks.mark_date) WHERE EXISTS (SELECT 1 FROM paper_futures_decisions d WHERE d.position_id=paper_futures_marks.position_id AND d.user_id=paper_futures_marks.user_id AND d.session_date=paper_futures_marks.mark_date);
+UPDATE paper_futures_closures SET decision_sha256=(SELECT d.evidence_sha256 FROM paper_futures_decisions d WHERE d.position_id=paper_futures_closures.position_id AND d.user_id=paper_futures_closures.user_id AND d.session_date=paper_futures_closures.close_date) WHERE EXISTS (SELECT 1 FROM paper_futures_decisions d WHERE d.position_id=paper_futures_closures.position_id AND d.user_id=paper_futures_closures.user_id AND d.session_date=paper_futures_closures.close_date);

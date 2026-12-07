@@ -89,6 +89,7 @@ class FuturesServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
     @Autowired CombinedFinancialService combinedFinancial;
+    @Autowired com.example.investsmart.security.AdminService admin;
     @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     static BigDecimal money(String value){return new BigDecimal(value);}
@@ -189,6 +190,14 @@ class FuturesServiceMySqlTests {
         source.now=NOW;source.unavailable=false;var closing=user();initialize(closing);long cid=closing.getId();
         var cp=positions.open(closing.getEmail(),req("futures-mysql-close01"));
         closureEvidence(version,cp.id(),DATE,"110.00","3.00",10);
+        var beforeClose=snapshot(cid);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            futuresClosure.close(closing.getEmail(),cp.id());
+            assertEquals(1,count("paper_futures_decisions",cid));
+            assertEquals(1,count("paper_futures_closures",cid));
+            tx.setRollbackOnly();
+        });
+        assertEquals(beforeClose,snapshot(cid));
         var closes=race(()->futuresClosure.close(closing.getEmail(),cp.id()),()->futuresClosure.close(closing.getEmail(),cp.id()));
         assertEquals(closes.getFirst(),closes.getLast());assertEquals(1,count("paper_futures_closures",cid));cash(cid,"1095.00","0.00");
         assertEquals("CLOSED",positions.inspect(closing.getEmail(),cp.id()).status());
@@ -203,6 +212,9 @@ class FuturesServiceMySqlTests {
         db.update("UPDATE paper_futures_closures SET execution_version='synthetic-executed-close' WHERE position_id=?",cp.id());
         assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
         byte[] closedDump=backup();var closedRows=snapshot(cid);source.closure=null;
+        assertEquals(closeDigest,db.queryForObject("SELECT decision_sha256 FROM paper_futures_closures WHERE position_id=?",String.class,cp.id()));
+        db.update("DELETE FROM paper_futures_decisions WHERE position_id=?",cp.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(closing.getEmail(),cp.id())).getStatusCode().value());
         restore(closedDump);assertEquals(closedRows,snapshot(cid));assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
         assertEquals(closes.getFirst(),futuresClosure.close(closing.getEmail(),cp.id()));
         // Both candidates conflict. Neither can commit without an explicit reviewed decision.
@@ -224,5 +236,29 @@ class FuturesServiceMySqlTests {
         cash(rid,"1195.00","0.00");assertEquals(money("195.00"),futuresReport.read(racing.getEmail(),rp.id()).postedVariationLessFees());
         source.reviewMissing=true;source.closure=null;
         assertEquals(money("200.00"),futuresClosure.close(racing.getEmail(),rp.id()).variation());
+        // Real admin deletion in this disposable database: both reviewed event types, rollback and isolation.
+        var retained=snapshot(rid);
+        var actor=user();actor.setRole("ADMIN");actor=users.saveAndFlush(actor);
+        String actorEmail=actor.getEmail(),session=UUID.randomUUID().toString();
+        Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var request=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+uid);
+        request.setAttribute("sessionId",session);
+        var markedBefore=snapshot(uid);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic futures rollback",request)>0);
+            assertEquals(0,count("paper_futures_decisions",uid));
+            tx.setRollbackOnly();
+        });
+        assertTrue(users.existsById(uid));assertEquals(markedBefore,snapshot(uid));assertEquals(retained,snapshot(rid));
+        assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic futures deletion",request)>0);
+        assertTrue(admin.deleteUser(actorEmail,cid,closing.getEmail(),"synthetic futures deletion",request)>0);
+        for(long removed:new long[]{uid,cid}){
+            assertFalse(users.existsById(removed));
+            for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions"))
+                assertEquals(0,count(table,removed));
+        }
+        assertEquals(retained,snapshot(rid));
     }
 }

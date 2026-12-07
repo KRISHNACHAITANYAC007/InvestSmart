@@ -57,9 +57,11 @@ final class FuturesDecisionReconciliation {
     void verify(ResultSet row,boolean mark)throws SQLException{
         LocalDate date=row.getDate(mark?"mark_date":"close_date").toLocalDate();
         Stored d=decisions.remove(date);
-        // No independent historical cutover marker in the first persistence migration.
-        // Absence is unknown (legacy OR missing), never certified as reviewed.
-        if(d==null){unknown++;return;}
+        String expected=row.getString("decision_sha256");
+        // Unmarked pre-upgrade history is unknown, not an invented or certified review.
+        // A marked event requires its independent matching decision, even on restored databases.
+        if(expected==null){require(d==null);unknown++;return;}
+        require(expected.matches("[0-9a-f]{64}")&&d!=null&&expected.equals(d.digest()));
         String action=mark?"MARK":"CLOSE";
         require(action.equals(d.action())&&d.version()!=null&&d.version().matches("[A-Za-z0-9_.:-]{1,120}"));
         require(d.payload()!=null&&FuturesTransitionReview.digest(d.payload()).equals(d.digest()));
@@ -90,6 +92,6 @@ final class FuturesDecisionReconciliation {
     }
     String finish(){
         require(decisions.isEmpty());
-        return " Decision provenance: "+reviewed+" reconciled, "+unknown+" unknown (legacy or missing evidence).";
+        return " Decision provenance: "+reviewed+" reconciled, "+unknown+" unknown (unmarked pre-upgrade history).";
     }
 }

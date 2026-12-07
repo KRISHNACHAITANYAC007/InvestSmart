@@ -231,7 +231,7 @@ class SecurityIntegrationTests {
         String insert="INSERT INTO paper_futures_positions VALUES(?,?,?,'NSE_FO|12345','LONG',10,5,DATE '2026-12-17',DATE '2026-12-07',DATE '2026-12-07',100,100,0.05,600,600,2,'contract','session','margin',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00','OPEN')";
         try{
             db.update(insert,owned,target.getId(),owned);db.update(insert,unrelated,admin.getId(),unrelated);
-            String closure="INSERT INTO paper_futures_closures VALUES(?,?,DATE '2026-12-07',100,110,100,600,0,0,600,3,'calendar','execution',TIMESTAMP '2026-12-07 05:45:00',TIMESTAMP '2026-12-07 05:46:00',TIMESTAMP '2026-12-07 05:47:00')";
+            String closure="INSERT INTO paper_futures_closures(position_id,user_id,close_date,previous_price,close_price,variation,margin_before,margin_spent,uncovered_loss,margin_released,close_fee,calendar_version,execution_version,executed_at,published_at,applied_at) VALUES(?,?,DATE '2026-12-07',100,110,100,600,0,0,600,3,'calendar','execution',TIMESTAMP '2026-12-07 05:45:00',TIMESTAMP '2026-12-07 05:46:00',TIMESTAMP '2026-12-07 05:47:00')";
             db.update(closure,owned,target.getId());db.update(closure,unrelated,admin.getId());
             String put="INSERT INTO paper_secured_put_openings VALUES(?,?,?,'NSE_FO|12345','NSE_EQ|INE123',10,5,100,DATE '2026-12-17',DATE '2026-12-07',50,2,0.05,600,3,'contract','session','collateral','execution','calendar',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00')";
             db.update(put,owned,target.getId(),owned);db.update(put,unrelated,admin.getId(),unrelated);

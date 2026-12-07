@@ -267,7 +267,14 @@ class FuturesPositionsTests {
         assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
         db.update("UPDATE paper_futures_decisions SET review_version='synthetic-review' WHERE position_id=?",p.id());
         assertEquals(report,futuresReport.read(owner.getEmail(),p.id()));
+        assertEquals(digest,db.queryForObject("SELECT decision_sha256 FROM paper_futures_marks WHERE position_id=?",String.class,p.id()));
+        db.update("UPDATE paper_futures_marks SET decision_sha256=NULL WHERE position_id=?",p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        db.update("UPDATE paper_futures_marks SET decision_sha256=? WHERE position_id=?",digest,p.id());
         db.update("DELETE FROM paper_futures_decisions WHERE position_id=?",p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        // Explicitly model unmarked pre-upgrade history, not an inferred or fabricated review.
+        db.update("UPDATE paper_futures_marks SET decision_sha256=NULL WHERE position_id=?",p.id());
         var unknown=futuresReport.read(owner.getEmail(),p.id());
         assertTrue(unknown.limitation().contains("0 reconciled, 1 unknown"));
         assertEquals(report.postedVariation(),unknown.postedVariation());

@@ -103,9 +103,9 @@ public class FuturesMarking {
         db.update("""
             INSERT INTO paper_futures_marks(position_id,user_id,mark_date,previous_price,mark_price,variation,margin_before,margin_spent,
             uncovered_loss,margin_added,margin_released,margin_after,required_margin,mark_fee,final_settlement,position_status,calendar_version,
-            mark_version,margin_version,published_at,applied_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            mark_version,margin_version,published_at,applied_at,decision_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,id,owner,date,p.lastPrice(),e.price(),result.variation(),p.margin(),spent,uncovered,added,released,remaining,e.requiredMargin(),e.fee(),
-            result.finalSettlement(),status,version,e.markVersion(),e.marginVersion(),Timestamp.from(e.publishedAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)),at);
+            result.finalSettlement(),status,version,e.markVersion(),e.marginVersion(),Timestamp.from(e.publishedAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)),at,FuturesTransitionReview.digest(FuturesTransitionReview.payload(review)));
         FuturesTransitionReview.persist(db,review,checked);
         if(db.update("UPDATE paper_futures_positions SET last_mark_date=?,last_price=?,reserved_margin=?,status=?,updated_at=? WHERE id=? AND user_id=? AND last_mark_date=? AND status=?",
             date,e.price(),remaining,status,at,id,owner,p.last(),p.status())!=1)throw new IllegalStateException("Futures mark claim changed.");

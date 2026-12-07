@@ -42,8 +42,8 @@ jobs:
           trading=src/main/java/com/example/investsmart/trading
           investment=src/main/java/com/example/investsmart/investment
           market=src/main/java/com/example/investsmart/market
-          javac -d "$classes" "$trading"/{PaperBasketPreview,BasketPreviewAdapter,PriceAlertPolicy,PriceAlertTransition,FuturesMarkPolicy,SecuredOptionCoverage}.java "$investment"/{FundPurchasePolicy,ListedInvestmentPreview}.java "$market/EquityDepthPolicy.java" scripts/{CoreOfflineContractChecks,CoreLifecycleChecks,EquityDepthChecks,DerivativeOfflineChecks,InvestmentOfflineChecks}.java
-          for suite in CoreOfflineContractChecks CoreLifecycleChecks EquityDepthChecks DerivativeOfflineChecks InvestmentOfflineChecks; do
+          javac -d "$classes" "$trading"/{PaperBasketPreview,BasketPreviewAdapter,BasketSubmission,PriceAlertPolicy,PriceAlertTransition,FuturesMarkPolicy,SecuredOptionCoverage}.java "$investment"/{FundPurchasePolicy,ListedInvestmentPreview}.java "$market/EquityDepthPolicy.java" scripts/{CoreOfflineContractChecks,CoreLifecycleChecks,EquityDepthChecks,DerivativeOfflineChecks,InvestmentOfflineChecks,BasketSubmissionChecks}.java
+          for suite in CoreOfflineContractChecks CoreLifecycleChecks EquityDepthChecks DerivativeOfflineChecks InvestmentOfflineChecks BasketSubmissionChecks; do
             java -cp "$classes" "$suite"
           done
       - uses: actions/setup-node@v4

@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): exact application candidate 8e6d45b9 passed GitHub Actions run47810688152:822 backend passes/31 opt-in skips,98 frontend passes,193 standalone assertions,lint/build successful. Two new Spring/H2 basket tests passed; internal concrete preview remains default off and no route or money write exists. Reporting guard repair verified; AMO/full-core MySQL, trusted-data and rendered/device acceptance remain open. Next: durable basket reservation/idempotency and price-alert persistence/atomic history. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): basket request identity verified with 16 standalone Java assertions; durable schema, reservations and lifecycle remain next. Previous application candidate 8e6d45b9 passed 822 backend tests (31 opt-in skips), 98 frontend tests, 193 standalone assertions and lint/build; new candidate CI pending. All trusted-data, MySQL, rendered/device and full-core gates remain open.
 
 Updated: 7 December 2026.
 

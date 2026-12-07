@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): exact application candidate 8e6d45b9 passed GitHub Actions run47810688152:822 backend passes/31 opt-in skips,98 frontend passes,193 standalone assertions,lint/build successful. Two new Spring/H2 basket tests passed; internal concrete preview remains default off and no route or money write exists. Reporting guard repair verified; AMO/full-core MySQL, trusted-data and rendered/device acceptance remain open. Next: durable basket reservation/idempotency and price-alert persistence/atomic history. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): basket request identity verified with 16 standalone Java assertions; durable schema, reservations and lifecycle remain next. Previous application candidate 8e6d45b9 passed 822 backend tests (31 opt-in skips), 98 frontend tests, 193 standalone assertions and lint/build; new candidate CI pending. All trusted-data, MySQL, rendered/device and full-core gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -48,7 +48,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Offline bounded CASH equity limit-buy basket definition and supplied-preview aggregation; 22 synthetic checks passed. No runtime or reservation.
 - [x] Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.
 - [x] Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.
-- [ ] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger.
+- [x] Immutable normalized basket request key and versioned ordered economic payload fingerprint; 16 standalone Java assertions passed. No persistent replay yet.
+- [~] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger; parent/leg storage and shared-lock transaction design recorded, implementation pending.
 - [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 

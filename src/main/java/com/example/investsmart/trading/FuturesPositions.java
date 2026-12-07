@@ -53,13 +53,17 @@ public class FuturesPositions {
         var user=(lock?users.findByEmailForUpdate(email):users.findByEmailIgnoreCase(email)).orElseThrow(()->fail(HttpStatus.UNAUTHORIZED,"Authenticated account required."));
         user.requireActive();return user;
     }
+    // The terminal child is authoritative for early closure; the parent preserves the last daily-mark snapshot.
+    private static final String VIEW="SELECT p.*,CASE WHEN c.position_id IS NULL THEN p.status ELSE 'CLOSED' END AS effective_status,"+
+        "CASE WHEN c.position_id IS NULL THEN p.reserved_margin ELSE 0.00 END AS effective_margin FROM paper_futures_positions p "+
+        "LEFT JOIN paper_futures_closures c ON c.position_id=p.id AND c.user_id=p.user_id ";
     private static Position map(java.sql.ResultSet rs,int n)throws java.sql.SQLException{
         return new Position(rs.getString("id"),rs.getLong("user_id"),rs.getString("request_id"),rs.getString("contract_key"),
             FuturesMarkPolicy.Side.valueOf(rs.getString("side_code")),rs.getInt("units"),rs.getDate("expiry_date").toLocalDate(),
-            rs.getDate("last_mark_date").toLocalDate(),rs.getBigDecimal("last_price"),rs.getBigDecimal("reserved_margin"),rs.getString("status"));
+            rs.getDate("last_mark_date").toLocalDate(),rs.getBigDecimal("last_price"),rs.getBigDecimal("effective_margin"),rs.getString("effective_status"));
     }
     private Optional<Position> replay(long uid,Request request){
-        var prior=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND request_id=? FOR UPDATE",FuturesPositions::map,uid,request.requestId());
+        var prior=db.query(VIEW+"WHERE p.user_id=? AND p.request_id=? FOR UPDATE",FuturesPositions::map,uid,request.requestId());
         if(prior.isEmpty())return Optional.empty();
         var p=prior.getFirst();
         if(!p.contractKey().equals(request.contractKey())||p.side()!=request.side()||p.units()!=request.units())
@@ -69,7 +73,7 @@ public class FuturesPositions {
     @Transactional(readOnly=true)
     public Position inspect(String email,String id){
         long uid=owner(email,false).getId();
-        var rows=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND id=?",FuturesPositions::map,uid,id);
+        var rows=db.query(VIEW+"WHERE p.user_id=? AND p.id=?",FuturesPositions::map,uid,id);
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Futures position not found.");
         return rows.getFirst();
     }
@@ -77,7 +81,7 @@ public class FuturesPositions {
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Futures request required.");
         var user=owner(email,true);long uid=user.getId();
         var prior=replay(uid,request);if(prior.isPresent())return prior.get();
-        if(db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=? AND status='MARGIN_DEFICIT'",Integer.class,uid)>0)
+        if(db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions p WHERE p.user_id=? AND p.status='MARGIN_DEFICIT' AND NOT EXISTS (SELECT 1 FROM paper_futures_closures c WHERE c.position_id=p.id AND c.user_id=p.user_id)",Integer.class,uid)>0)
             throw fail(HttpStatus.BAD_REQUEST,"Existing futures margin deficit blocks new futures positions.");
         Instant now=clock.instant();
         var e=source.current(request,now).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed futures evidence unavailable."));

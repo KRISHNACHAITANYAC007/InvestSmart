@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): a77ce0445 fully verified CI47830096297 (874 backend passes/43 skips, actual MySQL12/12 including futures4/4, frontend101/101, standalone/lint/build). Selected futures report candidate awaiting CI; early closure, risk, trusted data, UI and other core products remain open.
+Current checkpoint (7 December 2026): 41ab89e1 fully verified CI47831472442 (875 backend passes/43 skips, isolated MySQL12/12, frontend101/101, standalone/lint/build). Selected futures report passed; durable full-position early closure candidate awaiting exact CI. Remaining risk, guarded lifecycle, authorized data, UI and other core products remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -85,7 +85,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Exact daily mark candidate CI47828543214 verified six futures service and two schema synthetic tests; no actual futures MySQL acceptance yet.
 - [x] Actual isolated futures MySQL schema3/service1 passed CI47830096297; migration/replay, cross-product basket competition, duplicate marks, debt and open/settled restart/restore verified in disposable database.
-- [~] Owned selected futures variation/fee and margin report reconciles durable marks/journal; H2 rejection and actual MySQL restore assertions added, awaiting exact CI. Early close and guarded risk remain open.
+- [x] Owned selected futures variation/fee and margin report reconciliation, H2 corruption/ownership and actual MySQL restore assertions passed CI47831472442.
+- [~] Durable full-position early closure with explicit reviewed execution, terminal child, shared funds, report reconciliation and guarded marks/replay added; synthetic and actual MySQL regression candidate awaits exact CI. Remaining risk/closure coverage and guarded lifecycle stay open.
 
 - [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
 

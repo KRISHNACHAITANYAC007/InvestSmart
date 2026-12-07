@@ -36,6 +36,7 @@ class FuturesServiceMySqlTests {
         volatile boolean unavailable,stale;
         volatile Instant now=NOW;
         volatile FuturesMarking.Evidence mark;
+        volatile FuturesEarlyClosure.Evidence closure;
         Optional<FuturesMarking.Evidence> mark(String key,LocalDate date,Instant now){return Optional.ofNullable(mark);}
         public Optional<FuturesPositions.Evidence> current(FuturesPositions.Request r,Instant now){
             if(unavailable)return Optional.empty();
@@ -47,6 +48,9 @@ class FuturesServiceMySqlTests {
         @Bean BasketOrders competingBasket(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,PaperPolicy policy,Clock clock){
             var source=new BasketServiceMySqlTests.Source();
             return new BasketOrders(users,stocks,db,accounting,settlement,policy,clock,source,source);
+        }
+        @Bean FuturesEarlyClosure futuresClosure(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
+            return new FuturesEarlyClosure(users,db,a,s,c,(id,now)->Optional.ofNullable(source.closure));
         }
         @Bean FuturesPositionReport futuresReport(UserRepository users,JdbcTemplate db){return new FuturesPositionReport(users,db);}
         @Bean Source futuresSource(){return new Source();}
@@ -70,7 +74,7 @@ class FuturesServiceMySqlTests {
     @MockitoBean com.example.investsmart.service.NseMarketSessionService sessions;
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
-    @Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
+    @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
@@ -107,11 +111,17 @@ class FuturesServiceMySqlTests {
     }
     Map<String,Object> snapshot(long uid){
         var rows=new LinkedHashMap<String,Object>();
-        for(String table:List.of("paper_futures_positions","paper_futures_marks","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+        for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
     Stock stock(String symbol,String isin){var s=new Stock();s.setSymbol(symbol);s.setInstrumentKey("NSE_EQ|"+symbol);s.setExchange("NSE");s.setIsin(isin);return stocks.saveAndFlush(s);}
+    void closureEvidence(String version,String id,LocalDate date,String price,String fee,int units){
+        Instant open=date.atTime(9,15).atZone(SettlementCalendar.INDIA).toInstant(),close=date.atTime(15,30).atZone(SettlementCalendar.INDIA).toInstant();
+        Instant execution=open.plusSeconds(7200);source.now=execution.plusSeconds(120);
+        source.closure=new FuturesEarlyClosure.Evidence(id,"NSE_FO|12345","synthetic-contract",FuturesMarkPolicy.Side.SHORT,units,
+            date,money(price),money(fee),version,"synthetic-executed-close",true,open,close,execution,execution.plusSeconds(60));
+    }
     @Test @Timeout(300) void competingCashDuplicateMarksDebtAndOpenSettledRestoration()throws Exception{
         assertEquals(databaseUrl,assertInstanceOf(com.zaxxer.hikari.HikariDataSource.class,pooledSource).getJdbcUrl());
         var competitor=user();initialize(competitor);
@@ -152,5 +162,15 @@ class FuturesServiceMySqlTests {
         markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));cash(uid,"476.00","0.00");assertEquals(finalReport,futuresReport.read(email,id));
         restore(finalDump);source.mark=null;assertEquals(finished,snapshot(uid));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
         assertThrows(ResponseStatusException.class,()->marking.apply(competitor.getId(),id,DATE.plusDays(10)));assertEquals(finished,snapshot(uid));
+        source.now=NOW;source.unavailable=false;var closing=user();initialize(closing);long cid=closing.getId();
+        var cp=positions.open(closing.getEmail(),req("futures-mysql-close01"));
+        closureEvidence(version,cp.id(),DATE,"110.00","3.00",10);
+        var closes=race(()->futuresClosure.close(closing.getEmail(),cp.id()),()->futuresClosure.close(closing.getEmail(),cp.id()));
+        assertEquals(closes.getFirst(),closes.getLast());assertEquals(1,count("paper_futures_closures",cid));cash(cid,"1095.00","0.00");
+        assertEquals("CLOSED",positions.inspect(closing.getEmail(),cp.id()).status());
+        var closedReport=futuresReport.read(closing.getEmail(),cp.id());assertEquals(money("95.00"),closedReport.postedVariationLessFees());
+        byte[] closedDump=backup();var closedRows=snapshot(cid);source.closure=null;
+        restore(closedDump);assertEquals(closedRows,snapshot(cid));assertEquals(closedReport,futuresReport.read(closing.getEmail(),cp.id()));
+        assertEquals(closes.getFirst(),futuresClosure.close(closing.getEmail(),cp.id()));
     }
 }

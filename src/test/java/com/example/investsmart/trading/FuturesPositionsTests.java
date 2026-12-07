@@ -28,6 +28,7 @@ class FuturesPositionsTests {
         volatile boolean unavailable,stale;
         volatile Instant now=NOW;
         volatile FuturesMarking.Evidence mark;
+        volatile FuturesEarlyClosure.Evidence closure;
         Optional<FuturesMarking.Evidence> mark(String key,LocalDate date,Instant now){return Optional.ofNullable(mark);}
         public Optional<FuturesPositions.Evidence> current(FuturesPositions.Request r,Instant now){
             if(unavailable)return Optional.empty();
@@ -36,6 +37,9 @@ class FuturesPositionsTests {
         }
     }
     @TestConfiguration static class Config{
+        @Bean FuturesEarlyClosure futuresClosure(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
+            return new FuturesEarlyClosure(users,db,a,s,c,(id,now)->Optional.ofNullable(source.closure));
+        }
         @Bean FuturesPositionReport futuresReport(UserRepository users,JdbcTemplate db){return new FuturesPositionReport(users,db);}
         @Bean Source futuresSource(){return new Source();}
         @Bean @Primary Clock futuresClock(Source s){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(s.now,zone);}public Instant instant(){return s.now;}};}
@@ -47,13 +51,13 @@ class FuturesPositionsTests {
         }
     }
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
-    @Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;
+    @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;
     User owner,other;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
-    @BeforeEach void setup(){source.unavailable=false;source.stale=false;source.now=NOW;source.mark=null;owner=user();other=user();initialize(owner);}
+    @BeforeEach void setup(){source.unavailable=false;source.stale=false;source.now=NOW;source.mark=null;source.closure=null;owner=user();other=user();initialize(owner);}
     @AfterEach void cleanup(){for(var u:List.of(owner,other)){db.update("DELETE FROM paper_futures_marks WHERE user_id=?",u.getId());db.update("DELETE FROM paper_futures_positions WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}}
     FuturesPositions.Request req(String id,int units){return new FuturesPositions.Request(id,"NSE_FO|12345",FuturesMarkPolicy.Side.LONG,units);}
     int count(long uid){return db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,uid);}
@@ -147,6 +151,41 @@ class FuturesPositionsTests {
         assertEquals(report,futuresReport.read(owner.getEmail(),p.id()));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:FUTURES:"+p.id()+":"+DATE+":GAIN");
         assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+    }
+    void closureEvidence(String version,String id,LocalDate date,String price,String fee,int units){
+        Instant open=date.atTime(9,15).atZone(SettlementCalendar.INDIA).toInstant(),close=date.atTime(15,30).atZone(SettlementCalendar.INDIA).toInstant();
+        Instant execution=open.plusSeconds(7200);source.now=execution.plusSeconds(120);
+        source.closure=new FuturesEarlyClosure.Evidence(id,"NSE_FO|12345","synthetic-contract",FuturesMarkPolicy.Side.SHORT,units,
+            date,money(price),money(fee),version,"synthetic-executed-close",true,open,close,execution,execution.plusSeconds(60));
+    }
+    @Test void earlyClosureRequiresReviewedFullExecutionAndCannotMarkAgain(){
+        String version=reviewed();var request=req("futures-close-0001",10);var p=positions.open(owner.getEmail(),request);
+        assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id()));
+        closureEvidence(version,p.id(),DATE,"110.00","3.00",5);
+        assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id()));
+        closureEvidence(version,p.id(),DATE.plusDays(2),"110.00","3.00",10);
+        assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id()));
+        closureEvidence(version,p.id(),DATE,"110.00","3.00",10);
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->futuresClosure.close(other.getEmail(),p.id())).getStatusCode().value());
+        var closed=futuresClosure.close(owner.getEmail(),p.id());assertEquals(money("100.00"),closed.variation());assertEquals(money("600.00"),closed.releasedMargin());
+        source.closure=null;assertEquals(closed,futuresClosure.close(owner.getEmail(),p.id()));
+        assertEquals("CLOSED",positions.inspect(owner.getEmail(),p.id()).status());assertEquals(money("0.00"),positions.open(owner.getEmail(),request).reservedMargin());
+        assertEquals(money("1095.00"),settlement.summary(owner.getId()).settled());assertEquals(money("0.00"),settlement.summary(owner.getId()).reserved());
+        var report=futuresReport.read(owner.getEmail(),p.id());assertEquals("CLOSED",report.status());assertEquals(money("95.00"),report.postedVariationLessFees());assertNotNull(report.closure());
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE position_id=?",Integer.class,p.id()));
+    }
+    @Test void earlyClosureAfterDeficitRetainsExistingMarksAndReleasesOnlyRemainingMargin(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-close-0002",10));
+        markEvidence(version,DATE,"40.00","600.00","0.00",false);var mark=marking.apply(owner.getId(),p.id(),DATE);
+        assertEquals("MARGIN_DEFICIT",mark.status());assertEquals(money("398.00"),mark.marginAfter());
+        closureEvidence(version,p.id(),DATE.plusDays(2),"30.00","2.00",10);
+        var closed=futuresClosure.close(owner.getEmail(),p.id());assertEquals(money("-100.00"),closed.variation());assertEquals(money("298.00"),closed.releasedMargin());
+        assertEquals(money("296.00"),settlement.summary(owner.getId()).settled());
+        assertEquals(money("-704.00"),futuresReport.read(owner.getEmail(),p.id()).postedVariationLessFees());
+        source.mark=null;assertEquals(mark,marking.apply(owner.getId(),p.id(),DATE));
+        assertEquals("CLOSED",positions.inspect(owner.getEmail(),p.id()).status());
     }
     @Test void insertFailureRollsBackMarginAndFee(){
         db.execute("ALTER TABLE paper_futures_positions ADD CONSTRAINT synthetic_futures_failure CHECK(units<>10)");

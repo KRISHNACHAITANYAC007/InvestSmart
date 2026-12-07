@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="V3_FUTURES_MYSQL",matches="true")
 @ResourceLock("investsmart-journal-synthetic-lifecycle")
 class FuturesSchemaMySqlTests {
-    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql"};
+    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql"};
     @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
     @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
     void apply(DataSource source)throws Exception{
@@ -31,6 +31,9 @@ class FuturesSchemaMySqlTests {
     }
     void mark(JdbcTemplate db,String id,long owner){
         db.update("INSERT INTO paper_futures_marks VALUES(?,?,'2026-12-07',100,110,100,600,0,0,0,0,600,600,0,FALSE,'OPEN','calendar','mark','margin','2026-12-07 10:01:00.123456','2026-12-07 10:02:00.123456')",id,owner);
+    }
+    void close(JdbcTemplate db,String id,long owner){
+        db.update("INSERT INTO paper_futures_closures VALUES(?,?,'2026-12-07',100,110,100,600,0,0,600,3,'calendar','execution','2026-12-07 05:45:00.123456','2026-12-07 05:46:00.123456','2026-12-07 05:47:00.123456')",id,owner);
     }
     String columns(JdbcTemplate db,String table,String index){
         return String.join(",",db.queryForList("SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=? ORDER BY SEQ_IN_INDEX",String.class,table,index));
@@ -45,6 +48,9 @@ class FuturesSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_positions SET status='SETTLED' WHERE id='a'"));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_marks SET margin_after=601 WHERE position_id='a'"));
         assertThrows(DataAccessException.class,()->db.update("DELETE FROM paper_futures_positions WHERE id='a'"));
+        assertThrows(DataAccessException.class,()->close(db,"b",1));close(db,"b",2);
+        assertThrows(DataAccessException.class,()->close(db,"b",2));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_futures_closures SET margin_released=601 WHERE position_id='b'"));
         assertEquals("user_id,opened_at,id",columns(db,"paper_futures_positions","ix_futures_owner"));
         assertEquals("status,last_mark_date,id",columns(db,"paper_futures_positions","ix_futures_due"));
         assertEquals("user_id,mark_date,position_id",columns(db,"paper_futures_marks","ix_futures_mark_owner"));
@@ -54,11 +60,13 @@ class FuturesSchemaMySqlTests {
         var source=SettlementJournalMySqlTests.readySource();
         try(var f=new JournalReportFixture(source,true)){
             ReportingIndexTestSupport.seed(f);var legacy=ReportingIndexTestSupport.rows(f.db);var reports=ReportingIndexTestSupport.reports(f);
-            assertEquals(0,f.db.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('paper_futures_positions','paper_futures_marks')",Integer.class));
+            assertEquals(0,f.db.queryForObject("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('paper_futures_positions','paper_futures_marks','paper_futures_closures')",Integer.class));
             apply(source);verify(f.db);
             var positions=f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id");
             var marks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date");
+            var closures=f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id");
             apply(source);assertEquals(positions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));assertEquals(marks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date"));
+            assertEquals(closures,f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id"));
             assertEquals(legacy,ReportingIndexTestSupport.rows(f.db));assertEquals(reports,ReportingIndexTestSupport.reports(f));
             for(String file:FILES){
                 var sql=Files.readString(Path.of("src/main/resources/db/migrations",file)).replace("\r\n","\n");

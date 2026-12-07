@@ -21,7 +21,8 @@ public class FuturesPositionReport {
     public FuturesPositionReport(UserRepository users,JdbcTemplate db){this.users=users;this.db=db;}
     public record Mark(LocalDate date,BigDecimal price,BigDecimal variation,BigDecimal fee,BigDecimal marginSpent,
             BigDecimal uncoveredLoss,BigDecimal marginAdded,BigDecimal marginReleased,BigDecimal marginAfter,String status){}
-    public record Report(String positionId,String status,BigDecimal openingFee,List<Mark> marks,BigDecimal postedVariation,
+    public record Closure(LocalDate date,BigDecimal price,BigDecimal variation,BigDecimal fee,BigDecimal marginSpent,BigDecimal uncoveredLoss,BigDecimal marginReleased){}
+    public record Report(String positionId,String status,BigDecimal openingFee,List<Mark> marks,Closure closure,BigDecimal postedVariation,
             BigDecimal recordedFees,BigDecimal postedVariationLessFees,BigDecimal reservedMargin,
             boolean completeFinancialHistory,String limitation){
         public Report{marks=List.copyOf(marks);}
@@ -31,6 +32,8 @@ public class FuturesPositionReport {
     private record StoredMark(LocalDate date,BigDecimal previous,BigDecimal price,BigDecimal variation,BigDecimal before,
             BigDecimal spent,BigDecimal uncovered,BigDecimal added,BigDecimal released,BigDecimal after,BigDecimal required,
             BigDecimal fee,boolean finalSettlement,String status){}
+    private record StoredClosure(LocalDate date,BigDecimal previous,BigDecimal price,BigDecimal variation,BigDecimal before,
+            BigDecimal spent,BigDecimal uncovered,BigDecimal released,BigDecimal fee){}
     private record Event(String action,BigDecimal amount,String kind,String reference){}
     private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Futures position unavailable.");}
     private static ResponseStatusException inconsistent(){return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Selected futures evidence unavailable or inconsistent.");}
@@ -64,12 +67,12 @@ public class FuturesPositionReport {
             SELECT event_key,action,amount,reference_kind,reference_id FROM settlement_journal
             WHERE user_id=? AND ((reference_kind=? AND reference_id=?) OR
                 (reference_kind='PAYMENT' AND reference_id=?) OR event_key LIKE ? OR event_key LIKE ? OR event_key LIKE ?)
-            LIMIT 6004
+            LIMIT 6010
             """,row->{
                 String key=row.getString("event_key");require(events.put(key,new Event(row.getString("action"),amount(row,"amount"),
                     row.getString("reference_kind"),row.getString("reference_id")))==null);
             },uid,kind,id,open,"CHARGE:"+prefix+"%","CREDIT:"+prefix+"%","RESERVE:"+prefix+"%");
-        require(events.size()<=6003);
+        require(events.size()<=6009);
         event(events,"RESERVE:"+kind+":"+id,"RESERVE",p.initialMargin(),kind,id);
         event(events,"RESERVE:PAYMENT:"+open,"RESERVE",p.openingFee(),"PAYMENT",open);
         event(events,"SPEND:PAYMENT:"+open+":FULL","SPEND",p.openingFee(),"PAYMENT",open);
@@ -97,10 +100,30 @@ public class FuturesPositionReport {
             variation=variation.add(change);fees=fees.add(m.fee());price=m.price();margin=m.after();last=m.date();status=m.status();first=false;
             result.add(new Mark(last,price,change,m.fee(),m.spent(),m.uncovered(),m.added(),m.released(),margin,status));
         }
-        require(events.isEmpty()&&last.equals(p.last())&&eq(price,p.price())&&eq(margin,p.margin())&&status.equals(p.status()));
+        require(last.equals(p.last())&&eq(price,p.price())&&eq(margin,p.margin())&&status.equals(p.status()));
+        var closures=db.query("SELECT * FROM paper_futures_closures WHERE user_id=? AND position_id=?",(row,n)->new StoredClosure(
+            date(row,"close_date"),amount(row,"previous_price"),amount(row,"close_price"),amount(row,"variation"),amount(row,"margin_before"),
+            amount(row,"margin_spent"),amount(row,"uncovered_loss"),amount(row,"margin_released"),amount(row,"close_fee")),uid,id);
+        require(closures.size()<=1);Closure closure=null;
+        if(!closures.isEmpty()){
+            var c=closures.getFirst();require(!"SETTLED".equals(status)&&(first?last.equals(c.date()):c.date().isAfter(last))&&c.date().isBefore(p.expiry()));
+            require(eq(price,c.previous())&&eq(margin,c.before()));
+            BigDecimal change=c.price().subtract(price).multiply(BigDecimal.valueOf(p.units()));
+            if("SHORT".equals(p.side()))change=change.negate();
+            require(eq(change,c.variation())&&eq(c.spent(),margin.min(change.negate().max(ZERO)))&&eq(c.spent().add(c.uncovered()),change.negate().max(ZERO))&&eq(margin,c.spent().add(c.released())));
+            String key=prefix+"CLOSE";
+            event(events,"SPEND:"+kind+":"+id+":CLOSE:LOSS","SPEND",c.spent(),kind,id);
+            event(events,"CHARGE:"+key+":UNCOVERED","REALIZED_CHARGE",c.uncovered(),null,null);
+            event(events,"CREDIT:"+key+":GAIN","SETTLED_CREDIT",change.max(ZERO),null,null);
+            event(events,"CHARGE:"+key+":FEE","REALIZED_CHARGE",c.fee(),null,null);
+            event(events,"RELEASE:"+kind+":"+id+":CLOSE:FINAL","RELEASE",c.released(),kind,id);
+            closure=new Closure(c.date(),c.price(),change,c.fee(),c.spent(),c.uncovered(),c.released());
+            variation=variation.add(change);fees=fees.add(c.fee());margin=ZERO;status="CLOSED";
+        }
+        require(events.isEmpty());
         BigDecimal allocation=db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",BigDecimal.class,uid,kind,id);
         require(eq(allocation,margin));
-        return new Report(id,status,p.openingFee(),result,variation,fees,variation.subtract(fees),margin,false,
+        return new Report(id,status,p.openingFee(),result,closure,variation,fees,variation.subtract(fees),margin,false,
             "Selected posted futures variation and recorded fee magnitudes only. Not complete account history, cash movement totals, unrealized P&L, tax, or attribution of composite-charge cash versus debt.");
     }
 }

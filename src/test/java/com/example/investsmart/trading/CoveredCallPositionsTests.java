@@ -58,7 +58,22 @@ class CoveredCallPositionsTests {
                 EXPIRY_NOW.minusSeconds(600),EXPIRY_NOW.minusSeconds(300),future?EXPIRY_NOW.plusSeconds(1):EXPIRY_NOW));
         }
     }
+    static class AssignmentSource implements SecuredOptionAssignment.Source{
+        volatile boolean missing,partial,unposted,wrongOwner;
+        volatile String calendar,execution="assignment-execution",transfer="assignment-transfer";
+        public Optional<SecuredOptionAssignment.Evidence> current(long owner,SecuredOptionEarlyClosure.Kind kind,String id,Instant now){
+            if(missing)return Optional.empty();
+            boolean call=kind==SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+            return Optional.of(new SecuredOptionAssignment.Evidence(wrongOwner?owner+1:owner,kind,id,"NSE_FO|12345","contract","NSE_EQ|INE123456789",10,DAY.plusDays(10),DAY.plusDays(10),
+                money("50.00"),money(call?"0.00":"500.00"),money(call?"500.00":"0.00"),call?(partial?5:10):0,call?0:(partial?5:10),
+                true,!unposted,money("2.00"),"fee",calendar,execution,transfer,EXPIRY_NOW.minusSeconds(900),EXPIRY_NOW.minusSeconds(600),EXPIRY_NOW.minusSeconds(300),EXPIRY_NOW));
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean AssignmentSource assignmentSource(){return new AssignmentSource();}
+        @Bean SecuredOptionAssignment assignments(UserRepository u,StockRepository stocks,HoldingRepository h,OrderRepository o,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementLots lots,AssignmentSource source){
+            return new SecuredOptionAssignment(u,stocks,h,o,d,a,s,lots,Clock.fixed(EXPIRY_NOW,ZoneOffset.UTC),source);
+        }
         @Bean ExpirySource expirySource(){return new ExpirySource();}
         @Bean SecuredOptionExpiry expiries(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementLots lots,ExpirySource source){
             return new SecuredOptionExpiry(u,d,a,s,lots,Clock.fixed(EXPIRY_NOW,ZoneOffset.UTC),source);
@@ -83,6 +98,7 @@ class CoveredCallPositionsTests {
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;@Autowired Source source;
     @Autowired CloseSource closeSource;@Autowired SecuredOptionEarlyClosure closures;
     @Autowired ExpirySource expirySource;@Autowired SecuredOptionExpiry expiries;
+    @Autowired AssignmentSource assignmentSource;@Autowired SecuredOptionAssignment assignments;
     User owner,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     @BeforeEach void setup(){
@@ -101,7 +117,7 @@ class CoveredCallPositionsTests {
     }
     @AfterEach void cleanup(){for(var u:List.of(owner,other)){
         db.update("DELETE FROM paper_covered_call_openings WHERE user_id=?",u.getId());db.update("DELETE FROM paper_secured_put_openings WHERE user_id=?",u.getId());
-        SettlementTestCleanup.account(db,u.getId());db.update("DELETE FROM holdings WHERE user_id=?",u.getId());users.deleteById(u.getId());
+        SettlementTestCleanup.account(db,u.getId());db.update("DELETE FROM orders WHERE user_id=?",u.getId());db.update("DELETE FROM holdings WHERE user_id=?",u.getId());users.deleteById(u.getId());
     }stocks.deleteById(stock.getId());}
     CoveredCallPositions.Request req(String id,int units){return new CoveredCallPositions.Request(id,"NSE_FO|12345",units);}
     int count(){return db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE user_id=?",Integer.class,owner.getId());}
@@ -243,5 +259,60 @@ class CoveredCallPositionsTests {
         assertEquals(before,settlement.summary(owner.getId()));assertEquals(10L,pledged());
         closeSource.calendar=expirySource.calendar;closures.close(owner.getEmail(),k,p.id());
         assertEquals(409,assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id())).getStatusCode().value());
+    }
+
+    private void assignmentCalendar(){
+        expiryCalendar();assignmentSource.calendar=expirySource.calendar;
+        assignmentSource.missing=false;assignmentSource.partial=false;assignmentSource.unposted=false;assignmentSource.wrongOwner=false;
+        assignmentSource.execution="assignment-execution";assignmentSource.transfer="assignment-transfer";
+    }
+    @Test void assignedCoveredCallConsumesOnlyItsDeliveredSharesAndPostsExactReceipt(){
+        var p=calls.open(owner.getEmail(),req("covered-assignment-01",10));assignmentCalendar();
+        new TransactionTemplate(transactions).executeWithoutResult(t->lots.reserveDeliveredCollateral(owner.getId(),stock.getId(),"independent-share-reservation",5));
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        var before=db.queryForMap("SELECT * FROM paper_covered_call_openings WHERE id=?",p.id());
+        var a=assignments.assign(owner.getEmail(),k,p.id());
+        assertEquals(money("500.00"),a.notional());assertEquals(money("500.00"),a.received());assertEquals(money("2.00"),a.spent());assertEquals(money("23.00"),a.released());
+        assertEquals(money("15.00"),a.netPremium());assertEquals(5L,pledged());assertEquals(5,holdings.findByUserIdAndStockId(owner.getId(),stock.getId()).orElseThrow().getQuantity());
+        var bal=settlement.summary(owner.getId());assertEquals(money("1495.00"),bal.settled());assertEquals(money("0.00"),bal.reserved());assertEquals(money("20.00"),bal.restricted());
+        assertEquals("SELL",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,a.equityOrderId()));
+        assertEquals("OPTION_ASSIGNMENT",db.queryForObject("SELECT source FROM orders WHERE id=?",String.class,a.equityOrderId()));
+        assertEquals(before,db.queryForMap("SELECT * FROM paper_covered_call_openings WHERE id=?",p.id()));
+        assignmentSource.missing=true;assertEquals(a,assignments.assign(owner.getEmail(),k,p.id()));assertEquals(a,assignments.inspect(owner.getEmail(),k,p.id()));
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id())).getStatusCode().value());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id())).getStatusCode().value());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->assignments.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
+        assertEquals(bal,settlement.summary(owner.getId()));
+    }
+    @Test void assignedPutDebitsStrikeAndAddsDeliveredSharesExactlyOnce()throws Exception{
+        var p=puts.open(owner.getEmail(),new SecuredPutPositions.Request("secured-put-assignment","NSE_FO|12345",10));assignmentCalendar();
+        var k=SecuredOptionEarlyClosure.Kind.SECURED_PUT;var pool=Executors.newFixedThreadPool(2);
+        try{
+            var latch=new CountDownLatch(1);
+            Callable<SecuredOptionAssignment.Assigned> task=()->{latch.await();return assignments.assign(owner.getEmail(),k,p.id());};
+            var first=pool.submit(task);var second=pool.submit(task);latch.countDown();
+            var a=first.get(30,TimeUnit.SECONDS);assertEquals(a,second.get(30,TimeUnit.SECONDS));
+            assertEquals(money("500.00"),a.spent());assertEquals(money("2.00"),a.additionalPaid());assertEquals(money("0.00"),a.released());
+            assertEquals(25,holdings.findByUserIdAndStockId(owner.getId(),stock.getId()).orElseThrow().getQuantity());
+            var balance=settlement.summary(owner.getId());assertEquals(money("495.00"),balance.settled());assertEquals(money("0.00"),balance.reserved());assertEquals(money("20.00"),balance.restricted());
+            assertEquals("BUY",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,a.equityOrderId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_assignments WHERE user_id=?",Integer.class,owner.getId()));
+        }finally{pool.shutdownNow();}
+    }
+    @Test void missingPartialAndUnpostedAssignmentAndFailedInsertPreserveOpenPosition(){
+        var p=calls.open(owner.getEmail(),req("covered-assignment-fail",10));assignmentCalendar();var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        var before=settlement.summary(owner.getId());
+        assignmentSource.missing=true;assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id()));assignmentSource.missing=false;
+        assignmentSource.partial=true;assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id()));assignmentSource.partial=false;
+        assignmentSource.unposted=true;assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id()));assignmentSource.unposted=false;
+        assignmentSource.wrongOwner=true;assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id()));assignmentSource.wrongOwner=false;
+        assignmentSource.execution=source.execution;assertEquals(409,assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id())).getStatusCode().value());assignmentSource.execution="assignment-execution";
+        db.execute("ALTER TABLE paper_secured_option_assignments ADD CONSTRAINT synthetic_assignment_failure CHECK(assignment_fee<>2)");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->assignments.assign(owner.getEmail(),k,p.id()));}
+        finally{db.execute("ALTER TABLE paper_secured_option_assignments DROP CONSTRAINT synthetic_assignment_failure");}
+        assertEquals(before,settlement.summary(owner.getId()));assertEquals(10L,pledged());assertEquals(15,holdings.findByUserIdAndStockId(owner.getId(),stock.getId()).orElseThrow().getQuantity());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id=?",Integer.class,owner.getId()));
+        var expired=expiries.expire(owner.getEmail(),k,p.id());assertEquals(10,expired.sharesReleased());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id())).getStatusCode().value());
     }
 }

@@ -57,11 +57,12 @@ public class SecuredOptionExpiry {
             kind==Kind.COVERED_CALL?rs.getLong("stock_id"):null,kind==Kind.COVERED_CALL?rs.getString("share_collateral_id"):null,rs.getTimestamp("opened_at").toInstant()),owner,id);
         if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Position unavailable.");var p=rows.getFirst();
         var prior=history(owner,kind,id);if(prior.isPresent())return prior.get();
+        if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_assignments WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)throw fail(HttpStatus.CONFLICT,"Position already assigned.");
         if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_closures WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)
             throw fail(HttpStatus.CONFLICT,"Position already closed.");
         Instant now=clock.instant();var e=source.current(owner,kind,id,now).orElseThrow(SecuredOptionExpiry::unavailable);
         validate(owner,kind,id,p,e,now);
-        for(String t:List.of("paper_covered_call_openings","paper_secured_put_openings","paper_secured_option_closures","paper_secured_option_expiries"))
+        for(String t:List.of("paper_covered_call_openings","paper_secured_put_openings","paper_secured_option_closures","paper_secured_option_expiries","paper_secured_option_assignments"))
             if(db.queryForObject("SELECT COUNT(*) FROM "+t+" WHERE user_id=? AND execution_version=?",Integer.class,owner,e.executionVersion())>0)
                 throw fail(HttpStatus.CONFLICT,"Reviewed terminal identity already used.");
         var active=db.queryForList("SELECT version_id FROM settlement_calendar_active WHERE exchange_code=? AND segment_code='FNO' FOR UPDATE",String.class,p.key().substring(0,3));

@@ -1,6 +1,8 @@
 # InvestSmart — simple project overview
 
-**Current checkpoint (7 December):** early closure actual MySQL and synthetic unassigned expiry passed exact CI47846493170 (908 backend passes/59 skips, actual MySQL28/28, frontend101/101). Added actual expiry MySQL and deletion acceptance; exact new CI pending.
+**Current checkpoint (7 December):** expiry-specific MySQL candidate CI47857349036 synthetic stage passed; actual MySQL32 pending. Full posted physical assignment for both secured-option types implemented with exact equity order/lot/holding/cash reconciliation and mutually exclusive terminal outcomes; new CI pending. Last fully verified 037842ed.
+
+**Earlier checkpoint (7 December):** early closure actual MySQL and synthetic unassigned expiry passed exact CI47846493170 (908 backend passes/59 skips, actual MySQL28/28, frontend101/101). Added actual expiry MySQL and deletion acceptance; exact new CI pending.
 
 **Earlier checkpoint (7 December):** early closure implementation passed exact CI47844168764 (903 backend passes/55 skips, actual MySQL24/24, frontend101/101). Closure-specific MySQL candidate failed missing fixture; corrected and added reviewed unassigned expiry; new CI pending.
 

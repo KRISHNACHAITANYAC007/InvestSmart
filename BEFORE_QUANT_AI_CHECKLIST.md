@@ -1,12 +1,14 @@
 # Before Quant and AI - active work
 
+- [~] Full posted physical assignment of secured puts and covered calls implemented with reviewed final transfer evidence, exact shared ledger/holding/order reconciliation and mutually exclusive terminal outcomes; synthetic CI and actual MySQL/deletion/status/report acceptance remain open.
+
 - [~] Reviewed final unassigned expiry, exact fee/collateral release and immutable mutually exclusive terminal evidence verified synthetic CI47846493170. Actual MySQL/deletion tests added; candidate pending, assignment remains open.
 
 - [x] Early buyback and linked cash/share release, actual MySQL migration/concurrency/rollback/recovery and owner deletion verified CI47846493170.
 
 - [x] Internal covered-call opening, reviewed contract/execution/listing, shared share/cash collateral, restricted premium, fees, owner replay, cross-option execution checks and deletion verified in CI47842909003 including actual MySQL4/4.
 
-Current checkpoint (7 December 2026): 037842ed fully verified CI47846493170 (908 backend passes/59 skips, actual MySQL28/28, frontend101/101). Actual expiry acceptance candidate pending.
+Current checkpoint (7 December 2026): 037842ed fully verified CI47846493170 (908 backend passes/59 skips, actual MySQL28/28, frontend101/101). Actual expiry candidate synthetic stage passed, MySQL32 pending; assignment candidate pending.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 

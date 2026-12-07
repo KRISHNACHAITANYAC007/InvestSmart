@@ -51,7 +51,7 @@ public class SettlementLots {
     public record Collateral(String id,long ownerId,long stockId,String referenceId,int units){}
     public long protectedUnits(long owner,long stock){
         funds.lock(owner);
-        return db.queryForObject("SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=? AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL') AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL')",Long.class,owner,stock);
+        return db.queryForObject("SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=? AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL') AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL') AND NOT EXISTS(SELECT 1 FROM paper_secured_option_assignments a WHERE a.user_id=s.user_id AND a.position_id=s.reference_id AND a.share_collateral_id=s.id AND a.stock_id=s.stock_id AND a.kind='COVERED_CALL' AND a.shares_delivered=s.units)",Long.class,owner,stock);
     }
     public Collateral reserveDeliveredCollateral(long owner,long stock,String reference,int quantity){
         validUnits(stock,quantity);
@@ -118,6 +118,39 @@ public class SettlementLots {
         }
         if(left!=0)throw new IllegalStateException("Share collateral disposal did not reconcile.");
         return new Disposal(settled, unsettled);
+    }
+
+    /** Consume only known-cost delivered lots under the exact terminal assignment and shared user lock.
+     * The caller inserts the reviewed terminal row in this same transaction before disposing the shares.
+     * The row and all accounting/holding/order changes roll back together on any failure.
+     */
+    public void disposeAssignedCollateral(long owner,String position,String share,long stock,int quantity){
+        validUnits(stock,quantity);funds.lock(owner);
+        if(db.queryForObject("""
+            SELECT COUNT(*) FROM paper_secured_option_assignments a
+            JOIN paper_share_collateral s ON s.id=a.share_collateral_id AND s.user_id=a.user_id AND s.reference_id=a.position_id AND s.stock_id=a.stock_id AND s.units=a.shares_delivered
+            WHERE a.user_id=? AND a.position_id=? AND a.share_collateral_id=? AND a.stock_id=? AND a.kind='COVERED_CALL' AND a.shares_delivered=?
+            """,Integer.class,owner,position,share,stock,quantity)!=1)
+            throw new IllegalArgumentException("Exact reviewed terminal share transfer is required.");
+        String event="ASSIGNED_LOTS:"+position;
+        if(!funds.journal(owner,event,"DISPOSE",BigDecimal.valueOf(quantity).setScale(2),"STOCK",Long.toString(stock),share)){
+            long done=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM settlement_lot_events WHERE user_id=? AND event_key=? AND action='DISPOSE' AND settled_at_event=TRUE",Long.class,owner,event);
+            if(done!=quantity)throw new IllegalStateException("Assignment lot journal does not reconcile.");
+            return;
+        }
+        var rows=db.queryForList("SELECT id,remaining_units FROM settlement_lots WHERE user_id=? AND stock_id=? AND settled=TRUE AND cost_amount IS NOT NULL AND remaining_units>0 ORDER BY created_at,id",owner,stock);
+        long eligible=rows.stream().mapToLong(row->((Number)row.get("remaining_units")).longValue()).sum();
+        long protectedRemaining=protectedUnits(owner,stock);
+        if(eligible-protectedRemaining<quantity)throw new IllegalStateException("Insufficient reviewed delivered lots for assigned transfer.");
+        int left=quantity;
+        for(var row:rows){
+            int take=Math.min(left,((Number)row.get("remaining_units")).intValue());
+            if(db.update("UPDATE settlement_lots SET remaining_units=remaining_units-? WHERE id=? AND user_id=? AND remaining_units>=?",take,row.get("id"),owner,take)!=1)
+                throw new IllegalStateException("Assigned lot changed.");
+            db.update("INSERT INTO settlement_lot_events(user_id,event_key,lot_id,action,units,settled_at_event) VALUES(?,?,?,?,?,TRUE)",owner,event,row.get("id"),"DISPOSE",take);
+            left-=take;if(left==0)break;
+        }
+        if(left!=0)throw new IllegalStateException("Assignment lot transfer did not reconcile.");
     }
 
     private String acquire(long userId, String event, String source, long stockId, int units, BigDecimal cost,

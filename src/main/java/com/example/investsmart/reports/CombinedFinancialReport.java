@@ -1,0 +1,15 @@
+package com.example.investsmart.reports;
+
+import java.util.List;
+
+/** Explicit external field allowlist; no internal record identifiers or additive account total. */
+public record CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
+        JournalPeriodReport journal,Assignment assignment,Futures futures,List<String> limitations){
+    public CombinedFinancialReport{limitations=List.copyOf(limitations);}
+    public record Assignment(String scope,String status,AssignmentAmounts amounts){}
+    public record AssignmentAmounts(int assignmentCount,String grossPremium,String openingFees,String assignmentFees,String netPremium,
+            String equityPurchaseNotional,String equitySaleNotional,String originalCashCollateral,String collateralSpent,
+            String collateralReleased,String additionalCashPaid,String assignmentCashReceived){}
+    public record Futures(String scope,String status,FuturesAmounts amounts){}
+    public record FuturesAmounts(int positionCount,int markCount,String postedVariation,String recordedFees,String postedVariationLessFees,String reservedMargin){}
+}

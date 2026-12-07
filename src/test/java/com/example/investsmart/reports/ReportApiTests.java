@@ -29,9 +29,10 @@ class ReportApiTests {
     @Autowired MockMvc mvc;@Autowired UserRepository users;@Autowired SecurityAccounts security;@Autowired JdbcTemplate db;
     @Autowired com.example.investsmart.security.SecurityEvents events;
     @MockitoSpyBean JournalPeriodService reports;
+    @MockitoSpyBean com.example.investsmart.settlement.CombinedFinancialService combinedReports;
     User owner,other;Cookie session;Long stockId;
     User user(){var user=new User();user.setEmail(UUID.randomUUID()+"@example.invalid");user.setRole("USER");user.setEmailVerified(true);user.setVirtualBalance(new BigDecimal("123.45"));return users.saveAndFlush(user);}
-    @BeforeEach void setup(){owner=user();other=user();session=new Cookie(SecurityAccounts.COOKIE,security.issue(owner,new MockHttpServletRequest(),new MockHttpServletResponse()));clearInvocations(reports);}
+    @BeforeEach void setup(){owner=user();other=user();session=new Cookie(SecurityAccounts.COOKIE,security.issue(owner,new MockHttpServletRequest(),new MockHttpServletResponse()));clearInvocations(reports,combinedReports);}
     @AfterEach void cleanup(){for(var user:new User[]{owner,other}){for(String table:new String[]{"paper_fills","paper_tickets","holdings","orders","settlement_allocations","settlement_journal","settlement_accounts"})db.update("DELETE FROM "+table+" WHERE user_id=?",user.getId());db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",user.getId());db.update("DELETE FROM auth_sessions WHERE user_id=?",user.getId());db.update("DELETE FROM security_events WHERE user_id=?",user.getId());users.deleteById(user.getId());}if(stockId!=null)db.update("DELETE FROM stocks WHERE id=?",stockId);}
     org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request(){return get(ROUTE).cookie(session).param("from",FROM).param("to",TO);}
     void row(User user,String key,String amount){db.update("INSERT INTO settlement_journal VALUES(?,?,'SETTLED_CREDIT',?,?,NULL,NULL,?)",user.getId(),key,"a".repeat(64),new BigDecimal(amount),Timestamp.from(Instant.parse(FROM)));}
@@ -89,5 +90,47 @@ class ReportApiTests {
         doThrow(new IllegalStateException("private-source-error")).when(reports).read(anyString(),any(),any());try{
             var body=mvc.perform(request()).andExpect(status().isInternalServerError()).andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString();assertFalse(body.contains("private-source-error"));
         }finally{doCallRealMethod().when(reports).read(anyString(),any(),any());}
+    }
+    static final String COMBINED="/reports/combined-financial",EXPORT=COMBINED+"/export";
+    org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder combinedRequest(String route){return get(route).cookie(session).param("from",FROM).param("to",TO);}
+    @Test void combinedAndExportHideIdentitiesPreserveScopesAndNeverMutateFinancialRows()throws Exception{
+        row(owner,"private-combined-key","10.25");row(other,"foreign-combined-key","99.00");
+        db.update("INSERT INTO settlement_accounts VALUES(?,?,?,?)",owner.getId(),new BigDecimal("123.45"),new BigDecimal("123.45"),Timestamp.from(Instant.parse(FROM)));
+        var before=financialRows();
+        var json=mvc.perform(combinedRequest(COMBINED)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.format").value("investsmart-combined-financial-v1"))
+            .andExpect(jsonPath("$.completeAccountFinancialHistory").value(false))
+            .andExpect(jsonPath("$.journal.rows.length()").value(1)).andExpect(jsonPath("$.journal.rows[0].amount").value("10.25"))
+            .andExpect(jsonPath("$.assignment.scope").value("STORED_ASSIGNMENT_LIFECYCLES"))
+            .andExpect(jsonPath("$.assignment.amounts.netPremium").value("0.00"))
+            .andExpect(jsonPath("$.futures.scope").value("STORED_FUTURES_LIFECYCLES"))
+            .andExpect(jsonPath("$.futures.amounts.positionCount").value(0))
+            .andExpect(jsonPath("$.futures.amounts.postedVariation").value("0.00")).andReturn().getResponse().getContentAsString();
+        var exported=mvc.perform(combinedRequest(EXPORT)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(header().string("Content-Disposition","attachment; filename=\"investsmart-combined-financial-v1.json\""))
+            .andReturn().getResponse().getContentAsString();
+        assertEquals(json,exported);for(String hidden:new String[]{"private-combined-key","foreign-combined-key","referenceId","eventKey","fingerprint","allocationId","positionId",owner.getEmail(),other.getEmail()})assertFalse(exported.contains(hidden));
+        assertEquals(before,financialRows());verify(combinedReports,times(2)).read(owner.getEmail(),Instant.parse(FROM),Instant.parse(TO));
+        verifyNoInteractions(reports);
+    }
+    @Test void combinedRoutesRejectAnonymousForeignAndMalformedRequestsBeforeReading()throws Exception{
+        for(String route:new String[]{COMBINED,EXPORT}){
+            mvc.perform(get(route).param("from",FROM).param("to",TO)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+            mvc.perform(combinedRequest(route).param("userId",other.getId().toString())).andExpect(status().isBadRequest()).andExpect(header().string("Pragma","no-cache"));
+            mvc.perform(combinedRequest(route).param("from",FROM)).andExpect(status().isBadRequest());
+            mvc.perform(get(route).cookie(session).param("from",TO).param("to",FROM)).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(combinedReports);
+    }
+    @Test void combinedExportSharesJournalQuotaAndRejectsLockedSession()throws Exception{
+        for(int i=0;i<10;i++)mvc.perform(i%2==0?request():combinedRequest(COMBINED)).andExpect(status().isOk());
+        clearInvocations(combinedReports,reports);
+        mvc.perform(combinedRequest(EXPORT)).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After")).andExpect(header().string("Cache-Control","no-store"));
+        verifyNoInteractions(combinedReports,reports);
+        String id=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,owner.getId());
+        db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",id,Timestamp.from(Instant.now()));
+        mvc.perform(combinedRequest(COMBINED)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(combinedRequest(EXPORT)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        verifyNoInteractions(combinedReports);
     }
 }

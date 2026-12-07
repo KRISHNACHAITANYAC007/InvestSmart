@@ -11,7 +11,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /** Runs before authentication so denied financial-report requests also prohibit caching. */
 @Component @Order(Ordered.HIGHEST_PRECEDENCE+10)
 public class ReportNoStoreFilter extends OncePerRequestFilter {
-    @Override protected boolean shouldNotFilter(HttpServletRequest request){return !request.getRequestURI().equals(request.getContextPath()+"/reports/journal-period");}
+    @Override protected boolean shouldNotFilter(HttpServletRequest request){String route=request.getRequestURI();String base=request.getContextPath()+"/reports/";return !java.util.Set.of(base+"journal-period",base+"combined-financial",base+"combined-financial/export").contains(route);}
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException{
         response.setHeader("Cache-Control","no-store");response.setHeader("Pragma","no-cache");chain.doFilter(request,response);
     }

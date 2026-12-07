@@ -123,6 +123,8 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;
     @Autowired SecuredOptionStatus positionStatus;
     @Autowired CombinedTradeService combinedTrades;
+    @Autowired CombinedFinancialService combinedFinancial;
+    @Autowired com.example.investsmart.reports.CombinedFinancialReportMapper combinedMapper;
     @Autowired SecuredOptionAssignment assignments;@Autowired AssignmentSource assignmentSource;
     @Autowired SecuredOptionExpiry expiries;@Autowired ExpirySource expirySource;
     @Autowired SecuredOptionEarlyClosure closures;@Autowired CloseSource closeSource;
@@ -219,12 +221,17 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(money("525.00"),assignmentSummary.originalCashCollateral());assertEquals(money("502.00"),assignmentSummary.collateralSpent());
         assertEquals(money("23.00"),assignmentSummary.collateralReleased());assertEquals(money("2.00"),assignmentSummary.additionalCashPaid());
         assertEquals(money("500.00"),assignmentSummary.assignmentCashReceived());
+        var report=combinedMapper.map(combinedFinancial.read(email,Instant.parse("2026-12-01T00:00:00Z"),Instant.parse("2027-01-01T00:00:00Z")));
+        assertEquals("VERIFIED_SELECTED_LIFECYCLES",report.assignment().status());assertEquals("30.00",report.assignment().amounts().netPremium());
+        assertEquals("500.00",report.assignment().amounts().equityPurchaseNotional());assertEquals("500.00",report.assignment().amounts().equitySaleNotional());
         String receiptKey="CREDIT:SECURED_ASSIGN_RECEIPT:"+call.id();
         assertEquals(1,db.update("UPDATE settlement_journal SET amount=499 WHERE user_id=? AND event_key=?",uid,receiptKey));
         try{
             assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));
             var incomplete=combinedTrades.read(email);assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Status.INCOMPLETE,incomplete.status());
             assertEquals(3,incomplete.groups().size());assertNull(incomplete.assignmentSummary());
+            var unavailable=combinedMapper.map(combinedFinancial.read(email,Instant.parse("2026-12-01T00:00:00Z"),Instant.parse("2027-01-01T00:00:00Z")));
+            assertEquals("INCOMPLETE_EVIDENCE",unavailable.assignment().status());assertNull(unavailable.assignment().amounts());
         }
         finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=500 WHERE user_id=? AND event_key=?",uid,receiptKey));}
         String paymentKey="SPEND:PAYMENT:SECURED_ASSIGN:"+put.id()+":FULL";

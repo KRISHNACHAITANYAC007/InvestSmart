@@ -1,0 +1,56 @@
+package com.example.investsmart.reports;
+
+import com.example.investsmart.dto.*;
+import com.example.investsmart.dto.CombinedTradeEvidence.*;
+import com.example.investsmart.dto.CombinedFinancialEvidence.*;
+import java.math.BigDecimal;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class CombinedFinancialReportMapperTests {
+    private static final BigDecimal Z=new BigDecimal("0.00");
+    private static BigDecimal m(String value){return new BigDecimal(value);}
+    private final JournalPeriodReportMapper journal=mock(JournalPeriodReportMapper.class);
+    private final JournalPeriodEvidence period=mock(JournalPeriodEvidence.class);
+    private final CombinedFinancialReportMapper mapper=new CombinedFinancialReportMapper(journal);
+    private CombinedFinancialReport map(CombinedTradeEvidence trades,FuturesSummary futures){
+        return mapper.map(new CombinedFinancialEvidence(period,trades,futures,true,List.of("private-raw-limitation")));
+    }
+    private static CombinedTradeEvidence trade(AssignmentFinancialSummary summary){
+        var key=new Key(Source.SECURED_OPTION_ASSIGNMENT,"private-position");
+        return new CombinedTradeEvidence(Status.COMBINED_SUPPLIED_RECORDS,List.of(new Group(key,List.of(key,new Key(Source.EQUITY_ORDER,"private-order")))),List.of("private-trade"),summary);
+    }
+    private static AssignmentFinancialSummary assignment(BigDecimal gross,BigDecimal net){
+        return new AssignmentFinancialSummary(1,gross,m("3"),m("2"),net,m("500"),Z,m("525"),m("502"),m("23"),Z,Z);
+    }
+    private static FuturesSummary futures(BigDecimal variation,BigDecimal fees,BigDecimal net){
+        return new FuturesSummary(FuturesStatus.VERIFIED_SELECTED_LIFECYCLES,1,3,variation,fees,net,Z);
+    }
+    @Test void allowlistPreservesSignedExactAmountsAndSeparateScopes(){
+        var report=map(trade(assignment(m("4"),m("-1"))),futures(m("-500"),m("24"),m("-524")));
+        assertFalse(report.completeAccountFinancialHistory());assertEquals("INR",report.currency());
+        assertEquals("VERIFIED_SELECTED_LIFECYCLES",report.assignment().status());
+        assertEquals("-1.00",report.assignment().amounts().netPremium());assertEquals("500.00",report.assignment().amounts().equityPurchaseNotional());
+        assertEquals("-524.00",report.futures().amounts().postedVariationLessFees());assertEquals("24.00",report.futures().amounts().recordedFees());
+        assertFalse(report.toString().contains("private-"));verify(journal).map(period);
+    }
+    @Test void malformedAmountsAndArithmeticWithholdWholeProductSection(){
+        for(var bad:List.of(m("4.001"),m("-4"),m("100000000000000000000.00"))){
+            var report=map(trade(assignment(bad,bad.subtract(m("5")))),futures(m("10"),m("2"),m("9")));
+            assertEquals("INVALID_EVIDENCE",report.assignment().status());assertNull(report.assignment().amounts());
+            assertEquals("INVALID_EVIDENCE",report.futures().status());assertNull(report.futures().amounts());
+        }
+        assertNull(map(trade(assignment(m("4"),Z)),futures(m("10"),m("-2"),m("12"))).assignment().amounts());
+        assertNull(map(trade(assignment(null,Z)),futures(null,Z,Z)).futures().amounts());
+    }
+    @Test void incompleteStatusesNeverExposeSuppliedAmounts(){
+        var t=new CombinedTradeEvidence(Status.INCOMPLETE,List.of(),List.of(),assignment(m("4"),m("-1")));
+        var f=new FuturesSummary(FuturesStatus.POSITION_LIMIT_EXCEEDED,11,1,m("10"),Z,m("10"),Z);
+        var report=map(t,f);assertEquals("INCOMPLETE_EVIDENCE",report.assignment().status());assertNull(report.assignment().amounts());
+        assertEquals("POSITION_LIMIT_EXCEEDED",report.futures().status());assertNull(report.futures().amounts());
+        var invalidCount=new FuturesSummary(FuturesStatus.VERIFIED_SELECTED_LIFECYCLES,0,1,Z,Z,Z,Z);
+        assertNull(map(t,invalidCount).futures().amounts());
+    }
+}

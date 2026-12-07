@@ -1,0 +1,61 @@
+package com.example.investsmart.reports;
+
+import com.example.investsmart.dto.CombinedFinancialEvidence;
+import com.example.investsmart.dto.CombinedTradeEvidence;
+import com.example.investsmart.dto.CombinedFinancialEvidence.FuturesStatus;
+import com.example.investsmart.reports.CombinedFinancialReport.*;
+import java.math.*;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+@Component
+public class CombinedFinancialReportMapper {
+    private static final String ASSIGNMENT="STORED_ASSIGNMENT_LIFECYCLES",FUTURES="STORED_FUTURES_LIFECYCLES";
+    private static final String VERIFIED="VERIFIED_SELECTED_LIFECYCLES",INCOMPLETE="INCOMPLETE_EVIDENCE",INVALID="INVALID_EVIDENCE";
+    private final JournalPeriodReportMapper journal;
+    public CombinedFinancialReportMapper(JournalPeriodReportMapper journal){this.journal=journal;}
+    public CombinedFinancialReport map(CombinedFinancialEvidence evidence){
+        return new CombinedFinancialReport("investsmart-combined-financial-v1","EDUCATIONAL_PAPER_ONLY","INR",false,
+            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),List.of(
+                "Journal evidence covers the requested half-open UTC period; assignment and futures amounts are stored lifecycle evidence as of this request, NOT period totals.",
+                "Direct and grouped journal changes are alternatives. Journal and product amounts overlap; do not add them or sum collateral, notional, premiums and cash receipts.",
+                "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only.",
+                "Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
+                "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks; scan cost not certified.",
+                "Amounts are exact decimal strings. Export requests read a fresh snapshot; results can differ from earlier requests."));
+    }
+    private static Assignment assignment(CombinedTradeEvidence trade){
+        if(trade==null||trade.status()!=CombinedTradeEvidence.Status.COMBINED_SUPPLIED_RECORDS||trade.assignmentSummary()==null)
+            return new Assignment(ASSIGNMENT,INCOMPLETE,null);
+        var a=trade.assignmentSummary();
+        long assignmentGroups=trade.groups().stream().filter(g->g.records().stream().anyMatch(k->k.source()==CombinedTradeEvidence.Source.SECURED_OPTION_ASSIGNMENT)).count();
+        if(a.assignments()<0||a.assignments()>100||trade.groups().size()>1000||a.assignments()!=assignmentGroups||
+                !magnitudes(a.grossPremium(),a.openingFees(),a.assignmentFees(),a.equityPurchaseNotional(),a.equitySaleNotional(),a.originalCashCollateral(),
+                    a.collateralSpent(),a.collateralReleased(),a.additionalCashPaid(),a.assignmentCashReceived())||
+                decimal(a.netPremium())==null||a.grossPremium().subtract(a.openingFees()).subtract(a.assignmentFees()).compareTo(a.netPremium())!=0||
+                (a.assignments()==0&&!zeros(a.grossPremium(),a.openingFees(),a.assignmentFees(),a.netPremium(),a.equityPurchaseNotional(),a.equitySaleNotional(),
+                    a.originalCashCollateral(),a.collateralSpent(),a.collateralReleased(),a.additionalCashPaid(),a.assignmentCashReceived())))
+            return new Assignment(ASSIGNMENT,INVALID,null);
+        return new Assignment(ASSIGNMENT,VERIFIED,new AssignmentAmounts(a.assignments(),decimal(a.grossPremium()),decimal(a.openingFees()),
+            decimal(a.assignmentFees()),decimal(a.netPremium()),decimal(a.equityPurchaseNotional()),decimal(a.equitySaleNotional()),
+            decimal(a.originalCashCollateral()),decimal(a.collateralSpent()),decimal(a.collateralReleased()),decimal(a.additionalCashPaid()),decimal(a.assignmentCashReceived())));
+    }
+    private static Futures futures(CombinedFinancialEvidence.FuturesSummary f){
+        if(f==null||f.status()==null)return new Futures(FUTURES,INCOMPLETE,null);
+        if(f.status()!=FuturesStatus.VERIFIED_SELECTED_LIFECYCLES)return new Futures(FUTURES,f.status().name(),null);
+        if(f.positionCount()==null||f.positionCount()<0||f.positionCount()>10||f.markCount()==null||f.markCount()<0||f.markCount()>1000||
+                !magnitudes(f.recordedFees(),f.reservedMargin())||decimal(f.postedVariation())==null||decimal(f.postedVariationLessFees())==null||
+                f.postedVariation().subtract(f.recordedFees()).compareTo(f.postedVariationLessFees())!=0||
+                (f.positionCount()==0&&(f.markCount()!=0||!zeros(f.postedVariation(),f.recordedFees(),f.postedVariationLessFees(),f.reservedMargin()))))
+            return new Futures(FUTURES,INVALID,null);
+        return new Futures(FUTURES,VERIFIED,new FuturesAmounts(f.positionCount(),f.markCount(),decimal(f.postedVariation()),decimal(f.recordedFees()),
+            decimal(f.postedVariationLessFees()),decimal(f.reservedMargin())));
+    }
+    private static boolean magnitudes(BigDecimal... values){for(var v:values)if(decimal(v)==null||v.signum()<0)return false;return true;}
+    private static boolean zeros(BigDecimal... values){for(var v:values)if(v==null||v.signum()!=0)return false;return true;}
+    private static String decimal(BigDecimal value){
+        if(value==null)return null;
+        try{var v=value.setScale(2,RoundingMode.UNNECESSARY);return v.precision()<=22?v.toPlainString():null;}
+        catch(ArithmeticException invalid){return null;}
+    }
+}

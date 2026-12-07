@@ -158,6 +158,9 @@ class FuturesServiceMySqlTests {
         assertEquals(money("-500.00"),combined.futures().postedVariation());assertEquals(money("24.00"),combined.futures().recordedFees());
         assertEquals(money("-524.00"),combined.futures().postedVariationLessFees());assertEquals(money("0.00"),combined.futures().reservedMargin());
         assertFalse(combined.completeAccountFinancialHistory());
+        var publicReport=new com.example.investsmart.reports.CombinedFinancialReportMapper(new com.example.investsmart.reports.JournalPeriodReportMapper()).map(combined);
+        assertEquals("VERIFIED_SELECTED_LIFECYCLES",publicReport.futures().status());
+        assertEquals("-524.00",publicReport.futures().amounts().postedVariationLessFees());assertEquals("24.00",publicReport.futures().amounts().recordedFees());
         var finished=snapshot(uid);byte[] finalDump=backup();source.mark=null;source.unavailable=true;
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());

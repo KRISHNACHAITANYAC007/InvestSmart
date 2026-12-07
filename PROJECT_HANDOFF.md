@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — secured-option terminal status projection candidate
+
+- Assignment MySQL candidate 1946a69c / CI47871402495 / job146811549926 synthetic backend stage passed; MySQL running and detailed log download still returns 404 BlobNotFound. Actual deletion candidate bc134c8ded3735370add69aaf0ad0f2e90f5963f / CI47872737852 pending at check. Latest fully verified remains 892ca7532 / CI47858664406.
+- Implemented internal owner-scoped SecuredOptionStatus read-only service on durable openings/terminal records and allocation ledger using a single statement snapshot. OPEN only in absence of terminal record (no inferred expiry), BOUGHT_BACK, EXPIRED_UNASSIGNED, ASSIGNED; inconsistent multiple outcomes/kind/units/version/share linkage/cash arithmetic fail unavailable. Separates gross premium, opening/terminal fees, buyback cost, reserved/spent/released cash, delivered/received shares, assignment notional/receipt/order ID and net premium from actual option P&L; no claimed total assignment economic P&L. Added two synthetic projection tests and actual assignment MySQL projection assertions, including deleted owner and retained owner checks. No runtime registration, API/UI activation, money mutation or schema change. Exact tests pending. Combined report integration and remaining financial evidence reconciliation are open.
+- NEXT verify all exact candidates, resolve confirmed failures, complete report integration and remaining secured-options acceptance, then futures risk and ordered core. All AMO/source/Quant-AI/deployment gates preserved.
+
+
 ## 7 December 2026 — assignment MySQL deletion acceptance candidate
 
 - Exact 1946a69c72fee2b1a74fa5c1f13c28c437c45899 / CI47871402495 / job146811549926: synthetic backend stage succeeded; isolated MySQL stage in progress at last check, log download returned 404 BlobNotFound while job running. No new count or final acceptance claimed. Latest fully verified 892ca7532 / CI47858664406 (913 backend passes/63 skips, MySQL32/32, frontend101/101).

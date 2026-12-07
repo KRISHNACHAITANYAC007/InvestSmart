@@ -70,6 +70,7 @@ class CoveredCallPositionsTests {
         }
     }
     @TestConfiguration static class Config{
+        @Bean SecuredOptionStatus positionStatus(UserRepository u,JdbcTemplate d){return new SecuredOptionStatus(u,d);}
         @Bean AssignmentSource assignmentSource(){return new AssignmentSource();}
         @Bean SecuredOptionAssignment assignments(UserRepository u,StockRepository stocks,HoldingRepository h,OrderRepository o,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementLots lots,AssignmentSource source){
             return new SecuredOptionAssignment(u,stocks,h,o,d,a,s,lots,Clock.fixed(EXPIRY_NOW,ZoneOffset.UTC),source);
@@ -98,6 +99,7 @@ class CoveredCallPositionsTests {
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;@Autowired Source source;
     @Autowired CloseSource closeSource;@Autowired SecuredOptionEarlyClosure closures;
     @Autowired ExpirySource expirySource;@Autowired SecuredOptionExpiry expiries;
+    @Autowired SecuredOptionStatus positionStatus;
     @Autowired AssignmentSource assignmentSource;@Autowired SecuredOptionAssignment assignments;
     User owner,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
@@ -315,4 +317,35 @@ class CoveredCallPositionsTests {
         var expired=expiries.expire(owner.getEmail(),k,p.id());assertEquals(10,expired.sharesReleased());
         assertEquals(409,assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id())).getStatusCode().value());
     }
+    @Test void statusProjectionPreservesOpeningAndSeparatesAssignedPremiumFromOptionPnl(){
+        var p=calls.open(owner.getEmail(),req("status-assignment-call",10));assignmentCalendar();
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        var opened=positionStatus.inspect(owner.getEmail(),k,p.id());
+        assertEquals(SecuredOptionStatus.State.OPEN,opened.state());
+        assertEquals(money("25.00"),opened.outstandingCashCollateral());assertEquals(10,opened.outstandingShareCollateral());
+        assertEquals(money("20.00"),opened.grossPremium());assertNull(opened.terminalDate());assertNull(opened.netOptionPnl());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
+        var assigned=assignments.assign(owner.getEmail(),k,p.id());
+        var terminal=positionStatus.inspect(owner.getEmail(),k,p.id());
+        assertEquals(SecuredOptionStatus.State.ASSIGNED,terminal.state());assertEquals(money("0.00"),terminal.outstandingCashCollateral());assertEquals(0,terminal.outstandingShareCollateral());
+        assertEquals(money("25.00"),terminal.originalCashCollateral());assertEquals(money("15.00"),terminal.assignmentNetPremium());assertNull(terminal.netOptionPnl());
+        assertEquals(money("500.00"),terminal.assignmentCashReceived());assertEquals(10,terminal.sharesDelivered());assertEquals(assigned.equityOrderId(),terminal.equityOrderId().longValue());
+        db.update("UPDATE paper_secured_option_assignments SET contract_version='contradiction' WHERE position_id=?",p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+    }
+    @Test void statusProjectionDistinguishesBuybackAndUnassignedExpiry(){
+        var call=calls.open(owner.getEmail(),req("status-buyback-call",10));closeSource.calendar=source.calendar;
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var pk=SecuredOptionEarlyClosure.Kind.SECURED_PUT;
+        closures.close(owner.getEmail(),k,call.id());
+        var bought=positionStatus.inspect(owner.getEmail(),k,call.id());
+        assertEquals(SecuredOptionStatus.State.BOUGHT_BACK,bought.state());assertEquals(money("-25.00"),bought.netOptionPnl());
+        assertEquals(money("40.00"),bought.buybackCost());assertEquals(10,bought.sharesReleased());assertNull(bought.assignmentNetPremium());
+        source.execution="status-expiry-put-open";
+        var put=puts.open(owner.getEmail(),new SecuredPutPositions.Request("status-expiry-put","NSE_FO|12345",10));expiryCalendar();
+        expiries.expire(owner.getEmail(),pk,put.id());
+        var expired=positionStatus.inspect(owner.getEmail(),pk,put.id());
+        assertEquals(SecuredOptionStatus.State.EXPIRED_UNASSIGNED,expired.state());assertEquals(money("15.00"),expired.netOptionPnl());
+        assertEquals(money("498.00"),expired.collateralReleased());assertNull(expired.buybackCost());assertNull(expired.assignmentNetPremium());
+    }
+
 }

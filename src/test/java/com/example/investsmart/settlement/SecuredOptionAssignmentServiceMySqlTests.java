@@ -75,6 +75,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
         }
     }
     @TestConfiguration static class Config{
+        @Bean SecuredOptionStatus positionStatus(UserRepository u,JdbcTemplate d){return new SecuredOptionStatus(u,d);}
         @Bean AssignmentSource assignmentSource(){return new AssignmentSource();}
         @Bean SecuredOptionAssignment assignments(UserRepository u,StockRepository stocks,HoldingRepository h,OrderRepository o,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementLots lots,AssignmentSource source){
             return new SecuredOptionAssignment(u,stocks,h,o,d,a,s,lots,Clock.fixed(EXPIRY_NOW,ZoneOffset.UTC),source);
@@ -111,6 +112,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;
+    @Autowired SecuredOptionStatus positionStatus;
     @Autowired SecuredOptionAssignment assignments;@Autowired AssignmentSource assignmentSource;
     @Autowired SecuredOptionExpiry expiries;@Autowired ExpirySource expirySource;
     @Autowired SecuredOptionEarlyClosure closures;@Autowired CloseSource closeSource;
@@ -189,6 +191,10 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assignmentSource.transfer="put-assignment-transfer";
         var pa=assignments.assign(email,pk,put.id());assertEquals(money("500.00"),pa.spent());assertEquals(money("2.00"),pa.additionalPaid());
         cash(uid,"990.00","0.00","40.00");assertEquals(5L,pledged(uid));
+        var cv=positionStatus.inspect(email,k,call.id());var pv=positionStatus.inspect(email,pk,put.id());
+        assertEquals(SecuredOptionStatus.State.ASSIGNED,cv.state());assertEquals(SecuredOptionStatus.State.ASSIGNED,pv.state());
+        assertEquals(money("15.00"),cv.assignmentNetPremium());assertEquals(money("15.00"),pv.assignmentNetPremium());
+        assertNull(cv.netOptionPnl());assertNull(pv.netOptionPnl());assertEquals(10,cv.sharesDelivered());assertEquals(10,pv.sharesReceived());
         assertEquals(15,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());
         assertEquals("SELL",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,assigned.equityOrderId()));
         assertEquals("BUY",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,pa.equityOrderId()));
@@ -227,6 +233,8 @@ class SecuredOptionAssignmentServiceMySqlTests {
         for(String table:saved.keySet())if(!table.equals("wallet"))assertEquals(0,count(table,uid),table);
         assertEquals(retainedBefore,snapshot(retained.getId()));
         assertEquals(retainedAssignment,assignments.inspect(retained.getEmail(),pk,retainedPut.id()));
+        assertEquals(SecuredOptionStatus.State.ASSIGNED,positionStatus.inspect(retained.getEmail(),pk,retainedPut.id()).state());
+        assertEquals(404,attempt(()->positionStatus.inspect(email,k,call.id())));
         assertEquals(404,attempt(()->assignments.inspect(email,k,call.id())));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE target_id=? AND action_name='DELETE_USER'",Integer.class,uid));
 

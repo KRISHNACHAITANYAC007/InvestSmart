@@ -1,0 +1,111 @@
+package com.example.investsmart.trading;
+
+import com.example.investsmart.repository.UserRepository;
+import com.example.investsmart.trading.SecuredOptionEarlyClosure.Kind;
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.Objects;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Internal, owner-scoped projection of durable opening and terminal records.
+ * A passed expiry date does not establish an outcome. No live source or money mutation.
+ * Assignment premium is not total economic P&L.
+ */
+public class SecuredOptionStatus {
+    private static final BigDecimal ZERO=new BigDecimal("0.00");
+    private final UserRepository users;
+    private final JdbcTemplate db;
+    public SecuredOptionStatus(UserRepository users,JdbcTemplate db){this.users=users;this.db=db;}
+    public enum State { OPEN, BOUGHT_BACK, EXPIRED_UNASSIGNED, ASSIGNED }
+    public record View(String positionId,Kind kind,State state,String contractKey,String deliverableKey,int units,
+        LocalDate expiry,BigDecimal strike,BigDecimal grossPremium,BigDecimal openingFee,
+        BigDecimal originalCashCollateral,BigDecimal outstandingCashCollateral,int outstandingShareCollateral,
+        LocalDate terminalDate,BigDecimal terminalFee,BigDecimal buybackCost,
+        BigDecimal collateralSpent,BigDecimal collateralReleased,BigDecimal additionalPaid,
+        BigDecimal assignmentNotional,BigDecimal assignmentCashReceived,int sharesReleased,int sharesDelivered,int sharesReceived,
+        BigDecimal netOptionPnl,BigDecimal assignmentNetPremium,Long equityOrderId){}
+    private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Position unavailable.");}
+    private static ResponseStatusException inconsistent(){return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Position evidence does not reconcile.");}
+    private static boolean equal(BigDecimal a,BigDecimal b){return a!=null&&b!=null&&a.compareTo(b)==0;}
+    @Transactional(readOnly=true)
+    public View inspect(String email,Kind kind,String id){
+        if(email==null||email.isBlank()||kind==null||id==null||id.isBlank())throw missing();
+        var user=users.findByEmailIgnoreCase(email).orElseThrow(SecuredOptionStatus::missing);user.requireActive();
+        boolean call=kind==Kind.COVERED_CALL;
+        // All terminal and allocation facts are read in one statement snapshot; table names are closed constants.
+        String opening=call?"paper_covered_call_openings":"paper_secured_put_openings";
+        String share=call?"o.share_collateral_id":"NULL";
+        var rows=db.query("""
+            SELECT o.id,o.contract_key,o.deliverable_key,o.units,o.expiry_date,o.strike_price,o.premium_price,
+              o.opening_fee,o.collateral_cash,o.contract_version, %s AS opening_share,
+              c.position_id AS close_id,e.position_id AS expiry_id,a.position_id AS assign_id,
+              COALESCE(c.kind,e.kind,a.kind) AS terminal_kind,
+              COALESCE(c.units,e.units,a.units) AS terminal_units,
+              COALESCE(c.contract_version,e.contract_version,a.contract_version) AS terminal_version,
+              COALESCE(c.share_collateral_id,e.share_collateral_id,a.share_collateral_id) AS terminal_share,
+              COALESCE(c.close_date,e.expiry_date,a.settlement_date) AS terminal_date,
+              COALESCE(c.cash_before,e.cash_before,a.cash_before) AS terminal_cash_before,
+              COALESCE(c.cash_spent,e.cash_spent,a.cash_spent) AS terminal_spent,
+              COALESCE(c.cash_released,e.cash_released,a.cash_released) AS terminal_released,
+              COALESCE(c.additional_paid,e.additional_paid,a.additional_paid) AS terminal_additional,
+              COALESCE(c.close_fee,e.expiry_fee,a.assignment_fee) AS terminal_fee,
+              c.buyback_cost,COALESCE(c.net_option_pnl,e.net_option_pnl) AS net_option_pnl,
+              COALESCE(c.shares_released,e.shares_released,0) AS shares_released,
+              a.notional AS assignment_notional,a.cash_received AS assignment_received,a.net_premium,
+              COALESCE(a.shares_delivered,0) AS shares_delivered,COALESCE(a.shares_received,0) AS shares_received,
+              a.equity_order_id,
+              COALESCE((SELECT SUM(f.remaining_amount) FROM settlement_allocations f WHERE f.user_id=o.user_id
+                AND f.reference_kind=? AND f.reference_id=o.id),0) AS outstanding_cash
+            FROM %s o
+            LEFT JOIN paper_secured_option_closures c ON c.position_id=o.id AND c.user_id=o.user_id
+            LEFT JOIN paper_secured_option_expiries e ON e.position_id=o.id AND e.user_id=o.user_id
+            LEFT JOIN paper_secured_option_assignments a ON a.position_id=o.id AND a.user_id=o.user_id
+            WHERE o.user_id=? AND o.id=?
+            """.formatted(share,opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
+        if(rows.size()!=1)throw missing();return rows.getFirst();
+    }
+    private static View map(ResultSet rs,Kind kind)throws SQLException{
+        boolean call=kind==Kind.COVERED_CALL;
+        boolean closed=rs.getString("close_id")!=null,expired=rs.getString("expiry_id")!=null,assigned=rs.getString("assign_id")!=null;
+        int terminals=(closed?1:0)+(expired?1:0)+(assigned?1:0);
+        if(terminals>1)throw inconsistent();
+        State state=closed?State.BOUGHT_BACK:expired?State.EXPIRED_UNASSIGNED:assigned?State.ASSIGNED:State.OPEN;
+        int units=rs.getInt("units");
+        BigDecimal collateral=rs.getBigDecimal("collateral_cash"),outstanding=rs.getBigDecimal("outstanding_cash").setScale(2);
+        BigDecimal premium=rs.getBigDecimal("premium_price").multiply(BigDecimal.valueOf(units)).setScale(2);
+        BigDecimal openingFee=rs.getBigDecimal("opening_fee");
+        BigDecimal fee=rs.getBigDecimal("terminal_fee"),spent=rs.getBigDecimal("terminal_spent"),released=rs.getBigDecimal("terminal_released"),
+            additional=rs.getBigDecimal("terminal_additional"),buyback=rs.getBigDecimal("buyback_cost"),pnl=rs.getBigDecimal("net_option_pnl"),
+            netPremium=rs.getBigDecimal("net_premium"),notional=rs.getBigDecimal("assignment_notional"),received=rs.getBigDecimal("assignment_received");
+        if(terminals==0){
+            if(!equal(collateral,outstanding))throw inconsistent();
+        }else{
+            if(!kind.name().equals(rs.getString("terminal_kind"))||units!=rs.getInt("terminal_units")||
+                !Objects.equals(rs.getString("contract_version"),rs.getString("terminal_version"))||
+                !Objects.equals(rs.getString("opening_share"),rs.getString("terminal_share"))||
+                !equal(outstanding,ZERO)||!equal(collateral,rs.getBigDecimal("terminal_cash_before"))||
+                !equal(collateral,spent.add(released)))throw inconsistent();
+            BigDecimal expected=premium.subtract(openingFee).subtract(fee);
+            if(assigned){
+                BigDecimal strikeNotional=rs.getBigDecimal("strike_price").multiply(BigDecimal.valueOf(units));
+                if(!equal(expected,netPremium)||!equal(notional,strikeNotional)||!equal(received,call?notional:ZERO)||
+                    !equal(spent.add(additional),fee.add(call?ZERO:notional))||
+                    rs.getInt("shares_delivered")!=(call?units:0)||rs.getInt("shares_received")!=(call?0:units))throw inconsistent();
+            }else{
+                BigDecimal cost=closed?buyback:ZERO;
+                if(!equal(expected.subtract(cost),pnl)||!equal(spent.add(additional),cost.add(fee))||
+                    rs.getInt("shares_released")!=(call?units:0))throw inconsistent();
+            }
+        }
+        var date=rs.getDate("terminal_date");long order=rs.getLong("equity_order_id");Long orderId=rs.wasNull()?null:order;
+        return new View(rs.getString("id"),kind,state,rs.getString("contract_key"),rs.getString("deliverable_key"),units,
+            rs.getDate("expiry_date").toLocalDate(),rs.getBigDecimal("strike_price"),premium,openingFee,collateral,outstanding,
+            terminals==0&&call?units:0,date==null?null:date.toLocalDate(),fee,buyback,spent,released,additional,notional,received,
+            rs.getInt("shares_released"),rs.getInt("shares_delivered"),rs.getInt("shares_received"),pnl,netPremium,orderId);
+    }
+}

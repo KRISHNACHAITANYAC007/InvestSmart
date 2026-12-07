@@ -40,9 +40,15 @@ public class SecuredOptionStatus {
         // All terminal and allocation facts are read in one statement snapshot; table names are closed constants.
         String opening=call?"paper_covered_call_openings":"paper_secured_put_openings";
         String share=call?"o.share_collateral_id":"NULL";
+        String linkedShares=call?"""
+            (SELECT COUNT(*) FROM paper_share_collateral s
+             WHERE s.id=o.share_collateral_id AND s.user_id=o.user_id
+               AND s.reference_id=o.id AND s.stock_id=o.stock_id
+               AND s.units=o.units AND o.collateral_units=o.units)
+            """:"0";
         var rows=db.query("""
             SELECT o.id,o.contract_key,o.deliverable_key,o.units,o.expiry_date,o.strike_price,o.premium_price,
-              o.opening_fee,o.collateral_cash,o.contract_version, %s AS opening_share,
+              o.opening_fee,o.collateral_cash,o.contract_version, %s AS opening_share, %s AS linked_shares,
               c.position_id AS close_id,e.position_id AS expiry_id,a.position_id AS assign_id,
               COALESCE(c.kind,e.kind,a.kind) AS terminal_kind,
               COALESCE(c.units,e.units,a.units) AS terminal_units,
@@ -66,7 +72,7 @@ public class SecuredOptionStatus {
             LEFT JOIN paper_secured_option_expiries e ON e.position_id=o.id AND e.user_id=o.user_id
             LEFT JOIN paper_secured_option_assignments a ON a.position_id=o.id AND a.user_id=o.user_id
             WHERE o.user_id=? AND o.id=?
-            """.formatted(share,opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
+            """.formatted(share,linkedShares,opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
         if(rows.size()!=1)throw missing();return rows.getFirst();
     }
     private static View map(ResultSet rs,Kind kind)throws SQLException{
@@ -76,6 +82,8 @@ public class SecuredOptionStatus {
         if(terminals>1)throw inconsistent();
         State state=closed?State.BOUGHT_BACK:expired?State.EXPIRED_UNASSIGNED:assigned?State.ASSIGNED:State.OPEN;
         int units=rs.getInt("units");
+        // Reservation rows persist after terminal outcomes; validate the exact original link in all states.
+        if(units<=0||rs.getInt("linked_shares")!=(call?1:0))throw inconsistent();
         BigDecimal collateral=rs.getBigDecimal("collateral_cash"),outstanding=rs.getBigDecimal("outstanding_cash").setScale(2);
         BigDecimal premium=rs.getBigDecimal("premium_price").multiply(BigDecimal.valueOf(units)).setScale(2);
         BigDecimal openingFee=rs.getBigDecimal("opening_fee");

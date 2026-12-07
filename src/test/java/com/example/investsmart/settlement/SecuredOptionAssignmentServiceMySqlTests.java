@@ -195,6 +195,10 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(SecuredOptionStatus.State.ASSIGNED,cv.state());assertEquals(SecuredOptionStatus.State.ASSIGNED,pv.state());
         assertEquals(money("15.00"),cv.assignmentNetPremium());assertEquals(money("15.00"),pv.assignmentNetPremium());
         assertNull(cv.netOptionPnl());assertNull(pv.netOptionPnl());assertEquals(10,cv.sharesDelivered());assertEquals(10,pv.sharesReceived());
+        assertEquals(1,db.update("UPDATE paper_share_collateral SET units=9 WHERE user_id=? AND reference_id=?",uid,call.id()));
+        try{assertEquals(503,attempt(()->positionStatus.inspect(email,k,call.id())));}
+        finally{assertEquals(1,db.update("UPDATE paper_share_collateral SET units=10 WHERE user_id=? AND reference_id=?",uid,call.id()));}
+        assertEquals(cv,positionStatus.inspect(email,k,call.id()));
         assertEquals(15,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());
         assertEquals("SELL",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,assigned.equityOrderId()));
         assertEquals("BUY",db.queryForObject("SELECT order_type FROM orders WHERE id=?",String.class,pa.equityOrderId()));

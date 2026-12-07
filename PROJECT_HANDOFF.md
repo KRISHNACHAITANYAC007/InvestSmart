@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — durable share-link status candidate
+
+- Exact 1946a69c72fee2b1a74fa5c1f13c28c437c45899 / CI47871402495 / job146811549926 completed successfully: 980 backend tests discovered, 913 passed, 67 skipped; actual isolated MySQL36/36 (assignment schema3/service1), security40/40, frontend101/101, standalone regressions, lint and build; zero failures/errors. Latest verified implementation in its tested scope is 1946a69c. Actual admin deletion candidate bc134c8ded3735370add69aaf0ad0f2e90f5963f / CI47872737852 / job146818382081 was still in progress; projection candidate 7135a0444424fa569889a609799adcd57a83fb3f / CI47873382374 was pending at check.
+- Reviewed the terminal status query and added exact linked covered-call share reservation validation (owner, position, stock, original units and opening collateral units) for open and all terminal states, plus synthetic and isolated MySQL mismatch/recovery regressions. This is a read-only correction; no runtime registration, provider calls, schema or financial mutation in the application. New candidate tests pending. Combined journal/order/lot evidence and reporting, remaining secured-options acceptance, futures risk and all subsequent core work remain open.
+- NEXT verify deletion, projection and this candidate; resolve confirmed failures; complete combined secured-option financial evidence and reports, then ordered core. AMO, authorization, Quant/AI and deployment gates preserved.
+
+
 ## 7 December 2026 — actual physical assignment MySQL acceptance verified
 
 - Exact 1946a69c72fee2b1a74fa5c1f13c28c437c45899 / CI47871402495 / job146811549926 SUCCESS: 980 discovered, 913 backend passed, 67 skipped, zero failures/errors; security40/40, CoveredCallPositions13/13, assignment synthetic schema2/2; actual isolated MySQL36/36, assignment schema3/service1 with no skips, frontend101/101, standalone/lint/build. Assignment migration/constraints, both transfers, other collateral, replay/duplicate identities, competing expiry, rollback, restart and dump restore verified in tested scope. Synthetic admin deletion fixture passed. Actual MySQL deletion candidate bc134c8ded3735370add69aaf0ad0f2e90f5963f / CI47872737852 / job146818382081 running; internal terminal projection candidate 7135a0444424fa569889a609799adcd57a83fb3f / CI47873382374 pending. Neither newer candidate accepted yet.

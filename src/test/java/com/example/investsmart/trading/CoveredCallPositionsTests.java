@@ -333,6 +333,20 @@ class CoveredCallPositionsTests {
         db.update("UPDATE paper_secured_option_assignments SET contract_version='contradiction' WHERE position_id=?",p.id());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
     }
+    @Test void statusProjectionRejectsMismatchedDurableShareCollateralInOpenAndTerminalStates(){
+        var p=calls.open(owner.getEmail(),req("status-share-link-call",10));assignmentCalendar();
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        assertEquals(10,positionStatus.inspect(owner.getEmail(),k,p.id()).outstandingShareCollateral());
+        assertEquals(1,db.update("UPDATE paper_share_collateral SET units=9 WHERE user_id=? AND reference_id=?",owner.getId(),p.id()));
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+        assertEquals(1,db.update("UPDATE paper_share_collateral SET units=10 WHERE user_id=? AND reference_id=?",owner.getId(),p.id()));
+        assignments.assign(owner.getEmail(),k,p.id());
+        assertEquals(SecuredOptionStatus.State.ASSIGNED,positionStatus.inspect(owner.getEmail(),k,p.id()).state());
+        assertEquals(1,db.update("UPDATE paper_share_collateral SET reference_id='synthetic-wrong-reference' WHERE user_id=? AND reference_id=?",owner.getId(),p.id()));
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+        assertEquals(1,db.update("UPDATE paper_share_collateral SET reference_id=? WHERE user_id=? AND reference_id='synthetic-wrong-reference'",p.id(),owner.getId()));
+        assertEquals(0,positionStatus.inspect(owner.getEmail(),k,p.id()).outstandingShareCollateral());
+    }
     @Test void statusProjectionDistinguishesBuybackAndUnassignedExpiry(){
         var call=calls.open(owner.getEmail(),req("status-buyback-call",10));closeSource.calendar=source.calendar;
         var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var pk=SecuredOptionEarlyClosure.Kind.SECURED_PUT;

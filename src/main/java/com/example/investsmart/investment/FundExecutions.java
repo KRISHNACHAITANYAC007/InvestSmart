@@ -129,6 +129,16 @@ public class FundExecutions {
                 OR (f.action_code='REDEMPTION' AND j.event_key=CONCAT('CREDIT:FUND:',f.id))))
             """,Integer.class,uid);
         if(orphan!=0)throw unavailable();
+        // The forward FK does not prove a SIP fund row has its owning occurrence.
+        // A reserved-namespace execution is never a standalone purchase.
+        int unlinked=db.queryForObject("""
+            SELECT COUNT(*) FROM paper_fund_executions f WHERE f.user_id=? AND f.request_id LIKE 'sip-%'
+              AND NOT EXISTS (SELECT 1 FROM paper_sip_occurrences o WHERE o.user_id=f.user_id
+                AND o.fund_id=f.id AND o.request_id=f.request_id AND o.status='POSTED'
+                AND o.scheme=f.scheme AND o.amount=f.requested_amount AND o.nav_date=f.nav_date
+                AND f.action_code='PURCHASE')
+            """,Integer.class,uid);
+        if(unlinked!=0)throw unavailable();
         verifyCashBatch(uid,rows.stream().map(Historical::posted).toList());
         BigDecimal units=BigDecimal.ZERO;Integer scale=null;Instant latest=null;
         for(var row:rows){
@@ -170,7 +180,8 @@ public class FundExecutions {
             if(matches.size()!=1||!matches.getFirst())throw unavailable();
         }
         var prior=replay(uid,request);if(prior.isPresent()){
-            if(sipNav!=null&&!sipNav.equals(prior.get().navDate()))throw unavailable();
+            // A pending occurrence cannot legitimately have an already posted fund row: the writes are atomic.
+            if(sipNav!=null)throw unavailable();
             balance(uid,request.scheme(),false);return prior.get();
         }
         Instant now=clock.instant();var reviewed=source.current(uid,request,now).orElseThrow(FundExecutions::unavailable);

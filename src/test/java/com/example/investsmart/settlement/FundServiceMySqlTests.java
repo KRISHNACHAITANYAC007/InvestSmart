@@ -172,7 +172,12 @@ class FundServiceMySqlTests {
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->sip.execute(owner.getEmail(),id,SETTLED));}
         finally{db.execute("ALTER TABLE paper_sip_occurrences DROP CHECK synthetic_sip_post_failure");}
         assertEquals(before,snapshot(owner));assertEquals(0,count(owner));
-        var results=race(()->sip.execute(owner.getEmail(),id,SETTLED),()->sip.execute(owner.getEmail(),id,SETTLED));
+        var worker=new SipRecoveryWorker(sip);
+        // A separate worker and direct retry can race on the same durable occurrence.
+        var results=race(()->{var batch=worker.recover(owner.getEmail(),null,1);
+                assertTrue(batch.outcomes().isEmpty()||"POSTED".equals(batch.outcomes().getFirst().status()));
+                return sip.execute(owner.getEmail(),id,SETTLED);},
+            ()->sip.execute(owner.getEmail(),id,SETTLED));
         var posted=results.getFirst();assertEquals(posted,results.getLast());assertEquals("POSTED",posted.status());assertNull(posted.lastFailure());
         cash(owner,"900.00");units(owner,"8.019000");assertEquals(1,count(owner));assertEquals(SETTLED.plusDays(30),sip.inspect(owner.getEmail(),id).nextDue());
         var otherId=UUID.randomUUID();sip.create(other.getEmail(),otherId,"synthetic-1",n("100.00"),SETTLED);
@@ -181,7 +186,10 @@ class FundServiceMySqlTests {
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(saved,snapshot(owner));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
+        assertTrue(worker.recover(owner.getEmail(),null,1).outcomes().isEmpty());
         db.update("DELETE FROM paper_sip_occurrences WHERE user_id=?",owner.getId());
+        assertEquals(503,attempt(()->funds.holding(owner.getEmail(),"synthetic-1")));
+        assertEquals(503,attempt(()->funds.inspect(owner.getEmail(),posted.fundId())));
         db.update("DELETE FROM paper_fund_executions WHERE user_id=?",owner.getId());restore(dump);
         assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);

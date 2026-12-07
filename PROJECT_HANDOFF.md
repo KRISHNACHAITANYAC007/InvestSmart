@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — assignment MySQL deletion acceptance candidate
+
+- Exact 1946a69c72fee2b1a74fa5c1f13c28c437c45899 / CI47871402495 / job146811549926: synthetic backend stage succeeded; isolated MySQL stage in progress at last check, log download returned 404 BlobNotFound while job running. No new count or final acceptance claimed. Latest fully verified 892ca7532 / CI47858664406 (913 backend passes/63 skips, MySQL32/32, frontend101/101).
+- Extended the disposable MySQL assignment service acceptance to invoke real transactional AdminService.deleteUser with a synthetic recent session, verify incorrect confirmation preserves both accounts, then delete the assigned account and assert all owned assignment/order/lot/cash/holding rows removed, other assigned account snapshot unchanged and audit recorded. Explicitly blank SMTP host in this test. No real account or external mail; service-level test, not HTTP/MFA certification. New candidate pending verification; terminal projection/reporting remain open.
+- NEXT inspect both exact CI candidates, resolve confirmed failures, then terminal status projection and financial reconciliation, futures risk and remaining ordered core. Keep AMO, source, learning and deployment gates.
+
+
 ## 7 December 2026 — exact expiry and assignment candidate verified; assignment MySQL acceptance candidate
 
 - Exact d92a12352b167ab1eb2fa7d852c06a4c1bb8aa2d / CI47857349036 / job146761788693 passed 908 backend tests (63 skipped), actual MySQL32/32 including expiry schema3/service1. Exact 892ca7532f73d52eb34eafaa62c52a1cc7e547eb / CI47858664406 / job146767944956 passed 913 backend tests (63 skipped), CoveredCallPositionsTests13/13, assignment schema2/2, security40/40, actual MySQL32/32 (assignment-specific MySQL not included), frontend101/101, standalone/lint/build. Zero failures/errors.

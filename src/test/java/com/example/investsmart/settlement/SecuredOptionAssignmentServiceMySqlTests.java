@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties={"spring.sql.init.mode=always","spring.sql.init.schema-locations=file:deploy/mysql-init/001-app-schema.sql,file:deploy/mysql-init/002-security-schema.sql","spring.jpa.hibernate.ddl-auto=validate","investsmart.security.initialize-schema=false"})
+@SpringBootTest(properties={"spring.sql.init.mode=always","spring.sql.init.schema-locations=file:deploy/mysql-init/001-app-schema.sql,file:deploy/mysql-init/002-security-schema.sql","spring.jpa.hibernate.ddl-auto=validate","investsmart.security.initialize-schema=false","spring.mail.host="})
 @ActiveProfiles("test") @Import(SecuredOptionAssignmentServiceMySqlTests.Config.class)
 @EnabledIfEnvironmentVariable(named="V3_SECURED_ASSIGN_MYSQL",matches="true")
 @ResourceLock("investsmart-journal-synthetic-lifecycle") @DirtiesContext
@@ -115,6 +115,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @Autowired SecuredOptionExpiry expiries;@Autowired ExpirySource expirySource;
     @Autowired SecuredOptionEarlyClosure closures;@Autowired CloseSource closeSource;
     @Autowired Source source;@Autowired javax.sql.DataSource pooledSource;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;
+    @Autowired com.example.investsmart.security.AdminService admin;
     @Autowired SettlementLots lots;@Autowired com.example.investsmart.service.OrderService orders;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
@@ -205,5 +206,29 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.assign(email,k,call.id()));assertEquals(pa,assignments.assign(email,pk,put.id()));
         db.update("DELETE FROM paper_secured_option_assignments WHERE user_id=?",uid);
         restore(dump);assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.inspect(email,k,call.id()));assertEquals(pa,assignments.inspect(email,pk,put.id()));
+        // Exercise the real transactional account-deletion service on this disposable database only.
+        assignmentSource.missing=false;
+        var retained=user();source.execution="retained-put-open";
+        var retainedPut=puts.open(retained.getEmail(),putReq("retained-assignment-put"));
+        assignmentSource.execution="retained-assignment";assignmentSource.transfer="retained-transfer";
+        var retainedAssignment=assignments.assign(retained.getEmail(),pk,retainedPut.id());
+        var retainedBefore=snapshot(retained.getId());
+        var actor=user();actor.setRole("ADMIN");actor=users.saveAndFlush(actor);
+        String actorEmail=actor.getEmail(),session=UUID.randomUUID().toString();
+        Instant current=Instant.now();var timestamp=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),timestamp,timestamp,timestamp);
+        var request=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+uid);
+        request.setAttribute("sessionId",session);
+        assertEquals(400,attempt(()->admin.deleteUser(actorEmail,uid,"wrong@example.invalid","synthetic deletion",request)));
+        assertEquals(saved,snapshot(uid));assertEquals(retainedBefore,snapshot(retained.getId()));
+        assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic deletion",request)>0);
+        assertFalse(users.existsById(uid));
+        for(String table:saved.keySet())if(!table.equals("wallet"))assertEquals(0,count(table,uid),table);
+        assertEquals(retainedBefore,snapshot(retained.getId()));
+        assertEquals(retainedAssignment,assignments.inspect(retained.getEmail(),pk,retainedPut.id()));
+        assertEquals(404,attempt(()->assignments.inspect(email,k,call.id())));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE target_id=? AND action_name='DELETE_USER'",Integer.class,uid));
+
     }
 }

@@ -57,9 +57,10 @@ public class SecuredOptionEarlyClosure {
             kind==Kind.COVERED_CALL?rs.getLong("stock_id"):null,kind==Kind.COVERED_CALL?rs.getString("share_collateral_id"):null,rs.getTimestamp("opened_at").toInstant()),owner,id);
         if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Position unavailable.");var p=rows.getFirst();
         var prior=history(owner,kind,id);if(prior.isPresent())return prior.get();
+        if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_expiries WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)throw fail(HttpStatus.CONFLICT,"Position already expired.");
         Instant now=clock.instant();var e=source.current(owner,kind,id,now).orElseThrow(SecuredOptionEarlyClosure::unavailable);
         validate(owner,kind,id,p,e,now);
-        for(String t:List.of("paper_covered_call_openings","paper_secured_put_openings","paper_secured_option_closures"))
+        for(String t:List.of("paper_covered_call_openings","paper_secured_put_openings","paper_secured_option_closures","paper_secured_option_expiries"))
             if(db.queryForObject("SELECT COUNT(*) FROM "+t+" WHERE user_id=? AND execution_version=?",Integer.class,owner,e.executionVersion())>0)
                 throw fail(HttpStatus.CONFLICT,"Reviewed execution already used.");
         var next=calendar.next(p.key().substring(0,3),"FNO",e.date());
@@ -72,7 +73,7 @@ public class SecuredOptionEarlyClosure {
         if(kind==Kind.COVERED_CALL){
             if(db.queryForObject("SELECT COUNT(*) FROM paper_share_collateral WHERE id=? AND user_id=? AND stock_id=? AND reference_id=? AND units=?",Integer.class,p.share(),owner,p.stock(),id,p.units())!=1)throw unavailable();
             long eligible=db.queryForObject("SELECT COALESCE(SUM(remaining_units),0) FROM settlement_lots WHERE user_id=? AND stock_id=? AND settled=TRUE AND cost_amount IS NOT NULL",Long.class,owner,p.stock());
-            long pledged=db.queryForObject("SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=? AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL')",Long.class,owner,p.stock());
+            long pledged=db.queryForObject("SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=? AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL') AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL')",Long.class,owner,p.stock());
             if(eligible<pledged||pledged<p.units())throw unavailable();
         }
         Instant checked=clock.instant();if(checked.isBefore(now)||!e.equals(source.current(owner,kind,id,checked).orElse(null)))throw unavailable();

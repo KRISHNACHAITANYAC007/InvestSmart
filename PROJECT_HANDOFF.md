@@ -1,5 +1,13 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — early closure verified; expiry candidate and closure fixture correction
+
+- Exact 26d994afee7000cea8bc0f780fc834ac8bec2264 / CI47844168764 / job146715384987 SUCCESS: 958 discovered/903 passed/55 skipped/0 failures/errors; CoveredCallPositionsTests7/7, SecuredOptionClosureSchemaTests2/2, SecurityIntegrationTests40/40, isolated actual MySQL24/24, frontend101/101, standalone/lint/build.
+- Exact 7ab1a72f445416b1e66d0ae41e833f8498cb3d89 / CI47845070880 / job146719614152 FAILED: 962 discovered/902 passed/59 skipped/1 failure/0 errors. SecurityIntegrationTests.accountDeletionRemovesOnlyOwnedFuturesPositions line250 expected1 got0. Actual committed source did not contain the terminal insert despite added assertions. Corrected by explicitly inserting owned and unrelated closure rows before deletion and checking insert counts. Actual closure MySQL28 suite was skipped, remains unverified; no waived gate.
+- Added unregistered SecuredOptionExpiry: explicit owner/position/contract/version/full quantity/date-bound final unassigned evidence, reviewed expiry cutoff and publication timing, active reviewed FNO trading day, exact cash allocation/source and share/holding reconciliation, reviewed fee, release of remaining cash and exact linked shares, immutable terminal record, unchanged premium and opening history. Shared user lock excludes early closure and expiry in both directions, cross-option execution identity checks include expiries. Date passage alone cannot release collateral; no moneyness inference or physical assignment. Managed migration and matching fresh/runtime schemas, admin cleanup, isolated fixture updated. Three synthetic expiry tests and two schema tests added. New candidate CI pending; actual MySQL expiry, dedicated deletion, physical assignment and status projection/reporting remain open.
+- NEXT verify exact new candidate including previously skipped closure actual MySQL suite, resolve confirmed failures, then implement reviewed physical assignment and terminal mutual exclusion/reconciliation. Preserve source gates, AMO and Quant/AI hold. No runtime activation, real accounts, main merge or deployment.
+
+
 ## 7 December 2026 — actual secured-option early closure acceptance candidate
 
 - Exact 26d994afee7000cea8bc0f780fc834ac8bec2264 / CI47844168764 / job146715384987: synthetic backend stage SUCCESS, actual isolated MySQL stage running at checkpoint. Completed job logs unavailable (GitHub log blob not present). No exact new counts or full success claimed. Latest fully verified implementation remains 9dbe8a54 / CI47842909003 (898 backend passes/55 skips, actual MySQL24/24, frontend101/101).

@@ -47,7 +47,22 @@ class CoveredCallPositionsTests {
             return Optional.of(new SecuredOptionEarlyClosure.Evidence(wrongOwner?owner+1:owner,id,kind,"NSE_FO|12345","contract",partial?5:10,DAY,price,money("2.00"),"fee",calendar,execution,true,NOW.minusSeconds(600),NOW.plusSeconds(600),NOW,NOW));
         }
     }
+    static final Instant EXPIRY_NOW=Instant.parse("2026-12-17T12:00:00Z");
+    static class ExpirySource implements SecuredOptionExpiry.Source{
+        volatile boolean missing,assigned,wrongOwner,future;
+        volatile String calendar,execution="expiry-execution";
+        volatile BigDecimal fee=money("2.00");
+        public Optional<SecuredOptionExpiry.Evidence> current(long owner,SecuredOptionEarlyClosure.Kind kind,String id,Instant now){
+            if(missing)return Optional.empty();
+            return Optional.of(new SecuredOptionExpiry.Evidence(wrongOwner?owner+1:owner,kind,id,"NSE_FO|12345","contract",10,DAY.plusDays(10),!assigned,fee,"fee",calendar,execution,
+                EXPIRY_NOW.minusSeconds(600),EXPIRY_NOW.minusSeconds(300),future?EXPIRY_NOW.plusSeconds(1):EXPIRY_NOW));
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean ExpirySource expirySource(){return new ExpirySource();}
+        @Bean SecuredOptionExpiry expiries(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementLots lots,ExpirySource source){
+            return new SecuredOptionExpiry(u,d,a,s,lots,Clock.fixed(EXPIRY_NOW,ZoneOffset.UTC),source);
+        }
         @Bean CloseSource closeSource(){return new CloseSource();}
         @Bean SecuredOptionEarlyClosure closures(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar c,Clock clock,CloseSource source){
             return new SecuredOptionEarlyClosure(u,d,a,s,c,clock,source);
@@ -67,6 +82,7 @@ class CoveredCallPositionsTests {
     @Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;@Autowired SettlementLots lots;
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;@Autowired Source source;
     @Autowired CloseSource closeSource;@Autowired SecuredOptionEarlyClosure closures;
+    @Autowired ExpirySource expirySource;@Autowired SecuredOptionExpiry expiries;
     User owner,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     @BeforeEach void setup(){
@@ -180,5 +196,52 @@ class CoveredCallPositionsTests {
         finally{db.execute("ALTER TABLE paper_secured_option_closures DROP CONSTRAINT synthetic_close_failure");}
         assertEquals(10L,pledged());assertEquals(before,settlement.summary(owner.getId()));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_closures WHERE user_id=?",Integer.class,owner.getId()));
         assertEquals(10,closures.close(owner.getEmail(),k,p.id()).sharesReleased());assertEquals(0L,pledged());
+    }
+
+    private void expiryCalendar(){
+        var days=new ArrayList<ReviewedCalendar.Day>();
+        for(int i=0;i<=11;i++)days.add(new ReviewedCalendar.Day(DAY.plusDays(i),true,true,"synthetic fixture only"));
+        expirySource.calendar=calendar.activate(new ReviewedCalendar("NSE","FNO","https://example.invalid/expiry.csv","f".repeat(64),days),"TEST","Synthetic expiry calendar");
+        expirySource.missing=false;expirySource.assigned=false;expirySource.wrongOwner=false;expirySource.future=false;expirySource.execution="expiry-execution";expirySource.fee=money("2.00");
+    }
+    @Test void reviewedCallExpiryReleasesSharesAndCashExactlyOnce(){
+        var p=calls.open(owner.getEmail(),req("covered-expiry-call-01",10));expiryCalendar();
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        var original=db.queryForMap("SELECT * FROM paper_covered_call_openings WHERE id=?",p.id());
+        var e=expiries.expire(owner.getEmail(),k,p.id());
+        assertEquals(money("2.00"),e.spent());assertEquals(money("23.00"),e.released());assertEquals(money("15.00"),e.netOptionPnl());
+        assertEquals(10,e.sharesReleased());assertEquals(0L,pledged());assertEquals(15,holdings.findByUserIdAndStockId(owner.getId(),stock.getId()).orElseThrow().getQuantity());
+        var b=settlement.summary(owner.getId());assertEquals(money("995.00"),b.settled());assertEquals(money("0.00"),b.reserved());assertEquals(money("20.00"),b.restricted());
+        assertEquals(original,db.queryForMap("SELECT * FROM paper_covered_call_openings WHERE id=?",p.id()));
+        expirySource.missing=true;assertEquals(e,expiries.expire(owner.getEmail(),k,p.id()));assertEquals(e,expiries.inspect(owner.getEmail(),k,p.id()));
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id())).getStatusCode().value());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->expiries.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
+    }
+    @Test void putExpiryConcurrentReplayAndInvalidEvidence(){
+        var p=puts.open(owner.getEmail(),new SecuredPutPositions.Request("secured-put-expiry-01","NSE_FO|12345",10));expiryCalendar();
+        var k=SecuredOptionEarlyClosure.Kind.SECURED_PUT;var before=settlement.summary(owner.getId());
+        expirySource.missing=true;assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id()));expirySource.missing=false;
+        expirySource.assigned=true;assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id()));expirySource.assigned=false;
+        expirySource.future=true;assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id()));expirySource.future=false;
+        expirySource.wrongOwner=true;assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id()));expirySource.wrongOwner=false;
+        assertEquals(before,settlement.summary(owner.getId()));
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var latch=new CountDownLatch(1);
+            Callable<SecuredOptionExpiry.Expired> task=()->{latch.await();return expiries.expire(owner.getEmail(),k,p.id());};
+            var a=pool.submit(task);var b=pool.submit(task);latch.countDown();var e=a.get(30,TimeUnit.SECONDS);assertEquals(e,b.get(30,TimeUnit.SECONDS));
+            assertEquals(money("498.00"),e.released());assertEquals(money("2.00"),e.spent());assertEquals(0,e.sharesReleased());
+            assertEquals(money("995.00"),settlement.summary(owner.getId()).settled());
+        }catch(Exception e){throw new AssertionError(e);}finally{pool.shutdownNow();}
+    }
+    @Test void expiryRejectsEarlyClosedPositionAndRollsBackFailedTerminalInsert(){
+        var p=calls.open(owner.getEmail(),req("covered-expiry-fail-01",10));
+        expiryCalendar();var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var before=settlement.summary(owner.getId());
+        db.execute("ALTER TABLE paper_secured_option_expiries ADD CONSTRAINT synthetic_expiry_failure CHECK(expiry_fee<>2)");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->expiries.expire(owner.getEmail(),k,p.id()));}
+        finally{db.execute("ALTER TABLE paper_secured_option_expiries DROP CONSTRAINT synthetic_expiry_failure");}
+        assertEquals(before,settlement.summary(owner.getId()));assertEquals(10L,pledged());
+        closeSource.calendar=expirySource.calendar;closures.close(owner.getEmail(),k,p.id());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id())).getStatusCode().value());
     }
 }

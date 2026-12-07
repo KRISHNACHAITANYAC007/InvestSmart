@@ -51,7 +51,7 @@ public class SettlementLots {
     public record Collateral(String id,long ownerId,long stockId,String referenceId,int units){}
     public long protectedUnits(long owner,long stock){
         funds.lock(owner);
-        return db.queryForObject("SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=? AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL')",Long.class,owner,stock);
+        return db.queryForObject("SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=? AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL') AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL')",Long.class,owner,stock);
     }
     public Collateral reserveDeliveredCollateral(long owner,long stock,String reference,int quantity){
         validUnits(stock,quantity);

@@ -240,6 +240,10 @@ class SecurityIntegrationTests {
             db.update(call,owned,target.getId(),owned,owned);db.update(call,unrelated,admin.getId(),unrelated,unrelated);
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE id=? AND user_id=?",Integer.class,owned,target.getId()));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
+            // Seed both terminal rows before either deletion request.
+            String earlyCloseFixture="INSERT INTO paper_secured_option_closures VALUES(?,?,'COVERED_CALL',DATE '2026-12-07',10,4,0.05,40,2,0,0,0,42,-25,?,10,'contract','calendar','close-execution','fee',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)";
+            assertEquals(1,db.update(earlyCloseFixture,owned,target.getId(),owned));
+            assertEquals(1,db.update(earlyCloseFixture,unrelated,admin.getId(),unrelated));
             db.update("UPDATE auth_sessions SET reauth_at=? WHERE user_id=?",Timestamp.from(Instant.now()),admin.getId());
             mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
                 .content(body(Map.of("confirmation","wrong@example.invalid")))).andExpect(status().isBadRequest());

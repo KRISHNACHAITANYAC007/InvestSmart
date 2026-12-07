@@ -1,6 +1,8 @@
 # V3 work checklist - simple words
 
-**Current checkpoint (7 December):** secured-option early buyback synthetic stage passed CI47844168764; full run pending. Added actual MySQL migration, both option buybacks, concurrent replay, rollback, released share selling, restart/restore and deletion tests; new exact CI pending.
+**Current checkpoint (7 December):** early closure implementation passed exact CI47844168764 (903 backend passes/55 skips, actual MySQL24/24, frontend101/101). Closure-specific MySQL candidate failed missing fixture; corrected and added reviewed unassigned expiry; new CI pending.
+
+**Earlier checkpoint (7 December):** secured-option early buyback synthetic stage passed CI47844168764; full run pending. Added actual MySQL migration, both option buybacks, concurrent replay, rollback, released share selling, restart/restore and deletion tests; new exact CI pending.
 
 **Earlier checkpoint (7 December):** covered-call actual MySQL and deletion passed exact CI47842909003 (898 backend passes/55 skips, actual MySQL24/24, frontend101/101). Full-position secured-option buyback and exact linked collateral release implemented; new CI pending. Expiry/assignment and runtime activation remain unavailable.
 

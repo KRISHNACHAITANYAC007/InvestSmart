@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): basket identity CI passed on 0723425a; durable schema and internal shared reservation/replay/cancellation implementation added, with schema and application regression candidates pending verification. Fill, expiry, recovery, MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): durable basket schema passed exact CI on 979f1239 (824 backend passes/31 skips, 2 schema tests, standalone/frontend/lint/build passed). Shared reservation/cancellation and AMO deletion repair candidates await CI; execution, expiry, recovery, MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -23,6 +23,7 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; trusted-data acceptance remains.
 - [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/worker cases and actual MySQL opening-fill restart/restore tests pass; final integrated acceptance remains.
 - [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry, refresh recovery and owned actual-fill/fee/waiting display passed current CI98frontend tests/lint/build on8e6d45b9; rendered/mobile acceptance remains.
+- [~] Owned AMO queue deletion cleanup repair implemented with synthetic regression; exact candidate CI pending.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
 **Latest evidence:** full local backend package passed820tests, with31opt-in tests skipped and0failures/errors; frontend70tests/lint/build passed. Separate enabled MySQL opening-fill recovery and receipt projection check passed after restart/restore. Skips are not passes and the local build is not release acceptance. Browser/rendered/mobile, primary broker tick-unit/trusted-data and final acceptance remain open. Flags stay off; full AMO remains active.
@@ -49,7 +50,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.
 - [x] Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.
 - [x] Immutable normalized basket request key and versioned ordered economic payload fingerprint; 16 standalone Java assertions passed. No persistent replay yet.
-- [~] Durable parent/leg schema, migration, matching baselines and constraint tests implemented; CI and MySQL verification pending. Shared-lock transaction and reservation implementation next.
+- [x] Durable parent/leg schema, managed migration and matching fresh/runtime baselines; two isolated schema regression tests passed in CI. Actual MySQL migration verification remains open.
 - [~] Internal transactional submission, shared per-leg reservations, replay and cancellation implemented; three Spring/H2 tests written, CI pending. Execution, expiry, concurrency, crash/restart and recovery remain open.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 

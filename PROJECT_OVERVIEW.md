@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): basket identity CI passed on 0723425a; durable schema and internal shared reservation/replay/cancellation implementation added, with schema and application regression candidates pending verification. Fill, expiry, recovery, MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): durable basket schema passed exact CI on 979f1239 (824 backend passes/31 skips, 2 schema tests, standalone/frontend/lint/build passed). Shared reservation/cancellation and AMO deletion repair candidates await CI; execution, expiry, recovery, MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026.
 

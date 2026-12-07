@@ -1,5 +1,11 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 2026-12-07 verified basket schema and AMO deletion repair candidate
+
+- [x] Exact schema candidate 979f12394fb0d610630241784d36d31b6c94acf7: run47814449733/job146612923751 success. BasketSchemaTests 2/2 passed; full backend855 total/824 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone and frontend/lint/build steps passed. No real MySQL migration, provider or rendered acceptance.
+- [~] Shared reservation/cancellation candidate f8d8435f1fa06c6628c1683c8e299ec94b8e5f05 has run47814886420 in progress. Added independent AMO cleanup repair: existing confirmed, fresh-auth owner deletion transaction now deletes owned queue rows before financial ledger cleanup; managed startup requires the existing AMO table. No migration edits, actual account deletion or changes to active AMO acceptance. Synthetic regression tests wrong confirmation preserves rows, queued and cancelled target rows removed, unrelated queue row preserved. New candidate tests pending; no release gate promoted.
+- [ ] NEXT verify shared reservation and AMO repair CI on exact candidates; fix verified defects; complete rollback, concurrent shared funds, expiry and fill/recovery, source gateway and MySQL tests, then durable alerts. All reporting, authorized market evidence, rendered/device and combined gates remain active. No deployment, merge, feature activation or Quant/AI.
+
 ## 2026-12-07 basket shared reservation and cancellation candidate
 
 - [~] Added internal transactional BasketOrders (not registered or exposed): owner lock and owner-scoped payload replay, distinct leg reservations via existing SettlementAccounting, current reviewed session and broker contract terms checked twice locally, exact persisted policy/terms/cash, initialized authoritative purchasable funds, atomic parent and all legs, cancellation releases only still-reserved legs under the same lock. Same request after cancellation returns terminal state; conflicting payload rejected. No provider fetch under lock or default runtime flag change. Source preparation gateway and actual fill/expiry/recovery still pending.

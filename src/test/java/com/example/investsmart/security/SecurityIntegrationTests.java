@@ -165,6 +165,35 @@ class SecurityIntegrationTests {
     @Test void recoveryCodesAreSingleUseAndMfaFailuresPersistAcrossRollbacks(){User u=user(true,"ADMIN");var login=accounts.login(u.getEmail(),PASSWORD,request(),new MockHttpServletResponse());assertEquals("SIGNED_IN",accounts.completeMfa(login.challenge(),"test-recovery-code",request(),new MockHttpServletResponse()).state());var next=accounts.login(u.getEmail(),PASSWORD,request(),new MockHttpServletResponse());assertThrows(org.springframework.web.server.ResponseStatusException.class,()->accounts.completeMfa(next.challenge(),"test-recovery-code",request(),new MockHttpServletResponse()));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE event_type='MFA_FAILURE'",Integer.class));for(int i=0;i<4;i++)assertThrows(org.springframework.web.server.ResponseStatusException.class,()->accounts.completeMfa(next.challenge(),"invalid",request(),new MockHttpServletResponse()));var blocked=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->accounts.completeMfa(next.challenge(),SecurityCrypto.totp(SECRET,Instant.now().getEpochSecond()/30),request(),new MockHttpServletResponse()));assertEquals(429,blocked.getStatusCode().value());assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_alerts WHERE severity='HIGH'",Integer.class));}
     @Test void concurrentPasswordResetsConsumeTheLinkOnce()throws Exception{User u=user(true,"USER");String token=crypto.randomToken();action(u,token,"RESET");var executor=Executors.newFixedThreadPool(2);var start=new CountDownLatch(1);Callable<Boolean> reset=()->{start.await();try{accounts.reset(token,"another long secure passphrase");return true;}catch(org.springframework.web.server.ResponseStatusException invalid){return false;}};try{var first=executor.submit(reset);var second=executor.submit(reset);start.countDown();assertEquals(1,(first.get(15,TimeUnit.SECONDS)?1:0)+(second.get(15,TimeUnit.SECONDS)?1:0));}finally{executor.shutdownNow();}}
     @Test void repeatedFailuresCreateOnePersistentAlertAndOneMinuteCooldown()throws Exception{User u=user(true,"USER");for(int i=0;i<5;i++)mvc.perform(post("/auth/login").with(csrf()).contentType("application/json").content(body(Map.of("email",u.getEmail(),"password","wrong")))).andExpect(status().isUnauthorized());var blocked=mvc.perform(post("/auth/login").with(csrf()).contentType("application/json").content(body(Map.of("email",u.getEmail(),"password",PASSWORD)))).andExpect(status().isTooManyRequests()).andReturn();assertTrue(blocked.getResponse().getContentAsString().contains("Try again in 1 minute"));assertFalse(blocked.getResponse().getContentAsString().contains("15 minutes"));assertEquals(5,db.queryForObject("SELECT COUNT(*) FROM security_events WHERE event_type='LOGIN_FAILURE'",Integer.class));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_alerts",Integer.class));events.record("LOGIN_FAILURE",u.getId(),u.getEmail(),request(),"Invalid credentials");assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM security_alerts",Integer.class));assertEquals(6,db.queryForObject("SELECT occurrences FROM security_alerts",Integer.class));}
+    private void deletionQueueFixture(long owner,String id,String state){
+        db.update("""
+            INSERT INTO paper_amo_queue(id,user_id,request_id,payload_sha256,stock_id,instrument_key,quantity,limit_price,
+            fee_rate,fee_cap,policy_version,session_version,session_open,session_close,reserved_cash,status,created_at,updated_at)
+            VALUES(?,?,?,?,1,'NSE_EQ|SYNTHETIC',1,100,0.001,20,'synthetic-policy','synthetic-session',
+            TIMESTAMP '2026-12-07 03:45:00',TIMESTAMP '2026-12-07 10:00:00',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            """,id,owner,id,"a".repeat(64),new BigDecimal("QUEUED".equals(state)?"100.10":"0.00"),state);
+    }
+    @Test void accountDeletionRemovesOnlyOwnedQueuedAndTerminalAmoRows()throws Exception{
+        User owner=user(true,"ADMIN"),target=user(true,"USER");
+        Cookie ownerCookie=cookie(owner);
+        String queued=UUID.randomUUID().toString(),terminal=UUID.randomUUID().toString(),unrelated=UUID.randomUUID().toString();
+        try{
+            deletionQueueFixture(target.getId(),queued,"QUEUED");
+            deletionQueueFixture(target.getId(),terminal,"CANCELLED");
+            deletionQueueFixture(owner.getId(),unrelated,"QUEUED");
+            db.update("UPDATE auth_sessions SET reauth_at=? WHERE user_id=?",Timestamp.from(Instant.now()),owner.getId());
+            mvc.perform(delete("/admin/users/"+target.getId()).cookie(ownerCookie).with(csrf()).contentType("application/json")
+                .content(body(Map.of("confirmation","wrong@example.invalid")))).andExpect(status().isBadRequest());
+            assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM paper_amo_queue WHERE user_id=?",Integer.class,target.getId()));
+            mvc.perform(delete("/admin/users/"+target.getId()).cookie(ownerCookie).with(csrf()).contentType("application/json")
+                .content(body(Map.of("confirmation",target.getEmail())))).andExpect(status().isOk());
+            assertTrue(users.findById(target.getId()).isEmpty());
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_amo_queue WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_amo_queue WHERE id=? AND user_id=? AND status='QUEUED'",Integer.class,unrelated,owner.getId()));
+        }finally{
+            db.update("DELETE FROM paper_amo_queue WHERE id IN (?,?,?)",queued,terminal,unrelated);
+        }
+    }
     @Test void adminPermanentlyDeletesOnlyConfirmedNonAdminUsersAfterFreshMfa()throws Exception{
         User owner=user(true,"ADMIN"),target=user(true,"USER");Cookie ownerCookie=cookie(owner),targetCookie=cookie(target);
         String targetSession=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,target.getId());

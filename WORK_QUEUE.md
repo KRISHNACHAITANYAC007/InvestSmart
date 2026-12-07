@@ -1,5 +1,11 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — exact CI queue checkpoint
+
+- Exact durable share-link reconciliation candidate 098b89adacd3eee39e9052c166ffaafe176d8c5e / CI47874410035 is pending; no job assigned yet at inspection. The preceding terminal projection run CI47873382374 on 7135a0444424fa569889a609799adcd57a83fb3f is completed/cancelled, not a pass; its source is retained in the new candidate. Actual deletion CI47872737852 / job146818382081 on bc134c8ded3735370add69aaf0ad0f2e90f5963f remains in progress. Latest verified implementation remains 1946a69c / CI47871402495 / job146811549926 (913 backend passed/67 skipped, actual MySQL36/36, security40/40, frontend101/101, standalone/lint/build). No additional code or test pass is claimed by this documentation checkpoint.
+- NEXT: inspect exact deletion and replacement projection/share-link CI logs; resolve verified failures. Complete owner-scoped journal/order/lot transfer reconciliation against durable option opening and terminal evidence, explicitly distinguish assignment net premium from total P&L, then integrate with bounded combined reporting without double-counting assignment equity orders. Existing period report and trade-combiner reviews do not establish integrated acceptance. Continue remaining ordered futures/investment/core work after scoped acceptance or documented blocker. Do not enqueue a redundant CI candidate just to record status; preserve all gates.
+
+
 ## 7 December 2026 — durable share-link status candidate
 
 - Exact 1946a69c72fee2b1a74fa5c1f13c28c437c45899 / CI47871402495 / job146811549926 completed successfully: 980 backend tests discovered, 913 passed, 67 skipped; actual isolated MySQL36/36 (assignment schema3/service1), security40/40, frontend101/101, standalone regressions, lint and build; zero failures/errors. Latest verified implementation in its tested scope is 1946a69c. Actual admin deletion candidate bc134c8ded3735370add69aaf0ad0f2e90f5963f / CI47872737852 / job146818382081 was still in progress; projection candidate 7135a0444424fa569889a609799adcd57a83fb3f / CI47873382374 was pending at check.

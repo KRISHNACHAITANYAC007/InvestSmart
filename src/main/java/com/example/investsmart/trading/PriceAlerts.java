@@ -1,0 +1,125 @@
+package com.example.investsmart.trading;
+
+import com.example.investsmart.entity.User;
+import com.example.investsmart.repository.*;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.time.*;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Internal durable one-shot alerts, not registered as a bean, HTTP route, scheduler or external sender. */
+@Transactional
+public class PriceAlerts {
+    public record View(String requestId,long stockId,PriceAlertTransition.Snapshot snapshot){}
+    public record History(UUID alertId,long revision,BigDecimal price,Instant observedAt,Instant triggeredAt){}
+    private final UserRepository users;
+    private final StockRepository stocks;
+    private final JdbcTemplate db;
+    private final Clock clock;
+    public PriceAlerts(UserRepository users,StockRepository stocks,JdbcTemplate db,Clock clock){
+        this.users=users;this.stocks=stocks;this.db=db;this.clock=clock;
+    }
+    private static ResponseStatusException fail(HttpStatus status,String text){return new ResponseStatusException(status,text);}
+    private static ResponseStatusException missing(){return fail(HttpStatus.NOT_FOUND,"Price alert not found.");}
+    private User owner(String email,boolean lock){
+        if(email==null||email.isBlank())throw fail(HttpStatus.UNAUTHORIZED,"Authenticated account required.");
+        var user=(lock?users.findByEmailForUpdate(email):users.findByEmailIgnoreCase(email)).orElseThrow(()->fail(HttpStatus.UNAUTHORIZED,"Authenticated account required."));
+        user.requireActive();return user;
+    }
+    // MySQL/H2 persist microsecond precision; comparisons and replay use that same canonical precision.
+    private static Instant micros(Instant t){return t.truncatedTo(ChronoUnit.MICROS);}
+    private Instant now(){return micros(clock.instant());}
+    private static View map(ResultSet rs,int index)throws SQLException{
+        var id=UUID.fromString(rs.getString("id"));
+        var definition=new PriceAlertPolicy.Definition(id,rs.getLong("user_id"),rs.getString("instrument_key"),PriceAlertPolicy.Condition.valueOf(rs.getString("condition_code")),
+                rs.getBigDecimal("threshold"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("expires_at").toInstant());
+        var last=rs.getTimestamp("last_accepted_at");
+        return new View(rs.getString("request_id"),rs.getLong("stock_id"),new PriceAlertTransition.Snapshot(definition,rs.getLong("revision"),
+                PriceAlertTransition.State.valueOf(rs.getString("state")),last==null?null:last.toInstant()));
+    }
+    private View row(long uid,UUID id,boolean lock){
+        if(id==null)throw missing();
+        var rows=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND id=?"+(lock?" FOR UPDATE":""),PriceAlerts::map,uid,id.toString());
+        if(rows.isEmpty())throw missing();return rows.getFirst();
+    }
+    public View create(String email,String requestId,long stockId,PriceAlertPolicy.Condition condition,BigDecimal threshold,Instant expiry){
+        long uid=owner(email,true).getId();
+        if(requestId==null||!requestId.matches("[A-Za-z0-9-]{16,80}")||stockId<1||condition==null||threshold==null||threshold.signum()<=0||
+                threshold.scale()<0||threshold.scale()>2||threshold.precision()>19||threshold.compareTo(new BigDecimal("10000000"))>0||expiry==null)
+            throw fail(HttpStatus.BAD_REQUEST,"Invalid price alert details.");
+        String key=requestId.toLowerCase(Locale.ROOT);Instant expires=micros(expiry);
+        var prior=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND request_id=? FOR UPDATE",PriceAlerts::map,uid,key);
+        if(!prior.isEmpty()){
+            var saved=prior.getFirst();var d=saved.snapshot().definition();
+            if(saved.stockId()!=stockId||d.condition()!=condition||d.threshold().compareTo(threshold)!=0||!d.expiresAt().equals(expires))
+                throw fail(HttpStatus.CONFLICT,"Request ID already used for different alert details.");
+            return saved;
+        }
+        Instant created=now();
+        if(!expires.isAfter(created)||expires.isAfter(created.plus(Duration.ofDays(30))))throw fail(HttpStatus.BAD_REQUEST,"Choose an expiry within the next 30 days.");
+        var stock=stocks.findById(stockId).orElseThrow(()->fail(HttpStatus.BAD_REQUEST,"Listing unavailable."));
+        if(stock.getExchange()==null||!Set.of("NSE","BSE").contains(stock.getExchange())||stock.getInstrumentKey()==null||
+                !stock.getInstrumentKey().startsWith(stock.getExchange()+"_EQ|"))throw fail(HttpStatus.BAD_REQUEST,"Listing unavailable.");
+        PriceAlertPolicy.Definition definition;
+        try{definition=new PriceAlertPolicy.Definition(UUID.randomUUID(),uid,stock.getInstrumentKey(),condition,threshold,created,expires);}
+        catch(IllegalArgumentException invalid){throw fail(HttpStatus.BAD_REQUEST,"Invalid price alert details.");}
+        db.update("INSERT INTO paper_price_alerts(id,user_id,request_id,stock_id,instrument_key,condition_code,threshold,created_at,expires_at,state,revision,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'ACTIVE',0,?)",
+                definition.id().toString(),uid,key,stockId,definition.instrumentKey(),condition.name(),definition.threshold(),Timestamp.from(created),Timestamp.from(expires),Timestamp.from(created));
+        return row(uid,definition.id(),true);
+    }
+    @Transactional(readOnly=true)
+    public View inspect(String email,UUID id){return row(owner(email,false).getId(),id,false);}
+    private static void bounds(int limit,int offset){if(limit<1||limit>100||offset<0||offset>100000)throw fail(HttpStatus.BAD_REQUEST,"Invalid alert page.");}
+    @Transactional(readOnly=true)
+    public List<View> list(String email,int limit,int offset){
+        bounds(limit,offset);
+        return List.copyOf(db.query("SELECT * FROM paper_price_alerts WHERE user_id=? ORDER BY created_at DESC,id LIMIT ? OFFSET ?",PriceAlerts::map,owner(email,false).getId(),limit,offset));
+    }
+    @Transactional(readOnly=true)
+    public List<History> history(String email,int limit,int offset){
+        bounds(limit,offset);
+        return List.copyOf(db.query("SELECT * FROM paper_price_alert_history WHERE user_id=? ORDER BY triggered_at DESC,alert_id LIMIT ? OFFSET ?",
+                (rs,n)->new History(UUID.fromString(rs.getString("alert_id")),rs.getLong("trigger_revision"),rs.getBigDecimal("quote_price"),rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("triggered_at").toInstant()),
+                owner(email,false).getId(),limit,offset));
+    }
+    public View cancel(String email,UUID id){
+        long uid=owner(email,true).getId();var current=row(uid,id,true);var now=now();
+        return PriceAlertTransition.cancel(current.snapshot(),uid,now).map(plan->apply(plan,null,now)).orElse(current);
+    }
+    /** Internal worker entry only: owner/id come from durable work; quote must be server-observed. */
+    public View evaluate(long uid,UUID id,PriceAlertPolicy.Observation supplied){
+        var user=users.findByIdForUpdate(uid).orElseThrow(PriceAlerts::missing);
+        var current=row(uid,id,true);var d=current.snapshot().definition();
+        Instant raw=clock.instant(),now=micros(raw);
+        if(current.snapshot().state()!=PriceAlertTransition.State.ACTIVE)return current;
+        PriceAlertPolicy.Observation quote=null;
+        if(now.isBefore(d.expiresAt())){
+            if(!"ACTIVE".equals(user.getAccountStatus()))return current;
+            var identities=db.queryForList("SELECT instrument_key,exchange FROM stocks WHERE id=?",current.stockId());
+            if(identities.size()!=1||!d.instrumentKey().equals(identities.getFirst().get("instrument_key")))return current;
+            var exchange=identities.getFirst().get("exchange");
+            if(!Set.of("NSE","BSE").contains(exchange==null?"":exchange)||!d.instrumentKey().startsWith(exchange+"_EQ|"))return current;
+            if(supplied!=null&&supplied.observedAt()!=null&&!supplied.observedAt().isAfter(raw))
+                quote=new PriceAlertPolicy.Observation(supplied.instrumentKey(),supplied.price(),micros(supplied.observedAt()));
+        }
+        var plan=PriceAlertTransition.evaluate(current.snapshot(),uid,quote,now);
+        return plan.isPresent()?apply(plan.get(),quote,now):current;
+    }
+    private View apply(PriceAlertTransition.Plan plan,PriceAlertPolicy.Observation quote,Instant now){
+        var next=plan.next();String id=plan.alertId().toString();
+        if(db.update("UPDATE paper_price_alerts SET state=?,revision=?,last_accepted_at=?,updated_at=? WHERE user_id=? AND id=? AND revision=? AND state='ACTIVE'",
+                next.state().name(),next.revision(),next.lastAccepted()==null?null:Timestamp.from(next.lastAccepted()),Timestamp.from(now),plan.ownerId(),id,plan.expectedRevision())!=1)
+            throw new IllegalStateException("Alert transition was not recorded.");
+        if(plan.insertTriggerHistory()){
+            if(quote==null||next.lastAccepted()==null||!next.lastAccepted().equals(quote.observedAt()))throw new IllegalStateException("Trigger evidence unavailable.");
+            db.update("INSERT INTO paper_price_alert_history(alert_id,user_id,trigger_revision,quote_price,observed_at,triggered_at) VALUES(?,?,?,?,?,?)",
+                    id,plan.ownerId(),next.revision(),quote.price(),Timestamp.from(quote.observedAt()),Timestamp.from(now));
+        }
+        return row(plan.ownerId(),plan.alertId(),true);
+    }
+}

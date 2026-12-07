@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): exact basket fill candidate c8cb71f5 passed CI (837 backend passes/31 skips, 12 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Source-preparation gateway and bounded durable worker with four new tests added; CI pending. Cross-product/duplicate fill, actual MySQL/restart/restore, trusted data, rendered/device and combined acceptance remain open.
+Current checkpoint (7 December 2026): exact basket source gateway/worker candidate ed1e3ed7 passed CI (841 backend passes/31 skips, 16 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Durable price alerts, managed/fresh/runtime schema, atomic revision/history and eight regressions added; CI pending. Basket MySQL/restart/restore, cross-product competition, trusted quote workers, rendered/device and combined acceptance remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -57,7 +57,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Three concurrent submission/refund regressions passed isolated H2 CI (8/8 basket order tests).
 - [x] Internal guarded full-leg execution and aggregate partial success passed isolated H2 CI (12/12 basket order tests), including fee/refund, receipt rollback and fill/cancel race.
-- [~] Internal source gateway and durable bounded worker added with four tests; CI pending. Cross-product/duplicate fill, MySQL/restart/restore, API/UI and final acceptance remain open.
+- [x] Internal source gateway and durable bounded worker passed isolated H2 CI (16/16 basket order tests). Cross-product/duplicate fill, MySQL/restart/restore, API/UI and final acceptance remain open.
 
 ## Price alerts — CORE-04-A (active)
 
@@ -67,6 +67,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Implement durable management and atomic idempotent trigger/history, unavailable/stale-data behavior and restart recovery.
 - [ ] Verify owned API, in-app notification behavior, lifecycle and accessibility; external channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
+
+- [~] Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight tests implemented; CI pending. No source worker, external notification or enabled runtime.
 
 ## Market depth — active
 

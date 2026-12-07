@@ -194,6 +194,31 @@ class SecurityIntegrationTests {
             db.update("DELETE FROM paper_amo_queue WHERE id IN (?,?,?)",queued,terminal,unrelated);
         }
     }
+    private void priceAlertDeletionFixture(long owner,String id){
+        db.update("INSERT INTO paper_price_alerts(id,user_id,request_id,stock_id,instrument_key,condition_code,threshold,created_at,expires_at,state,revision,last_accepted_at,updated_at) VALUES(?,?,?,1,'NSE_EQ|SYNTHETIC','AT_OR_ABOVE',100,TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-08 05:00:00','TRIGGERED',1,TIMESTAMP '2026-12-07 05:00:01',TIMESTAMP '2026-12-07 05:00:01')",id,owner,id);
+        db.update("INSERT INTO paper_price_alert_history VALUES(?,?,1,100,TIMESTAMP '2026-12-07 05:00:01',TIMESTAMP '2026-12-07 05:00:01')",id,owner);
+    }
+    @Test void accountDeletionRemovesOnlyOwnedPriceAlertsAndHistory()throws Exception{
+        User admin=user(true,"ADMIN"),target=user(true,"USER");Cookie adminCookie=cookie(admin);
+        String owned=UUID.randomUUID().toString(),unrelated=UUID.randomUUID().toString();
+        try{
+            priceAlertDeletionFixture(target.getId(),owned);priceAlertDeletionFixture(admin.getId(),unrelated);
+            db.update("UPDATE auth_sessions SET reauth_at=? WHERE user_id=?",Timestamp.from(Instant.now()),admin.getId());
+            mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
+                .content(body(Map.of("confirmation","wrong@example.invalid")))).andExpect(status().isBadRequest());
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_price_alert_history WHERE user_id=?",Integer.class,target.getId()));
+            mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
+                .content(body(Map.of("confirmation",target.getEmail())))).andExpect(status().isOk());
+            assertTrue(users.findById(target.getId()).isEmpty());
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_price_alert_history WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_price_alerts WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_price_alert_history WHERE alert_id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_price_alerts WHERE id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
+        }finally{
+            db.update("DELETE FROM paper_price_alert_history WHERE alert_id IN (?,?)",owned,unrelated);
+            db.update("DELETE FROM paper_price_alerts WHERE id IN (?,?)",owned,unrelated);
+        }
+    }
     @Test void adminPermanentlyDeletesOnlyConfirmedNonAdminUsersAfterFreshMfa()throws Exception{
         User owner=user(true,"ADMIN"),target=user(true,"USER");Cookie ownerCookie=cookie(owner),targetCookie=cookie(target);
         String targetSession=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,target.getId());

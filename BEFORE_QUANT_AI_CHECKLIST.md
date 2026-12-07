@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026, latest owner decision): all previously deferred core work is now active before Quant/AI. Preserve the two report-export checks, 22 basket and 28 alert offline checks, earlier AMO evidence and every open acceptance requirement. Finish current reports/basket/alert work wherever feasible, then market depth, futures, secured option selling, mutual funds/SIPs, additional eligible ETFs/bonds and combined core acceptance. Continue independent units when another is blocked; no feature activation or Quant/AI resumption is implied. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket preview adapter and versioned alert transition plan; 12 basket adapter + 16 alert lifecycle assertions passed. Prior report, basket, alert and AMO evidence preserved. Actual owned service/database integration, report reconciliation and full acceptance remain open. Continue safe independent work through remaining products without waiving gates. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -44,7 +44,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 ## Basket orders — CORE-03 (active)
 
 - [x] Offline bounded CASH equity limit-buy basket definition and supplied-preview aggregation; 22 synthetic checks passed. No runtime or reservation.
-- [~] Implement owned server preview adapter using existing per-ticket checks and one consistent cash snapshot. A preview reserves nothing and never guarantees fills.
+- [x] Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.
+- [~] Implement actual server source using existing per-ticket checks and one consistent cash snapshot. A preview reserves nothing and never guarantees fills.
 - [ ] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger.
 - [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
@@ -53,7 +54,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
-- [ ] Implement management and evaluation with idempotent trigger/history, unavailable/stale-data behavior and restart recovery.
+- [x] Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.
+- [ ] Implement durable management and atomic idempotent trigger/history, unavailable/stale-data behavior and restart recovery.
 - [ ] Verify owned API, in-app notification behavior, lifecycle and accessibility; external channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
 

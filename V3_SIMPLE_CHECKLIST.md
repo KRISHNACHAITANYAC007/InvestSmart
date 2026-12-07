@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026, latest owner decision): all previously deferred core work is now active before Quant/AI. Preserve the two report-export checks, 22 basket and 28 alert offline checks, earlier AMO evidence and every open acceptance requirement. Finish current reports/basket/alert work wherever feasible, then market depth, futures, secured option selling, mutual funds/SIPs, additional eligible ETFs/bonds and combined core acceptance. Continue independent units when another is blocked; no feature activation or Quant/AI resumption is implied. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket preview adapter and versioned alert transition plan; 12 basket adapter + 16 alert lifecycle assertions passed. Prior report, basket, alert and AMO evidence preserved. Actual owned service/database integration, report reconciliation and full acceptance remain open. Continue safe independent work through remaining products without waiving gates. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026.
 
@@ -43,8 +43,8 @@ Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKL
 ### **1c. Reactivated core features — before Quant/AI**
 
 - [~] Financial reports: owned bounded reports and JSON exports exist; 11 prior presentation checks and two new export checks passed. Reconcile supported period scope and finish full app/rendered/download acceptance.
-- [~] Basket orders: offline 1–10 distinct CASH limit-buy preview contract passes 22 checks; owned adapter, shared reservations and per-leg outcomes remain.
-- [~] Price alerts: one-shot offline threshold policy passes 28 checks; owned management, persistence, atomic trigger/history and notifications remain. Market depth is separately active below.
+- [~] Basket orders: offline 1–10 distinct CASH limit-buy preview contract passes 22 checks; 12 new adapter assertions pass; concrete owned source, shared reservations and per-leg outcomes remain.
+- [~] Price alerts: one-shot offline threshold policy passes 28 checks; 16 new revision-bound transition assertions pass; owned management, transactional persistence, atomic trigger/history and notifications remain. Market depth is separately active below.
 
 ### **1d. Remaining reactivated core features and combined acceptance — before Quant/AI**
 

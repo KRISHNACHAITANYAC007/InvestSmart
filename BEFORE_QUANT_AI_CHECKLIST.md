@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): basket schema and shared reservation/replay/cancellation candidates passed CI (latest verified f8d8435f: 827 backend passes/31 skips, 3 basket service tests, standalone/frontend/lint/build passed). AMO cleanup and new expiry/rollback tests await exact CI; execution, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): basket schema, shared reservation/replay/cancellation and AMO deletion repair passed CI (latest verified 258558cc: 828 backend passes/31 skips, standalone/frontend/lint/build passed). Expiry/rollback candidate 436854c0 CI pending at evidence capture; fill, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -23,7 +23,7 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; trusted-data acceptance remains.
 - [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/worker cases and actual MySQL opening-fill restart/restore tests pass; final integrated acceptance remains.
 - [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry, refresh recovery and owned actual-fill/fee/waiting display passed current CI98frontend tests/lint/build on8e6d45b9; rendered/mobile acceptance remains.
-- [~] Owned AMO queue deletion cleanup repair implemented with synthetic regression; exact candidate CI pending.
+- [x] Owned AMO queue deletion cleanup repair passed synthetic security regression in CI; wrong confirmation and unrelated-row isolation tested. Full AMO acceptance remains open.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
 **Latest evidence:** full local backend package passed820tests, with31opt-in tests skipped and0failures/errors; frontend70tests/lint/build passed. Separate enabled MySQL opening-fill recovery and receipt projection check passed after restart/restore. Skips are not passes and the local build is not release acceptance. Browser/rendered/mobile, primary broker tick-unit/trusted-data and final acceptance remain open. Flags stay off; full AMO remains active.

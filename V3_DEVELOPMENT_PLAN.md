@@ -1,5 +1,11 @@
 # InvestSmart V3 development roadmap
 
+## 2026-12-07 verified AMO deletion and current basket recovery checkpoint
+
+- [x] Exact AMO repair candidate 258558ccff578ffaf57b88f751d2e541437fa581 passed run47815189641/job146615446935: SecurityIntegrationTests38/38, full Maven859 total/828 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone/frontend/lint/build passed. Owned deletion preserves unrelated queue and failed confirmation leaves target untouched. No retained account operation or trusted-data/device acceptance.
+- [~] Latest application candidate 436854c0a205732ef1656c73cbd369e851588d8a (expiry recovery and rollback) has run47815555014 in progress at evidence capture; no pass claimed. Earlier basket schema and shared reserve/cancel tests passed on their exact candidates.
+- [ ] NEXT inspect run47815555014 and resolve any failure, then add shared-lock concurrent reservation/fill-cancel cases, implement guarded actual per-leg full fill and aggregate partial-success outcomes, recover durable work and source preparation, run opt-in MySQL/restart/restore and reconciliation. Continue price-alert persistence when safe independently. No runtime activation, merge, deployment or Quant/AI. Owner requirements remain in DEPLOYMENT_CHECKLIST.md.
+
 ## 2026-12-07 verified shared reservations and expiry recovery candidate
 
 - [x] Exact shared reservation candidate f8d8435f1fa06c6628c1683c8e299ec94b8e5f05: run47814886420/job146614393681 passed. BasketOrdersTests 3/3 passed; full backend858 total/827 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone and frontend/lint/build steps passed. Shared reserve/replay/conflict/refund and source/owner/debt constraints verified only on isolated H2. No activation or MySQL acceptance.

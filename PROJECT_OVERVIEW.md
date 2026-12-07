@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): basket schema and shared reservation/replay/cancellation candidates passed CI (latest verified f8d8435f: 827 backend passes/31 skips, 3 basket service tests, standalone/frontend/lint/build passed). AMO cleanup and new expiry/rollback tests await exact CI; execution, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
+Current checkpoint (7 December 2026): basket schema, shared reservation/replay/cancellation and AMO deletion repair passed CI (latest verified 258558cc: 828 backend passes/31 skips, standalone/frontend/lint/build passed). Expiry/rollback candidate 436854c0 CI pending at evidence capture; fill, concurrency, restart, MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026.
 

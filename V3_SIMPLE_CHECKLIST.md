@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket preview adapter and versioned alert transition plan; 12 basket adapter + 16 alert lifecycle assertions passed. Prior report, basket, alert and AMO evidence preserved. Actual owned service/database integration, report reconciliation and full acceptance remain open. Continue safe independent work through remaining products without waiving gates. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket snapshot adapter and revision-bound alert transitions (12 + 16 assertions), then offline equity depth validation (25 assertions). Existing AMO/report and prior basket/alert evidence preserved. Concrete owned services, persistence, trusted-data and full application acceptance remain open. Next safe units: futures, secured option selling, funds/SIPs, eligible ETFs/bonds and combined acceptance, with blocked earlier integrations remaining active. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026.
 
@@ -48,7 +48,7 @@ Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKL
 
 ### **1d. Remaining reactivated core features and combined acceptance — before Quant/AI**
 
-- [ ] Market depth: permitted bid/ask levels and quantities, freshness and unavailable states.
+- [~] Market depth: offline snapshot validation passes 25 assertions; permitted provider integration, bid/ask display and acceptance remain.
 - [ ] Futures: supported contracts, margin, daily gains/losses, expiry and risk/accounting.
 - [ ] Secured options: covered/cash-secured positions, collateral protection and expiry/closure.
 - [ ] Mutual funds and SIPs: verified NAV, settlement and safe scheduled purchases.

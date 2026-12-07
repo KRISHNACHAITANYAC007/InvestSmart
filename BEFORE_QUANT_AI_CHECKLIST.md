@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket preview adapter and versioned alert transition plan; 12 basket adapter + 16 alert lifecycle assertions passed. Prior report, basket, alert and AMO evidence preserved. Actual owned service/database integration, report reconciliation and full acceptance remain open. Continue safe independent work through remaining products without waiving gates. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Added unregistered basket snapshot adapter and revision-bound alert transitions (12 + 16 assertions), then offline equity depth validation (25 assertions). Existing AMO/report and prior basket/alert evidence preserved. Concrete owned services, persistence, trusted-data and full application acceptance remain open. Next safe units: futures, secured option selling, funds/SIPs, eligible ETFs/bonds and combined acceptance, with blocked earlier integrations remaining active. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -61,6 +61,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Market depth — active
 
+- [x] Offline display-only equity depth snapshot validator; 25 synthetic assertions pass. No provider integration or permission established.
 - [ ] Verify permitted market-depth data, listing identity, source/timestamp and supported levels before displaying them.
 - [ ] Implement bounded owned read/display with clear stale, missing and unsupported states; never invent bid/ask levels or quantities.
 - [ ] Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.

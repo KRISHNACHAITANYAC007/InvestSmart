@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Preserved basket adapter (12 assertions), alert transitions (16), equity depth (25), futures variation (32), secured-option coverage (22); added offline mutual-fund NAV preview (9), SIP occurrence identity (9), ETF/bond estimates (18). All are scoped synthetic checks; no runtime integration, eligibility, data permission, reservation or execution acceptance implied. Reporting/AMO gates remain open. Next: concrete owned service and durable lifecycle integration plus combined acceptance. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
+Current checkpoint (7 December 2026): all core work remains active before Quant/AI. Reporting action/interpretation response guard repaired; 15 focused presentation/export tests pass, with one new regression failing on the original helper. Previous offline core checks remain scoped historical evidence. Full database reconciliation, actual file saving, concrete integration and application acceptance remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -37,6 +37,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Existing owned, bounded journal API, report UI and JSON export have earlier scoped verification; unsupported full-account totals remain unavailable.
 - [x] Reject contradictory coverage flags at exact initialization instant, including nanosecond boundaries. Two new tests reproduced the defect; all 11 focused presentation tests pass after repair.
 - [x] Verified two additional export compatibility tests for inconsistent coverage, unavailable summaries, exact money and separate alternatives.
+- [x] Enforce matching journal action/interpretation and null invalid-row magnitude; 15 focused tests pass after one reproduced failure.
 - [~] Complete supported period-report scope, using existing evidence only; preserve missing history, alternative direct/grouped views and unavailable complete-account totals.
 - [ ] Complete current full frontend regression/lint/build, rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
 - [ ] Verify selected release report money movements without double counting.

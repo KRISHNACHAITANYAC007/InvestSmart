@@ -16,8 +16,15 @@ const codes=value=>Array.isArray(value)&&value.length<=32&&value.every(code=>typ
 const timestamp=value=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value))return false;const whole=value.slice(0,19)+'Z';return Number.isFinite(Date.parse(whole))&&new Date(whole).toISOString()===whole.replace('Z','.000Z');};
 const magnitude=value=>typeof value==='string'&&/^(0|[1-9]\d{0,16})\.\d{2}$/.test(value);
 const change=value=>typeof value==='string'&&/^-?(0|[1-9]\d{0,19})\.\d{2}$/.test(value);
-const rowActions=new Set(['SETTLED_CREDIT','WITHDRAW','PENDING_CREDIT','RESERVE','SPEND','RELEASE','SETTLE','REALIZED_CHARGE','LINK_DELIVERIES','UNKNOWN']);
-const kinds=new Set(['SETTLED_CREDIT','WITHDRAWAL','PENDING_CREDIT','RESERVATION','RESERVED_SPEND','REFUND','SETTLEMENT_TRANSFER','COMPOSITE_CHARGE','DELIVERY_METADATA','UNSUPPORTED','INVALID']);
+// Preserve the action/kind pairing emitted by JournalActionClassifier and the public mapper.
+const rowKinds=new Map([['SETTLED_CREDIT','SETTLED_CREDIT'],['WITHDRAW','WITHDRAWAL'],['PENDING_CREDIT','PENDING_CREDIT'],['RESERVE','RESERVATION'],['SPEND','RESERVED_SPEND'],['RELEASE','REFUND'],['SETTLE','SETTLEMENT_TRANSFER'],['REALIZED_CHARGE','COMPOSITE_CHARGE'],['LINK_DELIVERIES','DELIVERY_METADATA'],['UNKNOWN','UNSUPPORTED']]);
+function rowMeaning(row){
+    if(!rowKinds.has(row.action))return false;
+    if(row.interpretationStatus==='INVALID')return row.action!=='UNKNOWN'&&row.amount===null;
+    // The mapper can retain an unclassified row without assigning financial meaning.
+    if(row.interpretationStatus==='UNSUPPORTED')return true;
+    return row.interpretationStatus===rowKinds.get(row.action);
+}
 function buckets(value,scopes,limited){
     if(!Array.isArray(value)||value.length!==scopes.length||new Set(value.map(b=>b?.scope)).size!==scopes.length)return false;
     return value.every(b=>object(b)&&scopes.includes(b.scope)&&codes(b.reasonCodes)&&
@@ -34,7 +41,7 @@ export function validReport(data,requestedRange){
     const initializedAfterStart=coverage.initialized&&(coverage.initializedAt.slice(0,19)>data.fromInclusive.slice(0,19)||(coverage.initializedAt.slice(0,19)===data.fromInclusive.slice(0,19)&&/[1-9]/.test(coverage.initializedAt.slice(19,-1))));
     if(coverage.startsBeforeInitialization!==initializedAfterStart)return false;
     if(!object(limits)||limits.selectedRowLimit!==1000||typeof limits.rowsTruncated!=='boolean'||typeof limits.fundingEvidenceTruncated!=='boolean')return false;
-    if(!Array.isArray(data.rows)||data.rows.length>1000||!data.rows.every((row,i)=>object(row)&&row.ordinal===i+1&&timestamp(row.occurredAt)&&Date.parse(row.occurredAt)>=from&&Date.parse(row.occurredAt)<to&&rowActions.has(row.action)&&kinds.has(row.interpretationStatus)&&(row.amount===null||magnitude(row.amount))&&codes(row.reasonCodes)))return false;
+    if(!Array.isArray(data.rows)||data.rows.length>1000||!data.rows.every((row,i)=>object(row)&&row.ordinal===i+1&&timestamp(row.occurredAt)&&Date.parse(row.occurredAt)>=from&&Date.parse(row.occurredAt)<to&&rowMeaning(row)&&(row.amount===null||magnitude(row.amount))&&codes(row.reasonCodes)))return false;
     const limited=!coverage.initialized||coverage.startsBeforeInitialization||limits.rowsTruncated||limits.fundingEvidenceTruncated;
     if(!buckets(data.directChanges,['SELECTED_JOURNAL_SETTLED_CHANGE','SELECTED_JOURNAL_RESERVED_CHANGE'],limited)||!buckets(data.groupedChanges,['SELECTED_GROUPED_SETTLED_CHANGE','SELECTED_GROUPED_RESERVED_CHANGE'],limited))return false;
     const unavailable=['COMPLETE_ACCOUNT_EXPENSES','ACCOUNT_PROFIT_LOSS','HISTORICAL_BALANCES'];

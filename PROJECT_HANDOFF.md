@@ -1,5 +1,13 @@
 # InvestSmart Project Handoff
 
+## 2026-12-07 report row meaning compatibility repair
+
+- [x] Verified starting head 410a69b3119c4b4dd6a56a57c4e1eebaca9df91c. Reviewed actual JournalActionClassifier, JournalPeriodService, JournalPeriodReportMapper and existing test fixtures. Frontend allowed independent action and interpretation allowlists, permitting contradictory meanings such as RESERVE/REFUND and INVALID with a numeric amount in display/export.
+- [x] Paired known actions with their actual interpretation kinds; UNKNOWN retains UNSUPPORTED, known unsupported/unclassified evidence may remain visible without invented meaning, and INVALID requires a known action and null magnitude. No backend calculations, history, financial writes or report API changes.
+- [x] Node22.16.0 isolated exact source check: parent reportPresentation.js/test and reportDownload.js/reportExportCoverage.test.mjs hashes f082ab61c4a5f5db5b1aa7b63f2526123b9e206c / 807762a2a0cd9be86d51fd365b5004445a4f9fcb / f2cab6a10ab6a1aa692552f799afa9a990bb41b4 / 8609ac5cd3dacc0252dc3e280d6ad8e78a4ad156. Original with two new tests:12pass/1fail. After repair node --check reportPresentation.js and node --test reportPresentation.test.mjs reportExportCoverage.test.mjs:15pass/0fail/0skip. Exact tested updated blobs 7321f7a0913c313a5059d0d3078d85c69dfe5685 / befdc320bedf3d8ed547ef72e217198cda6af848. Existing download projection is guarded by validReport; actual browser file saving and full DB reconciliation remain pending.
+- [~] No Maven/dependency checkout or push CI run available for starting head. Existing test evidence is scoped, not release-wide acceptance. All core and AMO gates remain active, Quant/AI learning held; no merge/deploy/activation.
+- [ ] Next: actual owned basket preview source using PaperTrading.prepare and SettlementStatus.summary in one read-only repeatable-read transaction, with integration regression; then durable basket/alert integration. Consider a bounded test-only development CI path if available, without deployment or production secrets.
+
 ## 2026-12-07 offline fund/SIP and listed investment preview
 
 - [x] Verified starting head 707e3fb393e99d9e94ce58106b059c6d6770e6b9; inspected EquityCatalogService, EquityListingClassification, InvestmentController and BondMarketService. Existing equity catalog filters INE ISINs and is not proof of ETF coverage; bond catalog/reference terms and saved interests are not trading, fund NAV or SIP execution. No provider endpoint or listing scope widened.

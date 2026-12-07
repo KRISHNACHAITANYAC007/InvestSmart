@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 7 December 2026 — market-depth contract and authorization review (documentation only)
+
+- Exact expiry candidate 5548e97c2c440d2aa2c893e65b776223f21746b4 / run47826331912/job146653516152 was in progress when inspected; no new test pass claimed.
+- Reviewed official Upstox V3 full quote schema (https://upstox.com/developer/api-documentation/get-full-market-quote-v3/): at most five levels per side, exact instrument_token, provider response-generation timestamp distinct from last_trade_time, and example zero/empty levels. Do not treat receipt time or last trade as order-book timestamp, invent missing levels, assume regular-session evidence or infer display permission.
+- Upstox public-use restriction recorded solely as an owner dependency in DEPLOYMENT_CHECKLIST.md. No depth endpoint, provider call, configuration or display activated. Authorized source integration remains blocked; keep existing pure validation unchanged. Continue safe independent futures/shared accounting and basket owned API/UI work; preserve all outstanding acceptance requirements.
+- Documentation-only checkpoint: existing isolated workflow path filter intentionally does not start a fresh run for these edits; verify the previous code candidate and final integrated candidate independently. No Quant/AI, deployment or merge.
+
 ## 7 December 2026 — verified isolated MySQL alerts and expiry-only scheduler candidate
 
 - Exact prior head f7bc3f69d80baa684b9c9ccdb4616a7f71491bca / CI47825097093/job146650269257: every step SUCCESS; synthetic backend 903 discovered/864 passed/39 skipped/0 failures/errors; isolated actual MySQL 8/8 (basket schema 3/service 1; price alert schema 3/service 1); frontend 101/101, standalone/lint/build passed. Actual isolated alert migration, concurrent history, restart and active/triggered restore covered. Earlier UI run47824345981 and shared trade-time run47824691987 also passed every step; latter 899 discovered/864 passed/35 skipped, actual MySQL basket 4/4. No live or retained DB acceptance.

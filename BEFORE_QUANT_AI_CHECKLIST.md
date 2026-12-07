@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): f7bc3f69d verified CI47825097093: 864 backend passes, 8 isolated MySQL passes and 101 frontend passes; alert MySQL lifecycle and default-off screen verified in isolated scope. Quote-free expiry scheduler candidate pending exact CI; scheduled quotes, trusted data, browser and other core gates remain open.
+Current checkpoint (7 December 2026): f7bc3f69d verified CI47825097093: 864 backend passes, 8 isolated MySQL passes and 101 frontend passes; alert MySQL lifecycle and default-off screen verified in isolated scope. Quote-free expiry scheduler candidate 5548e97c pending exact CI47826331912; authorized depth source blocked, scheduled quotes, trusted data, browser and other core gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -77,7 +77,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 ## Market depth — active
 
 - [x] Offline display-only equity depth snapshot validator; 25 synthetic assertions pass. No provider integration or permission established.
-- [ ] Verify permitted market-depth data, listing identity, source/timestamp and supported levels before displaying them.
+- [~] Official V3 full quote contract reviewed (five levels per side, exact identity, response-generation timestamp distinct from trade time). No authorized source integration; see deployment checklist. Verify session/freshness evidence before displaying any level.
 - [ ] Implement bounded owned read/display with clear stale, missing and unsupported states; never invent bid/ask levels or quantities.
 - [ ] Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.
 

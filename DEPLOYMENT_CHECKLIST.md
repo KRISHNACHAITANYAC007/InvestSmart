@@ -37,6 +37,8 @@ User explicitly authorized reasonable independent core/AI/Quant architecture, im
 - [x] C1 report API/DTO/tests explicitly approved (28-Nov); approval evidence in PROJECT_HANDOFF.md. Repository API/DTO implementation and90focused/regression tests complete (28-Nov); evidence in PROJECT_HANDOFF.md. Existing security-event limiter writes acknowledged; no financial writes, schema, UI/exports, deployment or live AI authorized.
 
 ## Open items needed from you
+
+**7 December 2026 — market-data authorization blocker (TR-03/GOV-01).** [Upstox API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) permits private personal analysis/paper trading, but prohibits displaying its market data to other users of educational/paper-trading platforms, even free ones; new Business API onboarding is paused. Do not interpret an Analytics Token, successful quote, personal account or generic support response as redistribution permission. For any multi-user/public InvestSmart market-data feature, choose an exchange-authorized data vendor and obtain written scope for display, derived alerts, permitted instruments, usage/retention and shared request budgets; verify the specific contract and cost before any activation. No vendor purchase or live calls authorized. Private personal use remains a separate scope requiring its own reviewed access/quotas. Keep current provider-dependent features disabled/unavailable wherever authorization is missing.
 Remove each item from this section only after its completion is evidenced. Record the dated result in PROJECT_HANDOFF.md. Add new dependencies here as soon as they are discovered; do not scatter separate pending-request lists across documents.
 
 | Needed action/input | Why / where | Completion evidence |

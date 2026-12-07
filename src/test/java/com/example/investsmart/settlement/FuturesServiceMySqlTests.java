@@ -74,6 +74,7 @@ class FuturesServiceMySqlTests {
     @MockitoBean com.example.investsmart.service.NseMarketSessionService sessions;
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
+    @Autowired CombinedFinancialService combinedFinancial;
     @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     static BigDecimal money(String value){return new BigDecimal(value);}
@@ -152,10 +153,16 @@ class FuturesServiceMySqlTests {
         var finalReport=futuresReport.read(email,id);assertEquals(money("-500.00"),finalReport.postedVariation());
         assertEquals(money("24.00"),finalReport.recordedFees());assertEquals(money("-524.00"),finalReport.postedVariationLessFees());
         assertFalse(finalReport.completeFinancialHistory());assertEquals(money("0.00"),finalReport.reservedMargin());
+        var combined=combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400L*30));
+        assertEquals(1,combined.futures().positionCount());assertEquals(3,combined.futures().markCount());
+        assertEquals(money("-500.00"),combined.futures().postedVariation());assertEquals(money("24.00"),combined.futures().recordedFees());
+        assertEquals(money("-524.00"),combined.futures().postedVariationLessFees());assertEquals(money("0.00"),combined.futures().reservedMargin());
+        assertFalse(combined.completeAccountFinancialHistory());
         var finished=snapshot(uid);byte[] finalDump=backup();source.mark=null;source.unavailable=true;
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(finished,snapshot(uid));assertEquals(finalReport,futuresReport.read(email,id));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
+        assertEquals(combined.futures(),combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400L*30)).futures());
         assertEquals("SETTLED",positions.open(email,request).status());assertEquals(finished,snapshot(uid));
         restore(openDump);assertEquals(openSnapshot,snapshot(uid));assertEquals(openReport,futuresReport.read(email,id));assertEquals(marks.getFirst(),marking.apply(uid,id,DATE));cash(uid,"498.00","600.00");
         markEvidence(version,DATE.plusDays(2),"1.00","600.00","20.00",false);assertEquals(loss,marking.apply(uid,id,DATE.plusDays(2)));cash(uid,"-12.00","0.00");

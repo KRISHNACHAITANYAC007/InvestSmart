@@ -19,6 +19,7 @@ class CombinedTradeServiceTests {
         f.db.execute("CREATE TABLE orders(id BIGINT PRIMARY KEY,user_id BIGINT,stock_id BIGINT,order_type VARCHAR(10),quantity INT,price DECIMAL(19,2),total_amount DECIMAL(19,2),status VARCHAR(20),source VARCHAR(40) DEFAULT 'MARKET')");
         f.db.execute("CREATE TABLE paper_secured_option_assignments(position_id VARCHAR(36) PRIMARY KEY,user_id BIGINT,kind VARCHAR(20),equity_order_id BIGINT UNIQUE)");
         f.db.execute("CREATE TABLE option_orders(id VARCHAR(36) PRIMARY KEY,user_id BIGINT,instrument_key VARCHAR(100),expiry DATE,side VARCHAR(10),units INT,lot_size INT,fill_price DECIMAL(19,2),status VARCHAR(20),order_kind VARCHAR(20))");
+        f.db.execute("CREATE TABLE paper_futures_positions(id VARCHAR(36) PRIMARY KEY,user_id BIGINT)");
     }
     @AfterEach void close(){f.close();}
     void ticket(String id,long user,boolean equity){
@@ -123,5 +124,43 @@ class CombinedTradeServiceTests {
         verify(f.combinedRepository,times(1)).references(Set.of(),false);
         verifyNoInteractions(f.legacyRepository,f.optionLegacyRepository);
 
+    }
+    @Test void combinedFinancialReadUsesOneSnapshotAndKeepsScopesSeparate(){
+        var combined=f.context.getBean(CombinedFinancialService.class);
+        var from=JournalReportFixture.AT;var to=from.plusSeconds(60);
+        f.account(1);f.entry(1,"owned-credit","SETTLED_CREDIT","9",from);
+        f.entry(2,"foreign-credit","SETTLED_CREDIT","90",from);
+        equity(101,1);equity(102,2);
+        var source=f.context.getBean(javax.sql.DataSource.class);var resource=new Object[1];
+        f.write.execute(status->{
+            var outer=TransactionSynchronizationManager.getResource(source);
+            doAnswer(call->{resource[0]=TransactionSynchronizationManager.getResource(source);
+                assertNotSame(outer,resource[0]);assertTrue(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+                assertEquals(TransactionDefinition.ISOLATION_REPEATABLE_READ,TransactionSynchronizationManager.getCurrentTransactionIsolationLevel());
+                return call.callRealMethod();}).when(f.periodRepository).entries(1L,from,to);
+            doAnswer(call->{assertSame(resource[0],TransactionSynchronizationManager.getResource(source));
+                return call.callRealMethod();}).when(f.combinedRepository).fills(1L);
+            var result=combined.read(f.owner.getEmail(),from,to);
+            assertEquals(1,result.journal().entries().size());assertEquals("owned-credit",result.journal().entries().getFirst().raw().eventKey());
+            assertEquals(1,result.trades().groups().size());assertEquals(0,result.trades().assignmentSummary().assignments());
+            assertEquals(0,result.futures().positionCount());assertEquals(new java.math.BigDecimal("0.00"),result.futures().postedVariation());
+            assertFalse(result.completeAccountFinancialHistory());
+            assertSame(outer,TransactionSynchronizationManager.getResource(source));return null;
+        });
+        assertThrows(IllegalStateException.class,()->CombinedFinancialService.requireSnapshot());
+        assertThrows(ResourceNotFoundException.class,()->combined.read("missing@example.invalid",from,to));
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->combined.read(f.owner.getEmail(),to,from));
+    }
+    @Test void futuresLimitWithholdsOnlyFuturesAmountsWithoutReadingForeignPositions(){
+        var combined=f.context.getBean(CombinedFinancialService.class);
+        var from=JournalReportFixture.AT;var to=from.plusSeconds(60);
+        for(int i=0;i<11;i++)f.db.update("INSERT INTO paper_futures_positions VALUES(?,2)",UUID.randomUUID().toString());
+        assertEquals(0,combined.read(f.owner.getEmail(),from,to).futures().positionCount());
+        for(int i=0;i<11;i++)f.db.update("INSERT INTO paper_futures_positions VALUES(?,1)",UUID.randomUUID().toString());
+        var result=combined.read(f.owner.getEmail(),from,to);
+        assertNull(result.futures().positionCount());assertNull(result.futures().postedVariation());
+        assertEquals("POSITION_LIMIT_EXCEEDED",result.futures().status().name());
+        assertNotNull(result.journal());assertNotNull(result.trades().assignmentSummary());
+        assertFalse(result.completeAccountFinancialHistory());
     }
 }

@@ -1,6 +1,7 @@
 package com.example.investsmart.settlement;
 
 import com.example.investsmart.dto.JournalPeriodEvidence;
+import com.example.investsmart.entity.User;
 import com.example.investsmart.exception.*;
 import com.example.investsmart.repository.UserRepository;
 import java.time.*;
@@ -30,12 +31,20 @@ public class JournalPeriodService {
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
     public JournalPeriodEvidence read(String authenticatedEmail,Instant from,Instant to){
+        validateRange(from,to);
+        if(authenticatedEmail==null||authenticatedEmail.isBlank())throw missing();
+        var user=users.findByEmailIgnoreCase(authenticatedEmail).orElseThrow(JournalPeriodService::missing);user.requireActive();
+        return readOwnedSnapshot(user,from,to);
+    }
+    static void validateRange(Instant from,Instant to){
         // Whole seconds match the existing TIMESTAMP schema; avoid driver-dependent rounding.
         if(from==null||to==null||!from.isBefore(to)||from.getNano()!=0||to.getNano()!=0
                 ||from.isBefore(MIN)||to.isAfter(MAX)||Duration.between(from,to).compareTo(Duration.ofDays(366))>0)
             throw new BadRequestException("Use an increasing range of whole-second UTC instants, at most 366 days, within the supported timestamp range.");
-        if(authenticatedEmail==null||authenticatedEmail.isBlank())throw missing();
-        var user=users.findByEmailIgnoreCase(authenticatedEmail).orElseThrow(JournalPeriodService::missing);user.requireActive();
+    }
+    // Package-internal composition only; never start an independent snapshot here.
+    JournalPeriodEvidence readOwnedSnapshot(User user,Instant from,Instant to){
+        CombinedFinancialService.requireSnapshot();validateRange(from,to);user.requireActive();
         var coverage=journal.coverage(user.getId());
         var rows=periods.entries(user.getId(),from,to);
         boolean truncated=rows.size()>1000;

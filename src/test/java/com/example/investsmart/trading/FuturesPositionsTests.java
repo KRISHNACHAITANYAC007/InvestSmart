@@ -51,6 +51,7 @@ class FuturesPositionsTests {
         }
     }
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
+    @Autowired CombinedFinancialService combinedFinancial;
     @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;
     User owner,other;
@@ -144,9 +145,18 @@ class FuturesPositionsTests {
         assertEquals(money("-500.00"),report.postedVariation());assertEquals(money("4.00"),report.recordedFees());
         assertEquals(money("-504.00"),report.postedVariationLessFees());assertEquals(money("0.00"),report.reservedMargin());
         assertEquals(3,report.marks().size());assertFalse(report.completeFinancialHistory());assertEquals("SETTLED",report.status());
+        var combined=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(86400L*30));
+        assertEquals(1,combined.futures().positionCount());assertEquals(3,combined.futures().markCount());
+        assertEquals(report.postedVariation(),combined.futures().postedVariation());
+        assertEquals(report.recordedFees(),combined.futures().recordedFees());
+        assertEquals(report.postedVariationLessFees(),combined.futures().postedVariationLessFees());
+        assertEquals(report.reservedMargin(),combined.futures().reservedMargin());
+        assertEquals(0,combinedFinancial.read(other.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(60)).futures().positionCount());
         assertEquals(404,assertThrows(ResponseStatusException.class,()->futuresReport.read(other.getEmail(),p.id())).getStatusCode().value());
         db.update("UPDATE paper_futures_marks SET mark_fee=3 WHERE position_id=? AND final_settlement=TRUE",p.id());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+        var invalid=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(86400L*30)).futures();
+        assertEquals("INCOMPLETE_EVIDENCE",invalid.status().name());assertNull(invalid.postedVariation());assertNull(invalid.recordedFees());
         db.update("UPDATE paper_futures_marks SET mark_fee=2 WHERE position_id=? AND final_settlement=TRUE",p.id());
         assertEquals(report,futuresReport.read(owner.getEmail(),p.id()));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:FUTURES:"+p.id()+":"+DATE+":GAIN");

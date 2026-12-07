@@ -1,6 +1,7 @@
 package com.example.investsmart.settlement;
 
 import com.example.investsmart.dto.*;
+import com.example.investsmart.entity.User;
 import com.example.investsmart.exception.ResourceNotFoundException;
 import com.example.investsmart.repository.UserRepository;
 import com.example.investsmart.trading.SecuredOptionStatus;
@@ -30,6 +31,11 @@ public class CombinedTradeService {
     public CombinedTradeEvidence read(String authenticatedEmail) {
         if(authenticatedEmail==null||authenticatedEmail.isBlank())throw missing();
         var user=users.findByEmailIgnoreCase(authenticatedEmail).orElseThrow(CombinedTradeService::missing);user.requireActive();
+        return readOwnedSnapshot(user);
+    }
+    // Package-internal composition only; never suspend the enclosing report snapshot.
+    CombinedTradeEvidence readOwnedSnapshot(User user){
+        CombinedFinancialService.requireSnapshot();user.requireActive();
         var fills=records.fills(user.getId());
         var equities=records.equities(user.getId());
         var options=records.options(user.getId());

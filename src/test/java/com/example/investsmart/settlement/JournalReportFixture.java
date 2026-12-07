@@ -120,6 +120,7 @@ final class JournalReportFixture implements AutoCloseable {
         context.registerBean(CombinedTradeRepository.class, () -> combinedRepository);
         context.registerBean(TradeRecordCombiner.class);
         context.registerBean(CombinedTradeService.class);
+        context.registerBean(CombinedFinancialService.class);
         context.registerBean(JournalActionClassifier.class);
         context.registerBean(FundingEffectClassifier.class);
         context.registerBean(JournalPeriodRepository.class, () -> periodRepository);

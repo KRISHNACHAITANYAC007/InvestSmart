@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): exact basket source gateway/worker candidate ed1e3ed7 passed CI (841 backend passes/31 skips, 16 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Durable price alerts, managed/fresh/runtime schema, atomic revision/history and eight regressions added; CI pending. Basket MySQL/restart/restore, cross-product competition, trusted quote workers, rendered/device and combined acceptance remain open.
+Current checkpoint (7 December 2026): exact price-alert candidate 926465fb passed CI (849 backend passes/31 skips, 5 alert service tests, 2 schema tests, 39 security tests, 98 frontend tests, standalone/lint/build passed). Added two basket concurrency regressions (duplicate fill and AMO competition); CI pending. MySQL/restart/restore, report reconciliation, authorized quote worker, rendered/device and combined acceptance remain open.
 
 Updated: 7 December 2026.
 

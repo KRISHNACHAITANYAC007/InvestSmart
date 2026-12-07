@@ -1,5 +1,11 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 2026-12-07 verified durable alerts and basket concurrency regression candidate
+
+- [x] Exact price-alert candidate 926465fbad7f4104191fc537c080bef1b2c27a4d passed run47819746450/job146630899624: Maven880 total/849 passed/31 skipped/0 failures/errors, BUILD SUCCESS; PriceAlertsTests5/5, PriceAlertSchemaTests2/2, SecurityIntegrationTests39/39, BasketOrdersTests16/16, BasketSchemaTests2/2; standalone contracts and98frontend tests/lint/build passed. Durable owner-bound management, atomic revision/history and owned account deletion are verified on isolated synthetic H2 only; no provider, runtime or MySQL acceptance.
+- [~] Added two isolated basket regressions: simultaneous same-leg execution checks one receipt/order/lot/holding and exact spend/refund; simultaneous AMO versus basket reservation checks shared cash, single winner, exact cancellation and replay. Test-only change; CI pending, not locally executed. Actual MySQL migration, restart/restore, broader cross-product and reporting reconciliation remain open.
+- [ ] NEXT verify the new exact candidate CI and correct failures; continue actual basket MySQL migration/concurrency/restart/restore and financial report reconciliation, then authorized alert worker/API/notification and remaining core products. Keep all AMO and core gates open; no runtime activation, merge, deploy, real accounts or Quant/AI.
+
 ## 2026-12-07 durable price alert management and atomic trigger candidate
 
 - [x] Exact basket source gateway/worker candidate ed1e3ed733c194c246df7b7f2260d72cd68b94c7 passed run47818545419/job146626819367: BasketOrdersTests16/16, BasketSchemaTests2/2, Maven872 total/841 passed/31 skipped/0 failures/errors, BUILD SUCCESS; standalone including16 identity assertions and frontend/lint/build passed. Source preparation/replay and worker-instance recovery verified on isolated H2. Actual MySQL/restart/restore, cross-product/duplicate fills, trusted data, runtime/API/UI and reconciliation remain open.

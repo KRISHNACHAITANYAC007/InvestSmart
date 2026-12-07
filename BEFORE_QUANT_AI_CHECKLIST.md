@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): exact basket source gateway/worker candidate ed1e3ed7 passed CI (841 backend passes/31 skips, 16 basket order tests, 2 schema tests, standalone/frontend/lint/build passed). Durable price alerts, managed/fresh/runtime schema, atomic revision/history and eight regressions added; CI pending. Basket MySQL/restart/restore, cross-product competition, trusted quote workers, rendered/device and combined acceptance remain open.
+Current checkpoint (7 December 2026): exact price-alert candidate 926465fb passed CI (849 backend passes/31 skips, 5 alert service tests, 2 schema tests, 39 security tests, 98 frontend tests, standalone/lint/build passed). Added two basket concurrency regressions (duplicate fill and AMO competition); CI pending. MySQL/restart/restore, report reconciliation, authorized quote worker, rendered/device and combined acceptance remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -59,6 +59,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Internal guarded full-leg execution and aggregate partial success passed isolated H2 CI (12/12 basket order tests), including fee/refund, receipt rollback and fill/cancel race.
 - [x] Internal source gateway and durable bounded worker passed isolated H2 CI (16/16 basket order tests). Cross-product/duplicate fill, MySQL/restart/restore, API/UI and final acceptance remain open.
 
+- [~] Added simultaneous duplicate-fill and AMO-versus-basket shared cash regression tests; CI pending. Actual MySQL, restart/restore and reporting remain open.
+
 ## Price alerts — CORE-04-A (active)
 
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
@@ -68,7 +70,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify owned API, in-app notification behavior, lifecycle and accessibility; external channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
-- [~] Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight tests implemented; CI pending. No source worker, external notification or enabled runtime.
+- [x] Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight new regressions passed synthetic CI on926465fb. No source worker, external notification or enabled runtime.
 
 ## Market depth — active
 

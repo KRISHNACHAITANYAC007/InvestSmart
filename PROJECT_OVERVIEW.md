@@ -4,11 +4,11 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): verified two report export compatibility tests and added unregistered basket preview and price-alert policies (22 basket + 28 alert offline Java checks passed). Report reconciliation and full browser/file-save acceptance remain open; basket and alert persistence/API/runtime are not implemented. AMO acceptance and prior scoped evidence remain unchanged. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026, latest owner decision): all previously deferred core work is now active before Quant/AI. Preserve the two report-export checks, 22 basket and 28 alert offline checks, earlier AMO evidence and every open acceptance requirement. Finish current reports/basket/alert work wherever feasible, then market depth, futures, secured option selling, mutual funds/SIPs, additional eligible ETFs/bonds and combined core acceptance. Continue independent units when another is blocked; no feature activation or Quant/AI resumption is implied. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026.
 
-Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). The essential checks are complete for the reviewed scope; AMO, reports, baskets and price alerts now precede Quant/AI. Other products remain deferred. Further Quant and AI implementation is held for learning.
+Follow the bold AI, QUANT and final-check stages in the [ordered release-path checklist](V3_SIMPLE_CHECKLIST.md#road-from-the-next-task-to-deployment-checks). The essential checks are complete for their reviewed scope; all core features and combined core acceptance now precede Quant/AI. Further Quant and AI implementation is held for learning.
 
 ## What we are building
 

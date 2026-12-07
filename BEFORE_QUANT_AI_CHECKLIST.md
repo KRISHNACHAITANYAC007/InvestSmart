@@ -1,10 +1,10 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): verified two report export compatibility tests and added unregistered basket preview and price-alert policies (22 basket + 28 alert offline Java checks passed). Report reconciliation and full browser/file-save acceptance remain open; basket and alert persistence/API/runtime are not implemented. AMO acceptance and prior scoped evidence remain unchanged. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026, latest owner decision): all previously deferred core work is now active before Quant/AI. Preserve the two report-export checks, 22 basket and 28 alert offline checks, earlier AMO evidence and every open acceptance requirement. Finish current reports/basket/alert work wherever feasible, then market depth, futures, secured option selling, mutual funds/SIPs, additional eligible ETFs/bonds and combined core acceptance. Continue independent units when another is blocked; no feature activation or Quant/AI resumption is implied. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
-Updated: 7 December 2026. Owner explicitly requests complete AMO, reports, basket orders and price alerts before resuming Quant/AI.
+Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
-The earlier three essential foundation reviews remain complete with evidence in [PRE_QUANT_AI_FOUNDATION_REVIEW.md](PRE_QUANT_AI_FOUNDATION_REVIEW.md). The user has now returned the whole after-market paper-order feature to this checklist. Individual tested components do not complete the feature. Reports, baskets and price alerts were reactivated on 7 December. Unselected products, market depth and release-wide checks stay in [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md).
+The earlier three essential foundation reviews remain complete with evidence in [PRE_QUANT_AI_FOUNDATION_REVIEW.md](PRE_QUANT_AI_FOUNDATION_REVIEW.md). The user has now returned the whole after-market paper-order feature to this checklist. Individual tested components do not complete the feature. Reports, baskets and price alerts were reactivated on 7 December. All remaining entries from [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md) are now active below. The earlier deferral is superseded; evidence and learning hold remain.
 
 ## **After-market paper orders - complete feature required**
 
@@ -49,7 +49,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 
-## Price alerts — CORE-04-A (active; market depth stays deferred)
+## Price alerts — CORE-04-A (active)
 
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
@@ -57,6 +57,44 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify owned API, in-app notification behavior, lifecycle and accessibility; external channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
+## Market depth — active
+
+- [ ] Verify permitted market-depth data, listing identity, source/timestamp and supported levels before displaying them.
+- [ ] Implement bounded owned read/display with clear stale, missing and unsupported states; never invent bid/ask levels or quantities.
+- [ ] Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.
+
+## Futures practice — active
+
+- [ ] Complete supported paper contracts using authorized terms, lot/tick/expiry, required funds and market/settlement evidence.
+- [ ] Complete margin, daily mark-to-market gains/losses, risk limits, expiry/closure and accounting without a separate cash ledger.
+- [ ] Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.
+
+## Secured option selling — active
+
+- [ ] Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.
+- [ ] Reserve sufficient shares or cash under shared locks; prevent double use of collateral and unsupported naked positions.
+- [ ] Verify expiry/closure, collateral release, losses/fees, retries, concurrency, recovery and trusted-data/UI acceptance.
+
+## Mutual funds and SIPs — active
+
+- [ ] Complete supported purchases using verified NAV, eligibility and trading/settlement rules; missing evidence stays unavailable.
+- [ ] Complete bounded paper SIP scheduling, idempotent per-occurrence purchases, cancellation, retries and explicit failure outcomes.
+- [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
+
+## Additional eligible ETFs and bonds — active
+
+- [ ] Inspect and extend existing services only for supported instruments with verified eligibility, contract terms, price and settlement data.
+- [ ] Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.
+
+## Combined core completion checks — active before Quant/AI
+
+- [ ] Complete all active core sections with evidence; no implicit deferrals.
+- [ ] Run combined financial, ownership, security, data-quality and performance checks on the exact core candidate.
+- [ ] Verify retained-account preservation on isolated copies, managed/fresh/runtime schema parity, migration, restart, backup restoration and retries.
+- [ ] Complete applicable rendered desktop/mobile, keyboard, accessibility and device checks.
+- [ ] Reconcile focused checklist, V3 checklist, feature inventory, handoff and work queue.
+- [ ] Confirm all required trusted-data and feature acceptance gates are satisfied. No feature activation, merge or deployment without separate authorization. Final post-Quant/AI release-candidate regression and production gates still apply.
+
 ## Learning hold and completion rule
 
-Quant/AI remains on hold. No live model or deployment is authorized. Owner dependencies stay exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). Remove each active section only when all its work is complete with evidence, or following a new explicit user deferral. Keep each reactivated feature active across implementation checkpoints until scoped completion or explicit owner deferral; do not present a tested subunit as full completion.
+Quant/AI remains on hold until every active core feature is verified complete and the owner separately confirms learning readiness. No live model or deployment is authorized. Owner dependencies stay exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). Remove each active section only when all its work is complete with evidence, or following a new explicit user deferral. Keep each reactivated feature active across implementation checkpoints until scoped completion or explicit owner deferral; do not present a tested subunit as full completion.

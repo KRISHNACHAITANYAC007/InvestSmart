@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): verified two report export compatibility tests and added unregistered basket preview and price-alert policies (22 basket + 28 alert offline Java checks passed). Report reconciliation and full browser/file-save acceptance remain open; basket and alert persistence/API/runtime are not implemented. AMO acceptance and prior scoped evidence remain unchanged. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026, latest owner decision): all previously deferred core work is now active before Quant/AI. Preserve the two report-export checks, 22 basket and 28 alert offline checks, earlier AMO evidence and every open acceptance requirement. Finish current reports/basket/alert work wherever feasible, then market depth, futures, secured option selling, mutual funds/SIPs, additional eligible ETFs/bonds and combined core acceptance. Continue independent units when another is blocked; no feature activation or Quant/AI resumption is implied. See DEPLOYMENT_CHECKLIST.md for canonical external inputs.
 
 Updated: 7 December 2026.
 
@@ -24,7 +24,7 @@ A checked item does not mean the whole feature is ready for public use. These ar
 
 ## **Road from the next task to deployment checks**
 
-Priority updated 7 December: essential checks remain complete for their reviewed scope; AMO, financial reports, basket orders and price alerts now precede Quant/AI. Market depth, remaining products and final release-wide acceptance stay deferred in AFTER_QUANT_AI_BACKLOG.md. The learning hold remains.
+Priority updated 7 December (latest owner decision): all previously deferred core work precedes Quant/AI. Essential checks remain complete only for their reviewed scope. The learning hold and all acceptance/activation gates remain.
 
 Work in this order. A checked task means that specific work passed its checks; it does not mean the whole app is ready. Requests needing your involvement stay only in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md).
 
@@ -34,17 +34,26 @@ Work in this order. A checked task means that specific work passed its checks; i
 - [x] Reviewed ownership, consent, stale/missing data and deterministic money boundaries.
 - [x] Reviewed existing feature inputs/interfaces and recorded bounded next-unit requirements in [the foundation review](PRE_QUANT_AI_FOUNDATION_REVIEW.md). Research ledger/backtester is still unfinished; no real-data readiness inferred.
 
-Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKLIST.md). Further Quant/AI implementation still follows the canonical learning resume gate. AMO, reports, baskets and price alerts are active in the focused checklist; unselected products remain in [the later backlog](AFTER_QUANT_AI_BACKLOG.md).
+Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKLIST.md). Further Quant/AI implementation still follows the canonical learning resume gate. All core features and combined core verification are active in the focused checklist; the former later backlog is empty.
 
 ### **1b. Full AMO feature - active before Quant/AI**
 
-- [~] Complete after-market paper orders end to end: prepared sources, guarded APIs, opening execution/accounting, races/recovery, screens and final acceptance. The39earlier tests cover components only. Track all remaining items in BEFORE_QUANT_AI_CHECKLIST.md; keep the whole feature active until verified complete. Other deferred products remain later work.
+- [~] Complete after-market paper orders end to end: prepared sources, guarded APIs, opening execution/accounting, races/recovery, screens and final acceptance. The39earlier tests cover components only. Track all remaining items in BEFORE_QUANT_AI_CHECKLIST.md; keep the whole feature active until verified complete. Other core features are active below.
 
 ### **1c. Reactivated core features — before Quant/AI**
 
 - [~] Financial reports: owned bounded reports and JSON exports exist; 11 prior presentation checks and two new export checks passed. Reconcile supported period scope and finish full app/rendered/download acceptance.
 - [~] Basket orders: offline 1–10 distinct CASH limit-buy preview contract passes 22 checks; owned adapter, shared reservations and per-leg outcomes remain.
-- [~] Price alerts: one-shot offline threshold policy passes 28 checks; owned management, persistence, atomic trigger/history and notifications remain. Market depth is not reactivated.
+- [~] Price alerts: one-shot offline threshold policy passes 28 checks; owned management, persistence, atomic trigger/history and notifications remain. Market depth is separately active below.
+
+### **1d. Remaining reactivated core features and combined acceptance — before Quant/AI**
+
+- [ ] Market depth: permitted bid/ask levels and quantities, freshness and unavailable states.
+- [ ] Futures: supported contracts, margin, daily gains/losses, expiry and risk/accounting.
+- [ ] Secured options: covered/cash-secured positions, collateral protection and expiry/closure.
+- [ ] Mutual funds and SIPs: verified NAV, settlement and safe scheduled purchases.
+- [ ] Eligible ETFs and bonds: supported eligibility, terms, pricing and accounting.
+- [ ] Combined core acceptance: exact candidate financial/security/data/performance checks, schema parity, restart/restore and rendered accessibility. Do not skip blocked gates; continue independent work while waiting. All core acceptance and explicit learning readiness are required before Quant/AI.
 
 ### **2. AI ? on hold for learning**
 
@@ -53,7 +62,7 @@ Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKL
 - [ ] Let the model read only permitted portfolio tools and explain their evidence. Never pass credentials or let the model select another account.
 - [ ] Test inaccurate answers, private-data leaks, malicious instructions and service failures before enabling live AI through the separate deployment process.
 
-Basic portfolio AI technically does not need Quant, but all further AI implementation is currently held by your learning instruction; the broad core-first sequence was superseded on 2 December.
+Basic portfolio AI technically does not need Quant, but all further AI implementation is currently held by your learning instruction; the latest 7 December decision restores the entire core-first sequence.
 
 ### **3. QUANT ? on hold for learning**
 
@@ -76,7 +85,7 @@ Basic portfolio AI technically does not need Quant, but all further AI implement
 - [ ] Add automated paper runs when this milestone is selected for release. Require explicit activation, independent risk checks, pause/stop controls and duplicate-order recovery.
 - [ ] Keep advanced ML, portfolio optimization and the larger research lab for later milestones. These are not prerequisites for the initial research MVP.
 
-### **6. Final checks before deployment**
+### **6. Final integrated release checks before deployment (after Quant/AI)**
 
 - [ ] Freeze the exact release scope and finish its required features. Record anything deferred rather than silently marking it complete.
 - [ ] Run combined financial, ownership, security, data-quality and performance checks on the actual release candidate.

@@ -1,5 +1,12 @@
 # InvestSmart Project Handoff
 
+## 2026-12-07 latest owner decision — all core work before Quant/AI
+
+- [x] Verified starting branch 0d7fbe462d44a6498ffe6a5a61722ff97ead7538. Owner explicitly moved all remaining deferred core work into BEFORE_QUANT_AI_CHECKLIST.md after the currently active reports, baskets and price alerts, with AMO acceptance still active. Market depth, futures, secured option selling, mutual funds/SIPs, additional eligible ETFs/bonds and combined core completion checks are no longer deferred.
+- [x] Preserve existing implementation/test evidence and feature scope; AFTER_QUANT_AI_BACKLOG.md is now empty of pending core work. All active feature acceptance gates and separate learning readiness confirmation precede Quant/AI. Earlier dated priority statements below are historical and superseded by this decision.
+- [ ] Next: resume owned basket preview adapter and independently testable basket lifecycle and price-alert foundations while finishing feasible reporting and AMO acceptance. Then proceed through market depth, futures, secured options, funds/SIPs and eligible ETFs/bonds, followed by combined core checks. Continue safe independent units when another requires trusted inputs or a full application host; never mark blocked acceptance complete.
+- [~] Documentation-only priority change; no application test rerun, schema/API/runtime change, feature activation, live data installation, real orders, retained-account operation, Quant/AI work, merge or deployment. Preserve all owner-only and trusted-data gates in DEPLOYMENT_CHECKLIST.md. Final integrated release regression after Quant/AI and production gates remain required.
+
 ## 2026-12-07 report export compatibility and offline basket/alert foundations
 
 - [x] Verified starting development head 73afa0ff04f061bbacf6dd80739547f578df5a52; reviewed the current reporting mapper, journal classifier, report presentation/export and existing per-ticket PaperTrading preview/fee/identity contracts. No new account totals are justified by the available evidence; full owned period reconciliation requires application/database verification.

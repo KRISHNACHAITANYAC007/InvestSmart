@@ -232,12 +232,17 @@ class SecurityIntegrationTests {
             String put="INSERT INTO paper_secured_put_openings VALUES(?,?,?,'NSE_FO|12345','NSE_EQ|INE123',10,5,100,DATE '2026-12-17',DATE '2026-12-07',50,2,0.05,600,3,'contract','session','collateral','execution','calendar',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00')";
             db.update(put,owned,target.getId(),owned);db.update(put,unrelated,admin.getId(),unrelated);
             String collateral="INSERT INTO paper_share_collateral VALUES(?,?,5,?,10,CURRENT_TIMESTAMP)";db.update(collateral,owned,target.getId(),owned);db.update(collateral,unrelated,admin.getId(),unrelated);
+            String call="INSERT INTO paper_covered_call_openings VALUES(?,?,?,'NSE_FO|12346','NSE_EQ|INE123',5,?,10,10,5,100,DATE '2026-12-17',DATE '2026-12-07',50,2,0.05,0,3,'contract','session','collateral','call-execution','calendar',TIMESTAMP '2026-12-07 05:00:00',TIMESTAMP '2026-12-07 05:00:00')";
+            db.update(call,owned,target.getId(),owned,owned);db.update(call,unrelated,admin.getId(),unrelated,unrelated);
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE id=? AND user_id=?",Integer.class,owned,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE id=? AND user_id=?",Integer.class,unrelated,admin.getId()));
             db.update("UPDATE auth_sessions SET reauth_at=? WHERE user_id=?",Timestamp.from(Instant.now()),admin.getId());
             mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
                 .content(body(Map.of("confirmation","wrong@example.invalid")))).andExpect(status().isBadRequest());
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,target.getId()));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,target.getId()));
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=?",Integer.class,target.getId()));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE user_id=?",Integer.class,target.getId()));
             mvc.perform(delete("/admin/users/"+target.getId()).cookie(adminCookie).with(csrf()).contentType("application/json")
                 .content(body(Map.of("confirmation",target.getEmail())))).andExpect(status().isOk());
             assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,target.getId()));

@@ -1,5 +1,13 @@
 # Approved work queue and resume checkpoint
 
+## 7 December 2026 — covered-call opening CI diagnosis and actual MySQL candidate
+
+- Exact 720a7dceebae6cf4ad8031fea3c7469500f18397 / CI47842077711 / job146708064031 FAILED synthetic stage: 949 discovered, 897 passed, 51 skipped, one failure, zero errors. CoveredCallPositionsTests4/4, CoveredCallSchemaTests2/2 and SecuredPutPositionsTests4/4 passed. SecurityIntegrationTests.accountDeletionRemovesOnlyOwnedFuturesPositions line246 expected unrelated covered-call row count1 but got0; exact source inspection confirms the prior test never inserted either covered-call fixture. Subsequent gates skipped; last fully verified implementation ec453c97 / CI47840117936 remains unchanged.
+- Corrected the regression fixture by inserting both owned and unrelated covered-call rows bound to their collateral, verifying both exist before deletion, retaining incorrect-confirmation preservation and confirmed owner-only deletion assertions. No production deletion logic changed or test weakened.
+- Added actual disposable MySQL covered-call schema3/service1 tests: managed migration/checksum/replay/legacy reports, fresh/runtime schemas, constraint/index verification, simultaneous covered-call vs put execution identity race, cash and shares reconciliation, duplicate opening replay, insert rollback, owner isolation, insufficient share rejection, legacy selling protection, restart and backup restore of mutated fixture. Existing isolated workflow includes new four tests plus prior20. New exact CI pending; no tests claimed passed for new candidate.
+- NEXT verify exact corrected candidate and resolve failures; then implement reviewed secured-option early closure and collateral release before expiry/assignment, preserve frozen opening records, shared account lock, restricted premium and all AMO/source gates. No new source rights, runtime activation, real accounts, Quant/AI, main merge or deployment.
+
+
 ## 7 December 2026 — delivered-share collateral MySQL verified; covered-call opening candidate
 
 - Exact 8fddb7096d42a91fde6e2b975539eb381157a8c0 / CI47839132050 / job146697838338 SUCCESS: 939 discovered/892 passed/47 skipped/0 failures/errors, DeliveredShareCollateralTests5/5, ConditionalOrdersTests9/9, PaperTradingTests25/25, SecurityIntegrationTests40/40, actual MySQL16/16, frontend101/101, standalone/lint/build.

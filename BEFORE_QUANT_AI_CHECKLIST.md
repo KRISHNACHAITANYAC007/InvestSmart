@@ -1,8 +1,8 @@
 # Before Quant and AI - active work
 
-- [~] Internal covered-call opening implemented with reviewed contract/execution, exact listing, share and reviewed cash collateral, fee, restricted premium, owner replay and cross-option execution checks. Exact synthetic CI pending; actual MySQL and terminal lifecycle remain open.
+- [~] Internal covered-call opening implemented with reviewed contract/execution, exact listing, share and reviewed cash collateral, fee, restricted premium, owner replay and cross-option execution checks. Covered-call service4/4 and schema2/2 passed; full CI failed one deletion fixture assertion, corrected in new candidate. Actual MySQL tests added, exact verification and terminal lifecycle remain open.
 
-Current checkpoint (7 December 2026): ec453c97 fully verified CI47840117936 (892 backend passes/51 skips, actual MySQL20/20, frontend101/101). Covered-call opening candidate CI pending.
+Current checkpoint (7 December 2026): ec453c97 fully verified CI47840117936 (892 backend passes/51 skips, actual MySQL20/20, frontend101/101). Covered-call CI failed one missing fixture assertion; corrected candidate and actual MySQL tests pending.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 

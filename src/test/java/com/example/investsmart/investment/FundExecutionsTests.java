@@ -81,7 +81,11 @@ class FundExecutionsTests {
         db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),owner.getId(),event);
         assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.inspect(owner.getEmail(),p.id())).getStatusCode().value());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.apply(owner.getEmail(),buy)).getStatusCode().value());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.holding(owner.getEmail(),buy.scheme())).getStatusCode().value());
         db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fingerprint,owner.getId(),event);
+        db.update("UPDATE paper_fund_executions SET nav_price=13 WHERE id=?",p.id());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.holding(owner.getEmail(),buy.scheme())).getStatusCode().value());
+        db.update("UPDATE paper_fund_executions SET nav_price=12.345678 WHERE id=?",p.id());
         source.value=null;assertEquals(p,funds.apply(owner.getEmail(),buy));assertEquals(1,count(owner));cash(owner,"900.00");
         assertEquals(409,assertThrows(ResponseStatusException.class,()->funds.apply(owner.getEmail(),buy(buy.requestId(),"101.00"))).getStatusCode().value());
         var duplicate=buy("fund-purchase-0002","100.00");review(owner,duplicate,"posted-buy","8.019","99.00","1.00");
@@ -128,6 +132,7 @@ class FundExecutionsTests {
         assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.execute(owner.getEmail(),id,SETTLED)).getStatusCode().value());
         assertEquals(503,sip.inspectOccurrence(owner.getEmail(),id,SETTLED).lastFailure());cash(owner,"1000.00");
         var request=new FundExecutions.Request(pending.requestId(),pending.scheme(),FundExecutionPolicy.Action.PURCHASE,pending.amount());
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->funds.apply(owner.getEmail(),request)).getStatusCode().value());
         var e=new FundExecutionPolicy.Evidence(request.action(),request.scheme(),new FundPurchasePolicy.Nav(request.scheme(),SETTLED,n("12.345678"),3),
             true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,POSTED.minusSeconds(60),POSTED,true);
         source.value=new FundExecutions.Reviewed(owner.getId(),request,"sip-posted",SETTLED,SETTLED,e);

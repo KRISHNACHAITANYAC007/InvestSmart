@@ -75,7 +75,8 @@ public class SipSchedules {
     @Transactional(readOnly=true)
     public Occurrence inspectOccurrence(String email,UUID id,LocalDate due){
         long uid=owner(email,false);schedule(uid,id,false);
-        return find(uid,id,due,false).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"SIP occurrence not found."));
+        var o=find(uid,id,due,false).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"SIP occurrence not found."));
+        if("POSTED".equals(o.status()))verifyPosted(email,o);return o;
     }
     @Transactional
     public Schedule revise(String email,UUID id,long expected,BigDecimal amount,LocalDate due){
@@ -145,7 +146,7 @@ public class SipSchedules {
         if(review.owner()!=uid||!id.equals(review.scheduleId())||review.revision()!=o.revision()||!o.scheme().equals(review.scheme())||
             review.amount()==null||o.amount().compareTo(review.amount())!=0||!due.equals(review.due())||!o.navDate().equals(review.navDate())||
             !Objects.equals(o.nextDue(),review.nextDue())||!o.reviewVersion().equals(review.version()))throw unavailable();
-        var posted=funds.apply(email,new FundExecutions.Request(o.requestId(),o.scheme(),FundExecutionPolicy.Action.PURCHASE,o.amount()));
+        var posted=funds.applySip(email,new FundExecutions.Request(o.requestId(),o.scheme(),FundExecutionPolicy.Action.PURCHASE,o.amount()),o.navDate());
         if(!o.navDate().equals(posted.navDate()))throw unavailable();
         var at=now();
         if(db.update("UPDATE paper_sip_occurrences SET status='POSTED',fund_id=?,last_failure=NULL,updated_at=? WHERE schedule_id=? AND user_id=? AND due_date=? AND status='PENDING'",posted.id(),at,id.toString(),uid,due)!=1)throw conflict();

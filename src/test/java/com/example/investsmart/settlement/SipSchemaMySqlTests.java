@@ -18,7 +18,7 @@ class SipSchemaMySqlTests {
     @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
     @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
     void apply(DataSource source)throws Exception{
-        try(var c=source.getConnection()){MigrationLedger.run(c,new String[]{"--apply",FILE,"--backup-confirmed","--writes-stopped"});}
+        try(var c=source.getConnection()){for(String file:java.util.List.of("20261208_paper_fund_executions.sql",FILE,"20261208_paper_sip_z_fund_owner.sql"))MigrationLedger.run(c,new String[]{"--apply",file,"--backup-confirmed","--writes-stopped"});}
     }
     void verify(JdbcTemplate db){
         db.update("INSERT INTO paper_sip_schedules VALUES('a',1,'synthetic-1',100,0,TRUE,'2026-12-09',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
@@ -28,7 +28,14 @@ class SipSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_sip_occurrences SET status='POSTED' WHERE schedule_id='a'"));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_sip_schedules SET active=FALSE WHERE id='a'"));
         assertThrows(DataAccessException.class,()->db.update("DELETE FROM paper_sip_schedules WHERE id='a'"));
-        db.update("UPDATE paper_sip_occurrences SET status='CANCELLED' WHERE schedule_id='a'");
+        String purchase="INSERT INTO paper_fund_executions VALUES(?,?,?,'posted','synthetic-1','PURCHASE',100,8.019,3,12.345678,99,1,100,0,'2026-12-07','2026-12-09','nav','terms','execution','HALF_UP','2026-12-07 15:00:00','2026-12-09 05:00:00','2026-12-09 05:00:00')";
+        db.update(purchase,"foreign",2,"sip-test");db.update(purchase,"wrong",1,"different");
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_sip_occurrences SET status='POSTED',fund_id='foreign' WHERE schedule_id='a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_sip_occurrences SET status='POSTED',fund_id='wrong' WHERE schedule_id='a'"));
+        db.update("UPDATE paper_fund_executions SET request_id='sip-test' WHERE id='wrong'");
+        db.update("UPDATE paper_sip_occurrences SET status='POSTED',fund_id='wrong' WHERE schedule_id='a'");
+        assertThrows(DataAccessException.class,()->db.update("DELETE FROM paper_fund_executions WHERE id='wrong'"));
+        db.update("UPDATE paper_sip_occurrences SET status='CANCELLED',fund_id=NULL WHERE schedule_id='a'");
         assertEquals("CANCELLED",db.queryForObject("SELECT status FROM paper_sip_occurrences WHERE schedule_id='a'",String.class));
     }
     @Test @Timeout(180) void managedUpgradePreservesExistingFinancialRows()throws Exception{

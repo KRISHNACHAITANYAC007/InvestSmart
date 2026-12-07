@@ -533,6 +533,7 @@ CREATE TABLE IF NOT EXISTS paper_fund_executions (
  nav_published_at TIMESTAMP(6) NOT NULL,posted_at TIMESTAMP(6) NOT NULL,applied_at TIMESTAMP(6) NOT NULL,
  CONSTRAINT uq_fund_request UNIQUE(user_id,request_id),
  CONSTRAINT uq_fund_execution UNIQUE(user_id,execution_id),
+ CONSTRAINT uq_fund_sip_identity UNIQUE(id,user_id,request_id),
  CONSTRAINT ck_fund_identity CHECK(user_id>0 AND action_code IN ('PURCHASE','REDEMPTION') AND unit_scale BETWEEN 0 AND 6 AND units>0 AND units=ROUND(units,unit_scale)),
  CONSTRAINT ck_fund_money CHECK(requested_amount>0 AND nav_price>0 AND nav_price<=10000000 AND gross>0 AND fees>=0 AND cash>0 AND unused_budget>=0 AND ((action_code='PURCHASE' AND cash=gross+fees AND requested_amount=cash+unused_budget) OR (action_code='REDEMPTION' AND requested_amount=units AND cash=gross-fees AND unused_budget=0))),
  CONSTRAINT ck_fund_time CHECK(nav_date<=settlement_date AND nav_published_at<=posted_at AND posted_at<=applied_at),
@@ -557,6 +558,7 @@ CREATE TABLE IF NOT EXISTS paper_sip_occurrences (
  PRIMARY KEY(schedule_id,due_date),CONSTRAINT uq_sip_request UNIQUE(user_id,request_id),
  CONSTRAINT uq_sip_fund UNIQUE(fund_id),
  CONSTRAINT fk_sip_schedule_owner FOREIGN KEY(schedule_id,user_id) REFERENCES paper_sip_schedules(id,user_id),
+ CONSTRAINT fk_sip_fund_owner FOREIGN KEY(fund_id,user_id,request_id) REFERENCES paper_fund_executions(id,user_id,request_id),
  CONSTRAINT ck_sip_occurrence CHECK(revision>=0 AND amount>0 AND nav_date>=due_date AND (next_due IS NULL OR next_due>due_date) AND updated_at>=created_at AND ((status='POSTED' AND fund_id IS NOT NULL AND last_failure IS NULL) OR (status IN ('PENDING','CANCELLED') AND fund_id IS NULL)) AND (last_failure IS NULL OR last_failure IN (400,409,503))),
  INDEX ix_sip_occ_owner(user_id,due_date,schedule_id)
 );

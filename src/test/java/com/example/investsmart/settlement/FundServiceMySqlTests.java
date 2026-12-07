@@ -40,7 +40,15 @@ class FundServiceMySqlTests {
             return Optional.ofNullable(reviews.get(r.requestId()));
         }
     }
+    static class SipSource implements SipSchedules.Source{
+        final Map<UUID,SipSchedules.Review> reviews=new ConcurrentHashMap<>();
+        public Optional<SipSchedules.Review> current(SipSchedules.Schedule schedule,Instant now){return Optional.ofNullable(reviews.get(schedule.id()));}
+    }
     @TestConfiguration static class Config{
+        @Bean SipSource sipSource(){return new SipSource();}
+        @Bean SipSchedules sipSchedules(UserRepository users,JdbcTemplate db,FundExecutions funds,Clock c,SipSource source,PlatformTransactionManager tx){
+            return new SipSchedules(users,db,funds,c,source,tx);
+        }
         @Bean Source fundSource(){return new Source();}
         @Bean @Primary Clock fundClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
         @Bean FundExecutions funds(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
@@ -59,6 +67,7 @@ class FundServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;
     @Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;@Autowired AdminService admin;
+    @Autowired SipSchedules sip;@Autowired SipSource sipSource;
     @Autowired FundExecutions funds;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     User user(String role){
         var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole(role);u.setEmailVerified(true);u.setVirtualBalance(n("1000.00"));return users.saveAndFlush(u);
@@ -77,7 +86,7 @@ class FundServiceMySqlTests {
     int count(User u){return db.queryForObject("SELECT COUNT(*) FROM paper_fund_executions WHERE user_id=?",Integer.class,u.getId());}
     Map<String,Object> snapshot(User u){
         var rows=new LinkedHashMap<String,Object>();
-        for(String t:List.of("paper_fund_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+        for(String t:List.of("paper_sip_schedules","paper_sip_occurrences","paper_fund_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
             rows.put(t,db.queryForList("SELECT * FROM "+t+" WHERE user_id=? ORDER BY 1,2,3",u.getId()));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,u.getId()));return rows;
     }
@@ -142,4 +151,53 @@ class FundServiceMySqlTests {
         assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic fund deletion",deletion)>0);
         assertFalse(users.existsById(owner.getId()));assertEquals(0,count(owner));assertEquals(retained,snapshot(other));
     }
+    @Test @Timeout(300) void sipInsufficientCashConcurrentRetryAtomicPostingRestartRestoreAndDeletion()throws Exception{
+        var owner=user("USER");initialize(owner);var other=user("USER");initialize(other);
+        var id=UUID.randomUUID();var schedule=sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED);
+        sipSource.reviews.put(id,new SipSchedules.Review(owner.getId(),id,0,schedule.scheme(),schedule.amount(),SETTLED,SETTLED,SETTLED.plusDays(30),"reviewed-schedule"));
+        var pending=sip.prepare(owner.getEmail(),id,0,SETTLED);
+        assertEquals(404,attempt(()->sip.inspectOccurrence(other.getEmail(),id,SETTLED)));
+        var request=new FundExecutions.Request(pending.requestId(),pending.scheme(),FundExecutionPolicy.Action.PURCHASE,pending.amount());
+        var e=new FundExecutionPolicy.Evidence(request.action(),request.scheme(),new FundPurchasePolicy.Nav(request.scheme(),SETTLED,n("12.345678"),3),
+            true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,NOW.minusSeconds(60),NOW,true);
+        source.reviews.put(request.requestId(),new FundExecutions.Reviewed(owner.getId(),request,"posted-"+request.requestId(),SETTLED,SETTLED,e));
+        assertEquals(400,attempt(()->funds.apply(owner.getEmail(),request)));
+        new TransactionTemplate(transactions).executeWithoutResult(t->accounting.reserve(users.findByIdForUpdate(owner.getId()).orElseThrow(),"PAPER_BASKET","sip-competing-cash",n("950.00"),false));
+        assertEquals(400,attempt(()->sip.execute(owner.getEmail(),id,SETTLED)));
+        assertEquals(400,sip.inspectOccurrence(owner.getEmail(),id,SETTLED).lastFailure());assertEquals(0,count(owner));cash(owner,"50.00");
+        new TransactionTemplate(transactions).executeWithoutResult(t->accounting.release(users.findByIdForUpdate(owner.getId()).orElseThrow(),"PAPER_BASKET","sip-competing-cash",n("950.00"),"TEST"));
+        cash(owner,"1000.00");
+        var before=snapshot(owner);
+        db.execute("ALTER TABLE paper_sip_occurrences ADD CONSTRAINT synthetic_sip_post_failure CHECK(status<>'POSTED')");
+        try{assertThrows(org.springframework.dao.DataAccessException.class,()->sip.execute(owner.getEmail(),id,SETTLED));}
+        finally{db.execute("ALTER TABLE paper_sip_occurrences DROP CHECK synthetic_sip_post_failure");}
+        assertEquals(before,snapshot(owner));assertEquals(0,count(owner));
+        var results=race(()->sip.execute(owner.getEmail(),id,SETTLED),()->sip.execute(owner.getEmail(),id,SETTLED));
+        var posted=results.getFirst();assertEquals(posted,results.getLast());assertEquals("POSTED",posted.status());assertNull(posted.lastFailure());
+        cash(owner,"900.00");units(owner,"8.019000");assertEquals(1,count(owner));assertEquals(SETTLED.plusDays(30),sip.inspect(owner.getEmail(),id).nextDue());
+        var otherId=UUID.randomUUID();sip.create(other.getEmail(),otherId,"synthetic-1",n("100.00"),SETTLED);
+        var retained=snapshot(other);var saved=snapshot(owner);byte[] dump=backup();
+        source.reviews.clear();sipSource.reviews.clear();
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(saved,snapshot(owner));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
+        db.update("DELETE FROM paper_sip_occurrences WHERE user_id=?",owner.getId());
+        db.update("DELETE FROM paper_fund_executions WHERE user_id=?",owner.getId());restore(dump);
+        assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
+        var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+owner.getId());deletion.setAttribute("sessionId",session);
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic SIP rollback",deletion)>0);
+            assertEquals(0,count(owner));t.setRollbackOnly();
+        });
+        assertTrue(users.existsById(owner.getId()));assertEquals(saved,snapshot(owner));
+        assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic SIP deletion",deletion)>0);
+        assertFalse(users.existsById(owner.getId()));
+        for(String table:List.of("paper_sip_occurrences","paper_sip_schedules","paper_fund_executions"))
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,owner.getId()));
+        assertEquals(retained,snapshot(other));
+    }
+
 }

@@ -39,6 +39,7 @@ public class FundExecutions {
     public record Posted(String id,String requestId,String executionId,String scheme,FundExecutionPolicy.Action action,BigDecimal requested,
             BigDecimal units,BigDecimal gross,BigDecimal fees,BigDecimal cash,BigDecimal unusedBudget,LocalDate navDate,LocalDate settlementDate){}
     private record Balance(BigDecimal units,Integer scale,Instant latest){}
+    private record Historical(Posted posted,int scale,FundExecutionPolicy.Evidence evidence,Instant applied){}
     private static boolean validScheme(String s){return s!=null&&s.matches("[a-z0-9_.:-]{1,100}");}
     private static ResponseStatusException fail(HttpStatus status,String message){return new ResponseStatusException(status,message);}
     private static ResponseStatusException unavailable(){return fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed settled fund evidence unavailable or inconsistent.");}
@@ -76,17 +77,47 @@ public class FundExecutions {
             (rs,n)->action.equals(rs.getString(1))&&amount.compareTo(rs.getBigDecimal(2))==0&&Objects.equals(kind,rs.getString(3))&&Objects.equals(ref,rs.getString(4))&&fingerprint.equals(rs.getString(5)),uid,key);
         if(rows.size()!=1||!rows.getFirst())throw unavailable();
     }
+    private Historical historical(java.sql.ResultSet r,int n)throws java.sql.SQLException{
+        var p=map(r,n);int scale=r.getInt("unit_scale");
+        try{
+            if(scale<0||scale>6)throw unavailable();
+            var nav=new FundPurchasePolicy.Nav(p.scheme(),p.navDate(),r.getBigDecimal("nav_price"),scale);
+            var evidence=new FundExecutionPolicy.Evidence(p.action(),p.scheme(),nav,true,r.getString("nav_version"),
+                r.getString("terms_version"),r.getString("execution_version"),p.units().setScale(scale,RoundingMode.UNNECESSARY),
+                RoundingMode.valueOf(r.getString("cash_rounding")),p.gross(),p.fees(),p.settlementDate(),
+                r.getTimestamp("nav_published_at").toInstant(),r.getTimestamp("posted_at").toInstant(),true);
+            return new Historical(p,scale,evidence,r.getTimestamp("applied_at").toInstant());
+        }catch(IllegalArgumentException|ArithmeticException invalid){throw unavailable();}
+    }
+    private void verifyHistoryRow(Historical h){
+        var p=h.posted();var e=h.evidence();
+        try{
+            var result=p.action()==FundExecutionPolicy.Action.PURCHASE?
+                FundExecutionPolicy.purchase(p.scheme(),p.requested().setScale(2,RoundingMode.UNNECESSARY),p.navDate(),p.settlementDate(),e,h.applied(),true):
+                FundExecutionPolicy.redemption(p.scheme(),p.requested().setScale(h.scale(),RoundingMode.UNNECESSARY),e.units(),p.navDate(),p.settlementDate(),e,h.applied(),true);
+            if(result==null||result.units().compareTo(p.units())!=0||result.cash().compareTo(p.cash())!=0||result.unusedBudget().compareTo(p.unusedBudget())!=0)throw unavailable();
+        }catch(ArithmeticException invalid){throw unavailable();}
+    }
     private Balance balance(long uid,String scheme,boolean locked){
-        // Bound work to 10,000 posted rows for this owner/scheme. Never silently truncate a holding.
-        var rows=db.query("SELECT action_code,units,unit_scale,posted_at FROM paper_fund_executions WHERE user_id=? AND scheme=? ORDER BY posted_at,id LIMIT 10001"+(locked?" FOR UPDATE":""),(r,n)->{
-            var time=r.getTimestamp("posted_at").toInstant();
-            return new Balance("PURCHASE".equals(r.getString("action_code"))?r.getBigDecimal("units"):r.getBigDecimal("units").negate(),r.getInt("unit_scale"),time);
-        },uid,scheme);
+        // All persisted rows for this scheme must reconcile; equal timestamp groups have no proven internal ordering.
+        var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND scheme=? ORDER BY posted_at,id LIMIT 10001"+(locked?" FOR UPDATE":""),this::historical,uid,scheme);
         if(rows.size()>10000||(locked&&rows.size()==10000))throw unavailable();
+        // Detect cash evidence whose fund execution has disappeared, across the owner's schemes.
+        int orphan=db.queryForObject("""
+            SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND
+             (j.event_key LIKE 'RESERVE:PAYMENT:FUND:%' OR j.event_key LIKE 'SPEND:PAYMENT:FUND:%' OR j.event_key LIKE 'CREDIT:FUND:%')
+             AND NOT EXISTS (SELECT 1 FROM paper_fund_executions f WHERE f.user_id=j.user_id AND
+               ((f.action_code='PURCHASE' AND (j.event_key=CONCAT('RESERVE:PAYMENT:FUND:',f.id) OR j.event_key=CONCAT('SPEND:PAYMENT:FUND:',f.id,':FULL')))
+                OR (f.action_code='REDEMPTION' AND j.event_key=CONCAT('CREDIT:FUND:',f.id))))
+            """,Integer.class,uid);
+        if(orphan!=0)throw unavailable();
         BigDecimal units=BigDecimal.ZERO;Integer scale=null;Instant latest=null;
         for(var row:rows){
+            verifyHistoryRow(row);verifyCash(uid,row.posted());
             if(scale!=null&&!scale.equals(row.scale()))throw unavailable();
-            scale=row.scale();units=units.add(row.units());latest=row.latest();
+            Instant at=row.evidence().postedAt();
+            if(latest!=null&&!latest.equals(at)&&units.signum()<0)throw unavailable();
+            scale=row.scale();units=units.add(row.posted().action()==FundExecutionPolicy.Action.PURCHASE?row.posted().units():row.posted().units().negate());latest=at;
         }
         if(units.signum()<0||units.setScale(6).precision()>19)throw unavailable();
         return new Balance(units,scale,latest);
@@ -100,17 +131,35 @@ public class FundExecutions {
     public Posted inspect(String email,String id){
         var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND id=?",FundExecutions::map,owner(email,false).getId(),id);
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Fund execution not found.");
-        var p=rows.getFirst();verifyCash(owner(email,false).getId(),p);return p;
+        var p=rows.getFirst();balance(owner(email,false).getId(),p.scheme(),false);return p;
     }
     public Posted apply(String email,Request request){
-        if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Fund request required.");
+        if(request==null||request.requestId().startsWith("sip-"))throw fail(HttpStatus.BAD_REQUEST,"Direct fund request required.");
+        return applyReviewed(email,request,null);
+    }
+    /** Internal SIP boundary: only a matching pending owner-bound occurrence may use the reserved namespace. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    Posted applySip(String email,Request request,LocalDate navDate){
+        if(request==null||!request.requestId().startsWith("sip-")||navDate==null||request.action()!=FundExecutionPolicy.Action.PURCHASE)throw unavailable();
+        return applyReviewed(email,request,navDate);
+    }
+    private Posted applyReviewed(String email,Request request,LocalDate sipNav){
         var user=owner(email,true);long uid=user.getId();
-        var prior=replay(uid,request);if(prior.isPresent())return prior.get();
+        if(sipNav!=null){
+            var matches=db.query("SELECT scheme,amount,nav_date,status FROM paper_sip_occurrences WHERE user_id=? AND request_id=? FOR UPDATE",
+                (rs,n)->request.scheme().equals(rs.getString(1))&&request.amount().compareTo(rs.getBigDecimal(2))==0&&sipNav.equals(rs.getDate(3).toLocalDate())&&"PENDING".equals(rs.getString(4)),uid,request.requestId());
+            if(matches.size()!=1||!matches.getFirst())throw unavailable();
+        }
+        var prior=replay(uid,request);if(prior.isPresent()){
+            if(sipNav!=null&&!sipNav.equals(prior.get().navDate()))throw unavailable();
+            balance(uid,request.scheme(),false);return prior.get();
+        }
         Instant now=clock.instant();var reviewed=source.current(uid,request,now).orElseThrow(FundExecutions::unavailable);
         if(reviewed.owner()!=uid||!request.equals(reviewed.request())||reviewed.executionId()==null||!reviewed.executionId().matches("[a-z0-9_.:-]{1,120}")||reviewed.evidence()==null)
             throw unavailable();
         if(!db.queryForList("SELECT id FROM paper_fund_executions WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,reviewed.executionId()).isEmpty())
             throw fail(HttpStatus.CONFLICT,"Reviewed execution already posted.");
+        if(sipNav!=null&&!sipNav.equals(reviewed.navDate()))throw unavailable();
         var e=reviewed.evidence();var b=balance(uid,request.scheme(),true);
         if(e.nav()==null||e.postedAt()==null||(b.scale()!=null&&!b.scale().equals(e.nav().unitScale()))||
             (b.latest()!=null&&stamp(e.postedAt()).toInstant().isBefore(b.latest())))throw unavailable();

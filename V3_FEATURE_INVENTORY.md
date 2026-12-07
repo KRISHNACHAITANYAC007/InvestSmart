@@ -1,5 +1,12 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 2026-12-07 durable basket schema implementation candidate
+
+- [x] Starting head 0723425a0c684112aac4259899f654a893a4ea9a; previous CI run47812798452 completed success, Maven853 total/822 passed/31 skipped/0 failures/errors, basket identity16/16 and frontend/lint/build passed (previously inspected job logs).
+- [~] Implemented managed migration 20261207_basket_orders.sql, matching fresh/runtime baselines and managed startup table checks. Parent owns normalized request and payload digest; composite owner/parent foreign key, distinct leg identities/listings/ordinals, frozen contract/session/fees, exact initial reserve and terminal cash constraints; full-leg fills only, aggregate state will be derived from legs. No financial writer, endpoint, runtime flag, guessed source or real data operation. Owner deletion removes legs before parents under existing lock; AMO omission remains open.
+- [~] Added BasketSchemaTests (2 JUnit tests: parity and isolated H2 migration/replay/ownership/uniqueness/cash/fill constraints). Static source review only; Maven unavailable in current shell. Bounded existing isolated workflow triggered by its own file change; candidate CI not yet verified. No real MySQL or retained database migration run.
+- [ ] NEXT verify exact CI candidate and fix failures; implement transactional basket submission/replay and cancellation with shared accounting and reviewed local evidence, then expiry/execution/recovery. Test basket deletion and AMO omission in owned deletion path; keep all acceptance gates and owner dependencies in DEPLOYMENT_CHECKLIST.md. No merge/deploy/activation/Quant/AI.
+
 ## 2026-12-07 basket durable request identity checkpoint
 
 - [x] Resumed exact development head 10b79e41377ecab86e690578991b2cddc93ed232, four commits ahead of 410a69b3. GitHub Actions run47810688152/job146600006243 independently reports success on its parent 8e6d45b95cb84d35ba2d7e8a36bdbd93d7f994fb; prior application evidence remains scoped to that candidate.

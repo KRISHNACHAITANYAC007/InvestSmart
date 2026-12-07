@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): basket request identity verified with 16 standalone Java assertions; durable schema, reservations and lifecycle remain next. Previous application candidate 8e6d45b9 passed 822 backend tests (31 opt-in skips), 98 frontend tests, 193 standalone assertions and lint/build; new candidate CI pending. All trusted-data, MySQL, rendered/device and full-core gates remain open.
+Current checkpoint (7 December 2026): basket identity CI passed on 0723425a (822 backend passes/31 skips, 16 basket assertions, frontend/lint/build successful). Durable basket parent/leg migration and matching baselines implemented with constraint tests; new CI pending. No reservations or execution yet; MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -49,7 +49,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.
 - [x] Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.
 - [x] Immutable normalized basket request key and versioned ordered economic payload fingerprint; 16 standalone Java assertions passed. No persistent replay yet.
-- [~] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger; parent/leg storage and shared-lock transaction design recorded, implementation pending.
+- [~] Durable parent/leg schema, migration, matching baselines and constraint tests implemented; CI and MySQL verification pending. Shared-lock transaction and reservation implementation next.
 - [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 

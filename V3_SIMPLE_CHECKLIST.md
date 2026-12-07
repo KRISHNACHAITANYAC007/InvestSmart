@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): basket request identity verified with 16 standalone Java assertions; durable schema, reservations and lifecycle remain next. Previous application candidate 8e6d45b9 passed 822 backend tests (31 opt-in skips), 98 frontend tests, 193 standalone assertions and lint/build; new candidate CI pending. All trusted-data, MySQL, rendered/device and full-core gates remain open.
+Current checkpoint (7 December 2026): basket identity CI passed on 0723425a (822 backend passes/31 skips, 16 basket assertions, frontend/lint/build successful). Durable basket parent/leg migration and matching baselines implemented with constraint tests; new CI pending. No reservations or execution yet; MySQL, trusted-data and rendered/device gates remain open.
 
 Updated: 7 December 2026.
 

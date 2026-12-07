@@ -702,3 +702,7 @@ Exact command/results: PROJECT_HANDOFF.md and target/c1-regression-verification.
 ## 2026-12-07 reactivated reporting: coverage consistency
 
 Owner reactivated CORE-05 alongside AMO, basket orders and price alerts before Quant/AI. The frontend validator now requires the coverage flag to match the backend's exact initialization Instant (including nanosecond fractions), rejecting contradictory responses in both report display and JSON export preparation. Two focused regression tests failed before the fix; all 11 passed after repair, with exact blob evidence in PROJECT_HANDOFF.md. One older synthetic fixture was corrected to match the server contract. No backend, accounting, API or schema change. Full frontend regression, real file save/open, rendered accessibility and full period-accounting reconciliation remain pending. Do not infer complete account expenses/P&L or historical balances.
+
+## 2026-12-07 export coverage compatibility
+
+Two isolated Node tests against the exact existing presentation/export helpers passed for both report alternatives, rejecting inconsistent initialization coverage and preserving unavailable values, nanosecond timestamps and exact decimal strings. No report production code changed. Selected journal cash changes remain alternatives, not complete account P&L or expenses. Database-backed reconciliation, full app regression and actual rendered/file-save acceptance remain pending. Exact tests/blobs in PROJECT_HANDOFF.md.

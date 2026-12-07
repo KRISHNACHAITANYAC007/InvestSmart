@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): owner reactivated financial reports, basket orders and price alerts before Quant/AI alongside the outstanding AMO acceptance. Reporting coverage now rejects inconsistent initialization timestamps/flags; 11 focused tests pass (2 failed before the fix). AMO 12 helper tests and previous dispatch/full regression remain scoped historical evidence. Full app build, rendered acceptance and trusted-data gates remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026): verified two report export compatibility tests and added unregistered basket preview and price-alert policies (22 basket + 28 alert offline Java checks passed). Report reconciliation and full browser/file-save acceptance remain open; basket and alert persistence/API/runtime are not implemented. AMO acceptance and prior scoped evidence remain unchanged. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
 Updated: 7 December 2026.
 
@@ -42,9 +42,9 @@ Completed essentials removed from [the focused checklist](BEFORE_QUANT_AI_CHECKL
 
 ### **1c. Reactivated core features — before Quant/AI**
 
-- [~] Financial reports: owned bounded reports and JSON exports exist; initialization coverage fix passes 11 focused tests. Reconcile supported period scope and finish full app/rendered/download acceptance.
-- [ ] Basket orders: define bounded preview, shared reservations and per-leg outcomes; no all-or-nothing claim.
-- [ ] Price alerts: owned in-app alert management, fresh-price evaluation and deduplicated history/notifications. Market depth is not reactivated.
+- [~] Financial reports: owned bounded reports and JSON exports exist; 11 prior presentation checks and two new export checks passed. Reconcile supported period scope and finish full app/rendered/download acceptance.
+- [~] Basket orders: offline 1–10 distinct CASH limit-buy preview contract passes 22 checks; owned adapter, shared reservations and per-leg outcomes remain.
+- [~] Price alerts: one-shot offline threshold policy passes 28 checks; owned management, persistence, atomic trigger/history and notifications remain. Market depth is not reactivated.
 
 ### **2. AI ? on hold for learning**
 

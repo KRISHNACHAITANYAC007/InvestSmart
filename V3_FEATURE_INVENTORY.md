@@ -1,5 +1,9 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 2026-12-07 active core implementation checkpoint
+
+Two additional report export tests pass; full reconciliation and rendered/file-save acceptance remain pending. CORE-03 offline CASH equity limit-buy basket definition and supplied-preview aggregation passed 22 checks. CORE-04-A offline one-shot threshold policy passed 28 checks. Both are unregistered pure Java classes; no endpoints, jobs, persistence or financial effects. Next owned basket preview adapter and alert atomic persistence design; no live activation or Quant/AI resumption. Exact evidence: PROJECT_HANDOFF.md; active scope: BEFORE_QUANT_AI_CHECKLIST.md.
+
 ## 2026-12-07 latest priority decision — current authority
 
 Owner reactivated financial reports (CORE-05), basket orders (CORE-03) and price alerts (CORE-04-A) before Quant/AI, alongside whole-feature AMO acceptance. Earlier deferrals below are superseded only for these selected features. Market depth (CORE-04-B), futures, secured options, mutual funds/SIPs, additional ETFs/bonds and final release-wide checks remain deferred. Current work and acceptance are tracked in BEFORE_QUANT_AI_CHECKLIST.md; deferred scope in AFTER_QUANT_AI_BACKLOG.md. Reports remain partial: contradictory initialization coverage guard fixed and 11 isolated tests passed; next bounded report reconciliation and export compatibility, followed by offline basket preview and price-alert definition/evaluation. Full app and rendered acceptance are still pending. No unverified feature activation, real orders, Quant/AI learning resumption, merge or deployment authorized.

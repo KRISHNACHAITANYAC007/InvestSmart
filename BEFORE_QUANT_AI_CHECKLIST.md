@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): owner reactivated financial reports, basket orders and price alerts before Quant/AI alongside the outstanding AMO acceptance. Reporting coverage now rejects inconsistent initialization timestamps/flags; 11 focused tests pass (2 failed before the fix). AMO 12 helper tests and previous dispatch/full regression remain scoped historical evidence. Full app build, rendered acceptance and trusted-data gates remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026): verified two report export compatibility tests and added unregistered basket preview and price-alert policies (22 basket + 28 alert offline Java checks passed). Report reconciliation and full browser/file-save acceptance remain open; basket and alert persistence/API/runtime are not implemented. AMO acceptance and prior scoped evidence remain unchanged. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
 Updated: 7 December 2026. Owner explicitly requests complete AMO, reports, basket orders and price alerts before resuming Quant/AI.
 
@@ -36,24 +36,27 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Existing owned, bounded journal API, report UI and JSON export have earlier scoped verification; unsupported full-account totals remain unavailable.
 - [x] Reject contradictory coverage flags at exact initialization instant, including nanosecond boundaries. Two new tests reproduced the defect; all 11 focused presentation tests pass after repair.
+- [x] Verified two additional export compatibility tests for inconsistent coverage, unavailable summaries, exact money and separate alternatives.
 - [~] Complete supported period-report scope, using existing evidence only; preserve missing history, alternative direct/grouped views and unavailable complete-account totals.
 - [ ] Complete current full frontend regression/lint/build, rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
 - [ ] Verify selected release report money movements without double counting.
 
 ## Basket orders — CORE-03 (active)
 
-- [ ] Start with bounded paper basket definition and preview; reuse existing per-ticket checks. A preview reserves nothing and never guarantees fills.
+- [x] Offline bounded CASH equity limit-buy basket definition and supplied-preview aggregation; 22 synthetic checks passed. No runtime or reservation.
+- [~] Implement owned server preview adapter using existing per-ticket checks and one consistent cash snapshot. A preview reserves nothing and never guarantees fills.
 - [ ] Design shared cash/holding reservations, per-leg identities and explicit outcomes without creating a second ledger.
 - [ ] Implement owned submission, cancellation, recovery and retries; verify partial success, insufficient funds, concurrent requests and crash/restart behavior.
 - [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
 
 ## Price alerts — CORE-04-A (active; market depth stays deferred)
 
-- [ ] Define bounded owned price alerts and read-only previews using explicit instrument identity and trusted fresh prices.
+- [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
+- [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
 - [ ] Implement management and evaluation with idempotent trigger/history, unavailable/stale-data behavior and restart recovery.
 - [ ] Verify owned API, in-app notification behavior, lifecycle and accessibility; external channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
 ## Learning hold and completion rule
 
-Quant/AI remains on hold. No live model or deployment is authorized. Owner dependencies stay exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). Remove this AMO section only when all its work is complete with evidence, or following a new explicit user deferral. Keep each reactivated feature active across implementation checkpoints until scoped completion or explicit owner deferral; do not present a tested subunit as full completion.
+Quant/AI remains on hold. No live model or deployment is authorized. Owner dependencies stay exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). Remove each active section only when all its work is complete with evidence, or following a new explicit user deferral. Keep each reactivated feature active across implementation checkpoints until scoped completion or explicit owner deferral; do not present a tested subunit as full completion.

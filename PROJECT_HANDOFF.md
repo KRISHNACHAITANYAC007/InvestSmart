@@ -1,5 +1,14 @@
 # InvestSmart Project Handoff
 
+## 2026-12-07 AMO mutation acknowledgement hardening (R04/R06 partial)
+
+- [x] Verified requested ef50258143a3a3ce93a815b8550faa336d1f6ccd is the direct ancestor of current 7aa12d71773f37913ea1f82ce5b5e38b6084463f; retained earlier waiting-label fix and dispatch evidence. Reviewed actual POST/DELETE compact View (id, requestId, status, reservedCash), distinct from economic Detail; cancellation under the server user lock returns a terminal state or an already terminal row.
+- [x] Reproduced three failures using isolated tests of the original JSX guard predicates: incomplete submit acknowledgement, cancellation for a different order, and cancellation acknowledging QUEUED. These are defensive UI acknowledgement gaps, not evidence of actual incorrect backend money movements or ownership bypass.
+- [x] Added strict compact View helpers for bounded valid UUID, request identity, allowlisted string status and nonnegative bounded cash; cancellation additionally matches the exact displayed order/request and requires a terminal state. Wired the page to these guards; malformed submit responses retain the pending immutable attempt through existing uncertain-outcome handling. No server API/financial/schema/flags changed.
+- [x] Verified original helper/test blobs against the current GitHub head using git hash-object; isolated Node22.16.0 node --test mutation-before.test.mjs (original predicate harness):0pass/3fail. After fix node --check afterMarket.js and node --test afterMarket.test.mjs:10pass/0fail/0skip. Tested updated helper/test blobs:16524fb0b3a20c21bb115c9079e853a868098ec7 and 2642ede097a37e319d76d83c051f9c77a6bb3168. JSX wiring statically checked only; no rendered or full frontend build/lint claim.
+- [~] Existing canonical browser/build-host and broker-unit inputs remain unavailable; no new authoritative broker answer or connected desktop supplied. Previous local backend/DB and 1080 synthetic dispatch checks remain scoped historical evidence. Full R04/R06, trusted-data and integrated acceptance remain open.
+- [ ] Next: run full frontend tests/lint/build and the rendered acceptance matrix on an authorized isolated host, then trusted-source/contract and integrated acceptance. Preserve AMO default-off/UNVERIFIED and Quant/AI learning hold. No deployment, activation, live provider or retained DB operation.
+
 ## 2026-12-07 AMO isolated acceptance checks and waiting-label fix
 
 - [x] Verified starting development head ef50258143a3a3ce93a815b8550faa336d1f6ccd. Reproduced a frontend defect: inherited property names (constructor, __proto__, toString) could return a function/object from amoWaiting, and an array could coerce into a valid reason. Backend allowlisting remains unchanged; this is defensive response rendering, not an observed cross-account leak or financial defect.

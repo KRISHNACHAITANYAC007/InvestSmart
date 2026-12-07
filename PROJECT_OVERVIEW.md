@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): fixed an unexpected waiting-message value in AMO and passed all8 focused frontend tests; 1080 isolated synthetic dispatch combinations also passed. Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) remains historical. Full current frontend build/lint, rendered acceptance, verified tick units and integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
+Current checkpoint (7 December 2026): hardened AMO submit/cancel acknowledgement validation; all 10 isolated frontend helper tests pass. Earlier waiting-label fix and 1080 synthetic dispatch combinations remain verified in scope. Previous full regression (820 backend passes/31 skips,70 frontend tests/lint/build) remains historical. Full current frontend build/lint, rendered acceptance, verified tick units and integrated checks remain open. See DEPLOYMENT_CHECKLIST.md for canonical external inputs. AMO stays off and Quant/AI held.
 
 Updated: 2 December 2026.
 

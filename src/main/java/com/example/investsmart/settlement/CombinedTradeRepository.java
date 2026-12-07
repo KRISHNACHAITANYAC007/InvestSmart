@@ -9,7 +9,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class CombinedTradeRepository {
     record Fill(String id, boolean ticketOwned, EquityLegacyRepository.Fill equity, OptionLegacyRepository.Fill option) {}
-    record Equity(long id, EquityLegacyRepository.Legacy value) {}
+    record Equity(long id, EquityLegacyRepository.Legacy value,String source,long assignmentReferences) {
+        boolean assignmentRelated(){return "OPTION_ASSIGNMENT".equals(source)||assignmentReferences>0;}
+    }
+    record Assignment(String positionId,String kind,long equityOrderId) {}
     record Option(String id, OptionLegacyRepository.Legacy value) {}
     record Reference(String link, long count, String onlyId) {}
     private final JdbcTemplate db;
@@ -28,8 +31,16 @@ public class CombinedTradeRepository {
             },user);
     }
     List<Equity> equities(long user) {
-        return db.query("SELECT id,stock_id,order_type,quantity,price,total_amount,status FROM orders WHERE user_id=? ORDER BY id LIMIT 1001",
-            (r,n)->new Equity(r.getLong("id"),new EquityLegacyRepository.Legacy(r.getLong("stock_id"),r.getString("order_type"),r.getInt("quantity"),r.getBigDecimal("price"),r.getBigDecimal("total_amount"),r.getString("status"))),user);
+        return db.query("""
+            SELECT q.id,q.stock_id,q.order_type,q.quantity,q.price,q.total_amount,q.status,q.source,
+                (SELECT COUNT(*) FROM paper_secured_option_assignments a WHERE a.equity_order_id=q.id) AS assignment_refs
+            FROM orders q WHERE q.user_id=? ORDER BY q.id LIMIT 1001
+            """,(r,n)->new Equity(r.getLong("id"),new EquityLegacyRepository.Legacy(r.getLong("stock_id"),r.getString("order_type"),r.getInt("quantity"),r.getBigDecimal("price"),r.getBigDecimal("total_amount"),r.getString("status")),r.getString("source"),r.getLong("assignment_refs")),user);
+    }
+    List<Assignment> assignments(long user){
+        // More expensive full evidence projections have their own conservative sentinel.
+        return db.query("SELECT position_id,kind,equity_order_id FROM paper_secured_option_assignments WHERE user_id=? ORDER BY position_id LIMIT 101",
+            (r,n)->new Assignment(r.getString("position_id"),r.getString("kind"),r.getLong("equity_order_id")),user);
     }
     List<Option> options(long user) {
         return db.query("SELECT id,instrument_key,expiry,side,units,lot_size,fill_price,status,order_kind FROM option_orders WHERE user_id=? ORDER BY id LIMIT 1001",

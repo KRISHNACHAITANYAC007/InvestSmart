@@ -16,7 +16,8 @@ class CombinedTradeServiceTests {
     @BeforeEach void setup(){
         f=new JournalReportFixture(new DriverManagerDataSource("jdbc:h2:mem:combined-"+UUID.randomUUID()+";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1","sa",""),true);
         service=f.context.getBean(CombinedTradeService.class);
-        f.db.execute("CREATE TABLE orders(id BIGINT PRIMARY KEY,user_id BIGINT,stock_id BIGINT,order_type VARCHAR(10),quantity INT,price DECIMAL(19,2),total_amount DECIMAL(19,2),status VARCHAR(20))");
+        f.db.execute("CREATE TABLE orders(id BIGINT PRIMARY KEY,user_id BIGINT,stock_id BIGINT,order_type VARCHAR(10),quantity INT,price DECIMAL(19,2),total_amount DECIMAL(19,2),status VARCHAR(20),source VARCHAR(40) DEFAULT 'MARKET')");
+        f.db.execute("CREATE TABLE paper_secured_option_assignments(position_id VARCHAR(36) PRIMARY KEY,user_id BIGINT,kind VARCHAR(20),equity_order_id BIGINT UNIQUE)");
         f.db.execute("CREATE TABLE option_orders(id VARCHAR(36) PRIMARY KEY,user_id BIGINT,instrument_key VARCHAR(100),expiry DATE,side VARCHAR(10),units INT,lot_size INT,fill_price DECIMAL(19,2),status VARCHAR(20),order_kind VARCHAR(20))");
     }
     @AfterEach void close(){f.close();}
@@ -31,7 +32,7 @@ class CombinedTradeServiceTests {
     void fill(String id,String ticket,long user,String link){
         f.db.update("INSERT INTO paper_fills VALUES(?,?,?,0,2,10,0,?,?)",id,ticket,user,link,Timestamp.from(JournalReportFixture.AT));
     }
-    void equity(long id,long user){f.db.update("INSERT INTO orders VALUES(?,?,1,'BUY',2,10,20,'COMPLETED')",id,user);}
+    void equity(long id,long user){f.db.update("INSERT INTO orders(id,user_id,stock_id,order_type,quantity,price,total_amount,status) VALUES(?,?,1,'BUY',2,10,20,'COMPLETED')",id,user);}
     @Test void combinesBothNamespacesAndRetainsLegacyOnlyWithoutFinancialWrites(){
         ticket("eq",1,true);ticket("op",1,false);fill("ef","eq",1,"100");fill("of","op",1,"100");equity(100,1);equity(101,1);
         f.db.update("INSERT INTO option_orders VALUES('100',1,'contract','2026-12-31','BUY',2,2,10,'FILLED','MARKET')");
@@ -70,8 +71,27 @@ class CombinedTradeServiceTests {
         f.owner.setAccountStatus("SUSPENDED");
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.read(f.owner.getEmail()));
     }
+    @Test void orphanAssignmentOrderCannotBeHiddenByMatchingPaperFill(){
+        equity(100,1);f.db.update("UPDATE orders SET source='OPTION_ASSIGNMENT' WHERE id=100");
+        ticket("owned",1,true);fill("visible","owned",1,"100");
+        var result=service.read(f.owner.getEmail());
+        assertEquals(Status.INCOMPLETE,result.status());assertEquals(2,result.groups().size());
+        assertTrue(result.groups().stream().allMatch(g->g.records().size()==1));
+        assertTrue(result.limitations().contains("UNVERIFIED_ASSIGNMENT_ORDER_RETAINED"));
+    }
+    @Test void foreignAssignmentReferenceBlocksOrdinaryCollapseWithoutLeakingIdentity(){
+        equity(100,1);ticket("owned",1,true);fill("visible","owned",1,"100");
+        f.db.update("INSERT INTO paper_secured_option_assignments VALUES('foreign-position',2,'COVERED_CALL',100)");
+        var result=service.read(f.owner.getEmail());assertEquals(Status.INCOMPLETE,result.status());
+        assertEquals(2,result.groups().size());assertFalse(result.toString().contains("foreign-position"));
+    }
+    @Test void assignmentSentinelWithholdsPartialEvidence(){
+        for(int i=1;i<=101;i++)f.db.update("INSERT INTO paper_secured_option_assignments VALUES(?,1,'COVERED_CALL',?)","a-"+i,i);
+        var result=service.read(f.owner.getEmail());assertEquals(Status.INCOMPLETE,result.status());
+        assertTrue(result.groups().isEmpty());assertTrue(result.limitations().contains("ASSIGNMENT_EVIDENCE_LIMIT_EXCEEDED"));
+    }
     @Test void exactGlobalLimitRetainsAllAndOverflowWithholdsPartialGroups(){
-        f.db.batchUpdate("INSERT INTO orders VALUES(?,1,1,'BUY',2,10,20,'COMPLETED')",new org.springframework.jdbc.core.BatchPreparedStatementSetter(){
+        f.db.batchUpdate("INSERT INTO orders(id,user_id,stock_id,order_type,quantity,price,total_amount,status) VALUES(?,1,1,'BUY',2,10,20,'COMPLETED')",new org.springframework.jdbc.core.BatchPreparedStatementSetter(){
             public int getBatchSize(){return 1000;}public void setValues(java.sql.PreparedStatement p,int i)throws java.sql.SQLException{p.setInt(1,i+1);}
         });
         assertEquals(1000,service.read(f.owner.getEmail()).groups().size());
@@ -95,7 +115,7 @@ class CombinedTradeServiceTests {
             assertSame(outerResource,TransactionSynchronizationManager.getResource(source));return null;
         });
         verify(f.combinedRepository,times(1)).fills(1L);verify(f.combinedRepository,times(1)).equities(1L);
-        verify(f.combinedRepository,times(1)).options(1L);verify(f.combinedRepository,times(1)).references(Set.of("100"),true);
+        verify(f.combinedRepository,times(1)).options(1L);verify(f.combinedRepository,times(1)).assignments(1L);verify(f.combinedRepository,times(1)).references(Set.of("100"),true);
         verify(f.combinedRepository,times(1)).references(Set.of(),false);
         verifyNoInteractions(f.legacyRepository,f.optionLegacyRepository);
 

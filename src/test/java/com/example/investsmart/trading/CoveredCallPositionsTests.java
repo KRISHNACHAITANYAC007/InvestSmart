@@ -100,6 +100,7 @@ class CoveredCallPositionsTests {
     @Autowired CloseSource closeSource;@Autowired SecuredOptionEarlyClosure closures;
     @Autowired ExpirySource expirySource;@Autowired SecuredOptionExpiry expiries;
     @Autowired SecuredOptionStatus positionStatus;
+    @Autowired CombinedTradeService combinedTrades;
     @Autowired AssignmentSource assignmentSource;@Autowired SecuredOptionAssignment assignments;
     User owner,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
@@ -348,6 +349,11 @@ class CoveredCallPositionsTests {
         try{assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());}
         finally{assertEquals(1,db.update("UPDATE orders SET source='OPTION_ASSIGNMENT' WHERE id=? AND user_id=?",assigned.equityOrderId(),owner.getId()));}
         assertEquals(terminal,positionStatus.inspect(owner.getEmail(),k,p.id()));
+        var grouped=combinedTrades.read(owner.getEmail());
+        assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Status.COMBINED_SUPPLIED_RECORDS,grouped.status());
+        assertEquals(1,grouped.groups().size());assertEquals(2,grouped.groups().getFirst().records().size());
+        assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Source.SECURED_OPTION_ASSIGNMENT,grouped.groups().getFirst().representative().source());
+        assertTrue(combinedTrades.read(other.getEmail()).groups().isEmpty());
         String disposalKey="ASSIGNED_LOTS:"+p.id();
         assertEquals("1234567890123456789",db.queryForObject("SELECT CONCAT('',CAST(1234567890123456789 AS BIGINT))",String.class));
         String stockReference=Long.toString(stock.getId());

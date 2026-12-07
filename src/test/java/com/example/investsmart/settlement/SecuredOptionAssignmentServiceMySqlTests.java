@@ -74,6 +74,14 @@ class SecuredOptionAssignmentServiceMySqlTests {
                 "fee",calendar,execution,transfer,EXPIRY_NOW.minusSeconds(900),EXPIRY_NOW.minusSeconds(600),EXPIRY_NOW.minusSeconds(300),EXPIRY_NOW));
         }
     }
+    // Controlled synthetic ledger time: later paper sale occurs after the reviewed assignment date.
+    static final class TestClock extends Clock{
+        private volatile Instant current=NOW;
+        public ZoneId getZone(){return ZoneOffset.UTC;}
+        public Clock withZone(ZoneId zone){return Clock.fixed(current,zone);}
+        public Instant instant(){return current;}
+        void at(Instant instant){current=instant;}
+    }
     @TestConfiguration static class Config{
         @Bean SecuredOptionStatus positionStatus(UserRepository u,JdbcTemplate d){return new SecuredOptionStatus(u,d);}
         @Bean AssignmentSource assignmentSource(){return new AssignmentSource();}
@@ -89,7 +97,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
             return new SecuredOptionEarlyClosure(u,d,a,s,c,clock,source);
         }
         @Bean Source callSource(){return new Source();}
-        @Bean @Primary Clock callClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
+        @Bean @Primary TestClock callClock(){return new TestClock();}
         @Bean CoveredCallPositions callPositions(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar c,Clock clock,Source source,StockRepository stocks,SettlementLots lots){
             return new CoveredCallPositions(u,d,a,s,c,clock,source,stocks,lots);
         }
@@ -111,6 +119,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @MockitoBean com.example.investsmart.service.NseMarketSessionService sessions;
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
+    @Autowired TestClock testClock;
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;
     @Autowired SecuredOptionStatus positionStatus;
     @Autowired SecuredOptionAssignment assignments;@Autowired AssignmentSource assignmentSource;
@@ -137,7 +146,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     Stock stock;
     void quote(String price){
         org.mockito.Mockito.when(market.getQuote(org.mockito.ArgumentMatchers.any(com.example.investsmart.market.MarketInstrument.class)))
-            .thenAnswer(c->new com.example.investsmart.market.MarketQuote(stock.getSymbol(),money(price),null,NOW.atZone(SettlementCalendar.INDIA).toLocalDateTime())
+            .thenAnswer(c->new com.example.investsmart.market.MarketQuote(stock.getSymbol(),money(price),null,testClock.instant().atZone(SettlementCalendar.INDIA).toLocalDateTime())
                 .withInstrument(new com.example.investsmart.market.MarketInstrument(stock.getInstrumentKey(),stock.getSymbol(),"Synthetic","NSE")));
     }
     void delivered(User u,int count){
@@ -252,6 +261,37 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var outcomes=race(()->attempt(()->assignments.assign(competing.getEmail(),k,position.id())),()->attempt(()->expiries.expire(competing.getEmail(),k,position.id())));
         assertEquals(List.of(200,409),outcomes.stream().sorted().toList());
         assertEquals(1,count("paper_secured_option_assignments",competing.getId())+count("paper_secured_option_expiries",competing.getId()));
+        // Real paper-sale service, never a direct edit of remaining lot units.
+        LocalDate saleDate=DATE.plusDays(11);
+        testClock.at(saleDate.atTime(10,30).atZone(SettlementCalendar.INDIA).toInstant());
+        try{
+            String equityCalendar=calendar.activate(new ReviewedCalendar("NSE","EQUITY","https://example.invalid/synthetic-equity.csv","f".repeat(64),
+                List.of(new ReviewedCalendar.Day(saleDate,true,true,"synthetic sale"),new ReviewedCalendar.Day(saleDate.plusDays(1),false,false,"synthetic closed"),
+                    new ReviewedCalendar.Day(saleDate.plusDays(2),false,false,"synthetic closed"),new ReviewedCalendar.Day(saleDate.plusDays(3),true,true,"synthetic settlement"))),
+                "TEST","Synthetic post-assignment equity settlement calendar");
+            quote("60.00");
+            var sale=new com.example.investsmart.dto.OrderRequest();sale.setStockId(stock.getId());sale.setQuantity(10);
+            var deliveredLot=db.queryForObject("SELECT id FROM settlement_lots WHERE user_id=? AND source_key=?",String.class,uid,deliverySource);
+            var acquisitionBefore=db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,"DELIVER:"+deliverySource);
+            var disposalBefore=db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,disposalKey);
+            var assignmentJournalBefore=db.queryForList("SELECT * FROM settlement_journal WHERE user_id=? AND event_key IN (?,?) ORDER BY event_key",uid,disposalKey,"DELIVER:"+deliverySource);
+            var sold=orders.sellStock(email,sale);
+            assertEquals(OrderType.SELL,sold.getOrderType());assertEquals(OrderStatus.COMPLETED,sold.getStatus());
+            assertEquals(10,sold.getQuantity());assertEquals(0,money("600.00").compareTo(sold.getTotalAmount()));
+            assertEquals(5,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());assertEquals(5L,pledged(uid));
+            int left=db.queryForObject("SELECT remaining_units FROM settlement_lots WHERE user_id=? AND id=?",Integer.class,uid,deliveredLot);
+            assertTrue(left>=0&&left<=5,"Subsequent sale must consume at least five assigned shares");
+            assertEquals(10,db.queryForObject("SELECT initial_units FROM settlement_lots WHERE user_id=? AND id=?",Integer.class,uid,deliveredLot));
+            assertEquals(0,money("500.00").compareTo(db.queryForObject("SELECT cost_amount FROM settlement_lots WHERE user_id=? AND id=?",BigDecimal.class,uid,deliveredLot)));
+            assertEquals(10-left,db.queryForObject("SELECT COALESCE(SUM(units),0) FROM settlement_lot_events WHERE user_id=? AND lot_id=? AND event_key LIKE 'SELL_LOTS:%' AND action='DISPOSE' AND settled_at_event=TRUE",Integer.class,uid,deliveredLot));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_obligations WHERE user_id=? AND segment_code='EQUITY' AND credit_policy='REUSABLE' AND status='PENDING' AND amount=600 AND remaining_credit=600 AND trade_date=? AND expected_date=? AND calendar_version=?",Integer.class,uid,saleDate,saleDate.plusDays(3),equityCalendar));
+            cash(uid,"990.00","0.00","40.00");
+            assertEquals(money("600.00"),settlement.summary(uid).reusable());
+            assertEquals(acquisitionBefore,db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,"DELIVER:"+deliverySource));
+            assertEquals(disposalBefore,db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,disposalKey));
+            assertEquals(assignmentJournalBefore,db.queryForList("SELECT * FROM settlement_journal WHERE user_id=? AND event_key IN (?,?) ORDER BY event_key",uid,disposalKey,"DELIVER:"+deliverySource));
+            assertEquals(cv,positionStatus.inspect(email,k,call.id()));assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
+        }finally{testClock.at(NOW);} // Independent opening/deletion fixture below starts at the original synthetic date.
         var saved=snapshot(uid);byte[] dump=backup();assertTrue(dump.length>1000);
         assignmentSource.missing=true;
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
@@ -259,6 +299,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.assign(email,k,call.id()));assertEquals(pa,assignments.assign(email,pk,put.id()));
         db.update("DELETE FROM paper_secured_option_assignments WHERE user_id=?",uid);
         restore(dump);assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.inspect(email,k,call.id()));assertEquals(pa,assignments.inspect(email,pk,put.id()));
+        assertEquals(cv,positionStatus.inspect(email,k,call.id()));assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
         // Exercise the real transactional account-deletion service on this disposable database only.
         assignmentSource.missing=false;
         var retained=user();initialize(retained);

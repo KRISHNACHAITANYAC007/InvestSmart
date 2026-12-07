@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-Current checkpoint (7 December 2026): owned alert API candidate 89e763fe fully verified CI47823865649 (859 backend passes/35 skips, 4 basket MySQL passes, 98 frontend, standalone/lint/build). Basket isolated recovery/reconciliation passed; alert worker/API verified synthetic. In-app screen and shared AMO/basket actual trade-time fix pending exact CI. Alert MySQL, scheduler, provider and rendered acceptance remain open.
+Current checkpoint (7 December 2026): 89e763fe fully verified CI47823865649; basket isolated MySQL and financial acceptance plus synthetic alert worker/API passed. Default-off in-app screen, shared AMO/basket provider trade-time fix and actual MySQL alert lifecycle candidate pending exact CI. Scheduler, provider, browser and remaining core gates open.
 
 Updated: 7 December 2026. Owner explicitly requests completion of ALL previously deferred core work before resuming Quant/AI.
 
@@ -67,7 +67,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
 - [x] Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.
-- [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual MySQL lifecycle remains.
+- [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual MySQL migration/concurrent trigger/restart/restore candidate added pending exact CI.
 - [~] Default-off owned API and notification history projection passed CI47823865649; in-app screen pending exact CI; rendered lifecycle/accessibility and device evidence remain. External channels or new paid services are not authorized.
 - [ ] Final trusted-data and integrated acceptance before activation.
 

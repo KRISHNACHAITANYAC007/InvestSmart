@@ -35,13 +35,14 @@ jobs:
       # Includes verified durable alert foundation and basket concurrency regressions.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
-      # Recheck journal reconciliation and shared provider-trade evidence for alert/AMO/basket.
-      - name: Run isolated MySQL basket migration and recovery checks
+      # Recheck isolated basket and price alert migration/restart/restore contracts.
+      - name: Run isolated MySQL basket and price alert migration and recovery checks
         env:
           V3_BASKET_MYSQL: 'true'
+          V3_ALERT_MYSQL: 'true'
         run: |
           docker pull mysql:8.4
-          mvn -B -ntp -Dspring.profiles.active=test -Dtest=BasketSchemaMySqlTests,BasketServiceMySqlTests test
+          mvn -B -ntp -Dspring.profiles.active=test -Dtest=BasketSchemaMySqlTests,BasketServiceMySqlTests,PriceAlertSchemaMySqlTests,PriceAlertServiceMySqlTests test
       - name: Run standalone core contract regressions
         shell: bash
         run: |

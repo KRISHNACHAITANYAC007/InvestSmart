@@ -4,7 +4,7 @@ For the essential checks before resuming Quant/AI, follow [the before-Quant/AI c
 
 Read [the simple explanation of core work and the future Quant/AI experience](BEFORE_QUANT_AI_WORK_EXPLAINED.md) for what we have been doing and why.
 
-Current checkpoint (7 December 2026): owned alert API candidate 89e763fe fully verified CI47823865649 (859 backend passes/35 skips, 4 basket MySQL passes, 98 frontend, standalone/lint/build). Basket isolated recovery/reconciliation passed; alert worker/API verified synthetic. In-app screen and shared AMO/basket actual trade-time fix pending exact CI. Alert MySQL, scheduler, provider and rendered acceptance remain open.
+Current checkpoint (7 December 2026): 89e763fe fully verified CI47823865649; basket isolated MySQL and financial acceptance plus synthetic alert worker/API passed. Default-off in-app screen, shared AMO/basket provider trade-time fix and actual MySQL alert lifecycle candidate pending exact CI. Scheduler, provider, browser and remaining core gates open.
 
 Updated: 7 December 2026.
 

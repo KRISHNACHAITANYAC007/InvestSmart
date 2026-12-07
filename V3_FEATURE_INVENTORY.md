@@ -1,5 +1,11 @@
 # InvestSmart V3 feature inventory and acceptance matrix
 
+## 7 December 2026 — isolated actual MySQL alert acceptance candidate (CI pending)
+
+- Added opt-in isolated MySQL 8.4 alert managed migration (legacy rows/report preserved, ledger checksum and replay), fresh/runtime constraints/owner/history indexes and timestamp precision, and full service concurrent trigger, one owned notification, restart/active-and-triggered dump restores, worker replay and expiry without provider, no financial writes. Uses same generated loopback container and no operator DB or credentials. Extended isolated CI focused step to cover both basket and alert. Four new actual MySQL tests pending exact CI.
+- In-app screen 31bd86087d6f55286509218526359cc6f808e567 run47824345981 and shared execution source 4230774a847bb6fca087a1d3737fb56ea877892d run47824691987 require exact verification. Latest previously fully verified 89e763fe /47823865649. Continue independent safe work without declaring unverified features accepted; no live provider or scheduler activation.
+- Remaining: verified runtime scheduler rate/permission design, browser/device/accessibility, trusted data and remaining product integrations. No Quant/AI, merge or deployment.
+
 ## 7 December 2026 — shared AMO/basket trusted quote-time correction (CI pending)
 
 - Exact owned API candidate 89e763fe5e77299f613f0ddff3850fae3ade7deb / CI47823865649/job146645004492: all steps SUCCESS; 894 discovered/859 backend passes/35 skipped/0 failures/errors, PriceAlertApiTests2/2 plus default-off test, actual MySQL basket4/4, frontend98/98 and standalone/lint/build success. Alert owned API/notification DTO tested; in-app screen 31bd86087d6f55286509218526359cc6f808e567 / run47824345981 pending when checked.

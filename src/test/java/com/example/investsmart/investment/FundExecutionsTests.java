@@ -29,7 +29,15 @@ class FundExecutionsTests {
         volatile FundExecutions.Reviewed value;
         public Optional<FundExecutions.Reviewed> current(long owner,FundExecutions.Request request,Instant now){return Optional.ofNullable(value);}
     }
+    static class SipSource implements SipSchedules.Source {
+        volatile SipSchedules.Review value;
+        public Optional<SipSchedules.Review> current(SipSchedules.Schedule schedule,Instant now){return Optional.ofNullable(value);}
+    }
     @TestConfiguration static class Config {
+        @Bean SipSource sipSource(){return new SipSource();}
+        @Bean SipSchedules sipSchedules(UserRepository users,JdbcTemplate db,FundExecutions funds,Clock c,SipSource source,PlatformTransactionManager tx){
+            return new SipSchedules(users,db,funds,c,source,tx);
+        }
         @Bean ReviewSource fundReviewSource(){return new ReviewSource();}
         @Bean @Primary Clock fundClock(){return Clock.fixed(POSTED,ZoneOffset.UTC);}
         @Bean FundExecutions fundExecutions(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,ReviewSource source){
@@ -39,6 +47,7 @@ class FundExecutionsTests {
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;
     @Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;
     @Autowired FundExecutions funds;@Autowired ReviewSource source;
+    @Autowired SipSchedules sip;@Autowired SipSource sipSource;
     User owner,other;
     User user(){
         var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(n("1000.00"));
@@ -48,7 +57,8 @@ class FundExecutionsTests {
     }
     @BeforeEach void setup(){source.value=null;owner=user();other=user();}
     @AfterEach void cleanup(){
-        source.value=null;for(var u:List.of(owner,other)){
+        source.value=null;sipSource.value=null;for(var u:List.of(owner,other)){
+            db.update("DELETE FROM paper_sip_occurrences WHERE user_id=?",u.getId());db.update("DELETE FROM paper_sip_schedules WHERE user_id=?",u.getId());
             db.update("DELETE FROM paper_fund_executions WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());
         }
     }
@@ -66,6 +76,12 @@ class FundExecutionsTests {
         var p=funds.apply(owner.getEmail(),buy);cash(owner,"900.00");assertEquals(n("8.019000"),funds.holding(owner.getEmail(),buy.scheme()));
         assertEquals(404,assertThrows(ResponseStatusException.class,()->funds.inspect(other.getEmail(),p.id())).getStatusCode().value());
         assertEquals(n("0.000000"),funds.holding(other.getEmail(),buy.scheme()));cash(other,"1000.00");
+        String event="SPEND:PAYMENT:FUND:"+p.id()+":FULL";
+        var fingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,owner.getId(),event);
+        db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),owner.getId(),event);
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.inspect(owner.getEmail(),p.id())).getStatusCode().value());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.apply(owner.getEmail(),buy)).getStatusCode().value());
+        db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fingerprint,owner.getId(),event);
         source.value=null;assertEquals(p,funds.apply(owner.getEmail(),buy));assertEquals(1,count(owner));cash(owner,"900.00");
         assertEquals(409,assertThrows(ResponseStatusException.class,()->funds.apply(owner.getEmail(),buy(buy.requestId(),"101.00"))).getStatusCode().value());
         var duplicate=buy("fund-purchase-0002","100.00");review(owner,duplicate,"posted-buy","8.019","99.00","1.00");
@@ -102,4 +118,37 @@ class FundExecutionsTests {
         new TransactionTemplate(transactions).executeWithoutResult(tx->{funds.apply(owner.getEmail(),sell);tx.setRollbackOnly();});
         assertEquals(1,count(owner));cash(owner,"900.00");assertEquals(n("8.019000"),funds.holding(owner.getEmail(),buy.scheme()));
     }
+    @Test void sipOccurrenceRetriesAndPostsOnceWithReviewedDates()throws Exception{
+        var id=UUID.randomUUID();var p=sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED);
+        assertEquals(p,sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED));
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->sip.inspect(other.getEmail(),id)).getStatusCode().value());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.prepare(owner.getEmail(),id,0,SETTLED)).getStatusCode().value());
+        sipSource.value=new SipSchedules.Review(owner.getId(),id,0,p.scheme(),p.amount(),SETTLED,SETTLED,SETTLED.plusDays(30),"reviewed-schedule");
+        var pending=sip.prepare(owner.getEmail(),id,0,SETTLED);assertEquals("PENDING",pending.status());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.execute(owner.getEmail(),id,SETTLED)).getStatusCode().value());
+        assertEquals(503,sip.inspectOccurrence(owner.getEmail(),id,SETTLED).lastFailure());cash(owner,"1000.00");
+        var request=new FundExecutions.Request(pending.requestId(),pending.scheme(),FundExecutionPolicy.Action.PURCHASE,pending.amount());
+        var e=new FundExecutionPolicy.Evidence(request.action(),request.scheme(),new FundPurchasePolicy.Nav(request.scheme(),SETTLED,n("12.345678"),3),
+            true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,POSTED.minusSeconds(60),POSTED,true);
+        source.value=new FundExecutions.Reviewed(owner.getId(),request,"sip-posted",SETTLED,SETTLED,e);
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var a=pool.submit(()->sip.execute(owner.getEmail(),id,SETTLED));var b=pool.submit(()->sip.execute(owner.getEmail(),id,SETTLED));
+            var posted=a.get(30,TimeUnit.SECONDS);assertEquals(posted,b.get(30,TimeUnit.SECONDS));assertEquals("POSTED",posted.status());assertNull(posted.lastFailure());
+            assertEquals(1,count(owner));cash(owner,"900.00");assertEquals(SETTLED.plusDays(30),sip.inspect(owner.getEmail(),id).nextDue());
+            source.value=null;sipSource.value=null;assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
+        }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
+    }
+    @Test void sipRevisionCancelsPendingAndPreventsDuplicateDate(){
+        var id=UUID.randomUUID();var p=sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED);
+        sipSource.value=new SipSchedules.Review(owner.getId(),id,0,p.scheme(),p.amount(),SETTLED,SETTLED,SETTLED.plusDays(30),"reviewed-schedule");
+        sip.prepare(owner.getEmail(),id,0,SETTLED);
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->sip.revise(owner.getEmail(),id,0,n("200.00"),SETTLED)).getStatusCode().value());
+        var revised=sip.revise(owner.getEmail(),id,0,n("200.00"),SETTLED.plusDays(1));assertEquals(1,revised.revision());
+        assertEquals("CANCELLED",sip.inspectOccurrence(owner.getEmail(),id,SETTLED).status());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->sip.execute(owner.getEmail(),id,SETTLED)).getStatusCode().value());
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->sip.cancel(owner.getEmail(),id,0)).getStatusCode().value());
+        assertFalse(sip.cancel(owner.getEmail(),id,1).active());cash(owner,"1000.00");assertEquals(0,count(owner));
+    }
+
 }

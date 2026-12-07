@@ -59,7 +59,22 @@ public class FundExecutions {
         var p=rows.getFirst();
         if(!p.scheme().equals(r.scheme())||p.action()!=r.action()||p.requested().compareTo(r.amount())!=0)
             throw fail(HttpStatus.CONFLICT,"Fund request ID already used for different details.");
+        verifyCash(uid,p);
         return Optional.of(p);
+    }
+    private void verifyCash(long uid,Posted p){
+        String ref="FUND:"+p.id();
+        if(p.action()==FundExecutionPolicy.Action.PURCHASE){
+            journal(uid,"RESERVE:PAYMENT:"+ref,"RESERVE",p.cash(),"PAYMENT",ref,"false");
+            journal(uid,"SPEND:PAYMENT:"+ref+":FULL","SPEND",p.cash(),"PAYMENT",ref);
+            if(db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id=?",BigDecimal.class,uid,ref).signum()!=0)throw unavailable();
+        }else journal(uid,"CREDIT:"+ref,"SETTLED_CREDIT",p.cash(),null,null);
+    }
+    private void journal(long uid,String key,String action,BigDecimal amount,String kind,String ref,String... extra){
+        String fingerprint=SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,ref,extra);
+        var rows=db.query("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
+            (rs,n)->action.equals(rs.getString(1))&&amount.compareTo(rs.getBigDecimal(2))==0&&Objects.equals(kind,rs.getString(3))&&Objects.equals(ref,rs.getString(4))&&fingerprint.equals(rs.getString(5)),uid,key);
+        if(rows.size()!=1||!rows.getFirst())throw unavailable();
     }
     private Balance balance(long uid,String scheme,boolean locked){
         // Bound work to 10,000 posted rows for this owner/scheme. Never silently truncate a holding.
@@ -85,7 +100,7 @@ public class FundExecutions {
     public Posted inspect(String email,String id){
         var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND id=?",FundExecutions::map,owner(email,false).getId(),id);
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Fund execution not found.");
-        return rows.getFirst();
+        var p=rows.getFirst();verifyCash(owner(email,false).getId(),p);return p;
     }
     public Posted apply(String email,Request request){
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Fund request required.");

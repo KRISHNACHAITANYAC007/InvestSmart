@@ -59,8 +59,11 @@ class PriceAlertServiceMySqlTests {
         var pool=Executors.newFixedThreadPool(2);var barrier=new CyclicBarrier(2);
         PriceAlerts.View triggered;
         try{
-            Callable<PriceAlerts.View> claim=()->{barrier.await(10,TimeUnit.SECONDS);return alerts.evaluate(uid,id,quote);};
-            var a=pool.submit(claim);var b=pool.submit(claim);triggered=a.get(30,TimeUnit.SECONDS);assertEquals(triggered,b.get(30,TimeUnit.SECONDS));
+            Callable<PriceAlerts.Evaluation> claim=()->{barrier.await(10,TimeUnit.SECONDS);return alerts.evaluateOutcome(uid,id,quote);};
+            var a=pool.submit(claim);var b=pool.submit(claim);
+            var first=a.get(30,TimeUnit.SECONDS);var second=b.get(30,TimeUnit.SECONDS);
+            triggered=first.view();assertEquals(triggered,second.view());
+            assertNotEquals(first.alreadyTerminal(),second.alreadyTerminal());
         }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
         assertEquals(PriceAlertTransition.State.TRIGGERED,triggered.snapshot().state());assertEquals(1,triggered.snapshot().revision());
         var notices=alerts.notifications(owner.getEmail(),25,0);assertEquals(1,notices.size());assertEquals(new BigDecimal("101.00"),notices.getFirst().price());

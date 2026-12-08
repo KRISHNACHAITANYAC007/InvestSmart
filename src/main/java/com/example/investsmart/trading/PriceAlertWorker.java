@@ -13,7 +13,7 @@ public final class PriceAlertWorker {
     public record Cursor(Instant expires,UUID id){
         public Cursor{if(expires==null||expires.getNano()%1000!=0||id==null)throw new IllegalArgumentException("Invalid alert cursor.");}
     }
-    public record Batch(int selected,int triggered,int expired,int waiting,int cancelled,int failed,Cursor next){}
+    public record Batch(int selected,int triggered,int expired,int waiting,int cancelled,int terminal,int failed,Cursor next){}
     private record Candidate(long owner,UUID id,long stock,String key,Instant expires,boolean activeOwner){}
     private record Listing(long stock,String key){}
     private final JdbcTemplate db;private final PriceAlerts alerts;private final Sources sources;private final Clock clock;
@@ -35,7 +35,7 @@ public final class PriceAlertWorker {
             args.add(limit+1);
             var rows=db.query("SELECT a.user_id,a.id,a.stock_id,a.instrument_key,a.expires_at,u.account_status FROM paper_price_alerts a JOIN users u ON u.id=a.user_id WHERE a.state='ACTIVE'"+seek+" ORDER BY a.expires_at,a.id LIMIT ?",
                 (rs,n)->new Candidate(rs.getLong("user_id"),UUID.fromString(rs.getString("id")),rs.getLong("stock_id"),rs.getString("instrument_key"),rs.getTimestamp("expires_at").toInstant(),"ACTIVE".equals(rs.getString("account_status"))),args.toArray());
-            int selected=Math.min(limit,rows.size()),triggered=0,expired=0,waiting=0,cancelled=0,failed=0;
+            int selected=Math.min(limit,rows.size()),triggered=0,expired=0,waiting=0,cancelled=0,terminal=0,failed=0;
             var quotes=new HashMap<Listing,Optional<PriceAlertPolicy.Observation>>();
             var failedListings=new HashSet<Listing>();
             for(var row:rows.subList(0,selected)){
@@ -48,8 +48,9 @@ public final class PriceAlertWorker {
                     sourceFailed=failedListings.contains(listing);evidence=quotes.getOrDefault(listing,Optional.empty()).orElse(null);
                 }
                 try{
-                    var result=alerts.evaluate(row.owner(),row.id(),evidence);
-                    switch(result.snapshot().state()){
+                    var result=alerts.evaluateOutcome(row.owner(),row.id(),evidence);
+                    if(result.alreadyTerminal()){terminal++;continue;}
+                    switch(result.view().snapshot().state()){
                         case TRIGGERED->triggered++;
                         case EXPIRED->expired++;
                         case CANCELLED->cancelled++;
@@ -58,7 +59,7 @@ public final class PriceAlertWorker {
                 }catch(RuntimeException unavailable){failed++;}
             }
             var last=selected==0?null:rows.get(selected-1);
-            return new Batch(selected,triggered,expired,waiting,cancelled,failed,rows.size()>limit?new Cursor(last.expires(),last.id()):null);
+            return new Batch(selected,triggered,expired,waiting,cancelled,terminal,failed,rows.size()>limit?new Cursor(last.expires(),last.id()):null);
         }finally{running.set(false);}
     }
 }

@@ -121,6 +121,22 @@ class PriceAlertsTests {
         assertEquals(2,restarted.run(100,null).triggered());assertEquals(3,calls.get());
         assertEquals(2,count("paper_price_alert_history",owner.getId()));assertEquals(2,count("paper_price_alert_history",other.getId()));
     }
+    @Test void workerDoesNotCountConcurrentTerminalTransitionAsNewTrigger(){
+        var initial=create(owner.getEmail(),"price-alert-worker-race01");
+        time.value=NOW.plusSeconds(1);
+        var clock=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(time.value,zone);}public Instant instant(){return time.value;}};
+        var observation=quote("100.00",time.value);
+        var worker=new PriceAlertWorker(db,alerts,(stockId,key)->{
+            var posted=alerts.evaluateOutcome(owner.getId(),id(initial),observation);
+            assertFalse(posted.alreadyTerminal());
+            assertEquals(PriceAlertTransition.State.TRIGGERED,posted.view().snapshot().state());
+            return observation;
+        },clock);
+        var batch=worker.run(10,null);
+        assertEquals(1,batch.selected());assertEquals(0,batch.triggered());assertEquals(1,batch.terminal());
+        assertEquals(0,batch.failed());assertEquals(1,count("paper_price_alert_history",owner.getId()));
+        assertEquals(0,worker.run(10,null).selected());
+    }
     @Test void workerFailureLeavesActiveAndExpiryNeedsNoProvider(){
         var initial=create(owner.getEmail(),"price-alert-worker-fail01");var calls=new java.util.concurrent.atomic.AtomicInteger();
         var clock=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(time.value,zone);}public Instant instant(){return time.value;}};

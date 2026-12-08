@@ -141,22 +141,27 @@ public class PriceAlerts {
     }
     /** Internal worker entry only: owner/id come from durable work; quote must be server-observed. */
     public View evaluate(long uid,UUID id,PriceAlertPolicy.Observation supplied){
+        return evaluateOutcome(uid,id,supplied).view();
+    }
+    /** Distinguish a newly posted transition from an already-terminal row under the owner lock. */
+    public record Evaluation(View view,boolean alreadyTerminal){}
+    public Evaluation evaluateOutcome(long uid,UUID id,PriceAlertPolicy.Observation supplied){
         var user=users.findByIdForUpdate(uid).orElseThrow(PriceAlerts::missing);
         var current=row(uid,id,true);var d=current.snapshot().definition();
         Instant raw=clock.instant(),now=micros(raw);
-        if(current.snapshot().state()!=PriceAlertTransition.State.ACTIVE)return current;
+        if(current.snapshot().state()!=PriceAlertTransition.State.ACTIVE)return new Evaluation(current,true);
         PriceAlertPolicy.Observation quote=null;
         if(now.isBefore(d.expiresAt())){
-            if(!"ACTIVE".equals(user.getAccountStatus()))return current;
+            if(!"ACTIVE".equals(user.getAccountStatus()))return new Evaluation(current,false);
             var identities=db.queryForList("SELECT instrument_key,exchange FROM stocks WHERE id=?",current.stockId());
-            if(identities.size()!=1||!d.instrumentKey().equals(identities.getFirst().get("instrument_key")))return current;
+            if(identities.size()!=1||!d.instrumentKey().equals(identities.getFirst().get("instrument_key")))return new Evaluation(current,false);
             var exchange=identities.getFirst().get("exchange");
-            if(!Set.of("NSE","BSE").contains(exchange==null?"":exchange)||!d.instrumentKey().startsWith(exchange+"_EQ|"))return current;
+            if(!Set.of("NSE","BSE").contains(exchange==null?"":exchange)||!d.instrumentKey().startsWith(exchange+"_EQ|"))return new Evaluation(current,false);
             if(supplied!=null&&supplied.observedAt()!=null&&!supplied.observedAt().isAfter(raw))
                 quote=new PriceAlertPolicy.Observation(supplied.instrumentKey(),supplied.price(),micros(supplied.observedAt()));
         }
         var plan=PriceAlertTransition.evaluate(current.snapshot(),uid,quote,now);
-        return plan.isPresent()?apply(plan.get(),quote,now):current;
+        return new Evaluation(plan.isPresent()?apply(plan.get(),quote,now):current,false);
     }
     private View apply(PriceAlertTransition.Plan plan,PriceAlertPolicy.Observation quote,Instant now){
         var next=plan.next();String id=plan.alertId().toString();

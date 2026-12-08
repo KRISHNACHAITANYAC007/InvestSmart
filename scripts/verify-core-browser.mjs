@@ -419,6 +419,36 @@ try {
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await wait("document.querySelector('.menu-button').getAttribute('aria-expanded')==='false'&&document.querySelector('#main-navigation').inert");
     checks.push('Actual App, AuthProvider, Layout and Orders route render synthetic owner evidence at four widths; navigation opens, focuses and closes');
+    // Use the actual BrowserRouter, not the isolated component switcher.
+    const navigateShell=route=>evaluate(`history.pushState(null,'','${route}');window.dispatchEvent(new PopStateEvent('popstate'))`);
+    await navigateShell('/reports');
+    await wait("location.pathname==='/reports'&&!!document.querySelector('.app-layout .reports-page')");
+    await evaluate("document.querySelector('input[value=combined]').click()");
+    await setDates();await click('Show report');
+    await wait("!!document.querySelector('.app-layout [aria-label=\\\"Selected report results\\\"]')");
+    assert.match(await evaluate("document.querySelector('.main-content').innerText"),/9,00,71,99,25,47,40,993.25/);
+    await widths('actual-shell-combined-report','.report-table-scroll');
+    await evaluate("window.coreFixture.mode='delay'");await click('Show report');
+    await wait('window.coreFixture.pending.length===1');
+    await navigateShell('/portfolio?tab=saved-combined');
+    await wait("location.pathname==='/portfolio'&&document.querySelector('.main-content').innerText.includes('fund-1')");
+    await evaluate("window.coreFixture.mode='ready';window.coreFixture.pending.shift()()");
+    await sleep(200);
+    assert.equal(await visible('.report-table-scroll'),false);
+    assert.match(await evaluate("document.querySelector('.main-content').innerText"),/8\\.019001/);
+    assert.match(await evaluate("document.querySelector('.main-content').innerText"),/No combined value, cost or profit/);
+    for(const width of [1280,768,400,320]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150);
+        await screenshot('actual-shell-combined-portfolio-'+width);
+        assert.ok(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),'actual combined portfolio overflow at '+width);
+    }
+    await navigateShell('/reports');
+    await wait("location.pathname==='/reports'&&!!document.querySelector('.app-layout .reports-page')");
+    assert.equal(await visible('.report-table-scroll'),false);
+    assert.equal(await evaluate("!!document.querySelector('input[type=datetime-local]').value"),false);
+    checks.push('Actual report and combined portfolio routes preserve exact separate evidence; late report discarded on route exit and return');
+    await navigateShell('/orders');
+    await wait("!!document.querySelector('.app-layout .orders-list .order-card')");
     await click('Sign out');
     await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
     assert.equal(await evaluate("!!document.querySelector('.app-layout')"),false);
@@ -441,8 +471,13 @@ try {
     checks.push('Actual current-session 401 intercept ends synthetic session and removes protected financial evidence');
     await send('Page.navigate',{url:origin+'/__core-check?shell=signed-out'});
     await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
-    assert.equal(await evaluate("window.coreFixture.calls.some(c=>c.url==='/orders/me'||c.url==='/orders/paper'||c.url==='/orders/conditional')"),false);
-    checks.push('Actual initial signed-out deep route never requests private financial projections');
+    for(const route of ['/reports','/portfolio?tab=saved-combined','/orders']){
+        await navigateShell(route);
+        await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
+        assert.equal(await visible('.app-layout'),false);
+    }
+    assert.equal(await evaluate("window.coreFixture.calls.some(c=>c.url==='/orders/me'||c.url==='/orders/paper'||c.url==='/orders/conditional'||c.url.startsWith('/reports/')||c.url.startsWith('/portfolio/'))"),false);
+    checks.push('Actual initial signed-out deep route and subsequent protected report/portfolio/orders navigation never request private projections');
     assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; includes actual application router/shell with synthetic session adapter; not real server authentication, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));

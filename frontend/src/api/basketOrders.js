@@ -5,7 +5,7 @@ const money=v=>typeof v==='string'&&/^(0|[1-9]\d{0,16})\.\d{2}$/.test(v);
 const cents=v=>BigInt(v.replace('.',''));
 const quantity=v=>Number.isSafeInteger(v)&&v>=1&&v<=1000000;
 const stockId=v=>Number.isSafeInteger(v)&&v>0;
-export const basketLabels=Object.freeze({RESERVED:'Reserved',PART_FILLED:'Part filled',FILLED:'Filled',PARTIAL_SUCCESS:'Partial success',CANCELLED:'Cancelled',EXPIRED:'Expired',CLOSED_NO_FILL:'Closed without fill'});
+export const basketLabels=Object.freeze({RESERVED:'Reserved',PART_FILLED:'Part filled',FILLED:'Filled',PARTIAL_SUCCESS:'Partial success',CANCELLED:'Cancelled',EXPIRED:'Expired',REJECTED:'Rejected',CLOSED_NO_FILL:'Closed without fill'});
 export function basketRequest(drafts,stocks,requestId){
     if(!requestKey(requestId)||!Array.isArray(drafts)||drafts.length<1||drafts.length>10)throw Error('Choose 1–10 distinct listings.');
     const legs=drafts.map(d=>{
@@ -26,7 +26,7 @@ function state(legs){
 export function validBasket(v){
     if(!v||!id(v.id)||!requestKey(v.requestId)||!Array.isArray(v.legs)||v.legs.length<1||v.legs.length>10)return false;
     const legs=v.legs;
-    return legs.every((l,i)=>l&&id(l.id)&&l.ordinal===i&&stockId(l.stockId)&&key(l.instrumentKey)&&quantity(l.quantity)&&money(l.limitPrice)&&cents(l.limitPrice)>0n&&cents(l.limitPrice)<=1000000000n&&money(l.reservedCash)&&['RESERVED','FILLED','CANCELLED','EXPIRED'].includes(l.status)&&(l.status==='RESERVED'?cents(l.reservedCash)>0n:cents(l.reservedCash)===0n))&&
+    return legs.every((l,i)=>l&&id(l.id)&&l.ordinal===i&&stockId(l.stockId)&&key(l.instrumentKey)&&quantity(l.quantity)&&money(l.limitPrice)&&cents(l.limitPrice)>0n&&cents(l.limitPrice)<=1000000000n&&money(l.reservedCash)&&['RESERVED','FILLED','CANCELLED','EXPIRED','REJECTED'].includes(l.status)&&(l.status==='RESERVED'?cents(l.reservedCash)>0n:cents(l.reservedCash)===0n))&&
         new Set(legs.map(l=>l.id)).size===legs.length&&new Set(legs.map(l=>l.stockId)).size===legs.length&&new Set(legs.map(l=>l.instrumentKey)).size===legs.length&&state(legs)===v.status;
 }
 export function validBasketPage(rows){return Array.isArray(rows)&&rows.length<=25&&rows.every(validBasket)&&new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.map(r=>r.requestId)).size===rows.length;}

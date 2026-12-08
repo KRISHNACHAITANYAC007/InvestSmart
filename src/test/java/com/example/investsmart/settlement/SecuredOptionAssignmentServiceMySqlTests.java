@@ -124,6 +124,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;
     @Autowired SecuredOptionStatus positionStatus;
     @Autowired com.example.investsmart.investment.ListedPortfolioService savedPortfolio;
+    @Autowired com.example.investsmart.investment.SavedDerivativeService savedDerivatives;
     @Autowired CombinedTradeService combinedTrades;
     @Autowired CombinedFinancialService combinedFinancial;
     @Autowired com.example.investsmart.reports.CombinedFinancialReportMapper combinedMapper;
@@ -696,6 +697,10 @@ class SecuredOptionAssignmentServiceMySqlTests {
         new TransactionTemplate(transactions).executeWithoutResult(t->lots.reserveDeliveredCollateral(uid,stock.getId(),"independent-share-reservation",5));
         var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var pk=SecuredOptionEarlyClosure.Kind.SECURED_PUT;
         cash(uid,"469.00","525.00","40.00");assertEquals(15L,pledged(uid));
+        var derivativeOpen=savedDerivatives.option(email,k,call.id());
+        assertEquals("OPEN",derivativeOpen.state());assertEquals("25.00",derivativeOpen.outstandingCashCollateral());
+        assertEquals(10,derivativeOpen.outstandingShareCollateral());assertNull(derivativeOpen.assignmentNetPremium());
+        assertEquals(2,savedDerivatives.options(email,10,0).size());assertEquals(1,savedDerivatives.options(email,1,1).size());
         var savedOptions=savedPortfolio.readCombined(email).securedOptions();
         assertEquals("VERIFIED_SAVED_POSITIONS",savedOptions.status());assertEquals(2,savedOptions.positions().size());
         var savedCall=savedOptions.positions().getFirst();var savedPut=savedOptions.positions().getLast();
@@ -779,6 +784,12 @@ class SecuredOptionAssignmentServiceMySqlTests {
         cash(uid,"990.00","0.00","40.00");assertEquals(5L,pledged(uid));
         var cv=positionStatus.inspect(email,k,call.id());var pv=positionStatus.inspect(email,pk,put.id());
         assertEquals(SecuredOptionStatus.State.ASSIGNED,cv.state());assertEquals(SecuredOptionStatus.State.ASSIGNED,pv.state());
+        var derivativeAssigned=savedDerivatives.option(email,k,call.id());
+        assertEquals("ASSIGNED",derivativeAssigned.state());assertEquals("0.00",derivativeAssigned.outstandingCashCollateral());
+        assertEquals(10,derivativeAssigned.sharesDelivered());assertNull(derivativeAssigned.netOptionPnl());
+        assertEquals("15.00",derivativeAssigned.assignmentNetPremium());
+        assertTrue(savedDerivatives.options(email,10,0).stream().allMatch(v->"ASSIGNED".equals(v.state())));
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->savedDerivatives.option(portfolioForeign.getEmail(),k,call.id())).getStatusCode().value());
         var terminalOptions=savedPortfolio.readCombined(email).securedOptions();
         assertEquals("VERIFIED_SAVED_POSITIONS",terminalOptions.status());assertTrue(terminalOptions.positions().isEmpty());
         var afterAssignment=savedPortfolio.readCombined(email).equity().positions().getFirst();

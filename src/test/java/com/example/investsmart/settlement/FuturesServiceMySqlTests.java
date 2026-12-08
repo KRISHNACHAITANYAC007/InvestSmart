@@ -90,6 +90,7 @@ class FuturesServiceMySqlTests {
     @Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
     @Autowired CombinedFinancialService combinedFinancial;
     @Autowired com.example.investsmart.investment.ListedPortfolioService savedPortfolio;
+    @Autowired com.example.investsmart.investment.SavedDerivativeService savedDerivatives;
     @Autowired com.example.investsmart.security.AdminService admin;
     @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
@@ -179,6 +180,11 @@ class FuturesServiceMySqlTests {
         var finalReport=futuresReport.read(email,id);assertEquals(money("-500.00"),finalReport.postedVariation());
         assertEquals(money("24.00"),finalReport.recordedFees());assertEquals(money("-524.00"),finalReport.postedVariationLessFees());
         assertFalse(finalReport.completeFinancialHistory());assertEquals(money("0.00"),finalReport.reservedMargin());
+        var derivative=savedDerivatives.future(email,id);
+        assertEquals("SETTLED",derivative.position().state());assertEquals("-524.00",derivative.position().postedVariationLessFees());
+        assertEquals(3,derivative.marks().size());assertFalse(derivative.completeFinancialHistory());assertNull(derivative.closure());
+        assertEquals(List.of(derivative.position()),savedDerivatives.futures(email,10,0));
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->savedDerivatives.future(competitor.getEmail(),id)).getStatusCode().value());
         var terminalPortfolio=savedPortfolio.readCombined(email).futures();
         assertEquals("VERIFIED_SAVED_POSITIONS",terminalPortfolio.status());assertTrue(terminalPortfolio.positions().isEmpty());
         var combined=combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400L*30));
@@ -192,7 +198,7 @@ class FuturesServiceMySqlTests {
         var finished=snapshot(uid);byte[] finalDump=backup();source.mark=null;source.unavailable=true;
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(finished,snapshot(uid));assertEquals(finalReport,futuresReport.read(email,id));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
+        assertEquals(finished,snapshot(uid));assertEquals(finalReport,futuresReport.read(email,id));assertEquals(derivative,savedDerivatives.future(email,id));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
         assertEquals(combined.futures(),combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400L*30)).futures());
         assertEquals("SETTLED",positions.open(email,request).status());assertEquals(finished,snapshot(uid));
         restore(openDump);assertEquals(openSnapshot,snapshot(uid));assertEquals(openReport,futuresReport.read(email,id));assertEquals(marks.getFirst(),marking.apply(uid,id,DATE));cash(uid,"498.00","600.00");

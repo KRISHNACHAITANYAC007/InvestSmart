@@ -164,11 +164,11 @@ class BasketOrdersTests {
         var submitted=orders.submit(owner.getEmail(),request("basket-definition-0001",1));
         var original=orders.inspect(owner.getEmail(),submitted.id());
         var leg=original.legs().getFirst();
-        db.update("UPDATE paper_basket_legs SET limit_price=limit_price+1 WHERE id=?",leg.id());
+        db.update("UPDATE paper_basket_legs SET limit_price=limit_price+1,initial_cash=initial_cash+1,reserved_cash=reserved_cash+1 WHERE id=?",leg.id());
         try{
             assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),submitted.id())).getStatusCode().value());
             assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.list(owner.getEmail(),25,0)).getStatusCode().value());
-        }finally{db.update("UPDATE paper_basket_legs SET limit_price=limit_price-1 WHERE id=?",leg.id());}
+        }finally{db.update("UPDATE paper_basket_legs SET limit_price=limit_price-1,initial_cash=initial_cash-1,reserved_cash=reserved_cash-1 WHERE id=?",leg.id());}
         String fingerprint=db.queryForObject("SELECT payload_sha256 FROM paper_baskets WHERE id=?",String.class,submitted.id());
         db.update("UPDATE paper_baskets SET payload_sha256=? WHERE id=?","0".repeat(64),submitted.id());
         try{assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),submitted.id())).getStatusCode().value());}
@@ -192,10 +192,12 @@ class BasketOrdersTests {
         assertEquals("RESERVED",detail.status());assertEquals("100.00",detail.legs().getFirst().limitPrice());
         assertEquals(first.getInstrumentKey(),detail.legs().getFirst().instrumentKey());
         var balance=settlement.summary(owner.getId());var leg=secondBasket.legs().getFirst();
-        db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash-1 WHERE id=?",leg.id());
+        db.update("UPDATE settlement_allocations SET remaining_amount=remaining_amount-1 WHERE user_id=? AND reference_kind='PAPER_BASKET' AND reference_id=?",owner.getId(),leg.id());
+        var corrupted=settlement.summary(owner.getId());
         try{assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.cancel(owner.getEmail(),secondBasket.id())).getStatusCode().value());
-            assertEquals(balance,settlement.summary(owner.getId()));}
-        finally{db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash+1 WHERE id=?",leg.id());}
+            assertEquals(corrupted,settlement.summary(owner.getId()));}
+        finally{db.update("UPDATE settlement_allocations SET remaining_amount=remaining_amount+1 WHERE user_id=? AND reference_kind='PAPER_BASKET' AND reference_id=?",owner.getId(),leg.id());}
+        assertEquals(balance,settlement.summary(owner.getId()));
         source.unavailable=true;orders.cancel(owner.getEmail(),secondBasket.id());
         assertEquals("CANCELLED",orders.inspect(owner.getEmail(),secondBasket.id()).status());
         assertEquals(detail,orders.inspect(owner.getEmail(),firstBasket.id()));

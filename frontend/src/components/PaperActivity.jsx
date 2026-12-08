@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createOwnedSnapshotLoader } from "../api/ownedSnapshot.js";
 import { validPaperActivity } from "../api/paperActivity.js";
 import api from "../api/api.js";
+import {currentSessionEpoch,publishAccountChange} from "../context/sessionLifetime.js";
 import PaperTicket from "./PaperTicket.jsx";
 import "./PaperActivity.css";
 const money = value => value == null ? "Unavailable" : Number(value).toLocaleString("en-IN", { style: "currency", currency: "INR" });
@@ -45,10 +46,11 @@ export default function PaperActivity({ compact = false }) {
     async function action(row,path,method){
         const loader=loaderRef.current;
         if(!loader||mutation.current||lookup.current||dialogOpen.current||!currentRow(row))return;
+        const epoch=currentSessionEpoch();
         mutation.current=true;setBusy(true);setError("");loader.clear();
         try{await api.request({url:path,method});}
         catch{if(loaderRef.current===loader)setError("Action could not be confirmed. Read saved activity before deciding whether to retry.");}
-        finally{mutation.current=false;if(loaderRef.current===loader){setBusy(false);window.dispatchEvent(new Event("investsmart-account-changed"));}}
+        finally{mutation.current=false;if(loaderRef.current===loader)setBusy(false);publishAccountChange(epoch,()=>window.dispatchEvent(new Event("investsmart-account-changed")));}
     }
     async function edit(row){
         const loader=loaderRef.current;

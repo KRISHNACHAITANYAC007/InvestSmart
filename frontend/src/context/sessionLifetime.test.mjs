@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSessionEpoch, currentSessionEpoch, createSessionReadGuard, protectedAccountKey, shouldEndSession, createSessionCsrfGuard } from "./sessionLifetime.js";
+import { advanceSessionEpoch, currentSessionEpoch, createSessionReadGuard, protectedAccountKey, shouldEndSession, createSessionCsrfGuard, reconcileSessionIdentity, publishAccountChange } from "./sessionLifetime.js";
 
 test("old session discovery and refresh cannot repopulate an ended or replaced session", () => {
     const guard = createSessionReadGuard();
@@ -76,4 +76,24 @@ test("a rejected CSRF read is not cached and a later same-session attempt can re
     await assert.rejects(tokenFor(epoch), /unavailable/);
     assert.equal(await tokenFor(epoch), "recovered");
     assert.equal(calls, 2);
+});
+
+test("refresh identity changes retire the old request epoch without retiring balance-only updates", () => {
+    const first = {id: 1, email: "a@example.test", role: "USER", balance: 100};
+    const initial = currentSessionEpoch();
+    assert.equal(reconcileSessionIdentity(first, {...first, balance: 20}), initial);
+    const guard = createSessionReadGuard(), previousRead = guard.begin();
+    const next = reconcileSessionIdentity(first, {...first, id: 2});
+    assert.equal(next, initial + 1);
+    assert.equal(guard.isCurrent(previousRead), false);
+    assert.equal(shouldEndSession({url:"/orders/me",investsmartSessionEpoch:initial},401), false);
+    assert.equal(reconcileSessionIdentity({...first,id:2}, null), next + 1);
+});
+test("late financial acknowledgement can invalidate same-session navigation but not another session", () => {
+    const epoch = currentSessionEpoch(), published = [];
+    assert.equal(publishAccountChange(epoch, () => published.push("same")), true);
+    advanceSessionEpoch();
+    assert.equal(publishAccountChange(epoch, () => published.push("old")), false);
+    assert.equal(publishAccountChange(currentSessionEpoch(), () => published.push("new")), true);
+    assert.deepEqual(published, ["same","new"]);
 });

@@ -4,6 +4,7 @@ import { PAPER_PRODUCTS, styleUnavailable, newProductDraft } from "../api/paperP
 import { previewFailure, previewIsFresh } from "../api/paperPreview.js";
 import { ticketUnits, switchQuantityMode, ticketIntent } from "../api/paperTicket.js";
 import api from "../api/api.js";
+import {currentSessionEpoch,publishAccountChange} from "../context/sessionLifetime.js";
 import { loadTradingListing } from "../api/paperTrading.js";
 import "./TradeOrderTicket.css";
 import "./PaperTicket.css";
@@ -74,9 +75,10 @@ export default function PaperTicket({ symbol, instrumentKey, initialSide = "buy"
     function close() { if (!busyRef.current) onClose(); }
     async function submit(event) {
         event.preventDefault(); if (busyRef.current || excessExit || !previewIsFresh(preview?.value) || styleUnavailable(draft.product, draft.tab) || uncertain) return;
+        const epoch=currentSessionEpoch();
         busyRef.current = true; setBusy(true); setError("");
-        try { const { data } = initialOrder ? await api.put(`/orders/paper/${encodeURIComponent(initialOrder.id)}`, payload) : await api.post("/orders/paper", payload); setSuccess(data); onCompleted?.(); window.dispatchEvent(new Event("investsmart-account-changed")); }
-        catch (failure) { if (!failure.response || failure.response.status >= 500) { setUncertain(true); setError("Confirmation interrupted. Check Orders before submitting another ticket."); onUncertain?.(); window.dispatchEvent(new Event("investsmart-account-changed")); } else setError(failure.response.data?.message || "Paper order rejected."); }
+        try { const { data } = initialOrder ? await api.put(`/orders/paper/${encodeURIComponent(initialOrder.id)}`, payload) : await api.post("/orders/paper", payload); if(epoch===currentSessionEpoch()){setSuccess(data);onCompleted?.();publishAccountChange(epoch,()=>window.dispatchEvent(new Event("investsmart-account-changed")));} }
+        catch (failure) { if(epoch!==currentSessionEpoch())return; if (!failure.response || failure.response.status >= 500) { setUncertain(true); setError("Confirmation interrupted. Check Orders before submitting another ticket."); onUncertain?.(); publishAccountChange(epoch,()=>window.dispatchEvent(new Event("investsmart-account-changed"))); } else setError(failure.response.data?.message || "Paper order rejected."); }
         finally { busyRef.current = false; setBusy(false); }
     }
     const input = (field, label, min = "0.01", max) => <label>{label}<input type="number" min={min} max={max} step={field === "legs" ? "1" : "0.01"} value={draft[field]} onChange={event => change(field, event.target.value)} /></label>;

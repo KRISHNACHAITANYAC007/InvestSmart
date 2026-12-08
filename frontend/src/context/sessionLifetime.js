@@ -13,6 +13,20 @@ export function createSessionReadGuard() {
 export function protectedAccountKey(user) {
     return JSON.stringify([user.id ?? null, user.email ?? null, user.role ?? null]);
 }
+/** Refreshes that discover another identity must retire the previous session lifetime. */
+export function reconcileSessionIdentity(previous, next) {
+    const key = value => value == null ? null : protectedAccountKey(value);
+    if (key(previous) !== key(next)) advanceSessionEpoch();
+    return currentSessionEpoch();
+}
+
+/** An acknowledgement may arrive after navigation; publish only within its original session. */
+export function publishAccountChange(epoch, publish) {
+    if (epoch !== currentSessionEpoch()) return false;
+    publish();
+    return true;
+}
+
 export function shouldEndSession(config, status) {
     return status === 401 && config?.investsmartSessionEpoch === currentSessionEpoch()
         && !config.url?.startsWith("/auth/")

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSessionEpoch, currentSessionEpoch, createSessionReadGuard, protectedAccountKey, shouldEndSession } from "./sessionLifetime.js";
+import { advanceSessionEpoch, currentSessionEpoch, createSessionReadGuard, protectedAccountKey, shouldEndSession, createSessionCsrfGuard } from "./sessionLifetime.js";
 
 test("old session discovery and refresh cannot repopulate an ended or replaced session", () => {
     const guard = createSessionReadGuard();
@@ -38,4 +38,42 @@ test("protected subtree identity is stable for balance updates and distinct for 
     assert.notEqual(protectedAccountKey(owner), protectedAccountKey({ ...owner, id: 2 }));
     assert.notEqual(protectedAccountKey(owner), protectedAccountKey({ ...owner, role: "ADMIN" }));
     assert.notEqual(protectedAccountKey({ email: "a@example.test" }), protectedAccountKey({ email: "b@example.test" }));
+});
+
+test("CSRF reads are shared only within an epoch; an old write cannot resume in a new account", async () => {
+    const reads = [];
+    const tokenFor = createSessionCsrfGuard(() => new Promise(resolve => reads.push(resolve)));
+    const oldEpoch = currentSessionEpoch();
+    const old = tokenFor(oldEpoch);
+    const same = tokenFor(oldEpoch);
+    const oldRejected = assert.rejects(old, /Session changed/);
+    const sameRejected = assert.rejects(same, /Session changed/);
+    await Promise.resolve();
+    assert.equal(reads.length, 1);
+    advanceSessionEpoch();
+    const newEpoch = currentSessionEpoch();
+    const fresh = tokenFor(newEpoch);
+    await Promise.resolve();
+    assert.equal(reads.length, 2);
+    reads[0]("old-token");
+    await Promise.all([oldRejected, sameRejected]);
+    const sharedFresh = tokenFor(newEpoch);
+    await Promise.resolve();
+    assert.equal(reads.length, 2, "old completion must not clear the new pending token");
+    reads[1]("new-token");
+    assert.deepEqual(await Promise.all([fresh, sharedFresh]), ["new-token", "new-token"]);
+    await assert.rejects(tokenFor(oldEpoch), /Session changed/);
+    assert.equal(reads.length, 2);
+});
+
+test("a rejected CSRF read is not cached and a later same-session attempt can recover", async () => {
+    let calls = 0;
+    const tokenFor = createSessionCsrfGuard(async () => {
+        if (++calls === 1) throw new Error("unavailable");
+        return "recovered";
+    });
+    const epoch = currentSessionEpoch();
+    await assert.rejects(tokenFor(epoch), /unavailable/);
+    assert.equal(await tokenFor(epoch), "recovered");
+    assert.equal(calls, 2);
 });

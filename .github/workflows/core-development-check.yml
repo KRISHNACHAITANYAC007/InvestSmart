@@ -141,3 +141,5 @@ jobs:
 # Cumulative candidate: protected account subtree identity and stale session read/401 isolation.
 
 # Cumulative candidate: real protected route and legacy account loader rendered isolation.
+
+# Cumulative candidate: session-bound CSRF reads and rejection of writes delayed across account changes.

@@ -18,3 +18,21 @@ export function shouldEndSession(config, status) {
         && !config.url?.startsWith("/auth/")
         && !["/users/me/password", "/users/me/reauthenticate"].includes(config.url);
 }
+
+/** Share an in-flight CSRF read only within its session; never dispatch a delayed old write. */
+export function createSessionCsrfGuard(fetchToken) {
+    let pending;
+    return async function tokenFor(epoch) {
+        if (epoch !== currentSessionEpoch()) throw new Error("Session changed before request authorization.");
+        if (!pending || pending.epoch !== epoch) {
+            const read = { epoch };
+            pending = read;
+            read.promise = Promise.resolve().then(fetchToken).finally(() => {
+                if (pending === read) pending = undefined;
+            });
+        }
+        const token = await pending.promise;
+        if (epoch !== currentSessionEpoch()) throw new Error("Session changed before request authorization.");
+        return token;
+    };
+}

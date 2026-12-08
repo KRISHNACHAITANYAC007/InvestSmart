@@ -21,7 +21,7 @@ let browser, server, socket;
 let browserStderr='',browserExit=null,launchError;
 const checks = [], errors = [];
 try {
-    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
+    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_AMO_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_BASKETS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_PRICE_ALERTS_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
         name: 'isolated-core-fixture', configureServer(vite) {
             vite.middlewares.use('/__core-check', async (_req, res) => {
                 const entry = '/@fs/' + path.join(root, 'scripts/fixtures/core-browser.jsx').replaceAll('\\', '/');
@@ -114,10 +114,48 @@ try {
         assert.equal(await evaluate('window.coreFixture.accountEvents'),2);
         assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='post'&&c.url.endsWith('/close')).length"),1);
         assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Request full paper closure')"),false);
-        assert.deepEqual(errors,[]);
         await screenshot('recovered-option-closure');
         checks.push('Uncertain closure invalidates account and saved evidence; exact terminal read invalidates again without repeating write');
-        await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Isolated mounted React synthetic closure only; no production flag or provider enabled.'},null,2));
+        // The same isolated opt-in process exercises the actual application entry links.
+        // These Vite definitions are synthetic-only and do not enable any backend or deployed flag.
+        await send('Page.navigate',{url:origin+'/__core-check?shell=signed-in'});
+        await wait("!!document.querySelector('.app-layout .orders-list .order-card')");
+        const navigateOptIn=route=>evaluate(`history.pushState(null,'','${route}');window.dispatchEvent(new PopStateEvent('popstate'))`);
+        for(const [name,route,refresh,selector] of [
+            ['amo','/orders/after-market','Refresh my orders','[aria-label="Saved paper orders"]'],
+            ['basket','/orders/baskets','Refresh my baskets','[aria-label^="Saved basket legs "]'],
+            ['alert','/alerts/price','Refresh my alerts and notifications','[aria-label="Saved price alerts"]']
+        ]){
+            await navigateOptIn('/orders');
+            await wait("!!document.querySelector('.app-layout .orders-list .order-card')");
+            const linkSelector='.app-layout a[href="'+route+'"]';
+            await wait('!!document.querySelector('+JSON.stringify(linkSelector)+')');
+            await evaluate('document.querySelector('+JSON.stringify(linkSelector)+').click()');
+            await wait('location.pathname==='+JSON.stringify(route)+"&&!!document.querySelector('.app-layout .amo-page')");
+            await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(refresh)}&&!b.disabled)`);
+            await click(refresh);
+            await wait('!!document.querySelector('+JSON.stringify(selector)+')');
+            assert.ok((await evaluate('document.querySelector('+JSON.stringify(selector)+').innerText')).includes('NSE_EQ|INE000000001'));
+            for(const width of [1280,768,400,320]){
+                await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150);
+                assert.ok(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),'actual '+name+' route overflow at '+width);
+                assert.equal(await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el||el.tabIndex!==0)return false;el.focus();return document.activeElement===el;})()`),true,name+' route scroll region focus');
+                await screenshot('actual-shell-'+name+'-'+width);
+            }
+            checks.push('Actual opt-in '+name+' entry link, protected route, saved listing, four viewport widths and labelled scroll focus');
+        }
+        await click('Sign out');
+        await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
+        const privateCalls=await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')).length");
+        for(const route of ['/orders/after-market','/orders/baskets','/alerts/price']){
+            await navigateOptIn(route);
+            await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
+            assert.equal(await evaluate("!!document.querySelector('.app-layout .amo-page')"),false);
+        }
+        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')).length"),privateCalls);
+        checks.push('Signed-out opt-in AMO, basket and alert routes do not read private projections');
+        assert.deepEqual(errors,[]);
+        await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Isolated synthetic derivative closure and opt-in protected application routes; no backend or production flag or provider enabled.'},null,2));
         console.log(JSON.stringify({status:'PASS',checks}));
     }else{
     const setDates=()=>evaluate(`(()=>{const values=['2026-11-25T05:00','2026-11-25T06:00'];document.querySelectorAll('input[type=datetime-local]').forEach((el,i)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,values[i]);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});})()`);
@@ -407,6 +445,8 @@ try {
     await wait("!!document.querySelector('.app-layout .orders-list .order-card')");
     assert.match(await evaluate("document.querySelector('.main-content').innerText"),/TRADE-synthetic-a/);
     assert.equal(await evaluate("document.querySelector('#main-navigation').inert"),true);
+    assert.equal(await evaluate("!!document.querySelector('.app-layout a[href=\\\"/orders/after-market\\\"],.app-layout a[href=\\\"/orders/baskets\\\"],.app-layout a[href=\\\"/alerts/price\\\"]')"),false);
+    checks.push('Default-off actual application hides AMO, basket and alert entry links');
     for(const width of [1280,768,400,320]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150);
         assert.equal(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"),true,'actual shell overflow at '+width);

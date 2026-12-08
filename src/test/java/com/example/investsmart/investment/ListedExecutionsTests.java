@@ -216,4 +216,44 @@ class ListedExecutionsTests {
         assertEquals(503,rejected(()->listed.holding(u.getEmail(),buy.product(),ETF.substring(7))));
         cash(u,"799.00");
     }
+    @Test void pendingSalesReserveSettledUnitsAndCreditOnlyOnReviewedDelivery(){
+        var u=user();var other=user();source.cancellation=null;
+        var buy=req("listed-sales-seed-01",false,ListedExecutions.Side.BUY,4);
+        // Seed genuinely settled units before the sale trade date.
+        var e=new ListedInvestmentPreview.Evidence(buy.product(),buy.key(),buy.key().substring(7),true,1,100,
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("100.00"),TRADE.minusDays(5),TRADE.minusDays(3),null);
+        source.review=new ListedExecutions.Review(u.getId(),buy,"sale-seed",e,n("2.00"),"terms","execution","calendar",NOW.minusSeconds(7*86400),NOW.minusSeconds(5*86400),true);
+        listed.apply(u.getEmail(),buy);cash(u,"598.00");
+        var sell=req("listed-sales-stage-01",false,ListedExecutions.Side.SELL,3);
+        review(u,sell,"sale-stage","110.00","1.00",false);var finalReview=source.review;
+        source.review=new ListedExecutions.Review(finalReview.owner(),sell,finalReview.executionId(),finalReview.evidence(),finalReview.fees(),finalReview.termsVersion(),finalReview.executionVersion(),finalReview.calendarVersion(),finalReview.executedAt(),null,false);
+        var p=listed.stage(u.getEmail(),sell);assertEquals(n("329.00"),p.cash());cash(u,"598.00");
+        assertEquals(4,listed.holding(u.getEmail(),sell.product(),ETF.substring(7)));
+        assertEquals(1,listed.availableUnits(u.getEmail(),sell.product(),ETF.substring(7)));
+        assertEquals(p,listed.stage(u.getEmail(),sell));assertEquals(503,rejected(()->listed.apply(u.getEmail(),sell)));
+        var competing=req("listed-sales-compete-1",false,ListedExecutions.Side.SELL,2);
+        review(u,competing,"competing-sale","110.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),competing)));
+        review(other,competing,"foreign-sale","110.00","1.00",false);var foreign=source.review;
+        source.review=new ListedExecutions.Review(foreign.owner(),competing,foreign.executionId(),foreign.evidence(),foreign.fees(),foreign.termsVersion(),foreign.executionVersion(),foreign.calendarVersion(),foreign.executedAt(),null,false);
+        assertEquals(503,rejected(()->listed.stage(other.getEmail(),competing)));
+        review(u,sell,"sale-stage","110.00","1.00",true);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{listed.apply(u.getEmail(),sell);tx.setRollbackOnly();});
+        cash(u,"598.00");assertEquals(1,listed.availableUnits(u.getEmail(),sell.product(),ETF.substring(7)));
+        var posted=listed.apply(u.getEmail(),sell);assertEquals(p.id(),posted.id());cash(u,"927.00");
+        assertEquals(1,listed.availableUnits(u.getEmail(),sell.product(),ETF.substring(7)));
+        assertEquals(posted,listed.apply(u.getEmail(),sell));
+        var cancel=req("listed-sales-cancel-01",false,ListedExecutions.Side.SELL,1);
+        // For a later staged sale the reviewed trade cannot precede the last settlement.
+        var ce=new ListedInvestmentPreview.Evidence(cancel.product(),cancel.key(),cancel.key().substring(7),true,1,100,
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("110.00"),SETTLED,SETTLED.plusDays(2),null);
+        source.review=new ListedExecutions.Review(u.getId(),cancel,"sale-cancel",ce,n("1.00"),"terms","execution","calendar",NOW,null,false);
+        var c=listed.stage(u.getEmail(),cancel);assertEquals(0,listed.availableUnits(u.getEmail(),sell.product(),ETF.substring(7)));
+        source.cancellation=new ListedExecutions.Cancellation(u.getId(),cancel,"sale-cancel","cancel-review",NOW);
+        assertEquals("CANCELLED",listed.cancel(u.getEmail(),cancel).status());cash(u,"927.00");
+        assertEquals(1,listed.availableUnits(u.getEmail(),sell.product(),ETF.substring(7)));
+        db.update("DELETE FROM paper_listed_pending WHERE id=?",c.id());
+        assertEquals(503,rejected(()->listed.holding(u.getEmail(),sell.product(),ETF.substring(7))));
+        cash(other,"1000.00");source.cancellation=null;
+    }
 }

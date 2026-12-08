@@ -14,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** Unregistered educational ETF/bond ledger. No external order or legacy equity lot conversion.
  * A trusted internal review source must establish actual eligibility, trade, fees, settlement and delivered units.
- * Reviewed pending purchases reserve settled cash; sales remain settled-only. No coupon or maturity proceeds are synthesized.
+ * Reviewed pending purchases reserve settled cash; sales reserve settled units. No coupon or maturity proceeds are synthesized.
  */
 @Transactional
 public class ListedExecutions {
@@ -67,7 +67,7 @@ public class ListedExecutions {
         if(rows.isEmpty())return Optional.empty();
         var p=rows.getFirst();if(!p.request().equals(req))throw conflict();return Optional.of(p);
     }
-    private record Holding(long units,Instant latest,LocalDate maturity){}
+    private record Holding(long units,long reserved,Instant latest,LocalDate maturity){long available(){return units-reserved;}}
     private record Stored(Posted posted,Instant settled){}
     private record ExpectedEvent(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
     private record ActualEvent(String key,String action,BigDecimal amount,String kind,String reference,String fingerprint){}
@@ -105,7 +105,7 @@ public class ListedExecutions {
         try {
             var p=map(r,n);
             String origin=r.getString("pending_id");
-            if(origin!=null&&(!origin.equals(p.id())||p.request().side()!=Side.BUY))throw unavailable();
+            if(origin!=null&&!origin.equals(p.id()))throw unavailable();
             var e=new ListedInvestmentPreview.Evidence(p.request().product(),p.request().key(),p.isin(),true,
                 r.getInt("lot_size"),r.getInt("max_units"),ListedInvestmentPreview.Basis.valueOf(r.getString("basis")),
                 p.price(),p.tradeDate(),p.settlementDate(),p.maturity());
@@ -142,14 +142,19 @@ public class ListedExecutions {
         if(e==null|| (posted?(r.settledAt()==null||r.executedAt().isAfter(r.settledAt())||r.settledAt().isAfter(now)||!day(r.settledAt()).equals(r.evidence().settlementDate())):r.settledAt()!=null))throw unavailable();
         return e;
     }
+    private static BigDecimal cash(Request req,ListedInvestmentPreview.Estimate estimate){
+        var amount=req.side()==Side.BUY?estimate.requiredCash():estimate.consideration().subtract(estimate.fees());
+        if(amount.signum()<=0||amount.precision()>19)throw unavailable();
+        return amount.setScale(2);
+    }
     private Pending pendingRow(java.sql.ResultSet r,int n)throws java.sql.SQLException{
         try{
-            var req=new Request(r.getString("request_id"),ListedInvestmentPreview.Product.valueOf(r.getString("product")),r.getString("instrument_key"),Side.BUY,r.getInt("units"));
+            var req=new Request(r.getString("request_id"),ListedInvestmentPreview.Product.valueOf(r.getString("product")),r.getString("instrument_key"),Side.valueOf(r.getString("side_code")),r.getInt("units"));
             var e=new ListedInvestmentPreview.Evidence(req.product(),req.key(),r.getString("isin"),true,r.getInt("lot_size"),r.getInt("max_units"),
                 ListedInvestmentPreview.Basis.valueOf(r.getString("basis")),r.getBigDecimal("price"),date(r,"trade_date"),date(r,"settlement_date"),date(r,"maturity"));
             var review=new Review(r.getLong("user_id"),req,r.getString("execution_id"),e,r.getBigDecimal("fees"),r.getString("terms_version"),r.getString("execution_version"),r.getString("calendar_version"),r.getTimestamp("executed_at").toInstant(),null,false);
             var created=r.getTimestamp("created_at").toInstant();var updated=r.getTimestamp("updated_at").toInstant();
-            var cost=estimate(review.owner(),req,review,created,false).requiredCash();
+            var cost=cash(req,estimate(review.owner(),req,review,created,false));
             String status=r.getString("status"),cv=r.getString("cancel_version");var cancelled=r.getTimestamp("cancelled_at");Instant ca=cancelled==null?null:cancelled.toInstant();
             if(!Set.of("PENDING","POSTED","CANCELLED").contains(status)||cost.compareTo(r.getBigDecimal("cash"))!=0||updated.isBefore(created)||
                 ("CANCELLED".equals(status)?(!version(cv)||ca==null||ca.isBefore(review.executedAt())||ca.isAfter(updated)):(cv!=null||ca!=null)))throw unavailable();
@@ -169,7 +174,7 @@ public class ListedExecutions {
         for(int offset=0;offset<reservations.size();offset+=100){
             var batch=reservations.subList(offset,Math.min(offset+100,reservations.size()));
             var byId=new HashMap<String,Pending>();
-            var byRef=new HashMap<String,Pending>();
+            var byRef=new HashMap<String,Pending>();var allRefs=new ArrayList<String>();
             var expected=new HashMap<String,ExpectedEvent>();
             var allKeys=new ArrayList<String>();
             var requests=new ArrayList<String>();var executions=new ArrayList<String>();
@@ -177,11 +182,15 @@ public class ListedExecutions {
             for(var p:batch){
                 if(p.review().owner()!=uid||byId.put(p.id(),p)!=null)throw unavailable();
                 String ref="LISTED:"+p.id(),reserve="RESERVE:PAYMENT:"+ref,spend="SPEND:PAYMENT:"+ref+":FULL",release="RELEASE:PAYMENT:"+ref+":CANCEL";
-                byRef.put(ref,p);requests.add(p.review().request().requestId());executions.add(p.review().executionId());
-                allKeys.add(reserve);allKeys.add(spend);allKeys.add(release);
-                expect(expected,reserve,"RESERVE",p.cash(),"PAYMENT",ref,"false");
-                if("POSTED".equals(p.status())){expectedPosted.add(p.id());expect(expected,spend,"SPEND",p.cash(),"PAYMENT",ref);}
-                if("CANCELLED".equals(p.status()))expect(expected,release,"RELEASE",p.cash(),"PAYMENT",ref);
+                allRefs.add(ref);requests.add(p.review().request().requestId());executions.add(p.review().executionId());
+                String credit="CREDIT:"+ref;
+                allKeys.add(reserve);allKeys.add(spend);allKeys.add(release);allKeys.add(credit);
+                if("POSTED".equals(p.status()))expectedPosted.add(p.id());
+                if(p.review().request().side()==Side.BUY){
+                    byRef.put(ref,p);expect(expected,reserve,"RESERVE",p.cash(),"PAYMENT",ref,"false");
+                    if("POSTED".equals(p.status()))expect(expected,spend,"SPEND",p.cash(),"PAYMENT",ref);
+                    if("CANCELLED".equals(p.status()))expect(expected,release,"RELEASE",p.cash(),"PAYMENT",ref);
+                }else if("POSTED".equals(p.status()))expect(expected,credit,"SETTLED_CREDIT",p.cash(),null,null);
             }
             var args=new ArrayList<Object>();args.add(uid);args.addAll(allKeys);
             var journal=db.query("SELECT event_key,action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key IN ("+placeholders(allKeys.size())+")",
@@ -192,8 +201,8 @@ public class ListedExecutions {
                     !Objects.equals(e.reference(),row.reference())||!e.fingerprint().equals(row.fingerprint()))throw unavailable();
             }
             if(!expected.isEmpty())throw unavailable();
-            args.clear();args.add(uid);args.addAll(byRef.keySet());
-            var allocations=db.queryForList("SELECT reference_id,amount,remaining_amount,source_key,status FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+placeholders(byRef.size())+")",args.toArray());
+            args.clear();args.add(uid);args.addAll(allRefs);
+            var allocations=db.queryForList("SELECT reference_id,amount,remaining_amount,source_key,status FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+placeholders(allRefs.size())+")",args.toArray());
             for(var a:allocations){
                 var p=byRef.remove((String)a.get("reference_id"));if(p==null)throw unavailable();
                 boolean open="PENDING".equals(p.status());
@@ -217,33 +226,37 @@ public class ListedExecutions {
             if(!expectedPosted.isEmpty())throw unavailable();
         }
     }
-    /** Unregistered reviewed purchase reservation; no units are delivered by staging. */
+    /** Unregistered reviewed reservation; no cash proceeds or new holdings are delivered by staging. */
     public Pending stage(String email,Request req){
-        if(req==null||req.side()!=Side.BUY)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Only reviewed pending purchases are supported.");
+        if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
         verifyOwnerJournal(uid);
         var prior=pending(uid,req);if(prior.isPresent())return prior.get();
         if(replay(uid,req).isPresent())throw conflict();
         Instant now=clock.instant();var r=source.current(uid,req,now).orElseThrow(ListedExecutions::unavailable);
-        var cost=estimate(uid,req,r,now,false).requiredCash();var e=r.evidence();
+        var cost=cash(req,estimate(uid,req,r,now,false));var e=r.evidence();
         if(!ListedIdentityBoundary.availableForListed(db,e.isin(),req.product().name()))throw unavailable();
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,r.executionId()).isEmpty()||
             !db.queryForList("SELECT id FROM paper_listed_pending WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,r.executionId()).isEmpty())throw conflict();
         var held=history(uid,req.product(),e.isin(),true);
         if(held.latest()!=null&&!Objects.equals(held.maturity(),e.maturity()))throw unavailable();
+        if(req.side()==Side.SELL&&(req.units()>held.available()||held.latest()==null||r.executedAt().isBefore(held.latest())))throw unavailable();
         var balance=settlement.summary(uid);
         if(!balance.initialized()||balance.settled()==null)throw unavailable();
-        if(balance.settled().compareTo(cost)<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Insufficient settled cash.");
+        if(req.side()==Side.BUY&&balance.settled().compareTo(cost)<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Insufficient settled cash.");
         Instant checked=clock.instant();
         if(checked.isBefore(now)||!r.equals(source.current(uid,req,checked).orElse(null)))throw unavailable();
-        String id=UUID.randomUUID().toString();accounting.prepare(u);accounting.reserve(u,"PAYMENT","LISTED:"+id,cost,false);
+        String id=UUID.randomUUID().toString();accounting.prepare(u);
+        if(req.side()==Side.BUY)accounting.reserve(u,"PAYMENT","LISTED:"+id,cost,false);
         db.update("""
             INSERT INTO paper_listed_pending(id,user_id,request_id,execution_id,product,instrument_key,isin,units,lot_size,max_units,basis,price,fees,cash,
-                trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,created_at,updated_at,status)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING')
+                trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,created_at,updated_at,status,side_code)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING',?)
             """,id,uid,req.requestId(),r.executionId(),req.product().name(),req.key(),e.isin(),req.units(),e.lotSize(),e.maxUnits(),e.basis().name(),
             e.price(),r.fees(),cost,e.tradeDate(),e.settlementDate(),e.maturity(),r.termsVersion(),r.executionVersion(),r.calendarVersion(),
-            stamp(r.executedAt()),stamp(checked),stamp(checked));
+            stamp(r.executedAt()),stamp(checked),stamp(checked),req.side().name());
+        if(req.side()==Side.SELL)db.update("INSERT INTO paper_listed_sale_reservations(id,user_id,units,status) VALUES(?,?,?,'PENDING')",id,uid,req.units());
+        verifyOwnerJournal(uid);
         return pending(uid,req).orElseThrow();
     }
     public Pending cancel(String email,Request req){
@@ -258,17 +271,19 @@ public class ListedExecutions {
             c.cancelledAt()==null||c.cancelledAt().isBefore(p.review().executedAt())||c.cancelledAt().isAfter(now))throw unavailable();
         Instant checked=clock.instant();
         if(checked.isBefore(now)||!c.equals(source.cancellation(uid,req,checked).orElse(null)))throw unavailable();
-        accounting.prepare(u);accounting.release(u,"PAYMENT","LISTED:"+p.id(),p.cash(),"CANCEL");
+        accounting.prepare(u);if(req.side()==Side.BUY)accounting.release(u,"PAYMENT","LISTED:"+p.id(),p.cash(),"CANCEL");
         if(db.update("UPDATE paper_listed_pending SET status='CANCELLED',cancel_version=?,cancelled_at=?,updated_at=? WHERE id=? AND user_id=? AND status='PENDING'",
             c.version(),stamp(c.cancelledAt()),stamp(checked),p.id(),uid)!=1)throw unavailable();
+        if(req.side()==Side.SELL)resolveUnits(uid,p.id(),"CANCELLED");
+        verifyOwnerJournal(uid);
         return pending(uid,req).orElseThrow();
     }
     /** Discovery only: a due date is not permission to post cash or units. */
     @Transactional(readOnly=true)
     public List<Due> due(int limit){
         if(limit<1||limit>100)throw new IllegalArgumentException("Bounded pending recovery required.");
-        return db.query("SELECT user_id,request_id,product,instrument_key,units FROM paper_listed_pending WHERE status='PENDING' AND settlement_date<=? ORDER BY settlement_date,id LIMIT ?",
-            (rs,n)->new Due(rs.getLong(1),new Request(rs.getString(2),ListedInvestmentPreview.Product.valueOf(rs.getString(3)),rs.getString(4),Side.BUY,rs.getInt(5))),day(clock.instant()),limit);
+        return db.query("SELECT user_id,request_id,product,instrument_key,units,side_code FROM paper_listed_pending WHERE status='PENDING' AND settlement_date<=? ORDER BY settlement_date,id LIMIT ?",
+            (rs,n)->new Due(rs.getLong(1),new Request(rs.getString(2),ListedInvestmentPreview.Product.valueOf(rs.getString(3)),rs.getString(4),Side.valueOf(rs.getString(6)),rs.getInt(5))),day(clock.instant()),limit);
     }
     /** Recover only an existing due reservation; never create a direct settled trade from a stale job. */
     public String recover(RecoveryCandidate candidate){
@@ -277,6 +292,7 @@ public class ListedExecutions {
         var u=users.findByIdForUpdate(candidate.owner()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         u.requireActive();ListedIdentityBoundary.lock(db);
         var p=pending(u.getId(),candidate.request()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        verifyOwnerJournal(u.getId());
         if(!p.id().equals(candidate.id()))throw conflict();
         if(!"PENDING".equals(p.status()))return p.status();
         Instant now=clock.instant();
@@ -297,8 +313,8 @@ public class ListedExecutions {
     public RecoveryPage recoveryPage(String after,int limit){
         if(limit<1||limit>100||(after!=null&&!after.matches("[0-9a-f-]{36}")))
             throw new IllegalArgumentException("Bounded pending recovery required.");
-        var page=db.query("SELECT id,user_id,request_id,product,instrument_key,units FROM paper_listed_pending WHERE status='PENDING' AND settlement_date<=? AND id>? ORDER BY id LIMIT ?",
-            (rs,n)->new RecoveryCandidate(rs.getString(1),rs.getLong(2),new Request(rs.getString(3),ListedInvestmentPreview.Product.valueOf(rs.getString(4)),rs.getString(5),Side.BUY,rs.getInt(6))),
+        var page=db.query("SELECT id,user_id,request_id,product,instrument_key,units,side_code FROM paper_listed_pending WHERE status='PENDING' AND settlement_date<=? AND id>? ORDER BY id LIMIT ?",
+            (rs,n)->new RecoveryCandidate(rs.getString(1),rs.getLong(2),new Request(rs.getString(3),ListedInvestmentPreview.Product.valueOf(rs.getString(4)),rs.getString(5),Side.valueOf(rs.getString(7)),rs.getInt(6))),
             day(clock.instant()),after==null?"":after,limit+1);
         boolean more=page.size()>limit;
         var result=List.copyOf(page.subList(0,Math.min(page.size(),limit)));
@@ -312,21 +328,24 @@ public class ListedExecutions {
                ((f.side_code='BUY' AND (j.event_key=CONCAT('RESERVE:PAYMENT:LISTED:',f.id) OR j.event_key=CONCAT('SPEND:PAYMENT:LISTED:',f.id,':FULL')))
                 OR (f.side_code='SELL' AND j.event_key=CONCAT('CREDIT:LISTED:',f.id))))
              AND NOT EXISTS (SELECT 1 FROM paper_listed_pending p WHERE p.user_id=j.user_id AND
-               (j.event_key=CONCAT('RESERVE:PAYMENT:LISTED:',p.id) OR (p.status='CANCELLED' AND j.event_key=CONCAT('RELEASE:PAYMENT:LISTED:',p.id,':CANCEL'))))
+               p.side_code='BUY' AND (j.event_key=CONCAT('RESERVE:PAYMENT:LISTED:',p.id) OR (p.status='CANCELLED' AND j.event_key=CONCAT('RELEASE:PAYMENT:LISTED:',p.id,':CANCEL'))))
             """,Integer.class,uid);
         if(orphan!=0)throw unavailable();
         // Detect removed or cross-linked reservations even when the caller inspects another ISIN.
         int missing=db.queryForObject("""
             SELECT COUNT(*) FROM paper_listed_pending p WHERE p.user_id=? AND (
-              NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('RESERVE:PAYMENT:LISTED:',p.id))
+              (p.side_code='BUY' AND (NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('RESERVE:PAYMENT:LISTED:',p.id))
               OR NOT EXISTS(SELECT 1 FROM settlement_allocations a WHERE a.user_id=p.user_id AND a.reference_kind='PAYMENT'
                   AND a.reference_id=CONCAT('LISTED:',p.id) AND a.source_key='SETTLED' AND a.amount=p.cash
                   AND ((p.status='PENDING' AND a.remaining_amount=p.cash AND a.status='RESERVED')
                     OR (p.status IN ('POSTED','CANCELLED') AND a.remaining_amount=0 AND a.status='CLOSED')))
-              OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=p.user_id AND f.id=p.id
-                  AND f.request_id=p.request_id AND f.execution_id=p.execution_id AND f.side_code='BUY' AND f.pending_id=p.id))
               OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('SPEND:PAYMENT:LISTED:',p.id,':FULL')))
-              OR (p.status='CANCELLED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('RELEASE:PAYMENT:LISTED:',p.id,':CANCEL')))
+              OR (p.status='CANCELLED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('RELEASE:PAYMENT:LISTED:',p.id,':CANCEL')))))
+              OR (p.side_code='SELL' AND (NOT EXISTS(SELECT 1 FROM paper_listed_sale_reservations s WHERE s.id=p.id AND s.user_id=p.user_id AND s.units=p.units AND s.status=p.status)
+                  OR EXISTS(SELECT 1 FROM settlement_allocations a WHERE a.user_id=p.user_id AND a.reference_kind='PAYMENT' AND a.reference_id=CONCAT('LISTED:',p.id))
+                  OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('CREDIT:LISTED:',p.id)))))
+              OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=p.user_id AND f.id=p.id
+                  AND f.request_id=p.request_id AND f.execution_id=p.execution_id AND f.side_code=p.side_code AND f.pending_id=p.id))
               OR (p.status<>'POSTED' AND EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=p.user_id AND (f.id=p.id OR f.request_id=p.request_id OR f.execution_id=p.execution_id)))
             )
             """,Integer.class,uid);
@@ -334,15 +353,20 @@ public class ListedExecutions {
         int missingOrigin=db.queryForObject("""
             SELECT COUNT(*) FROM paper_listed_executions f WHERE f.user_id=? AND f.pending_id IS NOT NULL
               AND NOT EXISTS(SELECT 1 FROM paper_listed_pending p WHERE p.id=f.pending_id AND p.id=f.id AND p.user_id=f.user_id
-                AND p.request_id=f.request_id AND p.execution_id=f.execution_id AND p.status='POSTED' AND f.side_code='BUY')
+                AND p.request_id=f.request_id AND p.execution_id=f.execution_id AND p.status='POSTED' AND f.side_code=p.side_code)
             """,Integer.class,uid);
         if(missingOrigin!=0)throw unavailable();
         int orphanAllocation=db.queryForObject("""
             SELECT COUNT(*) FROM settlement_allocations a WHERE a.user_id=? AND a.reference_kind='PAYMENT' AND a.reference_id LIKE 'LISTED:%'
-              AND NOT EXISTS(SELECT 1 FROM paper_listed_pending p WHERE p.user_id=a.user_id AND a.reference_id=CONCAT('LISTED:',p.id))
+              AND NOT EXISTS(SELECT 1 FROM paper_listed_pending p WHERE p.user_id=a.user_id AND p.side_code='BUY' AND a.reference_id=CONCAT('LISTED:',p.id))
               AND NOT EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=a.user_id AND f.side_code='BUY' AND a.reference_id=CONCAT('LISTED:',f.id))
             """,Integer.class,uid);
         if(orphanAllocation!=0)throw unavailable();
+        int orphanUnits=db.queryForObject("""
+            SELECT COUNT(*) FROM paper_listed_sale_reservations s WHERE s.user_id=? AND NOT EXISTS(
+                SELECT 1 FROM paper_listed_pending p WHERE p.id=s.id AND p.user_id=s.user_id AND p.side_code='SELL' AND p.units=s.units AND p.status=s.status)
+            """,Integer.class,uid);
+        if(orphanUnits!=0)throw unavailable();
     }
     private Holding history(long uid,ListedInvestmentPreview.Product product,String isin,boolean lock){
         var rows=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND product=? AND isin=? ORDER BY settled_at,id LIMIT 10001"+(lock?" FOR UPDATE":""),
@@ -365,13 +389,22 @@ public class ListedExecutions {
             units+=p.request().side()==Side.BUY?p.request().units():-p.request().units();
             latest=row.settled();maturity=p.maturity();
         }
-        if(units<0||units>10000000000L)throw unavailable();
-        return new Holding(units,latest,maturity);
+        long reserved=reservations.stream().filter(p->p.review().request().side()==Side.SELL&&"PENDING".equals(p.status())).mapToLong(p->p.review().request().units()).sum();
+        if(units<0||units>10000000000L||reserved>units)throw unavailable();
+        return new Holding(units,reserved,latest,maturity);
     }
     @Transactional(readOnly=true)
     public long holding(String email,ListedInvestmentPreview.Product product,String isin){
         if(product==null||isin==null||!isin.matches("IN[A-Z0-9]{10}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         return history(owner(email,false).getId(),product,isin,false).units();
+    }
+    @Transactional(readOnly=true)
+    public long availableUnits(String email,ListedInvestmentPreview.Product product,String isin){
+        if(product==null||isin==null||!isin.matches("IN[A-Z0-9]{10}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return history(owner(email,false).getId(),product,isin,false).available();
+    }
+    private void resolveUnits(long uid,String id,String status){
+        if(db.update("UPDATE paper_listed_sale_reservations SET status=? WHERE id=? AND user_id=? AND status='PENDING'",status,id,uid)!=1)throw unavailable();
     }
     @Transactional(readOnly=true)
     public Posted inspect(String email,String id){
@@ -406,18 +439,18 @@ public class ListedExecutions {
         if(!ListedIdentityBoundary.availableForListed(db,e.isin(),req.product().name()))throw unavailable();
         var h=history(uid,req.product(),e.isin(),true);
         if(h.latest()!=null&&(!Objects.equals(h.maturity(),e.maturity())||stamp(review.settledAt()).toInstant().isBefore(h.latest())))throw unavailable();
-        if(req.side()==Side.SELL&&req.units()>h.units())throw unavailable();
+        if(req.side()==Side.SELL&&req.units()>h.available()+(staged.isPresent()?req.units():0))throw unavailable();
         if(req.side()==Side.BUY&&h.units()+req.units()>10000000000L)throw unavailable();
-        BigDecimal cash=req.side()==Side.BUY?estimate.requiredCash():estimate.consideration().subtract(estimate.fees());
-        if(cash.signum()<=0||cash.precision()>19)throw unavailable();
+        BigDecimal cash=cash(req,estimate);
         var balance=settlement.summary(uid);
         if(!balance.initialized()||balance.settled()==null)throw unavailable();
         if(req.side()==Side.BUY&&staged.isEmpty()&&balance.settled().compareTo(cash)<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Insufficient settled cash.");
         Instant checked=clock.instant();
         if(checked.isBefore(now)||!review.equals(source.current(uid,req,checked).orElse(null)))throw unavailable();
         String id=staged.map(Pending::id).orElseGet(()->UUID.randomUUID().toString());accounting.prepare(user);
-        if(staged.isPresent())accounting.spend(user,"PAYMENT","LISTED:"+id,cash,"FULL");
-        else if(req.side()==Side.BUY)accounting.pay(user,"LISTED:"+id,cash,true);else accounting.credit(user,"LISTED:"+id,cash);
+        if(req.side()==Side.SELL)accounting.credit(user,"LISTED:"+id,cash);
+        else if(staged.isPresent())accounting.spend(user,"PAYMENT","LISTED:"+id,cash,"FULL");
+        else accounting.pay(user,"LISTED:"+id,cash,true);
         db.update("""
             INSERT INTO paper_listed_executions(id,user_id,request_id,execution_id,product,instrument_key,isin,side_code,units,lot_size,max_units,basis,
             price,gross,fees,cash,trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,settled_at,applied_at,pending_id)
@@ -427,6 +460,8 @@ public class ListedExecutions {
             stamp(review.executedAt()),stamp(review.settledAt()),stamp(checked),staged.isPresent()?id:null);
         if(staged.isPresent()){
             if(db.update("UPDATE paper_listed_pending SET status='POSTED',updated_at=? WHERE id=? AND user_id=? AND status='PENDING'",stamp(checked),id,uid)!=1)throw unavailable();
+            if(req.side()==Side.SELL)resolveUnits(uid,id,"POSTED");
+            verifyOwnerJournal(uid);
             pending(uid,req).orElseThrow();
         }
         return replay(uid,req).orElseThrow();

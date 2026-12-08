@@ -23,6 +23,7 @@ class ListedSchemaMySqlTests {
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_z_identity_mutex.sql","--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zz_pending.sql","--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzz_pending_origin.sql","--backup-confirmed","--writes-stopped"});
+            MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzzz_pending_sales.sql","--backup-confirmed","--writes-stopped"});
         }
     }
     void verify(JdbcTemplate db){

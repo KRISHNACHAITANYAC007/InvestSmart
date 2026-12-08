@@ -572,7 +572,7 @@ CREATE TABLE IF NOT EXISTS paper_listed_executions (
  terms_version VARCHAR(120) NOT NULL,execution_version VARCHAR(120) NOT NULL,calendar_version VARCHAR(120) NOT NULL,
  executed_at TIMESTAMP(6) NOT NULL,settled_at TIMESTAMP(6) NOT NULL,applied_at TIMESTAMP(6) NOT NULL,
  pending_id VARCHAR(36) NULL,
- CONSTRAINT ck_listed_pending_origin CHECK(pending_id IS NULL OR (pending_id=id AND side_code='BUY')),
+ CONSTRAINT ck_listed_pending_origin CHECK(pending_id IS NULL OR pending_id=id),
  CONSTRAINT uq_listed_request UNIQUE(user_id,request_id),CONSTRAINT uq_listed_execution UNIQUE(user_id,execution_id),
  CONSTRAINT ck_listed_units CHECK(user_id>0 AND units BETWEEN 1 AND 1000000 AND lot_size>0 AND max_units>=units AND max_units>=lot_size AND MOD(units,lot_size)=0),
  CONSTRAINT ck_listed_product CHECK((product='ETF' AND basis='INR_PER_UNIT' AND maturity IS NULL) OR (product='BOND' AND basis='DIRTY_INR_PER_UNIT' AND maturity>settlement_date AND maturity IS NOT NULL)),
@@ -597,9 +597,17 @@ CREATE TABLE IF NOT EXISTS paper_listed_pending (
  CONSTRAINT uq_listed_pending_execution UNIQUE(user_id,execution_id),
  CONSTRAINT ck_listed_pending_units CHECK(user_id>0 AND units BETWEEN 1 AND 1000000 AND lot_size>0 AND max_units>=units AND max_units>=lot_size AND MOD(units,lot_size)=0),
  CONSTRAINT ck_listed_pending_product CHECK((product='ETF' AND basis='INR_PER_UNIT' AND maturity IS NULL) OR (product='BOND' AND basis='DIRTY_INR_PER_UNIT' AND maturity IS NOT NULL AND maturity>settlement_date)),
- CONSTRAINT ck_listed_pending_cash CHECK(price>0 AND price<=10000000 AND fees>=0 AND cash=price*units+fees AND cash>0),
+ side_code VARCHAR(4) NOT NULL DEFAULT 'BUY',
+ CONSTRAINT ck_listed_pending_cash CHECK(price>0 AND price<=10000000 AND fees>=0 AND cash>0 AND ((side_code='BUY' AND cash=price*units+fees) OR (side_code='SELL' AND cash=price*units-fees))),
  CONSTRAINT ck_listed_pending_dates CHECK(trade_date<settlement_date AND executed_at<=created_at AND created_at<=updated_at),
  CONSTRAINT ck_listed_pending_state CHECK((status IN ('PENDING','POSTED') AND cancel_version IS NULL AND cancelled_at IS NULL) OR (status='CANCELLED' AND cancel_version IS NOT NULL AND cancelled_at IS NOT NULL AND cancelled_at>=executed_at AND cancelled_at<=updated_at)),
  INDEX ix_listed_pending_due(status,settlement_date,id),
  INDEX ix_listed_pending_identity(isin,product)
 );
+
+CREATE TABLE IF NOT EXISTS paper_listed_sale_reservations (
+ id VARCHAR(36) PRIMARY KEY,user_id BIGINT NOT NULL,units INT NOT NULL,status VARCHAR(12) NOT NULL,
+ CONSTRAINT ck_listed_sale_units CHECK(user_id>0 AND units BETWEEN 1 AND 1000000 AND status IN ('PENDING','POSTED','CANCELLED')),
+ INDEX ix_listed_sale_owner(user_id,id)
+);
+

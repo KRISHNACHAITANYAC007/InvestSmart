@@ -15,7 +15,7 @@ function SessionBaskets(){
     const active=useRef(null),read=useRef(null),pending=useRef(null),mounted=useRef(false);
     function remember(value){pending.current=value;setAttempt(value);}
     const load=useCallback(async(page=0)=>{
-        read.current?.abort();const controller=new AbortController();read.current=controller;setLoading(true);
+        read.current?.abort();const controller=new AbortController();read.current=controller;setLoading(true);setLoaded(false);setRows([]);
         try{
             const {data}=await api.get(route,{params:{limit:25,offset:page},signal:controller.signal});
             if(!mounted.current||controller.signal.aborted)return;
@@ -96,12 +96,12 @@ function SessionBaskets(){
             <button type="submit" disabled={busy}>Recover saved basket</button>
         </form>
         {recovered&&<article><h2>Recovered basket — {basketLabels[recovered.status]}</h2><p>Reference: {recovered.requestId}</p>
-            <div className="amo-scroll"><table><caption>Recovered saved legs</caption><thead><tr><th>Listing</th><th>Quantity</th><th>Limit</th><th>Reserved cash</th><th>Fill price</th><th>Fill value</th><th>Fill fee</th><th>State</th></tr></thead><tbody>{recovered.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{l.fillPrice===null?'—':reportMoney(l.fillPrice)}</td><td>{l.fillValue===null?'—':reportMoney(l.fillValue)}</td><td>{l.fillFee===null?'—':reportMoney(l.fillFee)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
+            <div className="amo-scroll" tabIndex={0} role="region" aria-label="Recovered basket legs"><table><caption>Recovered saved legs</caption><thead><tr><th scope="col">Listing</th><th scope="col">Quantity</th><th scope="col">Limit</th><th scope="col">Reserved cash</th><th scope="col">Fill price</th><th scope="col">Fill value</th><th scope="col">Fill fee</th><th scope="col">State</th></tr></thead><tbody>{recovered.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{l.fillPrice===null?'—':reportMoney(l.fillPrice)}</td><td>{l.fillValue===null?'—':reportMoney(l.fillValue)}</td><td>{l.fillFee===null?'—':reportMoney(l.fillFee)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
         </article>}
         <button disabled={busy||loading} onClick={()=>void load(offset)}>Refresh my baskets</button>
         {loaded&&!rows.length&&<p>No saved baskets on this page.</p>}
         {rows.map(row=><article key={row.id} className="basket-saved"><h2>Basket — {basketLabels[row.status]}</h2><p>Reference: {row.requestId}</p>
-            <div className="amo-scroll"><table><caption>Saved basket legs</caption><thead><tr><th>Listing</th><th>Quantity</th><th>Limit</th><th>Reserved cash</th><th>Fill price</th><th>Fill value</th><th>Fill fee</th><th>State</th></tr></thead><tbody>
+            <div className="amo-scroll" tabIndex={0} role="region" aria-label={"Saved basket legs "+row.requestId}><table><caption>Saved basket legs</caption><thead><tr><th scope="col">Listing</th><th scope="col">Quantity</th><th scope="col">Limit</th><th scope="col">Reserved cash</th><th scope="col">Fill price</th><th scope="col">Fill value</th><th scope="col">Fill fee</th><th scope="col">State</th></tr></thead><tbody>
             {row.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{l.fillPrice===null?'—':reportMoney(l.fillPrice)}</td><td>{l.fillValue===null?'—':reportMoney(l.fillValue)}</td><td>{l.fillFee===null?'—':reportMoney(l.fillFee)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
             {row.legs.some(l=>l.status==='RESERVED')&&<button disabled={busy||loading} onClick={()=>void cancel(row)}>Cancel remaining legs</button>}
         </article>)}

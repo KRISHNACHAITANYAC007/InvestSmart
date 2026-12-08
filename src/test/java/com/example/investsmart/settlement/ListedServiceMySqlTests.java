@@ -583,6 +583,39 @@ class ListedServiceMySqlTests {
         assertEquals(isin,stocks.findById(sid).orElseThrow().getIsin());
     }
 
+    @Test @Timeout(120) void foreignListedHistoryBlocksLegacyPurchaseAndDeliveryThroughRawCatalog(){
+        var owner=user("USER");initialize(owner);var other=user("USER");initialize(other);
+        String isin="INE000000087",key="NSE_EQ|"+isin;
+        var request=explicitEtf(owner,"listed-cross-owner-legacy-01",isin);
+        var delivery=stageForRecovery(owner,request);listed.stage(owner.getEmail(),request);
+        var tx=new TransactionTemplate(transactions);
+        var before=snapshot(other);
+        var stock=new com.example.investsmart.entity.Stock();
+        stock.setSymbol("RAW-LEGACY87");stock.setInstrumentKey("BSE_EQ|"+isin);stock.setIsin(isin);
+        long sid=stocks.saveAndFlush(stock).getId();
+        java.util.function.LongConsumer reject=id->{
+            assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->{
+                var locked=users.findByIdForUpdate(other.getId()).orElseThrow();
+                accounting.purchase(locked,"cross-owner-legacy-buy",id,1,n("10.00"),"BSE");
+            }));
+            assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->{
+                var locked=users.findByIdForUpdate(other.getId()).orElseThrow();
+                accounting.deliver(locked,"cross-owner-legacy-delivery",id,1,n("10.00"));
+            }));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_lots WHERE user_id=? AND stock_id=?",Integer.class,other.getId(),id));
+            assertEquals(before,snapshot(other));cash(other,"1000.00");
+        };
+        reject.accept(sid);
+        stocks.deleteById(sid);stocks.flush();
+        source.reviews.put(request.requestId(),delivery);var posted=listed.apply(owner.getEmail(),request);
+        var ownerAfter=snapshot(owner);
+        var raw=new com.example.investsmart.entity.Stock();
+        raw.setSymbol("RAW-LEGACY87");raw.setInstrumentKey("BSE_EQ|"+isin);raw.setIsin(isin);
+        long postedSid=stocks.saveAndFlush(raw).getId();reject.accept(postedSid);
+        assertEquals(ownerAfter,snapshot(owner));assertEquals(posted,listed.inspect(owner.getEmail(),posted.id()));
+        cash(owner,"799.00");
+    }
+
     @Autowired ListedIdentityBoundary identityBoundary;
     @Test @Timeout(120) void catalogQuoteSnapshotReadsScaleByBatch(){
         var rows=new ArrayList<com.example.investsmart.entity.Stock>();

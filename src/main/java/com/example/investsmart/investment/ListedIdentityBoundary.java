@@ -42,6 +42,27 @@ public final class ListedIdentityBoundary {
             ||!db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty())
             throw new BadRequestException("Listing conflicts with existing ETF or bond history.");
     }
+    /** Shared legacy acquisition boundary. Caller has already locked the acquiring user.
+     * Explicit identity conflicts are global; this exposes no other account details.
+     */
+    public static void requireLegacyStockAcquisition(JdbcTemplate db,long stockId){
+        lock(db);
+        record Identity(String key,String isin){}
+        var rows=db.query("SELECT instrument_key,isin FROM stocks WHERE id=? FOR UPDATE",
+            (rs,n)->new Identity(rs.getString(1),rs.getString(2)),stockId);
+        if(rows.size()!=1)throw new BadRequestException("Saved listing unavailable.");
+        var row=rows.getFirst();
+        String embedded=keyIsin(row.key()),explicit=canonical(row.isin());
+        if(row.isin()!=null&&explicit==null)
+            throw new BadRequestException("Saved listing has invalid explicit identity.");
+        if(embedded!=null&&explicit!=null&&!embedded.equals(explicit))
+            throw new BadRequestException("Conflicting explicit listing identities.");
+        String isin=embedded!=null?embedded:explicit;
+        if(isin==null)return; // Unresolved legacy aliases remain a separate evidence gate.
+        if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE isin=? LIMIT 1 FOR UPDATE",String.class,isin).isEmpty()
+            ||!db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? LIMIT 1 FOR UPDATE",String.class,isin).isEmpty())
+            throw new BadRequestException("Listed investment history conflicts with legacy equity acquisition.");
+    }
     public void lockCatalog(){lock(db);}
     /** Compare the managed snapshot to current database values before writing provider prices.
      * Caller takes the catalog mutex before any stock row locks. No provider I/O follows this check.

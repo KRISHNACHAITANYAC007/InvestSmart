@@ -33,19 +33,13 @@ public class SettlementLots {
             throw new IllegalStateException("Listing admission requires a financial transaction.");
         if(!Long.valueOf(owner).equals(db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,owner)))
             throw new IllegalArgumentException("Account unavailable.");
-        var matches=db.queryForList("""
-            SELECT e.id FROM paper_listed_executions e JOIN stocks s ON s.id=?
-            WHERE e.user_id=? AND (e.isin=UPPER(s.isin) OR
-                UPPER(s.instrument_key)=CONCAT('NSE_EQ|',e.isin) OR
-                UPPER(s.instrument_key)=CONCAT('BSE_EQ|',e.isin))
-            LIMIT 1 FOR UPDATE
-            """,String.class,stock,owner);
-        if(matches.isEmpty())matches=db.queryForList("""
-            SELECT e.id FROM paper_listed_pending e JOIN stocks s ON s.id=?
-            WHERE e.user_id=? AND (e.isin=UPPER(s.isin) OR UPPER(s.instrument_key)=CONCAT('NSE_EQ|',e.isin) OR UPPER(s.instrument_key)=CONCAT('BSE_EQ|',e.isin))
-            LIMIT 1 FOR UPDATE
-            """,String.class,stock,owner);
-        if(!matches.isEmpty())throw new IllegalArgumentException("Listed investment history conflicts with legacy equity acquisition.");
+        // All catalog writers and listed admissions use the same cross-account identity mutex.
+        // Keep owner -> identity -> stock order, then query exact explicit identifiers.
+        try {
+            com.example.investsmart.investment.ListedIdentityBoundary.requireLegacyStockAcquisition(db,stock);
+        } catch(com.example.investsmart.exception.BadRequestException rejected) {
+            throw new IllegalArgumentException(rejected.getMessage());
+        }
     }
 
     /** Invoke before changing aggregate holdings, so capture cannot treat the new units as opening stock. */

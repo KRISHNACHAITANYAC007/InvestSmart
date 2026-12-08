@@ -18,3 +18,6 @@ export function validNotices(rows){return Array.isArray(rows)&&rows.length<=25&&
 export function alertAcknowledged(v,attempt){return validAlert(v)&&!!attempt&&v.requestId===attempt.requestId&&v.stockId===attempt.stockId&&v.condition===attempt.condition&&Number(v.threshold)===attempt.threshold&&v.expiresAt===attempt.expiresAt;}
 export function cancelAcknowledged(v,row){return validAlert(v)&&!!row&&v.id===row.id&&v.requestId===row.requestId&&v.state!=='ACTIVE';}
 export function alertError(status){return status===429?'Too many requests. Wait before trying again.':status===503?'Price alerts are unavailable. No quote or delivery is guaranteed.':status===401||status===403||status===423?'Check your sign-in or unlock your session.':status===400||status===409?'Check the alert details and saved state.':'The outcome could not be confirmed. Refresh or retry the same request.';}
+
+export function validAlertRequestId(v){return requestId(v)&&!/[\r\n]/.test(v);}
+export function alertRecoveryMatches(v,request,attempt=null){return validAlertRequestId(request)&&validAlert(v)&&v.requestId===request&&(attempt===null||alertAcknowledged(v,attempt));}

@@ -52,10 +52,6 @@ function project(section,fields){
 export function prepareCombinedDownload(report,mode){
     if(!validCombinedReport(report))throw Error('A valid loaded combined report is required.');
     const journal=JSON.parse(prepareReportDownload(report.journal,mode).content);
-    const known=new Set(['HISTORY_NOT_CERTIFIED','OTHER_PRODUCT_COVERAGE_UNVERIFIED','PORTFOLIO_METHOD_NOT_RECONCILED','SELECTED_ROW_ONLY','INVALID_ACTION','UNSUPPORTED_ACTION','EVIDENCE_UNAVAILABLE','SELECTED_COMPLETE_GROUPS_ONLY_NO_ACCOUNT_TOTAL','SUPPLIED_JOURNAL_ONLY']);
-    for(const row of [...journal.rows,...journal.selectedChanges,...journal.unavailableScopes]){
-        row.reasonCodes=[...new Set(row.reasonCodes.map(code=>known.has(code)?code:'EVIDENCE_UNAVAILABLE'))];
-    }
     const data={format:'investsmart-loaded-combined-financial-v1',simulation:'EDUCATIONAL_PAPER_ONLY',currency:'INR',completeAccountFinancialHistory:false,
         journal,assignment:project(report.assignment,['assignmentCount',...assignmentFields]),futures:project(report.futures,['positionCount','markCount',...futuresFields]),
         coupons:project(report.coupons??{scope:couponScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['paymentCount','postedIncome']),
@@ -64,7 +60,7 @@ export function prepareCombinedDownload(report,mode){
             'Journal and product measures overlap. Do not add them. Assignment net premium is not total economic P&L.',
             'Coupon income and redemption proceeds cover the selected posting period. Redemption proceeds are not profit; acquisition cash includes fees and dirty price and may be unavailable.',
             'Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account expense total.',
-            'Limits: 1000 journal rows, 1000 trade records, 100 assignments, 10 futures positions, 1000 aggregate marks. Database scan cost not certified.',
+            'Limits: 1000 journal rows, 1000 trade records, 100 assignments, 10 futures positions, 1000 aggregate marks, 20 saved coupon records and 20 saved redemption receipts. Database scan cost not certified.',
             'This file reflects the loaded response, not a new server snapshot. Amounts are exact decimal strings.']};
     return {filename:`investsmart-combined-${journal.fromInclusive.slice(0,10)}-${journal.toExclusive.slice(0,10)}-${mode}.json`,content:JSON.stringify(data,null,2)+'\n'};
 }

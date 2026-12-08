@@ -60,6 +60,16 @@ test('coupon and redemption sections remain separate in screen and loaded export
     assert.equal(saved.redemptions.amounts.acquisitionCash,null);assert.equal(saved.redemptions.amounts.privateId,undefined);
     const html=renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r}));
     assert.ok(html.includes('Redemption proceeds (not profit)'));assert.ok(html.includes('Unavailable'));assert.ok(html.includes('₹10.50'));
+    assert.ok(saved.warnings.some(w=>w.includes('20 saved coupon records and 20 saved redemption receipts')));
+    const limited=structuredClone(r);
+    limited.coupons.status='COUPON_LIMIT_EXCEEDED';limited.coupons.amounts=null;
+    limited.redemptions.status='REDEMPTION_LIMIT_EXCEEDED';limited.redemptions.amounts=null;
+    const limitedHtml=renderToStaticMarkup(React.createElement(CombinedReportResults,{report:limited}));
+    assert.ok(limitedHtml.includes('Saved coupon record limit reached'));
+    assert.ok(limitedHtml.includes('Saved redemption receipt limit reached'));
+    assert.equal(JSON.parse(prepareCombinedDownload(limited,'direct').content).redemptions.amounts,null);
+    r.journal.directChanges[0].reasonCodes=['FUNDING_LIMIT','PRIVATE_MARKER'];
+    assert.deepEqual(JSON.parse(prepareCombinedDownload(r,'direct').content).journal.selectedChanges[0].reasonCodes,['FUNDING_LIMIT','EVIDENCE_UNAVAILABLE']);
     r.redemptions.amounts.redeemedUnits=0;assert.equal(validCombinedReport(r),false);
     r.redemptions.amounts.redeemedUnits=2;r.coupons.amounts.postedIncome='0.00';assert.equal(validCombinedReport(r),false);
     const old=JSON.parse(prepareCombinedDownload(fixture(),'direct').content);

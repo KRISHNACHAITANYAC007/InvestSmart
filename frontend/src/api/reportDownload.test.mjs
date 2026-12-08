@@ -53,6 +53,21 @@ test('explicit allowlist excludes extra internal metadata at every level', () =>
     }
 });
 
+test('journal export sanitizes unknown diagnostic values in every section and preserves public reasons', () => {
+    const report=response();
+    const sections=[report.rows[0],...report.directChanges,...report.groupedChanges,...report.unavailableScopes];
+    for(const section of sections)section.reasonCodes=['FUNDING_LIMIT','PRIVATE_MARKER','ANOTHER_PRIVATE_MARKER','FUNDING_LIMIT'];
+    const original=structuredClone(report);
+    for(const mode of ['direct','grouped']){
+        const {content}=prepareReportDownload(report,mode);
+        assert.ok(!content.includes('PRIVATE_MARKER'));
+        const saved=JSON.parse(content);
+        for(const section of [saved.rows[0],...saved.selectedChanges,...saved.unavailableScopes])
+            assert.deepEqual(section.reasonCodes,['FUNDING_LIMIT','EVIDENCE_UNAVAILABLE']);
+    }
+    assert.deepEqual(report,original);
+});
+
 test('incomplete evidence stays unavailable and never becomes zero', () => {
     const report = response();
     report.limits.rowsTruncated = true;

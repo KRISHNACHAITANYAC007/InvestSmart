@@ -1,6 +1,14 @@
 package com.example.investsmart.investment;
 
 import com.example.investsmart.entity.User;
+import com.example.investsmart.security.SecurityAccounts;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.mock.web.*;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import com.example.investsmart.repository.UserRepository;
 import com.example.investsmart.settlement.*;
 import java.math.*;
@@ -19,7 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:fund-executions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:fund-executions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.funds.api-enabled=true"})
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(FundExecutionsTests.Config.class)
 class FundExecutionsTests {
     static final LocalDate NAV=LocalDate.of(2026,12,7),SETTLED=NAV.plusDays(2);
@@ -44,6 +53,7 @@ class FundExecutionsTests {
             return new FundExecutions(users,db,a,s,c,source);
         }
     }
+    @Autowired MockMvc mvc;@Autowired SecurityAccounts security;
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;
     @Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;
     @Autowired FundExecutions funds;@Autowired ReviewSource source;
@@ -59,7 +69,10 @@ class FundExecutionsTests {
     @AfterEach void cleanup(){
         source.value=null;sipSource.value=null;for(var u:List.of(owner,other)){
             db.update("DELETE FROM paper_sip_occurrences WHERE user_id=?",u.getId());db.update("DELETE FROM paper_sip_schedules WHERE user_id=?",u.getId());
-            db.update("DELETE FROM paper_fund_executions WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());
+            db.update("DELETE FROM paper_fund_executions WHERE user_id=?",u.getId());
+            db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",u.getId());
+            db.update("DELETE FROM auth_sessions WHERE user_id=?",u.getId());db.update("DELETE FROM security_events WHERE user_id=?",u.getId());
+            SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());
         }
     }
     FundExecutions.Request buy(String id,String amount){return new FundExecutions.Request(id,"synthetic-1",FundExecutionPolicy.Action.PURCHASE,n(amount));}
@@ -208,4 +221,37 @@ class FundExecutionsTests {
         assertEquals(1,count(owner));assertEquals(0,count(other));
     }
 
+    private Cookie fundCookie(User user){return new Cookie(SecurityAccounts.COOKIE,security.issue(user,new MockHttpServletRequest(),new MockHttpServletResponse()));}
+    private String fundBody(String key,String action,String amount){return "{\"requestId\":\""+key+"\",\"scheme\":\"synthetic-1\",\"action\":\""+action+"\",\"amount\":\""+amount+"\"}";}
+    @Test void reviewedFundHttpBoundarySupportsExactPurchaseRedemptionAndSavedReplay()throws Exception{
+        String root="/investments/fund-executions",key="fund-http-purchase-01",body=fundBody(key,"PURCHASE","100.00");
+        var a=fundCookie(owner);var b=fundCookie(other);
+        mvc.perform(get(root+"/requests/"+key)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(root).cookie(a).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
+        cash(owner,"1000.00");assertEquals(0,count(owner));
+        review(owner,buy(key,"100.00"),"http-posted-buy","8.019","99.00","1.00");
+        mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.units").value("8.019000")).andExpect(jsonPath("$.cash").value("100.00")).andExpect(jsonPath("$.owner").doesNotExist());
+        source.value=null;
+        mvc.perform(get(root+"/requests/"+key).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.requestId").value(key));
+        mvc.perform(get(root+"/requests/"+key).cookie(b)).andExpect(status().isNotFound());
+        mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk());
+        mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(fundBody(key,"PURCHASE","101.00"))).andExpect(status().isConflict());
+        cash(owner,"900.00");assertEquals(1,count(owner));
+        String sellKey="fund-http-redemption-01";
+        review(owner,sell(sellKey,"1.000"),"http-posted-sell","1.000","12.35","0.35");
+        mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(fundBody(sellKey,"REDEMPTION","1.000"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.requested").value("1.000000")).andExpect(jsonPath("$.cash").value("12.00"));
+        cash(owner,"912.00");cash(other,"1000.00");assertEquals(2,count(owner));assertEquals(0,count(other));
+    }
+    @Test void directFundHttpParserRefusesAuthorityAndReservedSipIdentity()throws Exception{
+        String root="/investments/fund-executions",body=fundBody("fund-http-invalid-01","PURCHASE","100.00");var a=fundCookie(owner);
+        for(String invalid:List.of(body.replace("\"100.00\"","100.00"),body.replace("100.00","100.001"),body.replace("fund-http-invalid-01","sip-invalid-request-01"),
+            body.substring(0,body.length()-1)+",\"nav\":\"12.00\"}",body.substring(0,body.length()-1)+",\"amount\":\"1.00\"}",body+" {}")){
+            mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(invalid)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(root+"/requests/fund-http-invalid-01?owner=1").cookie(a)).andExpect(status().isBadRequest());
+        cash(owner,"1000.00");assertEquals(0,count(owner));
+    }
 }

@@ -205,6 +205,15 @@ public class FundExecutions {
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Fund execution not found.");
         var p=rows.getFirst();balance(owner(email,false).getId(),p.scheme(),false);return p;
     }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Posted inspectRequest(String email,String requestId){
+        if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}")||requestId.startsWith("sip-"))
+            throw fail(HttpStatus.BAD_REQUEST,"Invalid direct fund request.");
+        long uid=owner(email,false).getId();
+        var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND request_id=?",FundExecutions::map,uid,requestId);
+        if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Fund execution not found.");
+        var p=rows.getFirst();balance(uid,p.scheme(),false);return p;
+    }
     public Posted apply(String email,Request request){
         if(request==null||request.requestId().startsWith("sip-"))throw fail(HttpStatus.BAD_REQUEST,"Direct fund request required.");
         return applyReviewed(email,request,null);

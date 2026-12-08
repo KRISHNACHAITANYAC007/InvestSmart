@@ -9,7 +9,8 @@ const fixture=()=>({format:'investsmart-saved-combined-portfolio-v1',completeAcc
     funds:{format:'investsmart-fund-portfolio-v1',completeAccountPortfolio:false,status:'VERIFIED_SAVED_HOLDINGS',schemeLimit:20,
         positions:[{scheme:'fund-1',ownedUnits:'8.019001',acquisitionCash:'100.00'}]},
     listed:{format:'investsmart-listed-portfolio-v1',completeAccountPortfolio:false,status:'VERIFIED_SAVED_HOLDINGS',instrumentLimit:20,
-        positions:[{product:'ETF',isin:'INE000000001',ownedUnits:4,reservedUnits:1,availableUnits:3,pendingPurchaseUnits:2,pendingPurchaseCash:'201.00',acquisitionCash:'401.00'}]}});
+        positions:[{product:'ETF',isin:'INE000000001',ownedUnits:4,reservedUnits:1,availableUnits:3,pendingPurchaseUnits:2,pendingPurchaseCash:'201.00',acquisitionCash:'401.00'}]},
+    futures:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,markLimit:1000,positions:[{contractKey:'NSE_FO|12345',side:'LONG',units:10,expiry:'2026-12-31',status:'MARGIN_DEFICIT',reservedMargin:'0.00',postedVariation:'-100.25',recordedFees:'2.00'}]}});
 test('combined scope rejects malformed nested evidence and account completeness',()=>{
     assert.ok(validSavedCombinedPortfolio(fixture()));
     for(const change of [d=>d.completeAccountPortfolio=true,d=>d.funds.positions[0].ownedUnits=8.019001,
@@ -35,4 +36,17 @@ test('combined view pages bounded sections without repeating positions',()=>{
     const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data,page:1}));
     assert.ok(html.includes('fund-6'));assert.ok(!html.includes('fund-1'));assert.ok(!html.includes('INE000000001'));
     assert.ok(html.includes('No more saved positions'));
+});
+
+test('futures section rejects malformed amounts and terminal positions, and displays deficit separately',()=>{
+    const data=fixture();assert.ok(validSavedCombinedPortfolio(data));
+    const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(html.includes('Margin deficit'));assert.ok(html.includes('12345'));assert.ok(html.includes('100.25'));
+    for(const mutate of [p=>p.status='CLOSED',p=>p.reservedMargin='-1.00',p=>p.postedVariation=1,p=>p.expiry='2026-02-30']){
+        const bad=fixture();mutate(bad.futures.positions[0]);assert.equal(validSavedCombinedPortfolio(bad),false);
+    }
+    data.futures.status='MARK_LIMIT_EXCEEDED';data.futures.positions=[];
+    assert.ok(validSavedCombinedPortfolio(data));
+    const bounded=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(bounded.includes('No partial positions'));assert.ok(bounded.includes('8.019001'));
 });

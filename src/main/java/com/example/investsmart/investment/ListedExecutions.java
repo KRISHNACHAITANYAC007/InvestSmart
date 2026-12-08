@@ -104,6 +104,8 @@ public class ListedExecutions {
     private Stored historical(java.sql.ResultSet r,int n)throws java.sql.SQLException{
         try {
             var p=map(r,n);
+            String origin=r.getString("pending_id");
+            if(origin!=null&&(!origin.equals(p.id())||p.request().side()!=Side.BUY))throw unavailable();
             var e=new ListedInvestmentPreview.Evidence(p.request().product(),p.request().key(),p.isin(),true,
                 r.getInt("lot_size"),r.getInt("max_units"),ListedInvestmentPreview.Basis.valueOf(r.getString("basis")),
                 p.price(),p.tradeDate(),p.settlementDate(),p.maturity());
@@ -179,6 +181,7 @@ public class ListedExecutions {
             (open?p.cash():BigDecimal.ZERO).compareTo((BigDecimal)a.get("remaining_amount"))!=0||!(open?"RESERVED":"CLOSED").equals(a.get("status")))throw unavailable();
         var posted=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND (id=? OR request_id=? OR execution_id=?)",(rs,n)->{
             var x=historical(rs,n).posted();
+            if(!p.id().equals(rs.getString("pending_id")))throw unavailable();
             var e=new ListedInvestmentPreview.Evidence(x.request().product(),x.request().key(),x.isin(),true,rs.getInt("lot_size"),rs.getInt("max_units"),
                 ListedInvestmentPreview.Basis.valueOf(rs.getString("basis")),x.price(),x.tradeDate(),x.settlementDate(),x.maturity());
             return new Review(uid,x.request(),x.executionId(),e,x.fees(),rs.getString("terms_version"),rs.getString("execution_version"),rs.getString("calendar_version"),rs.getTimestamp("executed_at").toInstant(),rs.getTimestamp("settled_at").toInstant(),true);
@@ -300,13 +303,19 @@ public class ListedExecutions {
                   AND ((p.status='PENDING' AND a.remaining_amount=p.cash AND a.status='RESERVED')
                     OR (p.status IN ('POSTED','CANCELLED') AND a.remaining_amount=0 AND a.status='CLOSED')))
               OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=p.user_id AND f.id=p.id
-                  AND f.request_id=p.request_id AND f.execution_id=p.execution_id AND f.side_code='BUY'))
+                  AND f.request_id=p.request_id AND f.execution_id=p.execution_id AND f.side_code='BUY' AND f.pending_id=p.id))
               OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('SPEND:PAYMENT:LISTED:',p.id,':FULL')))
               OR (p.status='CANCELLED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('RELEASE:PAYMENT:LISTED:',p.id,':CANCEL')))
               OR (p.status<>'POSTED' AND EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=p.user_id AND (f.id=p.id OR f.request_id=p.request_id OR f.execution_id=p.execution_id)))
             )
             """,Integer.class,uid);
         if(missing!=0)throw unavailable();
+        int missingOrigin=db.queryForObject("""
+            SELECT COUNT(*) FROM paper_listed_executions f WHERE f.user_id=? AND f.pending_id IS NOT NULL
+              AND NOT EXISTS(SELECT 1 FROM paper_listed_pending p WHERE p.id=f.pending_id AND p.id=f.id AND p.user_id=f.user_id
+                AND p.request_id=f.request_id AND p.execution_id=f.execution_id AND p.status='POSTED' AND f.side_code='BUY')
+            """,Integer.class,uid);
+        if(missingOrigin!=0)throw unavailable();
         int orphanAllocation=db.queryForObject("""
             SELECT COUNT(*) FROM settlement_allocations a WHERE a.user_id=? AND a.reference_kind='PAYMENT' AND a.reference_id LIKE 'LISTED:%'
               AND NOT EXISTS(SELECT 1 FROM paper_listed_pending p WHERE p.user_id=a.user_id AND a.reference_id=CONCAT('LISTED:',p.id))
@@ -392,11 +401,11 @@ public class ListedExecutions {
         else if(req.side()==Side.BUY)accounting.pay(user,"LISTED:"+id,cash,true);else accounting.credit(user,"LISTED:"+id,cash);
         db.update("""
             INSERT INTO paper_listed_executions(id,user_id,request_id,execution_id,product,instrument_key,isin,side_code,units,lot_size,max_units,basis,
-            price,gross,fees,cash,trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,settled_at,applied_at)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            price,gross,fees,cash,trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,settled_at,applied_at,pending_id)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,id,uid,req.requestId(),review.executionId(),req.product().name(),req.key(),e.isin(),req.side().name(),req.units(),e.lotSize(),e.maxUnits(),e.basis().name(),
             e.price(),estimate.consideration(),estimate.fees(),cash,e.tradeDate(),e.settlementDate(),e.maturity(),review.termsVersion(),review.executionVersion(),review.calendarVersion(),
-            stamp(review.executedAt()),stamp(review.settledAt()),stamp(checked));
+            stamp(review.executedAt()),stamp(review.settledAt()),stamp(checked),staged.isPresent()?id:null);
         if(staged.isPresent()){
             if(db.update("UPDATE paper_listed_pending SET status='POSTED',updated_at=? WHERE id=? AND user_id=? AND status='PENDING'",stamp(checked),id,uid)!=1)throw unavailable();
             pending(uid,req).orElseThrow();

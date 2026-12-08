@@ -198,4 +198,22 @@ class ListedExecutionsTests {
         assertEquals(503,rejected(()->listed.holding(u.getEmail(),ListedInvestmentPreview.Product.BOND,BOND.substring(7))));
         cash(other,"1000.00");
     }
+    @Test void postedPendingOriginCannotSilentlyDisappearOrBecomeDirect(){
+        var u=user();var buy=req("listed-origin-buy-01",false,ListedExecutions.Side.BUY,2);
+        review(u,buy,"origin-buy","100.00","1.00",false);var r=source.review;
+        source.review=new ListedExecutions.Review(r.owner(),r.request(),r.executionId(),r.evidence(),r.fees(),r.termsVersion(),r.executionVersion(),r.calendarVersion(),r.executedAt(),null,false);
+        var p=listed.stage(u.getEmail(),buy);
+        review(u,buy,"origin-buy","100.00","1.00",true);
+        var posted=listed.apply(u.getEmail(),buy);cash(u,"799.00");
+        assertEquals(p.id(),db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id=?",String.class,posted.id()));
+        db.update("UPDATE paper_listed_executions SET pending_id=NULL WHERE id=?",posted.id());
+        assertEquals(503,rejected(()->listed.inspect(u.getEmail(),posted.id())));
+        db.update("UPDATE paper_listed_executions SET pending_id=id WHERE id=?",posted.id());
+        assertEquals(posted,listed.inspect(u.getEmail(),posted.id()));
+        db.update("DELETE FROM paper_listed_pending WHERE id=?",p.id());
+        assertEquals(503,rejected(()->listed.inspect(u.getEmail(),posted.id())));
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),buy)));
+        assertEquals(503,rejected(()->listed.holding(u.getEmail(),buy.product(),ETF.substring(7))));
+        cash(u,"799.00");
+    }
 }

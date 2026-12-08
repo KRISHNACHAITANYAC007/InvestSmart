@@ -22,6 +22,7 @@ class ListedSchemaMySqlTests {
             MigrationLedger.run(c,new String[]{"--apply",FILE,"--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_z_identity_mutex.sql","--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zz_pending.sql","--backup-confirmed","--writes-stopped"});
+            MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzz_pending_origin.sql","--backup-confirmed","--writes-stopped"});
         }
     }
     void verify(JdbcTemplate db){
@@ -36,7 +37,7 @@ class ListedSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET status='CANCELLED' WHERE id='pending-a'"));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET units=0 WHERE id='pending-a'"));
         assertEquals(201,db.queryForObject("SELECT cash FROM paper_listed_pending WHERE id='pending-a'",Integer.class));
-        String insert="INSERT INTO paper_listed_executions VALUES(?,?,?,?,'ETF','NSE_EQ|INE000000001','INE000000001','BUY',4,1,100,'INR_PER_UNIT',100,400,2,402,'2026-12-07','2026-12-09',NULL,'terms','execution','calendar','2026-12-07 05:00:00','2026-12-09 05:00:00','2026-12-09 05:00:00')";
+        String insert="INSERT INTO paper_listed_executions(id,user_id,request_id,execution_id,product,instrument_key,isin,side_code,units,lot_size,max_units,basis,price,gross,fees,cash,trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,settled_at,applied_at) VALUES(?,?,?,?,'ETF','NSE_EQ|INE000000001','INE000000001','BUY',4,1,100,'INR_PER_UNIT',100,400,2,402,'2026-12-07','2026-12-09',NULL,'terms','execution','calendar','2026-12-07 05:00:00','2026-12-09 05:00:00','2026-12-09 05:00:00')";
         db.update(insert,"a",1,"same","posted");db.update(insert,"b",2,"same","posted");
         assertThrows(DataAccessException.class,()->db.update(insert,"c",1,"same","other"));
         assertThrows(DataAccessException.class,()->db.update(insert,"c",1,"other","posted"));
@@ -45,6 +46,8 @@ class ListedSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_executions SET product='BOND' WHERE id='a'"));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_executions SET settlement_date=trade_date WHERE id='a'"));
         assertEquals(4,db.queryForObject("SELECT units FROM paper_listed_executions WHERE user_id=1",Integer.class));
+        assertNull(db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id='a'",String.class));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_executions SET pending_id='unrelated' WHERE id='a'"));
     }
     @Test @Timeout(180) void managedUpgradePreservesExistingFinancialRows()throws Exception{
         var source=SettlementJournalMySqlTests.readySource();

@@ -431,8 +431,14 @@ class SecuredOptionAssignmentServiceMySqlTests {
                 capture.clear();
                 assertEquals(expected,combined.read(email,from,to));
                 var queries=capture.snapshot();
-                // Trade 7 + initialization/empty journal range 2 + empty futures identity list 1.
-                assertEquals(10,queries.size(),"Combined fixture prepared SELECT budget (identity stub)");
+                // Trade 7 + journal 2 + futures identity 1 + two queries per bond product.
+                assertEquals(14,queries.size(),"Combined fixture prepared SELECT budget (identity stub)");
+                for(String table:List.of("paper_bond_coupons","paper_bond_redemptions")){
+                    assertEquals(1,queries.stream().filter(q->q.sql().contains("SELECT EXISTS(")&&q.sql().contains(table)).count(),
+                        "One bidirectional journal integrity query for "+table);
+                    assertEquals(1,queries.stream().filter(q->q.sql().contains("SELECT * FROM "+table+" WHERE user_id=? ORDER BY id LIMIT 21")).count(),
+                        "One bounded owner receipt query for "+table);
+                }
                 combinedCounts.add(Map.of("foreignJournalRows",target,"ownedOutsidePeriodRows",target,
                     "tradeProjectionSelects",7,"combinedProjectionSelects",queries.size(),"fullEvidenceEqual",true));
                 System.out.println("Secured assignment combined synthetic budget: "+combinedCounts.getLast());

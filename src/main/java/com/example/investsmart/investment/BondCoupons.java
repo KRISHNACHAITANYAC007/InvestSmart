@@ -104,16 +104,15 @@ public class BondCoupons {
         return rows.stream().findFirst();
     }
     private static void verifyOwnerJournal(JdbcTemplate db,long owner){
-        if(db.queryForObject("""
-            SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND j.event_key LIKE 'CREDIT:BOND!_COUPON:%' ESCAPE '!'
+        // Check both directions in one statement; either missing counterpart fails closed.
+        if(Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=? AND j.event_key LIKE 'CREDIT:BOND!_COUPON:%' ESCAPE '!'
               AND NOT EXISTS(SELECT 1 FROM paper_bond_coupons c WHERE c.user_id=j.user_id AND c.status='PAID'
-                  AND j.event_key=CONCAT('CREDIT:BOND_COUPON:',c.id))
-            """,Integer.class,owner)!=0)throw unavailable();
-        if(db.queryForObject("""
-            SELECT COUNT(*) FROM paper_bond_coupons c WHERE c.user_id=? AND c.status='PAID'
+                  AND j.event_key=CONCAT('CREDIT:BOND_COUPON:',c.id)))
+                OR EXISTS(SELECT 1 FROM paper_bond_coupons c WHERE c.user_id=? AND c.status='PAID'
               AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=c.user_id AND
-                  j.event_key=CONCAT('CREDIT:BOND_COUPON:',c.id))
-            """,Integer.class,owner)!=0)throw unavailable();
+                  j.event_key=CONCAT('CREDIT:BOND_COUPON:',c.id)))
+            """,Boolean.class,owner,owner)))throw unavailable();
     }
     private Coupon verify(User u,Stored stored){
         return verifyStored(db,u.getId(),stored,clock.instant(),true);

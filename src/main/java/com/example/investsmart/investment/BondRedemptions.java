@@ -78,14 +78,13 @@ public class BondRedemptions {
         }catch(IllegalArgumentException|NullPointerException invalid){throw unavailable();}
     }
     private static void verifyOwnerJournal(JdbcTemplate db,long owner){
-        if(db.queryForObject("""
-            SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND j.event_key LIKE 'CREDIT:BOND!_REDEMPTION:%' ESCAPE '!'
-              AND NOT EXISTS(SELECT 1 FROM paper_bond_redemptions r WHERE r.user_id=j.user_id AND j.event_key=CONCAT('CREDIT:BOND_REDEMPTION:',r.id))
-            """,Integer.class,owner)!=0)throw unavailable();
-        if(db.queryForObject("""
-            SELECT COUNT(*) FROM paper_bond_redemptions r WHERE r.user_id=?
-              AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=r.user_id AND j.event_key=CONCAT('CREDIT:BOND_REDEMPTION:',r.id))
-            """,Integer.class,owner)!=0)throw unavailable();
+        // Check both directions in one statement; either missing counterpart fails closed.
+        if(Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=? AND j.event_key LIKE 'CREDIT:BOND!_REDEMPTION:%' ESCAPE '!'
+              AND NOT EXISTS(SELECT 1 FROM paper_bond_redemptions r WHERE r.user_id=j.user_id AND j.event_key=CONCAT('CREDIT:BOND_REDEMPTION:',r.id)))
+                OR EXISTS(SELECT 1 FROM paper_bond_redemptions r WHERE r.user_id=?
+              AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=r.user_id AND j.event_key=CONCAT('CREDIT:BOND_REDEMPTION:',r.id)))
+            """,Boolean.class,owner,owner)))throw unavailable();
     }
     static void requireOpen(JdbcTemplate db,long owner,String isin){
         verifyOwnerJournal(db,owner);

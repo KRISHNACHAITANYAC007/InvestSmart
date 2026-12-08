@@ -268,9 +268,16 @@ class ListedServiceMySqlTests {
         source.reviews.remove(buy.requestId());
         source.reviews.remove(later.requestId());
         var candidate=new ListedExecutions.RecoveryCandidate(p.id(),u.getId(),buy);
+        var product=ListedInvestmentPreview.Product.ETF;
+        var before=listed.savedHistory(u.getEmail(),product,ETF,null,1);
+        assertEquals(buy.requestId(),before.next());assertEquals(p.id(),before.rows().getFirst().pending().id());assertNull(before.rows().getFirst().posted());
+        var second=listed.savedHistory(u.getEmail(),product,ETF,before.next(),1);
+        assertNull(second.next());assertEquals(open.id(),second.rows().getFirst().pending().id());
+        assertTrue(listed.savedHistory(other.getEmail(),product,ETF,null,25).rows().isEmpty());
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(pendingSnapshot,snapshot(u));assertEquals(retained,snapshot(other));
+        assertEquals(before,listed.savedHistory(u.getEmail(),product,ETF,null,1));assertEquals(second,listed.savedHistory(u.getEmail(),product,ETF,before.next(),1));
         assertEquals(503,attempt(()->listed.recover(candidate)));
         source.reviews.put(buy.requestId(),delivery);
         var worker=new ListedRecoveryWorker(listed);
@@ -285,12 +292,18 @@ class ListedServiceMySqlTests {
         cash(u,"698.00");units(u,2);assertEquals(n("101.00"),settlement.summary(u.getId()).reserved());
         assertEquals(p.id(),db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id=?",String.class,p.id()));
         assertEquals(retained,snapshot(other));
-        var saved=snapshot(u);byte[] dump=backup();assertTrue(dump.length>1000);
+        var saved=snapshot(u);var history=listed.savedHistory(u.getEmail(),product,ETF,null,25);
+        assertEquals(2,history.rows().size());assertNull(history.next());
+        assertEquals(p.id(),history.rows().getFirst().posted().id());assertEquals("POSTED",history.rows().getFirst().pending().status());
+        assertNull(history.rows().getLast().posted());assertEquals(open.id(),history.rows().getLast().pending().id());
+        assertEquals(saved,snapshot(u));byte[] dump=backup();assertTrue(dump.length>1000);
         db.update("DELETE FROM paper_listed_pending WHERE id=?",p.id());
         assertEquals(503,attempt(()->listed.inspect(u.getEmail(),p.id())));
+        assertEquals(503,attempt(()->listed.savedHistory(u.getEmail(),product,ETF,null,25)));
         assertEquals(503,attempt(()->listed.apply(u.getEmail(),buy)));
         restore(dump);assertEquals(saved,snapshot(u));assertEquals(retained,snapshot(other));
         source.reviews.remove(buy.requestId());assertEquals("POSTED",listed.recover(candidate));
+        assertEquals(history,listed.savedHistory(u.getEmail(),product,ETF,null,25));assertEquals(saved,snapshot(u));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();
         Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
@@ -309,6 +322,7 @@ class ListedServiceMySqlTests {
             assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,u.getId()));
         assertEquals(404,attempt(()->listed.recover(new ListedExecutions.RecoveryCandidate(open.id(),u.getId(),later))));
         assertEquals(retained,snapshot(other));cash(other,"599.00");
+        assertTrue(listed.savedHistory(other.getEmail(),product,ETF,null,25).rows().isEmpty());
     }
     long pendingHoldingSelects(User u,int count){
         return new TransactionTemplate(transactions).execute(tx->{
@@ -403,15 +417,19 @@ class ListedServiceMySqlTests {
         cash(u,"397.00");assertEquals(4,listed.holding(u.getEmail(),product,BOND));
         assertEquals(2,listed.availableUnits(u.getEmail(),product,BOND));assertEquals(n("201.00"),settlement.summary(u.getId()).reserved());
         var open=snapshot(u);var retained=snapshot(other);
+        var pendingHistory=listed.savedHistory(u.getEmail(),product,BOND,null,25);
+        assertEquals(3,pendingHistory.rows().size());assertEquals(2,pendingHistory.rows().stream().filter(row->row.posted()==null&&"PENDING".equals(row.pending().status())).count());
         source.reviews.remove(sell.requestId());source.reviews.remove(buy.requestId());
         var candidate=new ListedExecutions.RecoveryCandidate(sale.id(),u.getId(),sell);
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(open,snapshot(u));assertEquals(retained,snapshot(other));
+        assertEquals(pendingHistory,listed.savedHistory(u.getEmail(),product,BOND,null,25));
         assertEquals(503,attempt(()->listed.recover(candidate)));assertEquals(open,snapshot(u));
         byte[] openDump=backup();
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+original.id()+":FULL");
         assertEquals(503,attempt(()->listed.stage(u.getEmail(),sell)));
+        assertEquals(503,attempt(()->listed.savedHistory(u.getEmail(),product,BOND,null,25)));
         source.cancellations.put(sell.requestId(),new ListedExecutions.Cancellation(u.getId(),sell,delivery.executionId(),"reviewed-cancel",NOW));
         assertEquals(503,attempt(()->listed.cancel(u.getEmail(),sell)));
         source.cancellations.remove(sell.requestId());
@@ -422,11 +440,14 @@ class ListedServiceMySqlTests {
         assertEquals(2,listed.availableUnits(u.getEmail(),product,BOND));assertEquals(n("201.00"),settlement.summary(u.getId()).reserved());
         assertEquals("PENDING",listed.stage(u.getEmail(),buy).status());
         assertEquals("POSTED",listed.stage(u.getEmail(),sell).status());
-        var saved=snapshot(u);byte[] dump=backup();source.reviews.remove(sell.requestId());
+        var saved=snapshot(u);var deliveredHistory=listed.savedHistory(u.getEmail(),product,BOND,null,25);
+        assertEquals(3,deliveredHistory.rows().size());assertEquals(2,deliveredHistory.rows().stream().filter(row->row.posted()!=null).count());
+        byte[] dump=backup();source.reviews.remove(sell.requestId());
         assertEquals("POSTED",listed.recover(candidate));assertEquals(saved,snapshot(u));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+original.id()+":FULL");
         assertEquals(503,attempt(()->listed.recover(candidate)));
         restore(dump);assertEquals(saved,snapshot(u));assertEquals(retained,snapshot(other));
+        assertEquals(deliveredHistory,listed.savedHistory(u.getEmail(),product,BOND,null,25));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();
         Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",

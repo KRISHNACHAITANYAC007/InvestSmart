@@ -16,3 +16,16 @@ test('exact request recovery validates identity and original intent',()=>{
     assert.equal(alertRecoveryMatches({...alert,threshold:'100.06'},requestId,ticket),false);
     assert.ok(alertRecoveryMatches({...alert,state:'CANCELLED',revision:1},requestId,ticket));
 });
+
+test('contradictory revisions and sub-millisecond timestamps never confirm recovery',()=>{
+    for(const row of [{...alert,revision:1},{...alert,state:'CANCELLED',revision:0},{...alert,state:'EXPIRED',revision:2},
+        {...alert,createdAt:'2026-12-07T05:00:00.000002Z',revision:1,lastAccepted:'2026-12-07T05:00:00.000001Z'}])
+        assert.equal(alertRecoveryMatches(row,requestId,ticket),false);
+    assert.equal(validNotices([{...notice,observedAt:'2026-12-07T05:01:01.000002Z',triggeredAt:'2026-12-07T05:01:01.000001Z'}]),false);
+    const cancelled={...alert,state:'CANCELLED',revision:1};
+    assert.ok(cancelAcknowledged(cancelled,alert));
+    for(const row of [{...cancelled,stockId:2},{...cancelled,threshold:'100.06'},{...cancelled,expiresAt:'2026-12-07T07:00:00Z'}])
+        assert.equal(cancelAcknowledged(row,alert),false);
+    const accepted={...alert,revision:1,lastAccepted:'2026-12-07T05:01:00.000002Z'};
+    assert.equal(cancelAcknowledged({...accepted,state:'CANCELLED',revision:2,lastAccepted:'2026-12-07T05:01:00.000001Z'},accepted),false);
+});

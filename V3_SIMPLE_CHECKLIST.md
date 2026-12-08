@@ -1,5 +1,7 @@
 # V3 work checklist - simple words
 
+**8 December 2026 — browser alert recovery integrity candidate:** Match immutable saved alert fields on cancellation, require monotonic revisions and observations, reject contradictory lifecycle revision states and compare UTC timestamps at supplied fractional precision rather than milliseconds. Add Node protocol regressions. No rendered acceptance claimed; cumulative CI triggered with this candidate.
+
 **8 December 2026 — saved alert lifecycle evidence candidate:** Validate revision/accepted-observation relationship, active/expired timestamp boundaries and exact trigger receipt versus saved update timestamp; malformed locked rows fail unavailable. Add synthetic corruption/refusal/recovery and actual MySQL notification/request/foreign-owner assertions. No new source, scheduler, external notification or financial write. Candidate not executed; cumulative CI required.
 
 **8 December 2026 — cumulative test compilation correction:** Exact CI48058326937/job147449547986 on 191088cf failed at testCompile: duplicate local `report` in `assignmentRaceRollbackOtherCollateralAndRestore` (line 1026). Rename the mixed-terminal report local and all its references; preserve every assertion. No tests executed by that run; MySQL, standalone, frontend, lint and build skipped. Latest fully passed checkpoint remains 98c7138e/CI48032544211. New cumulative run required; all holds unchanged.

@@ -784,7 +784,7 @@ class ListedServiceMySqlTests {
 
     @Test @Timeout(120) void couponReportReusesVerifiedHistoryAcrossSameInstrumentCutoffs(){
         var owner=user("USER");initialize(owner);
-        String isin="INE000000089",key="NSE_EQ|"+isin;
+        String isin="INE000000078",key="NSE_EQ|"+isin;
         var purchase=new ListedExecutions.Request("coupon-scaling-purchase-"+owner.getId(),ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
         var evidence=new ListedInvestmentPreview.Evidence(purchase.product(),key,isin,true,2,100,
             ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(3),SETTLED.minusDays(3),TRADE.plusYears(2));

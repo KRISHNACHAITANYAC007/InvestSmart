@@ -180,6 +180,54 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(300) void savedCashMixedSourcesRollbackRestartAndRestore()throws Exception{
+        var u=user();initialize(u);long uid=u.getId();
+        var foreign=user();initialize(foreign);var foreignBefore=snapshot(foreign.getId());
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.withdraw(locked,"recovery-withdraw",money("980.00"));
+            accounting.pending(locked,"recovery-credit-one","NSE","EQUITY",DATE,money("80.00"),false);
+            accounting.pending(locked,"recovery-credit-two","NSE","EQUITY",DATE,money("70.00"),false);
+            accounting.reserve(locked,"PAYMENT","recovery-payment",money("130.00"),true);
+        });
+        var initial=savedPortfolio.readCombined(u.getEmail()).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",initial.status());assertEquals("0.00",initial.amounts().settledCash());
+        assertEquals("40.00",initial.amounts().reusableCredit());assertEquals("130.00",initial.amounts().reservedCash());
+        assertEquals(3,count("settlement_allocations",uid));
+        var initialRows=snapshot(uid);
+        assertThrows(IllegalStateException.class,()->new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.spend(locked,"PAYMENT","recovery-payment",money("75.00"),"PART");
+            accounting.release(locked,"PAYMENT","recovery-payment",money("55.00"),"REST");
+            throw new IllegalStateException("Synthetic enclosing transaction failure");
+        }));
+        assertEquals(initialRows,snapshot(uid));assertEquals(initial,savedPortfolio.readCombined(u.getEmail()).cash());
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.spend(locked,"PAYMENT","recovery-payment",money("75.00"),"PART");
+            accounting.release(locked,"PAYMENT","recovery-payment",money("55.00"),"REST");
+        });
+        var closed=savedPortfolio.readCombined(u.getEmail()).cash();var closedRows=snapshot(uid);
+        assertEquals("SAVED_BALANCE_PROJECTION",closed.status());assertEquals("0.00",closed.amounts().reservedCash());
+        assertEquals("95.00",closed.amounts().reusableCredit());assertEquals("0.00",closed.amounts().settledCash());
+        assertFalse(closed.completeFinancialHistory());assertEquals(foreignBefore,snapshot(foreign.getId()));
+        byte[] dump=backup();assertTrue(dump.length>1000);
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(closedRows,snapshot(uid));assertEquals(closed,savedPortfolio.readCombined(u.getEmail()).cash());
+        assertEquals(1,db.update("UPDATE settlement_accounts SET settled_cash=settled_cash+1 WHERE user_id=?",uid));
+        assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());
+        restore(dump);
+        assertEquals(closedRows,snapshot(uid));assertEquals(closed,savedPortfolio.readCombined(u.getEmail()).cash());
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.spend(locked,"PAYMENT","recovery-payment",money("75.00"),"PART");
+            accounting.release(locked,"PAYMENT","recovery-payment",money("55.00"),"REST");
+        });
+        assertEquals(closedRows,snapshot(uid));assertEquals(closed,savedPortfolio.readCombined(u.getEmail()).cash());
+        assertEquals(foreignBefore,snapshot(foreign.getId()));
+    }
+
     @Test @Timeout(120) void savedFundingChronologyRejectsResolutionBeforeReservation(){
         var u=user();initialize(u);long uid=u.getId();
         try{

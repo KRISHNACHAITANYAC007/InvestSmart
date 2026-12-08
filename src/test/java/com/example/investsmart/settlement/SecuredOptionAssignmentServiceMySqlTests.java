@@ -1023,10 +1023,10 @@ class SecuredOptionAssignmentServiceMySqlTests {
             cash(mid,"1385.00","0.00","40.00");assertEquals(0L,pledged(mid));
             assertEquals(25,holdings.findByUserIdAndStockId(mid,stock.getId()).orElseThrow().getQuantity());
             assertEquals(1,count("paper_futures_closures",mid));assertEquals(1,count("paper_secured_option_expiries",mid));assertEquals(1,count("paper_secured_option_assignments",mid));
-            var report=combinedFinancial.read(me,NOW.minusSeconds(1),EXPIRY_NOW.plusSeconds(1));
-            assertEquals(money("-105.00"),report.futures().postedVariationLessFees());
-            assertEquals(money("15.00"),report.optionTerminals().netOptionPnl());assertEquals(1,report.optionTerminals().expiryCount());
-            assertEquals(money("15.00"),report.trades().assignmentSummary().netPremium());
+            var mixedTerminalReport=combinedFinancial.read(me,NOW.minusSeconds(1),EXPIRY_NOW.plusSeconds(1));
+            assertEquals(money("-105.00"),mixedTerminalReport.futures().postedVariationLessFees());
+            assertEquals(money("15.00"),mixedTerminalReport.optionTerminals().netOptionPnl());assertEquals(1,mixedTerminalReport.optionTerminals().expiryCount());
+            assertEquals(money("15.00"),mixedTerminalReport.trades().assignmentSummary().netPremium());
             var terminal=snapshot(mid);
             mixedFutureSource.unavailable=true;expirySource.unavailable=true;assignmentSource.missing=true;
             assertEquals(money("-100.00"),mixedFutureClosure.close(me,mf.id()).variation());

@@ -1,4 +1,5 @@
 name: Core development regression (isolated)
+# Cumulative candidate: correct duplicate mixed-terminal report local.
 on:
   push:
     branches: [work/v3-progress-20261127]

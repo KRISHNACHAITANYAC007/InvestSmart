@@ -4,6 +4,8 @@ import {AuthContext} from '../../frontend/src/context/authContext.js';
 import api from '../../frontend/src/api/api.js';
 import {assignmentFields} from '../../frontend/src/api/combinedReport.js';
 import ProtectedRoute from '../../frontend/src/ProtectedRoute.jsx';
+import {MemoryRouter} from 'react-router-dom';
+import Orders from '../../frontend/src/pages/Orders.jsx';
 import useAccountData from '../../frontend/src/hooks/useAccountData.js';
 import Reports from '../../frontend/src/pages/Reports.jsx';
 import AfterMarketOrders from '../../frontend/src/pages/AfterMarketOrders.jsx';
@@ -57,6 +59,7 @@ const future={id,contractKey:'NSE_FO|123',side:'LONG',units:10,expiry:'2026-12-1
 const futureDetail={position:future,marks:[{date:'2026-12-07',price:'110.00',variation:'-100.00',fee:'0.00',marginAfter:'600.00',state:'MARGIN_DEFICIT'}],closure:null,completeFinancialHistory:false,limitation:'Saved evidence only.'};
 let option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',deliverableKey:'NSE_EQ|ABC',units:10,expiry:'2026-12-18',strike:'100.00',grossPremium:'20.00',openingFee:'2.00',originalCashCollateral:'1000.00',outstandingCashCollateral:'1000.00',outstandingShareCollateral:0,terminalDate:null,terminalFee:null,buybackCost:null,collateralSpent:null,collateralReleased:null,additionalPaid:null,assignmentNotional:null,assignmentCashReceived:null,sharesReleased:0,sharesDelivered:0,sharesReceived:0,netOptionPnl:null,assignmentNetPremium:null};
 window.coreFixture={mode:'ready',calls:[],pending:[],fundKey,listedKey,sipId,account:'synthetic-a'};
+const cancelledConditional=new Set();
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
     const f=window.coreFixture;
@@ -65,11 +68,25 @@ api.defaults.adapter=async config=>{
     if(config.url==='/auth/csrf')return ok({token:'synthetic'});
     if(config.url==='/stocks')return ok([stock]);
     if(config.url==='/market/quotes/refresh')return ok({staleSymbols:[]});
+    if(config.method==='get'&&config.url==='/orders/paper')return ok({summary:{reserved:0,principal:0,interest:0,fees:0,value:0},positions:[],intradayPositions:[],orders:[],fills:[]});
+    if(config.method==='get'&&config.url==='/orders/conditional'){
+        if(f.mode==='conditional-lost')throw {response:{status:503},config};
+        const key='conditional-'+f.account;
+        return ok([{id:key,symbol:'CONDITIONAL-'+f.account,side:'BUY',order_kind:'LIMIT',units:2,trigger_price:100,reserved_cash:cancelledConditional.has(key)?0:200,status:cancelledConditional.has(key)?'CANCELLED':'PENDING'}]);
+    }
+    if(config.method==='delete'&&config.url.startsWith('/orders/conditional/')){
+        const key='conditional-'+f.account;
+        if(f.mode!=='conditional-lost'||config.url!=='/orders/conditional/'+key||cancelledConditional.has(key))throw Error('Unexpected conditional cancellation');
+        cancelledConditional.add(key);
+        throw {response:{status:503},config};
+    }
     if(config.url==='/portfolio/me'||config.url==='/orders/me'){
         const owner=f.account, mode=f.mode;
         if(mode==='legacy-failure')throw {response:{status:503},config};
         if(mode==='legacy-delay'&&config.url==='/portfolio/me')await new Promise(resolve=>f.pending.push(resolve));
-        return ok(config.url==='/portfolio/me'?{balance:owner==='synthetic-a'?12345:67890}:[{id:'order-'+owner}]);
+        if(mode==='orders-delay'&&config.url==='/orders/me')await new Promise(resolve=>f.pending.push(resolve));
+        if(mode==='orders-failure'&&config.url==='/orders/me')throw {response:{status:503},config};
+        return ok(config.url==='/portfolio/me'?{balance:owner==='synthetic-a'?12345:67890}:[{id:'order-'+owner,symbol:'TRADE-'+owner,companyName:'Synthetic trade',orderType:'BUY',quantity:1,price:100,totalAmount:100,status:'COMPLETED'}]);
     }
     if(config.method==='get'&&config.url.startsWith('/investments/listed-executions/bonds/')){
         const receipt={id:'00000000-0000-4000-8000-000000000021',isin:'INE000000002',eventId:'coupon-1',maturity:'2026-12-09',units:2,rate:'5.250000',amount:'10.50',status:'PAID',recordCutoff:'2026-12-08T05:00:00.000001Z',paymentDate:'2026-12-09',paidAt:'2026-12-09T05:00:00Z',postedAt:'2026-12-09T05:00:00.000001Z'};
@@ -176,11 +193,12 @@ function LegacyAccountFixture(){
         {error&&<p role="alert">{error}</p>}
     </section>;
 }
+function OrdersFixture(){return <MemoryRouter initialEntries={['/orders']}><Orders/></MemoryRouter>;}
 function Fixture(){
     const [screen,setScreen]=useState('report'),[user,setUser]=useState({id:'synthetic-a'});
-    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement,depth:DepthFixture,derivatives:DerivativeFixture,portfolio:PortfolioFixture,bond:BondReceiptHistory,legacy:LegacyAccountFixture}[screen];
+    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement,depth:DepthFixture,derivatives:DerivativeFixture,portfolio:PortfolioFixture,bond:BondReceiptHistory,legacy:LegacyAccountFixture,orders:OrdersFixture}[screen];
     return <AuthContext.Provider value={{user}}><nav aria-label="Fixture controls" style={{display:'flex',flexWrap:'wrap',gap:8}}>
-        {['report','amo','basket','alert','fund','sip','listed','depth','derivatives','portfolio','bond','legacy'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
+        {['report','amo','basket','alert','fund','sip','listed','depth','derivatives','portfolio','bond','legacy','orders'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
         <button onClick={()=>{const next=user.id==='synthetic-a'?'synthetic-b':'synthetic-a';window.coreFixture.account=next;setUser({id:next});}}>Fixture switch account</button>
     </nav><main><ProtectedRoute><View key={screen}/></ProtectedRoute></main></AuthContext.Provider>;
 }

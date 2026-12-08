@@ -144,6 +144,30 @@ class FundExecutionsTests {
             source.value=null;sipSource.value=null;assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
         }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
     }
+    @Test void sipManagementListsOnlyOwnedSchedulesIncludingInactiveAndPreservesCash(){
+        UUID a=UUID.fromString("00000000-0000-0000-0000-000000000011"),b=UUID.fromString("00000000-0000-0000-0000-000000000012");
+        sip.create(owner.getEmail(),a,"synthetic-1",n("100.00"),SETTLED);
+        sip.create(owner.getEmail(),b,"synthetic-1",n("50.00"),SETTLED.plusDays(1));
+        sip.create(other.getEmail(),UUID.randomUUID(),"synthetic-1",n("99.00"),SETTLED);
+        sip.cancel(owner.getEmail(),a,0);
+        var first=sip.list(owner.getEmail(),null,1);assertEquals(a,first.nextCursor());
+        assertFalse(first.schedules().getFirst().active());
+        var second=sip.list(owner.getEmail(),first.nextCursor(),1);assertNull(second.nextCursor());
+        assertEquals(b,second.schedules().getFirst().id());assertEquals(1,sip.list(other.getEmail(),null,50).schedules().size());
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->sip.list(owner.getEmail(),null,51)).getStatusCode().value());
+        cash(owner,"1000.00");cash(other,"1000.00");assertEquals(0,count(owner));
+    }
+    @Test void sipManagementParserRequiresExactStringFieldsAndRejectsAuthority(){
+        assertEquals(n("100.25"),SipScheduleController.amount("100.25"));
+        assertEquals(Long.MAX_VALUE,SipScheduleController.revision("9223372036854775807"));
+        for(String value:List.of("1e2","0","-1","1.001","01","100000000000000000"))
+            assertEquals(400,assertThrows(ResponseStatusException.class,()->SipScheduleController.amount(value)).getStatusCode().value());
+        assertThrows(ResponseStatusException.class,()->SipScheduleController.revision("9223372036854775808"));
+        assertThrows(ResponseStatusException.class,()->SipScheduleController.date("2026-02-30"));
+        assertThrows(ResponseStatusException.class,()->SipScheduleController.input("{\"revision\":\"0\",\"owner\":\"1\"}",Set.of("revision")));
+        assertThrows(ResponseStatusException.class,()->SipScheduleController.input("{\"revision\":\"0\",\"revision\":\"1\"}",Set.of("revision")));
+        assertThrows(ResponseStatusException.class,()->SipScheduleController.input("{\"revision\":0}",Set.of("revision")));
+    }
     @Test void sipRevisionCancelsPendingAndPreventsDuplicateDate(){
         var id=UUID.randomUUID();var p=sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED);
         sipSource.value=new SipSchedules.Review(owner.getId(),id,0,p.scheme(),p.amount(),SETTLED,SETTLED,SETTLED.plusDays(30),"reviewed-schedule");

@@ -89,6 +89,16 @@ public class SipSchedules {
         boolean more=rows.size()>limit;var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
         return new Page(page,more?page.getLast().id():null);
     }
+    /** Includes inactive schedules; bounded owner-scoped keyset pagination. */
+    public record SchedulePage(List<Schedule> schedules,UUID nextCursor){public SchedulePage{schedules=List.copyOf(schedules);}}
+    @Transactional(readOnly=true)
+    public SchedulePage list(String email,UUID after,int limit){
+        if(limit<1||limit>50)throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP page limit.");
+        var rows=db.query("SELECT * FROM paper_sip_schedules WHERE user_id=? AND id>? ORDER BY id LIMIT ?",SipSchedules::map,
+            owner(email,false),after==null?"":after.toString(),limit+1);
+        var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        return new SchedulePage(page,rows.size()>limit?page.getLast().id():null);
+    }
     @Transactional(readOnly=true)
     public Schedule inspect(String email,UUID id){return schedule(owner(email,false),id,false);}
     @Transactional(readOnly=true)

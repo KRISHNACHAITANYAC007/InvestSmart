@@ -43,6 +43,9 @@ public class BasketOrderController {
         int limit=number(request.getParameter("limit"),25),offset=number(request.getParameter("offset"),0);
         if(limit<1||limit>25||offset>10000)throw invalid();return service().list(email,limit,offset);
     }
+    @GetMapping("/requests/{requestId}") public BasketOrders.SavedBasket inspectRequest(Principal principal,HttpServletRequest request,@PathVariable String requestId){
+        var email=account(principal,request,"BASKET_READ",60);params(request,Set.of());return service().inspectRequest(email,requestId);
+    }
     @GetMapping("/{id}") public BasketOrders.SavedBasket inspect(Principal principal,HttpServletRequest request,@PathVariable String id){
         var email=account(principal,request,"BASKET_READ",60);params(request,Set.of());return service().inspect(email,id(id));
     }

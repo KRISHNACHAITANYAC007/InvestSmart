@@ -60,6 +60,16 @@ public class BasketOrders {
         if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Basket not found.");
         return rows.getFirst();
     }
+    /** Recover an exact owned request without a gateway, quote or mutation. */
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
+    public SavedBasket inspectRequest(String email,String requestId){
+        if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))throw fail(HttpStatus.BAD_REQUEST,"Invalid basket request ID.");
+        long uid=readOwner(email);
+        var rows=saved(uid,"SELECT id,request_id,leg_count,created_at,payload_sha256 FROM paper_baskets WHERE user_id=? AND request_id=?",uid,requestId);
+        if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Basket not found.");
+        if(rows.size()!=1||!requestId.equals(rows.getFirst().requestId()))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket evidence unavailable.");
+        return rows.getFirst();
+    }
     private long readOwner(String email){
         if(email==null||email.isBlank())throw fail(HttpStatus.UNAUTHORIZED,"Authenticated account required.");
         var user=users.findByEmailIgnoreCase(email).orElseThrow(()->fail(HttpStatus.UNAUTHORIZED,"Authenticated account required."));

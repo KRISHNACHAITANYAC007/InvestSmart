@@ -152,6 +152,23 @@ class BasketOrdersTests {
         assertEquals(journal,count("settlement_journal",owner.getId()));assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
         assertEquals(0,count("settlement_accounts",other.getId()));
     }
+    @Test void exactBasketRequestRecoveryIsOwnedReadOnlyAndSourceIndependent()throws Exception{
+        String route="/orders/baskets/requests/",key="basket-http-recovery-01";
+        var session=cookie(owner);var foreign=cookie(other);
+        mvc.perform(get(route+key)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(route+key).cookie(session)).andExpect(status().isNotFound());
+        var stored=orders.submit(owner.getEmail(),request(key,1));source.unavailable=true;
+        int journal=count("settlement_journal",owner.getId());
+        mvc.perform(get(route+key).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.id").value(stored.id())).andExpect(jsonPath("$.requestId").value(key)).andExpect(jsonPath("$.status").value("RESERVED"));
+        mvc.perform(get(route+key).cookie(foreign)).andExpect(status().isNotFound());
+        mvc.perform(get(route+"short").cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get(route+key+"?owner=1").cookie(session)).andExpect(status().isBadRequest());
+        assertEquals(journal,count("settlement_journal",owner.getId()));
+        orders.cancel(owner.getEmail(),stored.id());journal=count("settlement_journal",owner.getId());
+        mvc.perform(get(route+key).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertEquals(journal,count("settlement_journal",owner.getId()));
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
+    }
     @Test void basketHttpRejectsUnknownDuplicateAndUnboundedFields()throws Exception{
         var session=cookie(owner);String route="/orders/baskets",valid=body("basket-http-invalid-01",1);
         for(String bad:List.of(valid.replace("\"quantity\":1","\"quantity\":1,\"ownerId\":1"),valid.replace("\"quantity\":1","\"quantity\":1,\"quantity\":2"),valid+" {}",valid.replace("100.00","100.001")))

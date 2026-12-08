@@ -10,7 +10,8 @@ const fixture=()=>({format:'investsmart-saved-combined-portfolio-v1',completeAcc
         positions:[{scheme:'fund-1',ownedUnits:'8.019001',acquisitionCash:'100.00'}]},
     listed:{format:'investsmart-listed-portfolio-v1',completeAccountPortfolio:false,status:'VERIFIED_SAVED_HOLDINGS',instrumentLimit:20,
         positions:[{product:'ETF',isin:'INE000000001',ownedUnits:4,reservedUnits:1,availableUnits:3,pendingPurchaseUnits:2,pendingPurchaseCash:'201.00',acquisitionCash:'401.00'}]},
-    futures:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,markLimit:1000,positions:[{contractKey:'NSE_FO|12345',side:'LONG',units:10,expiry:'2026-12-31',status:'MARGIN_DEFICIT',reservedMargin:'0.00',postedVariation:'-100.25',recordedFees:'2.00'}]}});
+    futures:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,markLimit:1000,positions:[{contractKey:'NSE_FO|12345',side:'LONG',units:10,expiry:'2026-12-31',status:'MARGIN_DEFICIT',reservedMargin:'0.00',postedVariation:'-100.25',recordedFees:'2.00'}]},
+    securedOptions:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,positions:[{kind:'COVERED_CALL',contractKey:'NSE_FO|12345',deliverableKey:'NSE_EQ|INE000000001',units:10,expiry:'2026-12-31',strike:'50.00',outstandingCashCollateral:'25.00',outstandingShareCollateral:10,grossPremium:'20.00',openingFee:'3.00'}]}});
 test('combined scope rejects malformed nested evidence and account completeness',()=>{
     assert.ok(validSavedCombinedPortfolio(fixture()));
     for(const change of [d=>d.completeAccountPortfolio=true,d=>d.funds.positions[0].ownedUnits=8.019001,
@@ -49,4 +50,19 @@ test('futures section rejects malformed amounts and terminal positions, and disp
     assert.ok(validSavedCombinedPortfolio(data));
     const bounded=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
     assert.ok(bounded.includes('No partial positions'));assert.ok(bounded.includes('8.019001'));
+});
+
+test('secured option evidence preserves separate cash and share collateral and rejects invalid coverage',()=>{
+    const data=fixture();assert.ok(validSavedCombinedPortfolio(data));
+    const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(html.includes('Covered call'));assert.ok(html.includes('Outstanding share collateral'));
+    assert.ok(html.includes('Gross opening premium (not profit)'));
+    for(const mutate of [p=>p.outstandingShareCollateral=9,p=>p.kind='SECURED_PUT',p=>p.outstandingCashCollateral=25,p=>p.strike='0.00']){
+        const bad=fixture();mutate(bad.securedOptions.positions[0]);assert.equal(validSavedCombinedPortfolio(bad),false);
+    }
+    data.securedOptions.positions[0].kind='SECURED_PUT';data.securedOptions.positions[0].outstandingShareCollateral=0;
+    assert.ok(validSavedCombinedPortfolio(data));
+    data.securedOptions.status='INCOMPLETE_EVIDENCE';data.securedOptions.positions=[];
+    const partial=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(partial.includes('Saved secured option records do not reconcile'));assert.ok(partial.includes('8.019001'));
 });

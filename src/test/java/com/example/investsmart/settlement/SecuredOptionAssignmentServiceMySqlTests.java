@@ -82,7 +82,24 @@ class SecuredOptionAssignmentServiceMySqlTests {
         public Instant instant(){return current;}
         void at(Instant instant){current=instant;}
     }
+    static class MixedFutureSource extends FuturesServiceMySqlTests.Source{
+        volatile String calendar;
+        Optional<FuturesEarlyClosure.Evidence> closing(String id,Instant now){
+            if(unavailable)return Optional.empty();
+            // Previously executed reviewed closure posted during later recovery; do not invent a new expiry-day price.
+            return Optional.of(new FuturesEarlyClosure.Evidence(id,"NSE_FO|12347","synthetic-contract",
+                FuturesMarkPolicy.Side.SHORT,10,DATE,money("90.00"),money("3.00"),calendar,
+                "mixed-reviewed-future-close",true,NOW.minusSeconds(600),NOW.plusSeconds(600),NOW,NOW));
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean MixedFutureSource mixedFutureSource(){return new MixedFutureSource();}
+        @Bean FuturesPositions mixedFutures(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,Clock clock,MixedFutureSource source){
+            return new FuturesPositions(u,d,a,s,clock,source);
+        }
+        @Bean FuturesEarlyClosure mixedFutureClosure(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,Clock clock,MixedFutureSource source){
+            return new FuturesEarlyClosure(u,d,a,s,clock,source::closing,source::review);
+        }
         @Bean SecuredOptionStatus positionStatus(UserRepository u,JdbcTemplate d){return new SecuredOptionStatus(u,d);}
         @Bean AssignmentSource assignmentSource(){return new AssignmentSource();}
         @Bean SecuredOptionAssignment assignments(UserRepository u,StockRepository stocks,HoldingRepository h,OrderRepository o,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementLots lots,AssignmentSource source){
@@ -127,6 +144,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @Autowired com.example.investsmart.investment.SavedDerivativeService savedDerivatives;
     @Autowired CombinedTradeService combinedTrades;
     @Autowired CombinedFinancialService combinedFinancial;
+    @Autowired MixedFutureSource mixedFutureSource;@Autowired FuturesPositions mixedFutures;@Autowired FuturesEarlyClosure mixedFutureClosure;
     @Autowired com.example.investsmart.reports.CombinedFinancialReportMapper combinedMapper;
     @Autowired SecuredOptionAssignment assignments;@Autowired AssignmentSource assignmentSource;
     @Autowired SecuredOptionExpiry expiries;@Autowired ExpirySource expirySource;
@@ -975,6 +993,47 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(404,attempt(()->positionStatus.inspect(email,k,call.id())));
         assertEquals(404,attempt(()->assignments.inspect(email,k,call.id())));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE target_id=? AND action_name='DELETE_USER'",Integer.class,uid));
+
+        // A different account holds three products; recover a previously executed futures close alongside
+        // the reviewed option expiry/assignment. All three writes must serialize on the same owner lock.
+        var mixed=user();mixed.setVirtualBalance(money("2000.00"));mixed=users.saveAndFlush(mixed);
+        long mid=mixed.getId();String me=mixed.getEmail();
+        testClock.at(NOW);
+        try{
+            delivered(mixed,15);
+            source.execution="mixed-terminal-call-open";var mc=calls.open(me,req("mixed-terminal-call-01"));
+            source.execution="mixed-terminal-put-open";var mp=puts.open(me,putReq("mixed-terminal-put-001"));
+            mixedFutureSource.calendar=source.calendar;mixedFutureSource.unavailable=false;
+            var mf=mixedFutures.open(me,new FuturesPositions.Request("mixed-terminal-future-01","NSE_FO|12347",FuturesMarkPolicy.Side.LONG,10));
+            cash(mid,"867.00","1125.00","40.00");assertEquals(10L,pledged(mid));
+            var unchanged=snapshot(mid);var retainedSnapshot=snapshot(retained.getId());
+            testClock.at(EXPIRY_NOW);expirySource.assigned=false;expirySource.unavailable=false;expirySource.execution="mixed-terminal-expiry";
+            assignmentSource.missing=false;assignmentSource.unposted=false;assignmentSource.execution="mixed-terminal-assign";assignmentSource.transfer="mixed-terminal-transfer";
+            mixedFutureSource.unavailable=true;assertEquals(503,attempt(()->mixedFutureClosure.close(me,mf.id())));
+            assertEquals(unchanged,snapshot(mid));mixedFutureSource.unavailable=false;
+            var pool=Executors.newFixedThreadPool(3);var barrier=new CyclicBarrier(3);
+            try{
+                var future=pool.submit(()->{barrier.await(10,TimeUnit.SECONDS);return mixedFutureClosure.close(me,mf.id());});
+                var expiry=pool.submit(()->{barrier.await(10,TimeUnit.SECONDS);return expiries.expire(me,k,mc.id());});
+                var assignment=pool.submit(()->{barrier.await(10,TimeUnit.SECONDS);return assignments.assign(me,pk,mp.id());});
+                assertEquals(money("-100.00"),future.get(30,TimeUnit.SECONDS).variation());
+                assertEquals(money("15.00"),expiry.get(30,TimeUnit.SECONDS).netOptionPnl());
+                assertEquals(money("500.00"),assignment.get(30,TimeUnit.SECONDS).notional());
+            }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
+            cash(mid,"1385.00","0.00","40.00");assertEquals(0L,pledged(mid));
+            assertEquals(25,holdings.findByUserIdAndStockId(mid,stock.getId()).orElseThrow().getQuantity());
+            assertEquals(1,count("paper_futures_closures",mid));assertEquals(1,count("paper_secured_option_expiries",mid));assertEquals(1,count("paper_secured_option_assignments",mid));
+            var report=combinedFinancial.read(me,NOW.minusSeconds(1),EXPIRY_NOW.plusSeconds(1));
+            assertEquals(money("-105.00"),report.futures().postedVariationLessFees());
+            assertEquals(money("15.00"),report.optionTerminals().netOptionPnl());assertEquals(1,report.optionTerminals().expiryCount());
+            assertEquals(money("15.00"),report.trades().assignmentSummary().netPremium());
+            var terminal=snapshot(mid);
+            mixedFutureSource.unavailable=true;expirySource.unavailable=true;assignmentSource.missing=true;
+            assertEquals(money("-100.00"),mixedFutureClosure.close(me,mf.id()).variation());
+            assertEquals(money("15.00"),expiries.expire(me,k,mc.id()).netOptionPnl());
+            assertEquals(money("500.00"),assignments.assign(me,pk,mp.id()).notional());
+            assertEquals(terminal,snapshot(mid));assertEquals(retainedSnapshot,snapshot(retained.getId()));
+        }finally{testClock.at(NOW);mixedFutureSource.unavailable=false;expirySource.unavailable=false;assignmentSource.missing=false;}
 
     }
     // Exact query shape on a committed, disposable MySQL fixture. No production SLA claim.

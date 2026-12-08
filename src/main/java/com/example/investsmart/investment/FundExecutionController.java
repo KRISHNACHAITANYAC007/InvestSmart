@@ -35,11 +35,12 @@ public class FundExecutionController {
     }
     private static ResponseStatusException invalid(){return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid paper fund request.");}
     private FundExecutions service(){var s=funds.getIfAvailable();if(s==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed paper fund execution unavailable.");return s;}
-    private String authorize(Principal principal,HttpServletRequest request,boolean write){
+    private String authorize(Principal principal,HttpServletRequest request,boolean write){return authorize(principal,request,write,Set.of());}
+    private String authorize(Principal principal,HttpServletRequest request,boolean write,Set<String> allowed){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var u=accounts.user(principal.getName());u.requireActive();
         events.limit(write?"FUND_APPLY":"FUND_READ",u.getEmail(),request,write?10:30,100,u.getId());
-        if(!request.getParameterMap().isEmpty())throw invalid();
+        if(!allowed.containsAll(request.getParameterMap().keySet())||request.getParameterMap().values().stream().anyMatch(v->v.length!=1))throw invalid();
         return u.getEmail();
     }
     static String directKey(String key){if(key==null||!key.matches("[a-z0-9-]{16,80}")||key.startsWith("sip-"))throw invalid();return key;}
@@ -54,6 +55,17 @@ public class FundExecutionController {
             if(!amount.matches(pattern))throw invalid();
             return new FundExecutions.Request(directKey(v.get("requestId").asText()),v.get("scheme").asText(),action,new BigDecimal(amount));
         }catch(RuntimeException rejected){throw invalid();}
+    }
+    public record Page(java.util.List<View> executions,boolean hasMore){}
+    private static int pageNumber(String value,int fallback){
+        if(value==null)return fallback;
+        if(!value.matches("[0-9]{1,5}"))throw invalid();
+        return Integer.parseInt(value);
+    }
+    @GetMapping public Page history(Principal p,HttpServletRequest r){
+        String email=authorize(p,r,false,Set.of("scheme","offset","limit"));
+        var page=service().history(email,r.getParameter("scheme"),pageNumber(r.getParameter("offset"),0),pageNumber(r.getParameter("limit"),25));
+        return new Page(page.executions().stream().map(FundExecutionController::view).toList(),page.hasMore());
     }
     @GetMapping("/{id}") public View inspect(Principal p,HttpServletRequest r,@PathVariable String id){
         String email=authorize(p,r,false);if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw invalid();

@@ -108,6 +108,24 @@ class FundExecutionsTests {
         assertEquals(n("7.018000"),funds.holding(owner.getEmail(),buy.scheme()));
         source.value=null;assertEquals(r,funds.apply(owner.getEmail(),sell));assertEquals(2,count(owner));cash(owner,"912.00");
     }
+    @Test void boundedSavedHistoryIsOwnedReconciledAndSourceIndependent(){
+        var buy=buy("fund-history-buy-01","100.00");review(owner,buy,"history-buy","8.019","99.00","1.00");
+        var p=funds.apply(owner.getEmail(),buy);
+        var sell=sell("fund-history-sell-01","1.001");review(owner,sell,"history-sell","1.001","12.36","0.36");
+        var r=funds.apply(owner.getEmail(),sell);source.value=null;
+        var first=funds.history(owner.getEmail(),buy.scheme(),0,1);
+        var second=funds.history(owner.getEmail(),buy.scheme(),1,1);
+        assertTrue(first.hasMore());assertFalse(second.hasMore());
+        assertEquals(Set.of(p.id(),r.id()),Set.of(first.executions().getFirst().id(),second.executions().getFirst().id()));
+        assertTrue(funds.history(other.getEmail(),buy.scheme(),0,1).executions().isEmpty());
+        assertEquals(400,assertThrows(ResponseStatusException.class,()->funds.history(owner.getEmail(),buy.scheme(),0,51)).getStatusCode().value());
+        String key="SPEND:PAYMENT:FUND:"+p.id()+":FULL";
+        var fingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,owner.getId(),key);
+        db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),owner.getId(),key);
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.history(owner.getEmail(),buy.scheme(),0,1)).getStatusCode().value());}
+        finally{db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fingerprint,owner.getId(),key);}
+        cash(owner,"912.00");assertEquals(2,count(owner));
+    }
     @Test void missingForeignEvidenceAndExcessRedemptionCannotMutate(){
         var buy=buy("fund-purchase-0003","100.00");
         assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.apply(owner.getEmail(),buy)).getStatusCode().value());

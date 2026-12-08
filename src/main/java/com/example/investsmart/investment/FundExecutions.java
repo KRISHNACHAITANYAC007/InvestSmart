@@ -199,6 +199,16 @@ public class FundExecutions {
         if(!validScheme(scheme))throw fail(HttpStatus.BAD_REQUEST,"Invalid scheme.");
         return balance(owner(email,false).getId(),scheme,false).units().setScale(6);
     }
+    public record History(List<Posted> executions,boolean hasMore){public History{executions=List.copyOf(executions);}}
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public History history(String email,String scheme,int offset,int limit){
+        if(!validScheme(scheme)||offset<0||offset>10000||limit<1||limit>50)
+            throw fail(HttpStatus.BAD_REQUEST,"Invalid fund history page.");
+        long uid=owner(email,false).getId();
+        balance(uid,scheme,false);
+        var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND scheme=? ORDER BY posted_at DESC,id DESC LIMIT ? OFFSET ?",FundExecutions::map,uid,scheme,limit+1,offset);
+        return new History(rows.subList(0,Math.min(limit,rows.size())),rows.size()>limit);
+    }
     @Transactional(readOnly=true)
     public Posted inspect(String email,String id){
         var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND id=?",FundExecutions::map,owner(email,false).getId(),id);

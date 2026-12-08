@@ -180,6 +180,31 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(120) void savedCashConservationRejectsPairedBalanceTamperingAndPreservesDebt(){
+        var u=user();initialize(u);long uid=u.getId();
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.credit(locked,"conservation-credit",money("50.00"));
+            accounting.withdraw(locked,"conservation-withdraw",money("100.00"));
+            accounting.pending(locked,"conservation-reusable","NSE","EQUITY",DATE,money("30.00"),false);
+            accounting.fee(locked,"conservation-loss",money("1000.00"));
+        });
+        var before=snapshot(uid);var cash=savedPortfolio.readCombined(u.getEmail()).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",cash.status());assertEquals("-20.00",cash.amounts().settledCash());
+        assertEquals("20.00",cash.amounts().cashDebt());assertEquals("0.00",cash.amounts().purchasableCash());
+        assertFalse(cash.completeFinancialHistory());
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            db.update("UPDATE settlement_accounts SET settled_cash=settled_cash+1 WHERE user_id=?",uid);
+            db.update("UPDATE users SET virtual_balance=virtual_balance+1 WHERE id=?",uid);
+        });
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+        finally{new TransactionTemplate(transactions).executeWithoutResult(t->{
+            db.update("UPDATE settlement_accounts SET settled_cash=settled_cash-1 WHERE user_id=?",uid);
+            db.update("UPDATE users SET virtual_balance=virtual_balance-1 WHERE id=?",uid);
+        });}
+        assertEquals(cash,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
+    }
+
     @Test @Timeout(120) void savedTerminalSettlementRejectsAlteredJournal(){
         var u=user();initialize(u);long uid=u.getId();
         // Use BSE to avoid replacing the independent NSE fixture's active calendar.

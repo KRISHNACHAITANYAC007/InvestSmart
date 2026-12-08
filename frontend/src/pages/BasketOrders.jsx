@@ -28,7 +28,7 @@ function SessionBaskets(){
     useEffect(()=>{
         mounted.current=true;const controller=new AbortController();
         api.get('/stocks',{signal:controller.signal}).then(({data})=>{if(!controller.signal.aborted&&Array.isArray(data))setStocks(data.filter(s=>Number.isSafeInteger(s.id)&&s.id>0&&/^(NSE|BSE)_EQ\\|[A-Z0-9]{1,100}$/.test(s.instrumentKey)).slice(0,1000));}).catch(()=>{if(!controller.signal.aborted)setListingError('Saved listings unavailable. Existing baskets can still be managed.');});
-        void load(0);
+        Promise.resolve().then(()=>{if(!controller.signal.aborted)void load(0);});
         return()=>{mounted.current=false;controller.abort();active.current?.abort();read.current?.abort();};
     },[load]);
     function edit(index,field,value){setDrafts(old=>old.map((d,i)=>i===index?{...d,[field]:value}:d));}

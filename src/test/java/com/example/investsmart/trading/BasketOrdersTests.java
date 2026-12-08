@@ -18,8 +18,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
+import com.example.investsmart.security.SecurityAccounts;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.mock.web.*;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:basket-orders;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:basket-orders;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.baskets.api-enabled=true"})
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(BasketOrdersTests.Config.class)
 class BasketOrdersTests {
     static final Instant NOW=Instant.parse("2026-12-07T05:00:00Z");
@@ -50,6 +59,7 @@ class BasketOrdersTests {
             return new BasketExecution(users,db,accounting,settlement,calendar,source,source,clock,orders);
         }
     }
+    @Autowired MockMvc mvc;@Autowired SecurityAccounts security;
     @Autowired BasketOrders orders;
     @Autowired AfterMarketOrders amo;
     @Autowired BasketExecution execution;
@@ -81,6 +91,8 @@ class BasketOrdersTests {
             db.update("DELETE FROM paper_amo_queue WHERE user_id=?",u.getId());
             db.update("DELETE FROM paper_basket_legs WHERE user_id=?",u.getId());
             db.update("DELETE FROM paper_baskets WHERE user_id=?",u.getId());
+            db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",u.getId());
+            db.update("DELETE FROM auth_sessions WHERE user_id=?",u.getId());db.update("DELETE FROM security_events WHERE user_id=?",u.getId());
             SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());
         }
         stocks.deleteById(first.getId());stocks.deleteById(second.getId());
@@ -111,6 +123,42 @@ class BasketOrdersTests {
         assertEquals(cancelled,orders.cancel(owner.getEmail(),result.id()));
         assertEquals(cancelled,orders.submit(owner.getEmail(),request));
         assertEquals(journal,count("settlement_journal",owner.getId()));
+    }
+    private Cookie cookie(User user){return new Cookie(SecurityAccounts.COOKIE,security.issue(user,new MockHttpServletRequest(),new MockHttpServletResponse()));}
+    private String body(String key,int quantity){
+        return """
+            {"requestId":"%s","legs":[{"stockId":%d,"instrumentKey":"%s","quantity":%d,"limitPrice":100.00},
+            {"stockId":%d,"instrumentKey":"%s","quantity":1,"limitPrice":200.00}]}
+            """.formatted(key,first.getId(),first.getInstrumentKey(),quantity,second.getId(),second.getInstrumentKey());
+    }
+    @Test void httpBasketManagementReplayAndUnavailableSource()throws Exception{
+        String route="/orders/baskets",key="basket-http-existing-01";var session=cookie(owner);var foreign=cookie(other);
+        mvc.perform(get(route)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(route).cookie(session).contentType("application/json").content(body(key,1))).andExpect(status().isForbidden());
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body(key,1))).andExpect(status().isServiceUnavailable());
+        assertEquals(0,count("paper_baskets",owner.getId()));
+        var stored=orders.submit(owner.getEmail(),request(key,1));source.unavailable=true;
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body(key,1)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(stored.id())).andExpect(jsonPath("$.legs[0].limitPrice").value("100.00"));
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body(key,2))).andExpect(status().isConflict());
+        mvc.perform(get(route).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$[0].id").value(stored.id())).andExpect(jsonPath("$[0].userId").doesNotExist());
+        mvc.perform(get(route).cookie(foreign)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(route+"/"+stored.id()).cookie(foreign)).andExpect(status().isNotFound());
+        mvc.perform(delete(route+"/"+stored.id()).cookie(foreign).with(csrf().asHeader())).andExpect(status().isNotFound());
+        mvc.perform(delete(route+"/"+stored.id()).cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(delete(route+"/"+stored.id()).cookie(session).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED")).andExpect(jsonPath("$.legs[0].reservedCash").value("0.00"));
+        int journal=count("settlement_journal",owner.getId());
+        mvc.perform(delete(route+"/"+stored.id()).cookie(session).with(csrf().asHeader())).andExpect(status().isOk());
+        assertEquals(journal,count("settlement_journal",owner.getId()));assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
+        assertEquals(0,count("settlement_accounts",other.getId()));
+    }
+    @Test void basketHttpRejectsUnknownDuplicateAndUnboundedFields()throws Exception{
+        var session=cookie(owner);String route="/orders/baskets",valid=body("basket-http-invalid-01",1);
+        for(String bad:List.of(valid.replace("\"quantity\":1","\"quantity\":1,\"ownerId\":1"),valid.replace("\"quantity\":1","\"quantity\":1,\"quantity\":2"),valid+" {}",valid.replace("100.00","100.001")))
+            mvc.perform(post(route).cookie(session).with(csrf().asHeader()).contentType("application/json").content(bad)).andExpect(status().isBadRequest());
+        for(String query:List.of("ownerId=1","limit=0","limit=26","offset=10001","limit=1&limit=2"))
+            mvc.perform(get(route+"?"+query).cookie(session)).andExpect(status().isBadRequest());
+        assertEquals(0,count("paper_baskets",owner.getId()));
     }
     @Test void savedBasketPageIsOwnerScopedAndCancellationRejectsCorruptReservation(){
         var firstBasket=orders.submit(owner.getEmail(),request("basket-page-first-01",1));

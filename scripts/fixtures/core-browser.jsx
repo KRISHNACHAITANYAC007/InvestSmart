@@ -59,7 +59,7 @@ const future={id,contractKey:'NSE_FO|123',side:'LONG',units:10,expiry:'2026-12-1
 const futureDetail={position:future,marks:[{date:'2026-12-07',price:'110.00',variation:'-100.00',fee:'0.00',marginAfter:'600.00',state:'MARGIN_DEFICIT'}],closure:null,completeFinancialHistory:false,limitation:'Saved evidence only.'};
 let option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',deliverableKey:'NSE_EQ|ABC',units:10,expiry:'2026-12-18',strike:'100.00',grossPremium:'20.00',openingFee:'2.00',originalCashCollateral:'1000.00',outstandingCashCollateral:'1000.00',outstandingShareCollateral:0,terminalDate:null,terminalFee:null,buybackCost:null,collateralSpent:null,collateralReleased:null,additionalPaid:null,assignmentNotional:null,assignmentCashReceived:null,sharesReleased:0,sharesDelivered:0,sharesReceived:0,netOptionPnl:null,assignmentNetPremium:null};
 window.coreFixture={mode:'ready',calls:[],pending:[],fundKey,listedKey,sipId,account:'synthetic-a'};
-const cancelledConditional=new Set();
+const cancelledConditional=new Set(), cancelledPaper=new Set();
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
     const f=window.coreFixture;
@@ -68,7 +68,17 @@ api.defaults.adapter=async config=>{
     if(config.url==='/auth/csrf')return ok({token:'synthetic'});
     if(config.url==='/stocks')return ok([stock]);
     if(config.url==='/market/quotes/refresh')return ok({staleSymbols:[]});
-    if(config.method==='get'&&config.url==='/orders/paper')return ok({summary:{reserved:0,principal:0,interest:0,fees:0,value:0},positions:[],intradayPositions:[],orders:[],fills:[]});
+    if(config.method==='get'&&config.url==='/orders/paper'){
+        const key='paper-'+f.account, cancelled=cancelledPaper.has(key);
+        if(f.mode==='paper-lost')throw {response:{status:503},config};
+        return ok({summary:{reserved:cancelled?0:200,principal:0,interest:0,fees:0,value:0},positions:[],intradayPositions:[],orders:[{id:key,symbol:'PAPER-'+f.account,stock_id:1,instrument_key:stock.instrumentKey,product:'CASH',variety:'REGULAR',side:'BUY',order_kind:'LIMIT',validity:'DAY',quantity:2,filled_units:0,legs:1,filled_legs:0,status:cancelled?'CANCELLED':'PENDING',reserved_cash:cancelled?0:200,fees:0}],fills:[]});
+    }
+    if(config.method==='delete'&&config.url.startsWith('/orders/paper/')){
+        const key='paper-'+f.account;
+        if(f.mode!=='paper-lost'||config.url!=='/orders/paper/'+key||cancelledPaper.has(key))throw Error('Unexpected paper cancellation');
+        cancelledPaper.add(key);
+        throw {response:{status:503},config};
+    }
     if(config.method==='get'&&config.url==='/orders/conditional'){
         if(f.mode==='conditional-lost')throw {response:{status:503},config};
         const key='conditional-'+f.account;

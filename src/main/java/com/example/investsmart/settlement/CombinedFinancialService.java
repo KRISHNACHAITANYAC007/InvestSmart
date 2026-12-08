@@ -73,8 +73,27 @@ public class CombinedFinancialService {
                 SELECT position_id,kind,'BOUGHT_BACK' AS terminal_state FROM paper_secured_option_closures WHERE user_id=?
                 UNION ALL
                 SELECT position_id,kind,'EXPIRED_UNASSIGNED' AS terminal_state FROM paper_secured_option_expiries WHERE user_id=?
+                UNION ALL
+                SELECT DISTINCT j.reference_id,'MISSING' AS kind,'BOUGHT_BACK' AS terminal_state
+                FROM settlement_journal j WHERE j.user_id=? AND (
+                    (j.reference_kind IN ('COVERED_CALL','SECURED_PUT')
+                     AND (j.event_key LIKE '%:CLOSE:BUYBACK' OR j.event_key LIKE '%:CLOSE:FINAL')
+                     AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c
+                         WHERE c.user_id=j.user_id AND c.position_id=j.reference_id AND c.kind=j.reference_kind))
+                    OR (j.reference_kind IN ('COVERED_CALL','SECURED_PUT')
+                     AND (j.event_key LIKE '%:EXPIRY:FEE' OR j.event_key LIKE '%:EXPIRY:FINAL')
+                     AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e
+                         WHERE e.user_id=j.user_id AND e.position_id=j.reference_id AND e.kind=j.reference_kind))
+                    OR (j.reference_kind='PAYMENT' AND j.reference_id LIKE 'SECURED_CLOSE:%'
+                     AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c
+                         WHERE c.user_id=j.user_id AND c.position_id=SUBSTRING(j.reference_id,15)))
+                    OR (j.reference_kind='PAYMENT' AND j.reference_id LIKE 'SECURED_EXPIRY:%'
+                     AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e
+                         WHERE e.user_id=j.user_id AND e.position_id=SUBSTRING(j.reference_id,16)))
+                )
             ) t ORDER BY position_id,kind,terminal_state LIMIT 11
-            """,(rs,n)->new OptionTerminal(rs.getString(1),rs.getString(2),SecuredOptionStatus.State.valueOf(rs.getString(3))),uid,uid);
+            """,(rs,n)->new OptionTerminal(rs.getString(1),rs.getString(2),SecuredOptionStatus.State.valueOf(rs.getString(3))),uid,uid,uid);
+        if(ids.stream().anyMatch(id->"MISSING".equals(id.kind())))return unavailableOptions(OptionTerminalStatus.INCOMPLETE_EVIDENCE);
         if(ids.size()>MAX_OPTION_TERMINALS)return unavailableOptions(OptionTerminalStatus.OPTION_TERMINAL_LIMIT_EXCEEDED);
         int bought=0,expired=0;
         BigDecimal premium=ZERO,opening=ZERO,terminal=ZERO,cost=ZERO,net=ZERO;

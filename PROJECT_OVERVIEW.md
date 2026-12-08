@@ -1,5 +1,7 @@
 # InvestSmart — simple project overview
 
+**8 December 2026 — missing option terminal receipts in combined reports:** Extend the existing bounded terminal identity query to recognize owned orphan closure/expiry reservation and payment journal evidence. Withhold selected option terminal amounts rather than report zero; foreign journals remain excluded. Add H2 report regression preserving unrelated report sections. Query count unchanged by construction, scan cost not measured; candidate not executed. Cumulative CI required.
+
 **8 December 2026 — browser alert recovery integrity candidate:** Match immutable saved alert fields on cancellation, require monotonic revisions and observations, reject contradictory lifecycle revision states and compare UTC timestamps at supplied fractional precision rather than milliseconds. Add Node protocol regressions. No rendered acceptance claimed; cumulative CI triggered with this candidate.
 
 **8 December 2026 — saved alert lifecycle evidence candidate:** Validate revision/accepted-observation relationship, active/expired timestamp boundaries and exact trigger receipt versus saved update timestamp; malformed locked rows fail unavailable. Add synthetic corruption/refusal/recovery and actual MySQL notification/request/foreign-owner assertions. No new source, scheduler, external notification or financial write. Candidate not executed; cumulative CI required.

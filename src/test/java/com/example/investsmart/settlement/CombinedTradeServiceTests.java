@@ -158,6 +158,25 @@ class CombinedTradeServiceTests {
         assertThrows(ResourceNotFoundException.class,()->combined.read("missing@example.invalid",from,to));
         assertThrows(com.example.investsmart.exception.BadRequestException.class,()->combined.read(f.owner.getEmail(),to,from));
     }
+    @Test void orphanOptionTerminalJournalWithholdsOnlyOwnedTerminalAmounts(){
+        var combined=f.context.getBean(CombinedFinancialService.class);
+        var from=JournalReportFixture.AT;var to=from.plusSeconds(60);
+        String id=UUID.randomUUID().toString();
+        f.account(1);f.account(2);
+        f.entry(2,"RELEASE:SECURED_PUT:"+id+":EXPIRY:FINAL","RELEASE","10",from);
+        f.db.update("UPDATE settlement_journal SET reference_kind='SECURED_PUT',reference_id=? WHERE user_id=2",id);
+        assertEquals(0,combined.read(f.owner.getEmail(),from,to).optionTerminals().expiryCount());
+        f.entry(1,"SPEND:PAYMENT:SECURED_CLOSE:"+id+":FULL","SPEND","10",from);
+        f.db.update("UPDATE settlement_journal SET reference_kind='PAYMENT',reference_id=? WHERE user_id=1","SECURED_CLOSE:"+id);
+        var report=combined.read(f.owner.getEmail(),from,to);
+        assertEquals("INCOMPLETE_EVIDENCE",report.optionTerminals().status().name());
+        assertNull(report.optionTerminals().buybackCount());assertNull(report.optionTerminals().netOptionPnl());
+        assertNotNull(report.journal());assertEquals(0,report.futures().positionCount());
+        f.db.update("DELETE FROM settlement_journal WHERE user_id=1");
+        f.entry(1,"RELEASE:COVERED_CALL:"+id+":EXPIRY:FINAL","RELEASE","10",from);
+        f.db.update("UPDATE settlement_journal SET reference_kind='COVERED_CALL',reference_id=? WHERE user_id=1",id);
+        assertEquals("INCOMPLETE_EVIDENCE",combined.read(f.owner.getEmail(),from,to).optionTerminals().status().name());
+    }
     @Test void futuresLimitWithholdsOnlyFuturesAmountsWithoutReadingForeignPositions(){
         var combined=f.context.getBean(CombinedFinancialService.class);
         var from=JournalReportFixture.AT;var to=from.plusSeconds(60);

@@ -205,6 +205,39 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(cash,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
     }
 
+    @Test @Timeout(120) void savedLegacyOpeningReservationAndExactResolution(){
+        var u=user();long uid=u.getId();String ref=UUID.randomUUID().toString();
+        db.update("""
+            INSERT INTO option_orders(id,user_id,request_id,instrument_key,symbol,expiry,strike_price,option_type,
+                lot_size,units,side,order_kind,reserved_cash,status,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,ref,uid,"legacy-opening-fixture","NSE_FO|12345","Synthetic legacy option",DATE.plusDays(3),
+            money("100.00"),"CE",1,2,"BUY","LIMIT",money("200.00"),"PENDING",java.sql.Timestamp.from(NOW));
+        initialize(u);
+        var initial=savedPortfolio.readCombined(u.getEmail()).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",initial.status());assertFalse(initial.completeFinancialHistory());
+        assertEquals("1000.00",initial.amounts().settledCash());assertEquals("200.00",initial.amounts().reservedCash());
+        assertEquals(1,count("settlement_allocations",uid));assertEquals(0,count("settlement_journal",uid));
+        var original=snapshot(uid);
+        assertEquals(1,db.update("UPDATE settlement_allocations SET created_at=? WHERE user_id=? AND source_key='OPENING_SETTLED'",
+            java.sql.Timestamp.from(NOW.plusSeconds(60)),uid));
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+        finally{assertEquals(1,db.update("UPDATE settlement_allocations SET created_at=? WHERE user_id=? AND source_key='OPENING_SETTLED'",
+            java.sql.Timestamp.from(NOW),uid));}
+        assertEquals(original,snapshot(uid));
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.spend(locked,"OPTION_ORDER",ref,money("75.00"),"LEGACY_PART");
+            accounting.release(locked,"OPTION_ORDER",ref,money("125.00"),"LEGACY_REST");
+            assertEquals(1,db.update("UPDATE option_orders SET reserved_cash=0,status='CANCELLED' WHERE id=? AND user_id=?",ref,uid));
+        });
+        var resolved=savedPortfolio.readCombined(u.getEmail()).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",resolved.status());assertFalse(resolved.completeFinancialHistory());
+        assertEquals("1125.00",resolved.amounts().settledCash());assertEquals("0.00",resolved.amounts().reservedCash());
+        var closed=snapshot(uid);initialize(u);
+        assertEquals(closed,snapshot(uid));assertEquals(resolved,savedPortfolio.readCombined(u.getEmail()).cash());
+    }
+
     @Test @Timeout(120) void savedCashDebtRepaymentConcurrentCreditsAndReplay()throws Exception{
         var u=user();initialize(u);long uid=u.getId();
         var other=user();initialize(other);var foreign=snapshot(other.getId());
@@ -496,6 +529,12 @@ class SecuredOptionAssignmentServiceMySqlTests {
             assertEquals("SAVED_BALANCE_PROJECTION",complete.status());assertEquals("1400.00",complete.amounts().settledCash());
             assertEquals(0,complete.amounts().pendingDeliveryObligations());assertEquals(0,complete.amounts().pendingCashObligations());
             var before=snapshot(uid);
+            var deliveryAt=db.queryForObject("SELECT settled_at FROM settlement_obligations WHERE user_id=? AND id=?",java.sql.Timestamp.class,uid,delivery);
+            assertEquals(1,db.update("UPDATE settlement_obligations SET settled_at=? WHERE user_id=? AND id=?",
+                java.sql.Timestamp.from(deliveryAt.toInstant().plusSeconds(60)),uid,delivery));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("UPDATE settlement_obligations SET settled_at=? WHERE user_id=? AND id=?",deliveryAt,uid,delivery));}
+            assertEquals(before,snapshot(uid));
             assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=cost_amount+0.000000000001 WHERE user_id=? AND obligation_id=?",uid,delivery));
             try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
             finally{assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=cost_amount-0.000000000001 WHERE user_id=? AND obligation_id=?",uid,delivery));}

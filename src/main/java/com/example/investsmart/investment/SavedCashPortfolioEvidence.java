@@ -76,11 +76,14 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
                 COALESCE(SUM(CASE WHEN
                     (a.source_key NOT IN ('SETTLED','OPENING_SETTLED') AND
                         (o.id IS NULL OR o.obligation_kind<>'CASH_CREDIT' OR o.credit_policy<>'REUSABLE'))
+                    OR (a.source_key='OPENING_SETTLED' AND (opening.user_id IS NULL OR a.created_at<>opening.initialized_at
+                        OR a.reference_kind NOT IN ('EQUITY_ORDER','OPTION_ORDER','PAPER_TICKET','IPO_APPLICATION')))
                     OR (e.event_key IS NOT NULL AND (e.amount<=0 OR e.action NOT IN ('RESERVE','SPEND','RELEASE')
                         OR j.event_key IS NULL OR j.action<>e.action OR j.reference_kind IS NULL OR j.reference_kind<>a.reference_kind
                         OR j.reference_id IS NULL OR j.reference_id<>a.reference_id OR j.amount<e.amount))
                     THEN 1 ELSE 0 END),0)
             FROM settlement_allocations a
+            LEFT JOIN settlement_accounts opening ON opening.user_id=a.user_id
             LEFT JOIN settlement_obligations o ON o.user_id=a.user_id AND o.id=a.source_key
             LEFT JOIN settlement_allocation_events e ON e.user_id=a.user_id AND e.allocation_id=a.id
             LEFT JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.event_key

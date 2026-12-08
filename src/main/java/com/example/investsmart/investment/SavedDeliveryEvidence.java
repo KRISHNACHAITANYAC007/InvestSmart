@@ -58,19 +58,19 @@ final class SavedDeliveryEvidence {
     }
 
     private record Dependency(String credit,String delivery,String creditKind,String creditPolicy,String creditStatus,
-        String deliveryKind,String deliveryStatus){}
+        String deliveryKind,String deliveryStatus,java.sql.Timestamp creditSettled,java.sql.Timestamp deliverySettled){}
     private record Link(String event,String credit,String kind,BigDecimal amount,String fingerprint){}
     /** Check both directions so a lost edge or a lost journal cannot silently free restricted sale cash. */
     static boolean dependenciesReconcile(JdbcTemplate db,long owner){
         var edges=db.query("""
             SELECT d.credit_obligation_id,d.delivery_obligation_id,c.obligation_kind,c.credit_policy,c.status,
-                o.obligation_kind,o.status
+                o.obligation_kind,o.status,c.settled_at,o.settled_at
             FROM settlement_dependencies d
             LEFT JOIN settlement_obligations c ON c.user_id=d.user_id AND c.id=d.credit_obligation_id
             LEFT JOIN settlement_obligations o ON o.user_id=d.user_id AND o.id=d.delivery_obligation_id
             WHERE d.user_id=? ORDER BY d.credit_obligation_id,d.delivery_obligation_id LIMIT 1001
             """,(rs,n)->new Dependency(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
-                rs.getString(5),rs.getString(6),rs.getString(7)),owner);
+                rs.getString(5),rs.getString(6),rs.getString(7),rs.getTimestamp(8),rs.getTimestamp(9)),owner);
         if(edges.size()>1000)return false;
         var grouped=new java.util.HashMap<String,java.util.TreeSet<String>>();
         for(var e:edges){
@@ -78,7 +78,8 @@ final class SavedDeliveryEvidence {
                 !"EQUITY_DELIVERY".equals(e.deliveryKind())||e.creditStatus()==null||e.deliveryStatus()==null||
                 !java.util.Set.of("PENDING","SETTLED").contains(e.creditStatus())||
                 !java.util.Set.of("PENDING","SETTLED").contains(e.deliveryStatus())||
-                ("SETTLED".equals(e.creditStatus())&&!"SETTLED".equals(e.deliveryStatus()))||
+                ("SETTLED".equals(e.creditStatus())&&(!"SETTLED".equals(e.deliveryStatus())||e.creditSettled()==null||
+                    e.deliverySettled()==null||e.deliverySettled().after(e.creditSettled())))||
                 !grouped.computeIfAbsent(e.credit(),k->new java.util.TreeSet<>()).add(e.delivery()))return false;
         }
         var links=db.query("""

@@ -13,6 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DB = "investsmart_release_synthetic"
 RUNTIME = "investsmart_runtime_synthetic"
 RESTORE = "investsmart_restore_synthetic"
+MIGRATED = "investsmart_migrated_synthetic"
 OUT = ROOT / "target" / "core-full-schema-evidence.json"
 NAME = "investsmart-core-schema-" + secrets.token_hex(8)
 ROOT_PASSWORD = secrets.token_hex(32)
@@ -34,7 +35,7 @@ def sql(query, db=None):
     command = ["exec", "-i", NAME, "sh", "-c",
                'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --batch --skip-column-names "$@"', "sh"]
     if db:
-        if db not in {DB, RUNTIME, RESTORE}:
+        if db not in {DB, RUNTIME, RESTORE, MIGRATED}:
             raise ValueError("Unexpected database")
         command.append(db)
     return docker(*command, data=query.encode() if isinstance(query, str) else query)
@@ -49,7 +50,7 @@ def ready():
         time.sleep(2)
     raise RuntimeError("Isolated MySQL 8.4 did not become ready")
 
-def schema(db):
+def schema(db, *, migration_comparison=False):
     # Compare structural metadata, not mutable statistics, timestamps or auto-increment counters.
     queries = [
         ("TABLES", "TABLE_NAME,ENGINE,TABLE_COLLATION", "TABLE_NAME"),
@@ -58,7 +59,12 @@ def schema(db):
         ("TABLE_CONSTRAINTS", "TABLE_NAME,CONSTRAINT_NAME,CONSTRAINT_TYPE,ENFORCED", "TABLE_NAME,CONSTRAINT_NAME"),
         ("KEY_COLUMN_USAGE", "TABLE_NAME,CONSTRAINT_NAME,ORDINAL_POSITION,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME", "TABLE_NAME,CONSTRAINT_NAME,ORDINAL_POSITION"),
     ]
-    chunks = [sql(f"SELECT {cols} FROM information_schema.{table} WHERE TABLE_SCHEMA='{db}' ORDER BY {order};") for table, cols, order in queries]
+    if migration_comparison:
+        # ALTER may append a column rather than placing it at the fresh DDL ordinal.
+        # Compare by name; retain composite index and FK ordinal positions.
+        queries[1] = ("COLUMNS", "TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,EXTRA,COLLATION_NAME", "TABLE_NAME,COLUMN_NAME")
+    exclude = " AND TABLE_NAME<>'investsmart_migrations'" if migration_comparison else ""
+    chunks = [sql(f"SELECT {cols} FROM information_schema.{table} WHERE TABLE_SCHEMA='{db}'{exclude} ORDER BY {order};") for table, cols, order in queries]
     chunks.append(sql(f"SELECT CONSTRAINT_NAME,CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='{db}' ORDER BY CONSTRAINT_NAME;"))
     chunks.append(sql(f"SELECT CONSTRAINT_NAME,TABLE_NAME,REFERENCED_TABLE_NAME,UPDATE_RULE,DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='{db}' ORDER BY TABLE_NAME,CONSTRAINT_NAME;"))
     return b"\n-- section --\n".join(chunks)
@@ -74,11 +80,14 @@ def dump(db, data_only=False):
     return docker("exec", NAME, "sh", "-c",
                   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot "$@"', "sh", *options, db)
 
-def data_fingerprint(db):
+def data_fingerprint(db, selected=None):
     # Sort single-row INSERT statements to avoid storage-order differences for tables without PKs.
-    rows = sorted(line for line in dump(db, True).splitlines() if line.startswith(b"INSERT INTO "))
+    rows = sorted(line for line in dump(db, True).splitlines() if line.startswith(b"INSERT INTO ") and
+                  (selected is None or line.split(b"`", 2)[1].decode() in selected))
     counts = {}
     for table in tables(db):
+        if selected is not None and table not in selected:
+            continue
         if not re.fullmatch(r"[a-zA-Z0-9_]+", table):
             raise RuntimeError("Unexpected table name")
         counts[table] = int(sql(f"SELECT COUNT(*) FROM `{table}`;", db))
@@ -90,6 +99,53 @@ def initialize(db, baseline):
     sql(f"CREATE DATABASE {db};")
     sql((ROOT / "deploy/mysql-init/001-app-schema.sql").read_bytes(), db)
     sql((ROOT / baseline).read_bytes(), db)
+
+def forward_migrations(port, env):
+    # Historical baseline from d667858d7830ac6d023ff05677bd55dc099146b8.
+    # The fixture is an exact tracked SQL blob, never an operator database.
+    baseline = ROOT / "scripts/fixtures/core-pre-v3-security-schema.sql"
+    assert run(["git","hash-object",str(baseline)]).decode().strip() == "0c90bfa6d765a91cfcbcd791f8f817fb8b89ad34"
+    assert run(["git","hash-object","deploy/mysql-init/001-app-schema.sql"]).decode().strip() == "db30c9e1e264dcd918291372a7d18c482bb50285"
+    initialize(MIGRATED, str(baseline.relative_to(ROOT)))
+    sql((ROOT / "deploy/smoke/fixture.sql").read_bytes(), MIGRATED)
+    legacy_tables = set(tables(MIGRATED))
+    before = data_fingerprint(MIGRATED, legacy_tables)
+    ordered = ["20261127_reporting_period_indexes.sql","20261129_amo_queue.sql","20261130_amo_expiry_index.sql","20261130_amo_listing_eligibility.sql","20261202_amo_listing_observations.sql","20261202_amo_contract_terms.sql","20261207_basket_orders.sql","20261207_price_alerts.sql","20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql","20261207_secured_put_openings.sql","20261207_share_collateral.sql","20261207_covered_call_openings.sql","20261207_secured_option_closures.sql","20261207_secured_option_expiries.sql","20261207_secured_option_assignments.sql","20261208_futures_decision_provenance.sql","20261208_futures_event_review_marker.sql","20261208_paper_fund_executions.sql","20261208_paper_sip_schedules.sql","20261208_paper_sip_z_fund_owner.sql","20261208_paper_listed_executions.sql","20261208_paper_listed_z_identity_mutex.sql","20261208_paper_listed_zz_pending.sql","20261208_paper_listed_zzz_pending_origin.sql","20261208_paper_listed_zzzz_pending_sales.sql","20261208_paper_listed_zzzzz_bond_coupons.sql","20261208_paper_listed_zzzzzz_bond_redemptions.sql"]
+    directory = ROOT / "src/main/resources/db/migrations"
+    expected = {p.name for p in directory.glob("*.sql") if p.name[:8] >= "20261127"}
+    if set(ordered) != expected or len(ordered) != len(expected):
+        raise RuntimeError("Explicit migration order must cover every V3 migration exactly once")
+    # Exercise the actual managed ledger, not a substitute SQL runner.
+    sql(f"GRANT ALL PRIVILEGES ON {MIGRATED}.* TO '{APP_USER}'@'%';")
+    cp_file = ROOT / "target/core-migration-classpath.txt"
+    run(["mvn","-B","-ntp","dependency:build-classpath","-DincludeScope=runtime",
+         "-Dmdep.outputFile="+str(cp_file)], env=env, timeout=300, visible=True)
+    cp = str(ROOT / "target/classes")+os.pathsep+cp_file.read_text().strip()
+    migration_env = dict(env, DB_URL=f"jdbc:mysql://127.0.0.1:{port}/{MIGRATED}?allowPublicKeyRetrieval=true&useSSL=false",
+                         DB_USERNAME=APP_USER, DB_PASSWORD=APP_PASSWORD)
+    command = ["java","-cp",cp,"com.example.investsmart.deployment.MigrationLedger"]
+    for name in ordered:
+        run(command+["--apply",name,"--backup-confirmed","--writes-stopped"], env=migration_env)
+    def ledger():
+        return sql("SELECT version_name,checksum_sha256,state FROM investsmart_migrations ORDER BY version_name;", MIGRATED)
+    expected_ledger = "".join(f"{name}\t{hashlib.sha256((directory/name).read_text().replace(chr(13)+chr(10),chr(10)).encode()).hexdigest()}\tAPPLIED\n" for name in sorted(ordered)).encode()
+    if ledger() != expected_ledger:
+        raise RuntimeError("Managed ledger exact version/checksum/state mismatch")
+    if schema(DB, migration_comparison=True) != schema(MIGRATED, migration_comparison=True):
+        raise RuntimeError("Managed upgrade and fresh schema differ")
+    if data_fingerprint(MIGRATED, legacy_tables) != before:
+        raise RuntimeError("Managed upgrade changed retained legacy rows")
+    after = data_fingerprint(MIGRATED)
+    for name in ordered:
+        output = run(command+["--apply",name,"--backup-confirmed","--writes-stopped"], env=migration_env)
+        if b"already recorded; skipped." not in output:
+            raise RuntimeError("Managed migration replay was not skipped")
+    if data_fingerprint(MIGRATED) != after or ledger() != expected_ledger:
+        raise RuntimeError("Migration replay changed rows or ledger")
+    return {"status":"PASS","historicalBaseline":"d667858d7830ac6d023ff05677bd55dc099146b8",
+            "applied":len(ordered),"replaySkipped":len(ordered),"legacyTables":len(legacy_tables),
+            "legacyRowSha256":before["sha256"],"ledgerSha256":hashlib.sha256(expected_ledger).hexdigest(),
+            "metadataParity":"PASS","retainedLegacyRows":"PASS","replay":"PASS"}
 
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -126,6 +182,7 @@ def main():
         totals = {k:int(ET.parse(report).getroot().attrib[k]) for k in ("tests","failures","errors","skipped")}
         if totals != dict(tests=6, failures=0, errors=0, skipped=0):
             raise RuntimeError("Expected six actual legacy MySQL tests without skips")
+        migration_evidence = forward_migrations(match[1], test_env)
         # Populate independent synthetic retention rows; no production records or real data.
         sql((ROOT / "deploy/smoke/fixture.sql").read_bytes(), DB)
         sql((ROOT / "scripts/fixtures/core-retained-v3.sql").read_bytes(), DB)
@@ -148,7 +205,7 @@ def main():
             "mysqlVersion":sql("SELECT VERSION();").decode().strip(), "legacyTests":totals,
             "schemaTables":len(tables(DB)), "schemaSha256":hashlib.sha256(baseline_schema).hexdigest(),
             "rowCounts":before["counts"], "rowSha256":before["sha256"],
-            "freshRuntimeParity":"PASS","dumpRestore":"PASS","restartOriginalAndRestore":"PASS"}, indent=2)+"\n")
+            "freshRuntimeParity":"PASS","dumpRestore":"PASS","restartOriginalAndRestore":"PASS","managedUpgrade":migration_evidence}, indent=2)+"\n")
         print("PASS: complete schema, six MySQL tests, populated synthetic dump/restore and restart")
     finally:
         if docker("ps", "-a", "--filter", "name=^/"+NAME+"$", "--format", "{{.Names}}").decode().strip() == NAME:

@@ -698,6 +698,10 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var pk=SecuredOptionEarlyClosure.Kind.SECURED_PUT;
         cash(uid,"469.00","525.00","40.00");assertEquals(15L,pledged(uid));
         var derivativeOpen=savedDerivatives.option(email,k,call.id());
+        var callOpening=savedDerivatives.optionRequest(email,k,"covered-call-assignment-01");
+        var putOpening=savedDerivatives.optionRequest(email,pk,"secured-put-assignment-01");
+        assertEquals(DATE,callOpening.openedDate());assertEquals(DATE,putOpening.openedDate());
+        assertEquals(derivativeOpen,callOpening.position());assertEquals(put.id(),putOpening.position().id());
         assertEquals("OPEN",derivativeOpen.state());assertEquals("25.00",derivativeOpen.outstandingCashCollateral());
         assertEquals(10,derivativeOpen.outstandingShareCollateral());assertNull(derivativeOpen.assignmentNetPremium());
         assertEquals(2,savedDerivatives.options(email,10,0).size());assertEquals(1,savedDerivatives.options(email,1,1).size());
@@ -728,11 +732,13 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(savedEquity,savedPortfolio.readCombined(email).equity());assertEquals(original,snapshot(uid));
         var portfolioForeign=user();initialize(portfolioForeign);
         var foreignBefore=snapshot(portfolioForeign.getId());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->savedDerivatives.optionRequest(portfolioForeign.getEmail(),k,"covered-call-assignment-01")).getStatusCode().value());
         assertTrue(savedPortfolio.readCombined(portfolioForeign.getEmail()).securedOptions().positions().isEmpty());
         assertEquals(original,snapshot(uid));assertEquals(foreignBefore,snapshot(portfolioForeign.getId()));
         assertEquals(1,db.update("UPDATE paper_share_collateral SET units=9 WHERE user_id=? AND reference_id=?",uid,call.id()));
         try{
             var corrupt=snapshot(uid);
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->savedDerivatives.optionRequest(email,k,"covered-call-assignment-01")).getStatusCode().value());
             var rejected=savedPortfolio.readCombined(email).securedOptions();
             assertEquals("INCOMPLETE_EVIDENCE",rejected.status());assertTrue(rejected.positions().isEmpty());
             assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(email).equity().status());
@@ -785,6 +791,10 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var cv=positionStatus.inspect(email,k,call.id());var pv=positionStatus.inspect(email,pk,put.id());
         assertEquals(SecuredOptionStatus.State.ASSIGNED,cv.state());assertEquals(SecuredOptionStatus.State.ASSIGNED,pv.state());
         var derivativeAssigned=savedDerivatives.option(email,k,call.id());
+        var assignedCallOpening=savedDerivatives.optionRequest(email,k,"covered-call-assignment-01");
+        var assignedPutOpening=savedDerivatives.optionRequest(email,pk,"secured-put-assignment-01");
+        assertEquals(derivativeAssigned,assignedCallOpening.position());assertEquals("ASSIGNED",assignedPutOpening.position().state());
+        assertEquals(callOpening.openedDate(),assignedCallOpening.openedDate());assertEquals(putOpening.openedDate(),assignedPutOpening.openedDate());
         assertEquals("ASSIGNED",derivativeAssigned.state());assertEquals("0.00",derivativeAssigned.outstandingCashCollateral());
         assertEquals(10,derivativeAssigned.sharesDelivered());assertNull(derivativeAssigned.netOptionPnl());
         assertEquals("15.00",derivativeAssigned.assignmentNetPremium());
@@ -916,10 +926,14 @@ class SecuredOptionAssignmentServiceMySqlTests {
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.assign(email,k,call.id()));assertEquals(pa,assignments.assign(email,pk,put.id()));
+        assertEquals(assignedCallOpening,savedDerivatives.optionRequest(email,k,"covered-call-assignment-01"));
+        assertEquals(assignedPutOpening,savedDerivatives.optionRequest(email,pk,"secured-put-assignment-01"));
         db.update("DELETE FROM paper_secured_option_assignments WHERE user_id=?",uid);
         restore(dump);assertEquals(saved,snapshot(uid));assertEquals(assigned,assignments.inspect(email,k,call.id()));assertEquals(pa,assignments.inspect(email,pk,put.id()));
         assertEquals(cv,positionStatus.inspect(email,k,call.id()));assertEquals(pv,positionStatus.inspect(email,pk,put.id()));
         assertEquals(assignmentSummary,combinedTrades.read(email).assignmentSummary());
+        assertEquals(assignedCallOpening,savedDerivatives.optionRequest(email,k,"covered-call-assignment-01"));
+        assertEquals(assignedPutOpening,savedDerivatives.optionRequest(email,pk,"secured-put-assignment-01"));
         // Exercise the real transactional account-deletion service on this disposable database only.
         assignmentSource.missing=false;
         var retained=user();initialize(retained);

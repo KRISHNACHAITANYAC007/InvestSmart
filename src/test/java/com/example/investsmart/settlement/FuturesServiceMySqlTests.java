@@ -164,6 +164,10 @@ class FuturesServiceMySqlTests {
         assertEquals("600.00",savedFutures.positions().getFirst().reservedMargin());
         assertEquals("100.00",savedFutures.positions().getFirst().postedVariation());
         assertEquals("2.00",savedFutures.positions().getFirst().recordedFees());
+        var openRequest=savedDerivatives.futureRequest(email,request.requestId());
+        assertEquals("100.00",openRequest.entryPrice());assertEquals("600.00",openRequest.initialMargin());assertEquals("2.00",openRequest.openingFee());
+        assertEquals(DATE,openRequest.openedDate());assertEquals(id,openRequest.detail().position().id());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->savedDerivatives.futureRequest(competitor.getEmail(),request.requestId())).getStatusCode().value());
         var openSnapshot=snapshot(uid);byte[] openDump=backup();assertTrue(openDump.length>1000);
         markEvidence(version,DATE.plusDays(2),"1.00","600.00","20.00",false);
         var loss=marking.apply(uid,id,DATE.plusDays(2));assertEquals(money("-1090.00"),loss.variation());assertEquals("MARGIN_DEFICIT",loss.status());
@@ -181,6 +185,7 @@ class FuturesServiceMySqlTests {
         assertEquals(money("24.00"),finalReport.recordedFees());assertEquals(money("-524.00"),finalReport.postedVariationLessFees());
         assertFalse(finalReport.completeFinancialHistory());assertEquals(money("0.00"),finalReport.reservedMargin());
         var derivative=savedDerivatives.future(email,id);
+        var terminalRequest=savedDerivatives.futureRequest(email,request.requestId());assertEquals(derivative,terminalRequest.detail());assertEquals(openRequest.entryPrice(),terminalRequest.entryPrice());
         assertEquals("SETTLED",derivative.position().state());assertEquals("-524.00",derivative.position().postedVariationLessFees());
         assertEquals(3,derivative.marks().size());assertFalse(derivative.completeFinancialHistory());assertNull(derivative.closure());
         assertEquals(List.of(derivative.position()),savedDerivatives.futures(email,10,0));
@@ -198,13 +203,13 @@ class FuturesServiceMySqlTests {
         var finished=snapshot(uid);byte[] finalDump=backup();source.mark=null;source.unavailable=true;
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(finished,snapshot(uid));assertEquals(finalReport,futuresReport.read(email,id));assertEquals(derivative,savedDerivatives.future(email,id));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
+        assertEquals(finished,snapshot(uid));assertEquals(finalReport,futuresReport.read(email,id));assertEquals(derivative,savedDerivatives.future(email,id));assertEquals(terminalRequest,savedDerivatives.futureRequest(email,request.requestId()));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
         assertEquals(combined.futures(),combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400L*30)).futures());
         assertEquals("SETTLED",positions.open(email,request).status());assertEquals(finished,snapshot(uid));
-        restore(openDump);assertEquals(openSnapshot,snapshot(uid));assertEquals(openReport,futuresReport.read(email,id));assertEquals(marks.getFirst(),marking.apply(uid,id,DATE));cash(uid,"498.00","600.00");
+        restore(openDump);assertEquals(openSnapshot,snapshot(uid));assertEquals(openRequest,savedDerivatives.futureRequest(email,request.requestId()));assertEquals(openReport,futuresReport.read(email,id));assertEquals(marks.getFirst(),marking.apply(uid,id,DATE));cash(uid,"498.00","600.00");
         markEvidence(version,DATE.plusDays(2),"1.00","600.00","20.00",false);assertEquals(loss,marking.apply(uid,id,DATE.plusDays(2)));cash(uid,"-12.00","0.00");
         markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));cash(uid,"476.00","0.00");assertEquals(finalReport,futuresReport.read(email,id));
-        restore(finalDump);source.mark=null;assertEquals(finished,snapshot(uid));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
+        restore(finalDump);source.mark=null;assertEquals(finished,snapshot(uid));assertEquals(terminalRequest,savedDerivatives.futureRequest(email,request.requestId()));assertEquals(end,marking.apply(uid,id,DATE.plusDays(10)));
         assertThrows(ResponseStatusException.class,()->marking.apply(competitor.getId(),id,DATE.plusDays(10)));assertEquals(finished,snapshot(uid));
         source.now=NOW;source.unavailable=false;var closing=user();initialize(closing);long cid=closing.getId();
         var cp=positions.open(closing.getEmail(),req("futures-mysql-close01"));

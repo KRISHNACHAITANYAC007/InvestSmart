@@ -69,15 +69,16 @@ public class SavedDerivativeService {
     public FutureOpening futureRequest(String email,String requestId){
         if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))throw invalid();
         var user=owner(email);
+        record Saved(String id,String key,BigDecimal price,BigDecimal margin,BigDecimal fee,LocalDate opened){}
         var rows=db.query("SELECT id,request_id,entry_price,initial_margin,opening_fee,opened_date FROM paper_futures_positions WHERE user_id=? AND request_id=?",
-            (rs,n)->new FutureOpening(rs.getString(2),money(rs.getBigDecimal(3)),money(rs.getBigDecimal(4)),money(rs.getBigDecimal(5)),rs.getDate(6).toLocalDate(),null),user.getId(),requestId);
+            (rs,n)->new Saved(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getDate(6).toLocalDate()),user.getId(),requestId);
         if(rows.size()!=1)throw missing();
         var opening=rows.getFirst();
-        if(!requestId.equals(opening.requestId()))throw unavailable();
-        var ids=db.queryForList("SELECT id FROM paper_futures_positions WHERE user_id=? AND request_id=?",String.class,user.getId(),requestId);
-        if(ids.size()!=1)throw unavailable();
-        var detail=future(email,ids.getFirst());
-        return new FutureOpening(requestId,opening.entryPrice(),opening.initialMargin(),opening.openingFee(),opening.openedDate(),detail);
+        if(!requestId.equals(opening.key())||opening.price()==null||opening.price().signum()<=0||
+            opening.margin()==null||opening.margin().signum()<=0||opening.fee()==null||opening.fee().signum()<0)throw unavailable();
+        var detail=future(email,opening.id());
+        if(!opening.opened().isBefore(detail.position().expiry()))throw unavailable();
+        return new FutureOpening(requestId,money(opening.price()),money(opening.margin()),money(opening.fee()),opening.opened(),detail);
     }
     private static Future future(Identity i,FuturesPositionReport.Report r){
         if(!i.id().equals(r.positionId())||i.key()==null||!contractKey(i.key())||

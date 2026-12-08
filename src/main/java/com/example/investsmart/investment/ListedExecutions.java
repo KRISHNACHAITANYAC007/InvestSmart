@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Unregistered, settled-only educational ETF/bond ledger. No external order or legacy equity lot conversion.
+/** Unregistered educational ETF/bond ledger. No external order or legacy equity lot conversion.
  * A trusted internal review source must establish actual eligibility, trade, fees, settlement and delivered units.
  * Reviewed pending purchases reserve settled cash; sales remain settled-only. No coupon or maturity proceeds are synthesized.
  */
@@ -36,6 +36,10 @@ public class ListedExecutions {
     }
     public record Pending(String id,Review review,BigDecimal cash,String status,Instant createdAt,Instant updatedAt,String cancelVersion,Instant cancelledAt){}
     public record Due(long owner,Request request) {}
+    public record RecoveryCandidate(String id,long owner,Request request){}
+    public record RecoveryPage(List<RecoveryCandidate> candidates,String nextCursor){
+        public RecoveryPage{candidates=List.copyOf(candidates);}
+    }
     public record Posted(String id,Request request,String executionId,String isin,BigDecimal price,BigDecimal gross,
             BigDecimal fees,BigDecimal cash,LocalDate tradeDate,LocalDate settlementDate,LocalDate maturity){}
     private final UserRepository users;private final JdbcTemplate db;private final SettlementAccounting accounting;
@@ -193,6 +197,7 @@ public class ListedExecutions {
     public Pending stage(String email,Request req){
         if(req==null||req.side()!=Side.BUY)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Only reviewed pending purchases are supported.");
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
+        verifyOwnerJournal(uid);
         var prior=pending(uid,req);if(prior.isPresent())return prior.get();
         if(replay(uid,req).isPresent())throw conflict();
         Instant now=clock.instant();var r=source.current(uid,req,now).orElseThrow(ListedExecutions::unavailable);
@@ -221,6 +226,7 @@ public class ListedExecutions {
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
         var p=pending(uid,req).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        verifyOwnerJournal(uid);
         if("CANCELLED".equals(p.status()))return p;
         if(!"PENDING".equals(p.status()))throw conflict();
         Instant now=clock.instant();var c=source.cancellation(uid,req,now).orElseThrow(ListedExecutions::unavailable);
@@ -240,6 +246,40 @@ public class ListedExecutions {
         return db.query("SELECT user_id,request_id,product,instrument_key,units FROM paper_listed_pending WHERE status='PENDING' AND settlement_date<=? ORDER BY settlement_date,id LIMIT ?",
             (rs,n)->new Due(rs.getLong(1),new Request(rs.getString(2),ListedInvestmentPreview.Product.valueOf(rs.getString(3)),rs.getString(4),Side.BUY,rs.getInt(5))),day(clock.instant()),limit);
     }
+    /** Recover only an existing due reservation; never create a direct settled trade from a stale job. */
+    public String recover(RecoveryCandidate candidate){
+        if(candidate==null||candidate.owner()<1||candidate.request()==null||candidate.id()==null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var u=users.findByIdForUpdate(candidate.owner()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        u.requireActive();ListedIdentityBoundary.lock(db);
+        var p=pending(u.getId(),candidate.request()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if(!p.id().equals(candidate.id()))throw conflict();
+        if(!"PENDING".equals(p.status()))return p.status();
+        Instant now=clock.instant();
+        if(p.review().evidence().settlementDate().isAfter(day(now)))throw unavailable();
+        var delivery=source.current(u.getId(),candidate.request(),now);
+        var cancelled=source.cancellation(u.getId(),candidate.request(),now);
+        // Two competing terminal claims need human review rather than an arbitrary winner.
+        boolean posted=delivery.map(Review::cashAndUnitsPosted).orElse(false);
+        if(posted&&cancelled.isPresent())throw unavailable();
+        if(cancelled.isPresent()){
+            cancel(u.getEmail(),candidate.request());return "CANCELLED";
+        }
+        if(!posted)throw unavailable();
+        apply(u.getEmail(),candidate.request());return "POSTED";
+    }
+    /** Keyset pagination prevents missing-evidence reservations from starving later rows. */
+    @Transactional(readOnly=true)
+    public RecoveryPage recoveryPage(String after,int limit){
+        if(limit<1||limit>100||(after!=null&&!after.matches("[0-9a-f-]{36}")))
+            throw new IllegalArgumentException("Bounded pending recovery required.");
+        var page=db.query("SELECT id,user_id,request_id,product,instrument_key,units FROM paper_listed_pending WHERE status='PENDING' AND settlement_date<=? AND id>? ORDER BY id LIMIT ?",
+            (rs,n)->new RecoveryCandidate(rs.getString(1),rs.getLong(2),new Request(rs.getString(3),ListedInvestmentPreview.Product.valueOf(rs.getString(4)),rs.getString(5),Side.BUY,rs.getInt(6))),
+            day(clock.instant()),after==null?"":after,limit+1);
+        boolean more=page.size()>limit;
+        var result=List.copyOf(page.subList(0,Math.min(page.size(),limit)));
+        return new RecoveryPage(result,more?result.getLast().id():null);
+    }
     private void verifyOwnerJournal(long uid){
         int orphan=db.queryForObject("""
             SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND
@@ -251,6 +291,28 @@ public class ListedExecutions {
                (j.event_key=CONCAT('RESERVE:PAYMENT:LISTED:',p.id) OR (p.status='CANCELLED' AND j.event_key=CONCAT('RELEASE:PAYMENT:LISTED:',p.id,':CANCEL'))))
             """,Integer.class,uid);
         if(orphan!=0)throw unavailable();
+        // Detect removed or cross-linked reservations even when the caller inspects another ISIN.
+        int missing=db.queryForObject("""
+            SELECT COUNT(*) FROM paper_listed_pending p WHERE p.user_id=? AND (
+              NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('RESERVE:PAYMENT:LISTED:',p.id))
+              OR NOT EXISTS(SELECT 1 FROM settlement_allocations a WHERE a.user_id=p.user_id AND a.reference_kind='PAYMENT'
+                  AND a.reference_id=CONCAT('LISTED:',p.id) AND a.source_key='SETTLED' AND a.amount=p.cash
+                  AND ((p.status='PENDING' AND a.remaining_amount=p.cash AND a.status='RESERVED')
+                    OR (p.status IN ('POSTED','CANCELLED') AND a.remaining_amount=0 AND a.status='CLOSED')))
+              OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=p.user_id AND f.id=p.id
+                  AND f.request_id=p.request_id AND f.execution_id=p.execution_id AND f.side_code='BUY'))
+              OR (p.status='POSTED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('SPEND:PAYMENT:LISTED:',p.id,':FULL')))
+              OR (p.status='CANCELLED' AND NOT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=p.user_id AND j.event_key=CONCAT('RELEASE:PAYMENT:LISTED:',p.id,':CANCEL')))
+              OR (p.status<>'POSTED' AND EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=p.user_id AND (f.id=p.id OR f.request_id=p.request_id OR f.execution_id=p.execution_id)))
+            )
+            """,Integer.class,uid);
+        if(missing!=0)throw unavailable();
+        int orphanAllocation=db.queryForObject("""
+            SELECT COUNT(*) FROM settlement_allocations a WHERE a.user_id=? AND a.reference_kind='PAYMENT' AND a.reference_id LIKE 'LISTED:%'
+              AND NOT EXISTS(SELECT 1 FROM paper_listed_pending p WHERE p.user_id=a.user_id AND a.reference_id=CONCAT('LISTED:',p.id))
+              AND NOT EXISTS(SELECT 1 FROM paper_listed_executions f WHERE f.user_id=a.user_id AND f.side_code='BUY' AND a.reference_id=CONCAT('LISTED:',f.id))
+            """,Integer.class,uid);
+        if(orphanAllocation!=0)throw unavailable();
     }
     private Holding history(long uid,ListedInvestmentPreview.Product product,String isin,boolean lock){
         var rows=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND product=? AND isin=? ORDER BY settled_at,id LIMIT 10001"+(lock?" FOR UPDATE":""),
@@ -259,6 +321,14 @@ public class ListedExecutions {
         // The same owner/ISIN must not be represented as two different listed products.
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND isin=? AND product<>? LIMIT 1"+(lock?" FOR UPDATE":""),String.class,uid,isin,product.name()).isEmpty())throw unavailable();
         verifyOwnerJournal(uid);
+        // Exact verification of every reservation for the selected instrument, independent of the current source.
+        var reservations=db.query("SELECT * FROM paper_listed_pending WHERE user_id=? AND isin=? ORDER BY id LIMIT 1001"+(lock?" FOR UPDATE":""),
+            this::pendingRow,uid,isin);
+        if(reservations.size()>1000)throw unavailable();
+        for(var p:reservations){
+            if(p.review().request().product()!=product)throw unavailable();
+            verifyPending(p);
+        }
         verifyCashBatch(uid,rows.stream().map(Stored::posted).toList());
         long units=0;Instant latest=null;LocalDate maturity=null;
         for(var row:rows){

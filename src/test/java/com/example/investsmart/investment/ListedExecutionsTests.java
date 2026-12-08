@@ -166,4 +166,36 @@ class ListedExecutionsTests {
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"RELEASE:PAYMENT:LISTED:"+reserved.id()+":CANCEL");
         assertEquals(503,rejected(()->listed.cancel(u.getEmail(),next)));cash(foreign,"1000.00");
     }
+    @Test void pendingRecoveryPagesRequireUnambiguousEvidenceAndRejectHistoricalCorruption(){
+        var u=user();var other=user();
+        var buy=req("listed-recover-buy-01",false,ListedExecutions.Side.BUY,2);
+        review(u,buy,"recovery-buy","100.00","1.00",false);var r=source.review;
+        source.review=new ListedExecutions.Review(r.owner(),r.request(),r.executionId(),r.evidence(),r.fees(),r.termsVersion(),r.executionVersion(),r.calendarVersion(),r.executedAt(),null,false);
+        var p=listed.stage(u.getEmail(),buy);cash(u,"799.00");
+        var candidate=new ListedExecutions.RecoveryCandidate(p.id(),u.getId(),buy);
+        assertEquals(503,rejected(()->listed.recover(candidate)));
+        assertEquals(409,rejected(()->listed.recover(new ListedExecutions.RecoveryCandidate(UUID.randomUUID().toString(),u.getId(),buy))));
+        assertEquals(404,rejected(()->listed.recover(new ListedExecutions.RecoveryCandidate(p.id(),other.getId(),buy))));
+        review(u,buy,"recovery-buy","100.00","1.00",true);
+        source.cancellation=new ListedExecutions.Cancellation(u.getId(),buy,"recovery-buy","cancel-version",NOW);
+        assertEquals(503,rejected(()->listed.recover(candidate)));cash(u,"799.00");
+        source.cancellation=null;
+        var worker=new ListedRecoveryWorker(listed);String cursor=null;boolean found=false;
+        do{
+            var batch=worker.recover(cursor,1);
+            assertTrue(batch.outcomes().size()<=1);
+            found|=batch.outcomes().stream().anyMatch(x->x.id().equals(p.id())&&"POSTED".equals(x.status()));
+            cursor=batch.nextCursor();
+        }while(cursor!=null);
+        assertTrue(found);assertEquals("POSTED",listed.recover(candidate));cash(u,"799.00");
+        assertEquals(2,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));
+        assertThrows(IllegalArgumentException.class,()->worker.recover(null,101));
+        assertThrows(IllegalStateException.class,()->new TransactionTemplate(transactions).executeWithoutResult(tx->worker.recover(null,1)));
+        db.update("UPDATE paper_listed_pending SET terms_version='changed' WHERE id=?",p.id());
+        assertEquals(503,rejected(()->listed.holding(u.getEmail(),buy.product(),ETF.substring(7))));
+        db.update("UPDATE paper_listed_pending SET terms_version='terms' WHERE id=?",p.id());
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+p.id()+":FULL");
+        assertEquals(503,rejected(()->listed.holding(u.getEmail(),ListedInvestmentPreview.Product.BOND,BOND.substring(7))));
+        cash(other,"1000.00");
+    }
 }

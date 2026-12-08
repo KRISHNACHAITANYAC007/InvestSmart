@@ -263,16 +263,16 @@ class FundServiceMySqlTests {
         assertEquals("900.00",recovered.cash().amounts().settledCash());assertEquals("0.00",recovered.cash().amounts().reservedCash());
         assertEquals(combined.funds(),recovered.funds());assertEquals(settled,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
     }
-    @Test @Timeout(120) void fundListedBasketAndAmoShareOneCashAccount()throws Exception{
+    @Test @Timeout(300) void fundListedBasketAndAmoShareOneCashAccount()throws Exception{
         var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
         var stock=new Stock();stock.setSymbol("CROSSPRODUCTA");stock.setInstrumentKey("NSE_EQ|CROSSPRODUCTA");stock.setExchange("NSE");stock.setIsin("INE000000081");stock=stocks.saveAndFlush(stock);
         var second=new Stock();second.setSymbol("CROSSPRODUCTB");second.setInstrumentKey("NSE_EQ|CROSSPRODUCTB");second.setExchange("NSE");second.setIsin("INE000000082");second=stocks.saveAndFlush(second);
         String email=owner.getEmail();long uid=owner.getId();
-        var fund=buy(owner,"cross-product-fund-001");funds.apply(email,fund);
+        var fund=buy(owner,"cross-product-fund-001");var postedFund=funds.apply(email,fund);
         var listed=etf(owner,"cross-product-etf-0001","INE000000083",2,"100.00");
         var reviewed=mixedListedSource.reviews.get(listed.requestId());
         mixedListedSource.reviews.put(listed.requestId(),new ListedExecutions.Review(reviewed.owner(),listed,reviewed.executionId(),reviewed.evidence(),reviewed.fees(),reviewed.termsVersion(),reviewed.executionVersion(),reviewed.calendarVersion(),reviewed.executedAt(),null,false));
-        mixedListed.stage(email,listed);
+        var staged=mixedListed.stage(email,listed);
         var basketRequest=new BasketSubmission("cross-product-basket-01",List.of(new PaperBasketPreview.Leg(stock.getId(),stock.getInstrumentKey(),1,n("100.00")),new PaperBasketPreview.Leg(second.getId(),second.getInstrumentKey(),1,n("100.00"))));
         var amoRequest=new AfterMarketSubmission("cross-product-amo-0001",stock.getId(),stock.getInstrumentKey(),2,n("100.00"));
         var foreignRequest=new AfterMarketSubmission("cross-product-foreign-01",stock.getId(),stock.getInstrumentKey(),1,n("100.00"));
@@ -290,6 +290,33 @@ class FundServiceMySqlTests {
         assertEquals(404,attempt(()->mixedAmo.cancel(foreign.getEmail(),amo.id())));
         assertEquals(404,attempt(()->mixedBaskets.cancel(foreign.getEmail(),basket.id())));
         assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        byte[] openDump=backup();assertTrue(openDump.length>1000);
+        source.reviews.remove(fund.requestId());mixedListedSource.reviews.remove(listed.requestId());
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertEquals(postedFund,funds.apply(email,fund));assertEquals(staged,mixedListed.inspectRequest(email,listed.requestId()).pending());
+        assertEquals(basket,mixedBaskets.submit(email,basketRequest));assertEquals(amo,mixedAmo.submit(email,amoRequest));
+        // The dump contains the actual posted purchase and all three still-open reservations.
+        var actor=user("ADMIN");String session=UUID.randomUUID().toString();
+        Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+uid);deletion.setAttribute("sessionId",session);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actor.getEmail(),uid,email,"synthetic four product rollback",deletion)>0);
+            for(String table:before.keySet())if(!table.equals("wallet"))
+                assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,uid));
+            tx.setRollbackOnly();
+        });
+        assertTrue(users.existsById(uid));assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertTrue(admin.deleteUser(actor.getEmail(),uid,email,"synthetic four product deletion",deletion)>0);
+        assertFalse(users.existsById(uid));assertEquals(retained,mixedSnapshot(foreign));
+        restore(openDump);
+        assertTrue(users.existsById(uid));assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertEquals(reserve,settlement.summary(uid).reserved());assertEquals(postedFund,funds.inspectRequest(email,fund.requestId()));
+        assertEquals(staged,mixedListed.inspectRequest(email,listed.requestId()).pending());
+        assertEquals(basket,mixedBaskets.submit(email,basketRequest));assertEquals(amo,mixedAmo.submit(email,amoRequest));
         assertEquals(List.of(200,200),race(()->attempt(()->mixedBaskets.cancel(email,basket.id())),()->attempt(()->mixedAmo.cancel(email,amo.id()))));
         cash(owner,"699.00");assertEquals(n("201.00"),settlement.summary(uid).reserved());
         mixedListedSource.cancellations.put(listed.requestId(),new ListedExecutions.Cancellation(uid,listed,reviewed.executionId(),"reviewed-cancel",NOW));

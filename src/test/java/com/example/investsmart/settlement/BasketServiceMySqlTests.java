@@ -125,6 +125,39 @@ class BasketServiceMySqlTests {
         assertTrue(fees.read(otherEmail,NOW,NOW.plusSeconds(1)).selectedFills().isEmpty());
         assertFalse(evidence.completeFinancialHistory());
     }
+    @Test @Timeout(120) void simultaneousAmoAndBasketReservationsConserveSharedCashThroughPartialFill()throws Exception{
+        var owner=user();var foreign=user();long uid=owner.getId();String email=owner.getEmail();
+        var first=stock("MIXEDBASKETA","INE000000091");var second=stock("MIXEDBASKETB","INE000000092");
+        new TransactionTemplate(transactions).executeWithoutResult(tx->accounting.prepare(users.findByIdForUpdate(uid).orElseThrow()));
+        var day=LocalDate.of(2026,12,7);
+        calendar.activate(new ReviewedCalendar("NSE","EQUITY","https://example.invalid/basket-synthetic.csv","d".repeat(64),
+            List.of(new ReviewedCalendar.Day(day,true,true,"synthetic"),new ReviewedCalendar.Day(day.plusDays(1),true,true,"synthetic"))),"TEST_OPERATOR","Synthetic basket dates");
+        var basketRequest=input("mixed-basket-reserve-01",first,second,2);
+        var amoRequest=new AfterMarketSubmission("mixed-amo-reserve-0001",first.getId(),first.getInstrumentKey(),3,new BigDecimal("100.00"));
+        var retained=snapshot(foreign.getId());
+        var outcomes=race(()->attempt(()->baskets.submit(email,basketRequest)),()->attempt(()->amo.submit(email,amoRequest)));
+        assertEquals(List.of(200,200),outcomes);
+        cash(uid,"299.79","700.21");
+        var basket=baskets.submit(email,basketRequest);var queued=amo.submit(email,amoRequest);
+        assertEquals(1,count("paper_baskets",uid));assertEquals(1,count("paper_amo_queue",uid));
+        cash(uid,"299.79","700.21");
+        var quote=new AfterMarketExecution.Evidence("NSE",first.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,NOW,new BigDecimal("90.00"),NOW);
+        assertEquals("EXECUTED",execution.execute(uid,basket.id(),basket.legs().getFirst().id(),quote).reason());
+        cash(uid,"319.80","500.15");
+        assertEquals("PARTIAL_SUCCESS",baskets.cancel(email,basket.id()).status());
+        cash(uid,"519.86","300.09");
+        assertEquals(queued,amo.submit(email,amoRequest));
+        assertEquals("CANCELLED",amo.cancel(email,queued.id()).status());
+        cash(uid,"819.95","0.00");
+        var terminal=snapshot(uid);
+        assertEquals("PARTIAL_SUCCESS",baskets.cancel(email,basket.id()).status());
+        assertEquals("CANCELLED",amo.cancel(email,queued.id()).status());
+        assertEquals(terminal,snapshot(uid));
+        assertEquals(retained,snapshot(foreign.getId()));
+        exactReport(email,foreign.getEmail());
+        assertEquals(1,count("paper_fills",uid));assertEquals(1,count("settlement_lots",uid));
+    }
+
     @Test @Timeout(300) void competingCashDuplicateFillAndQueuedAndFilledRestoreReconcile()throws Exception{
         assertEquals(databaseUrl,assertInstanceOf(com.zaxxer.hikari.HikariDataSource.class,pooledSource).getJdbcUrl());
         var owner=user();var other=user();var first=stock("BASKETA","INE000000001");var second=stock("BASKETB","INE000000002");

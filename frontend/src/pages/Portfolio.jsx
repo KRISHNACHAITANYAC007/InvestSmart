@@ -10,6 +10,10 @@ import TradeControls from "../components/TradeControls.jsx";
 import PaperActivity from "../components/PaperActivity.jsx";
 import OptionsDesk from "../components/OptionsDesk.jsx";
 import "./Portfolio.css";
+import {useAuth} from "../context/useAuth.js";
+import SavedListedPortfolio from "../components/SavedListedPortfolio.jsx";
+
+const portfolioTabs=[["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"],["listed","Saved ETFs and bonds"]];
 
 function formatCurrency(value) {
     if (value == null) {
@@ -41,10 +45,15 @@ function pnlClass(value) {
 }
 
 function Portfolio() {
+    const tab=usePageTab(portfolioTabs.map(([key])=>key),"holdings");
+    const {user}=useAuth();
+    if(tab==="listed")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} /><SavedListedPortfolio key={user?.id??user?.email??"signed-out"} /></div>;
+    return <LegacyPortfolio tab={tab}/>;
+}
+function LegacyPortfolio({tab}) {
     const {portfolio,loading,error,refreshing,refreshInfo,refresh,reload}=useAccountData();
-    const tab=usePageTab(["holdings","insights","funds","options"],"holdings");
 
-    if(tab==="options")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={[["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"]]} /><OptionsDesk /><PaperActivity compact /></div>;
+    if(tab==="options")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} /><OptionsDesk /><PaperActivity compact /></div>;
     if (loading) {
         return <h2>Loading portfolio...</h2>;
     }
@@ -62,7 +71,7 @@ function Portfolio() {
                 <p>Track your investments and holdings.</p>
             </div>
 
-            <PageTabs label="Portfolio sections" selected={tab} tabs={[["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"]]} />
+            <PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} />
             {error && <p role="alert">{error}</p>}<MarketDataStatus info={refreshInfo} />
             {(Number(portfolio.reservedOptionsFunds)>0||Number(portfolio.reservedOrderFunds)>0||Number(portfolio.optionsCost)>0)&&<div className="portfolio-data-notice"><strong>Options and pending orders</strong><p>Option positions: {formatCurrency(portfolio.optionsValue)} · Option cost: {formatCurrency(portfolio.optionsCost)} · Reserved for options: {formatCurrency(portfolio.reservedOptionsFunds)} · Reserved for equity orders: {formatCurrency(portfolio.reservedOrderFunds)}</p><p>Portfolio totals include these positions and reserved cash. An expired option awaiting its exact dated settlement close makes total valuation unavailable.</p><Link to="/portfolio?tab=options">View option positions</Link> · <Link to="/orders">Manage orders</Link></div>}
             {(Number(portfolio.reservedIpoFunds) > 0 || Number(portfolio.unlistedIpoCost) > 0) && <div className="portfolio-data-notice"><strong>IPOs</strong><p>Reserved virtual cash: {formatCurrency(portfolio.reservedIpoFunds)} · Unlisted allocations at cost: {formatCurrency(portfolio.unlistedIpoCost)} · Total cash including reservations: {formatCurrency(portfolio.totalCash)}</p><Link to="/orders?tab=ipos">View IPO applications →</Link></div>}

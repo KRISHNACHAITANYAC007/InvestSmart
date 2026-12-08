@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
 import {validDirectFundKey,validDirectFundRequest,validDirectFundExecution,directFundMatches} from '../api/fundExecution.js';
+import SavedFundExecutionHistory from './SavedFundExecutionHistory.jsx';
 import './FundExecutionManagement.css';
 
 const root='/investments/fund-executions';
@@ -8,6 +9,7 @@ const initial={action:'PURCHASE',scheme:'',amount:''};
 export default function FundExecutionManagement(){
     const [form,setForm]=useState(initial),[request,setRequest]=useState(null),[lookup,setLookup]=useState('');
     const [posted,setPosted]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+    const [historyRevision,setHistoryRevision]=useState(0),[historyScheme,setHistoryScheme]=useState('');
     const inFlight=useRef(null);
     useEffect(()=>()=>inFlight.current?.abort(),[]);
     async function apply(intent){
@@ -17,7 +19,7 @@ export default function FundExecutionManagement(){
             const {data}=await api.post(root,intent,{signal:controller.signal});
             if(controller.signal.aborted)return;
             if(!directFundMatches(data,intent))throw Error('Invalid saved acknowledgement');
-            setPosted(data);setRequest(null);setForm(initial);setNotice('Reviewed, settled paper execution confirmed. No broker order or real payment was submitted.');
+            setPosted(data);setRequest(null);setForm(initial);setHistoryScheme(data.scheme);setHistoryRevision(n=>n+1);setNotice('Reviewed, settled paper execution confirmed. No broker order or real payment was submitted.');
         }catch(e){
             if(!controller.signal.aborted){
                 const status=e.response?.status;
@@ -71,6 +73,7 @@ export default function FundExecutionManagement(){
         </section>
         {busy&&<p role="status">Checking saved settlement evidence…</p>}
         {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+        <SavedFundExecutionHistory key={historyRevision} initialScheme={historyScheme}/>
         {posted&&<section aria-label="Confirmed saved execution"><h3>Confirmed saved execution</h3>
             <dl>{[['Execution ID',posted.id],['Request ID',posted.requestId],['Scheme',posted.scheme],['Action',posted.action],['Requested',posted.requested],['Units',posted.units],['Gross INR',posted.gross],['Fees INR',posted.fees],['Settled cash '+(posted.action==='PURCHASE'?'paid':'received')+' INR',posted.cash],['Unused budget INR',posted.unusedBudget],['NAV date',posted.navDate],['Settlement date',posted.settlementDate]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         </section>}

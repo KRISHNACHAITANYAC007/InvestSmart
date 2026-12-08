@@ -262,6 +262,13 @@ class FundExecutionsTests {
         mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(fundBody(sellKey,"REDEMPTION","1.000"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.requested").value("1.000000")).andExpect(jsonPath("$.cash").value("12.00"));
         cash(owner,"912.00");cash(other,"1000.00");assertEquals(2,count(owner));assertEquals(0,count(other));
+        mvc.perform(get(root+"?scheme=synthetic-1&limit=1").cookie(a)).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.executions.length()").value(1)).andExpect(jsonPath("$.hasMore").value(true));
+        mvc.perform(get(root+"?scheme=synthetic-1&limit=1&offset=1").cookie(a)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.executions.length()").value(1)).andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get(root+"?scheme=synthetic-1").cookie(b)).andExpect(status().isOk()).andExpect(jsonPath("$.executions.length()").value(0));
+        mvc.perform(get(root+"?scheme=synthetic-1&limit=51").cookie(a)).andExpect(status().isBadRequest());
+
     }
     @Test void directFundHttpParserRefusesAuthorityAndReservedSipIdentity()throws Exception{
         String root="/investments/fund-executions",body=fundBody("fund-http-invalid-01","PURCHASE","100.00");var a=fundCookie(owner);

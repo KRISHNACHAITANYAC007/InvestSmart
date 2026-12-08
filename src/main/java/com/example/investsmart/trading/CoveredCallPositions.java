@@ -114,7 +114,8 @@ public class CoveredCallPositions {
         String id=UUID.randomUUID().toString(),premiumRef="COVERED_CALL_PREMIUM:"+id;
         var c=e.contract();
         var stock=stocks.findByInstrumentKey(c.deliverableKey()).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed deliverable listing unavailable."));
-        if(!c.deliverableKey().equals(stock.getInstrumentKey())||!exchange.equals(stock.getExchange()))
+        if(!c.deliverableKey().equals(stock.getInstrumentKey())||!exchange.equals(stock.getExchange())||
+            !ListedIdentityBoundary.currentDeliverable(db,stock.getId(),c.deliverableKey(),exchange))
             throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed deliverable listing inconsistent.");
         accounting.prepare(user);
         SettlementLots.Collateral share;

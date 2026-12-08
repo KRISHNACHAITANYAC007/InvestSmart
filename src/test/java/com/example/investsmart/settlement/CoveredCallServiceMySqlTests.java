@@ -129,6 +129,10 @@ class CoveredCallServiceMySqlTests {
         else{cash(cid,"497.00","500.00","20.00");assertEquals(0L,pledged(cid));}
         var owner=user();delivered(owner,15);long uid=owner.getId();String email=owner.getEmail();var request=req("covered-call-mysql-01");
         var initial=snapshot(uid);
+        // The raw catalog row must agree with the reviewed physical contract before pledging shares.
+        assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000090",stock.getId()));
+        try{assertEquals(503,attempt(()->calls.open(email,request)));assertEquals(initial,snapshot(uid));}
+        finally{assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?",KEY.substring(7),stock.getId()));}
         db.execute("ALTER TABLE paper_covered_call_openings ADD CONSTRAINT synthetic_call_failure CHECK(user_id<>"+uid+")");
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->calls.open(email,request));}
         finally{db.execute("ALTER TABLE paper_covered_call_openings DROP CHECK synthetic_call_failure");}

@@ -1,6 +1,7 @@
 package com.example.investsmart.trading;
 
 import com.example.investsmart.entity.*;
+import com.example.investsmart.investment.ListedIdentityBoundary;
 import com.example.investsmart.repository.*;
 import com.example.investsmart.settlement.*;
 import com.example.investsmart.trading.SecuredOptionEarlyClosure.Kind;
@@ -56,6 +57,8 @@ public class SecuredOptionAssignment {
     public Assigned assign(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null)throw fail(HttpStatus.NOT_FOUND,"Position unavailable.");
         var user=users.findByEmailForUpdate(email).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Position unavailable."));user.requireActive();long owner=user.getId();
+        // Match the user -> identity -> opening order used by new physical positions.
+        ListedIdentityBoundary.lock(db);
         boolean call=kind==Kind.COVERED_CALL;String table=call?"paper_covered_call_openings":"paper_secured_put_openings";
         var rows=db.query("SELECT * FROM "+table+" WHERE user_id=? AND id=? FOR UPDATE",(rs,n)->new Position(
             rs.getString("contract_key"),rs.getString("contract_version"),rs.getString("deliverable_key"),rs.getInt("units"),rs.getDate("expiry_date").toLocalDate(),
@@ -80,7 +83,12 @@ public class SecuredOptionAssignment {
             db.queryForObject("SELECT COUNT(*) FROM settlement_calendar_days WHERE version_id=? AND calendar_date=? AND settlement_open=TRUE",Integer.class,e.calendarVersion(),e.settlementDate())!=1)throw unavailable();
         var stock=stocks.findByInstrumentKey(p.deliverable()).orElseThrow(SecuredOptionAssignment::unavailable);
         if(!exchange.equals(stock.getExchange())||!p.deliverable().equals(stock.getInstrumentKey())||(call&&!Objects.equals(p.stock(),stock.getId())))throw unavailable();
-        long sid=stock.getId();var balance=settlement.summary(owner);
+        long sid=stock.getId();
+        if(!ListedIdentityBoundary.currentDeliverable(db,sid,p.deliverable(),exchange))throw unavailable();
+        // An existing covered call delivers already pledged shares; a put receives new shares.
+        // Conflicting evidence must not convert the put obligation into an unreviewed acquisition.
+        if(!call&&!ListedIdentityBoundary.availableForDerivative(db,p.deliverable()))throw unavailable();
+        var balance=settlement.summary(owner);
         if(!balance.initialized()||allocation(owner,kind,id).compareTo(p.cash())!=0)throw unavailable();
         if(db.queryForObject("SELECT COUNT(*) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=? AND remaining_amount>0 AND source_key<>'SETTLED'",Integer.class,owner,kind.name(),id)!=0)throw unavailable();
         var holding=holdings.findByUserIdAndStockId(owner,sid);long aggregate=holding.map(Holding::getQuantity).orElse(0);

@@ -70,6 +70,20 @@ public final class ListedIdentityBoundary {
         return db.queryForList("SELECT id FROM paper_listed_executions WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty()
             &&db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty();
     }
+    /** Verify a persisted deliverable under the identity mutex using a current locking read.
+     * Existing covered-call disposals can proceed without creating new listed/legacy overlap.
+     */
+    public static boolean currentDeliverable(JdbcTemplate db,long stockId,String key,String exchange){
+        record Listing(String key,String exchange,String isin){}
+        var rows=db.query("SELECT instrument_key,exchange,isin FROM stocks WHERE id=? FOR UPDATE",
+            (rs,n)->new Listing(rs.getString(1),rs.getString(2),rs.getString(3)),stockId);
+        if(rows.size()!=1||key==null||!key.equals(rows.getFirst().key()))return false;
+        var row=rows.getFirst();
+        String storedExchange=row.exchange()==null?(key.startsWith("BSE_")?"BSE":"NSE"):row.exchange();
+        if(!exchange.equals(storedExchange))return false;
+        String embedded=keyIsin(key),explicit=canonical(row.isin());
+        return embedded==null||row.isin()==null||embedded.equals(explicit);
+    }
     private static boolean derivativeHistoryAbsent(JdbcTemplate db,String isin){
         for(String table:java.util.List.of("paper_secured_put_openings","paper_covered_call_openings")){
             if(!db.queryForList("SELECT id FROM "+table+" WHERE deliverable_key IN (?,?) LIMIT 1 FOR UPDATE",

@@ -192,6 +192,14 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var pk=SecuredOptionEarlyClosure.Kind.SECURED_PUT;
         cash(uid,"469.00","525.00","40.00");assertEquals(15L,pledged(uid));
         var original=snapshot(uid);
+        // A legacy metadata bypass may introduce a conflicting explicit ISIN after an opening.
+        // Neither physical transfer may post against that inconsistent stock; collateral stays intact.
+        assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000090",stock.getId()));
+        try{
+            assertEquals(503,attempt(()->assignments.assign(email,k,call.id())));
+            assertEquals(503,attempt(()->assignments.assign(email,pk,put.id())));
+            assertEquals(original,snapshot(uid));assertEquals(15L,pledged(uid));
+        }finally{assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?",KEY.substring(7),stock.getId()));}
         assignmentSource.unposted=true;assertEquals(503,attempt(()->assignments.assign(email,k,call.id())));assignmentSource.unposted=false;
         db.execute("ALTER TABLE paper_secured_option_assignments ADD CONSTRAINT synthetic_assignment_failure CHECK(assignment_fee<>2)");
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->assignments.assign(email,k,call.id()));}

@@ -281,6 +281,11 @@ class SecuredOptionAssignmentServiceMySqlTests {
         try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(email).cash().status());}
         finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",reserveFingerprint,uid,reserveEvent));}
         assertEquals(savedCash,savedPortfolio.readCombined(email).cash());assertEquals(original,snapshot(uid));
+        var credit=db.queryForObject("SELECT id FROM settlement_obligations WHERE user_id=? AND status='PENDING' AND credit_policy='RESTRICTED' ORDER BY id LIMIT 1",String.class,uid);
+        assertEquals(1,db.update("UPDATE settlement_obligations SET amount=amount+1,remaining_credit=remaining_credit+1 WHERE user_id=? AND id=?",uid,credit));
+        try{var bad=savedPortfolio.readCombined(email).cash();assertEquals("INCOMPLETE_EVIDENCE",bad.status());assertNull(bad.amounts());}
+        finally{assertEquals(1,db.update("UPDATE settlement_obligations SET amount=amount-1,remaining_credit=remaining_credit-1 WHERE user_id=? AND id=?",uid,credit));}
+        assertEquals(savedCash,savedPortfolio.readCombined(email).cash());assertEquals(original,snapshot(uid));
         // A legacy metadata bypass may introduce a conflicting explicit ISIN after an opening.
         // Neither physical transfer may post against that inconsistent stock; collateral stays intact.
         assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000090",stock.getId()));

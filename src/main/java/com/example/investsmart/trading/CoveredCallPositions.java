@@ -1,6 +1,7 @@
 package com.example.investsmart.trading;
 
 import com.example.investsmart.entity.User;
+import com.example.investsmart.investment.ListedIdentityBoundary;
 import com.example.investsmart.repository.UserRepository;
 import com.example.investsmart.repository.StockRepository;
 import com.example.investsmart.settlement.*;
@@ -81,10 +82,13 @@ public class CoveredCallPositions {
     public Opening open(String email,Request r){
         if(r==null)throw fail(HttpStatus.BAD_REQUEST,"Covered call request required.");
         var user=owner(email,true);long uid=user.getId();
+        ListedIdentityBoundary.lock(db);
         var prior=replay(uid,r);if(prior.isPresent())return prior.get();
         Instant now=clock.instant();
         var e=source.current(uid,r,now).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed covered call evidence unavailable."));
         validate(uid,r,e,now);
+        if(!ListedIdentityBoundary.availableForDerivative(db,e.contract().deliverableKey()))
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed derivative deliverable conflicts with listed investment history.");
         if(db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE user_id=? AND execution_version=?",Integer.class,uid,e.executionVersion())>0)
             throw fail(HttpStatus.CONFLICT,"Reviewed execution already used for a covered call opening.");
         // A reviewed immutable execution identity may not be reused in either secured option product.

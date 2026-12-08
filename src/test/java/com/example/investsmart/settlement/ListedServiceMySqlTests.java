@@ -42,7 +42,22 @@ class ListedServiceMySqlTests {
             return Optional.ofNullable(reviews.get(request.requestId()));
         }
     }
+    static class PutSource implements com.example.investsmart.trading.SecuredPutPositions.EvidenceSource{
+        final Map<String,String> deliverables=new ConcurrentHashMap<>();
+        String calendar;
+        public Optional<com.example.investsmart.trading.SecuredPutPositions.Evidence> current(long owner,com.example.investsmart.trading.SecuredPutPositions.Request req,Instant now){
+            String deliverable=deliverables.get(req.requestId());if(deliverable==null)return Optional.empty();
+            var contract=new com.example.investsmart.trading.SecuredOptionCoverage.Contract(req.contractKey(),deliverable,
+                com.example.investsmart.trading.SecuredOptionCoverage.Type.CASH_SECURED_PUT,2,100,n("50.00"),SETTLED.plusDays(10),true);
+            return Optional.of(new com.example.investsmart.trading.SecuredPutPositions.Evidence(owner,req.requestId(),contract,req.units(),SETTLED,
+                n("2.00"),n("0.05"),n("100.00"),n("1.00"),"contract","session","collateral",req.requestId(),calendar,true,NOW,NOW.minusSeconds(600),NOW.plusSeconds(600)));
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean PutSource putSource(){return new PutSource();}
+        @Bean com.example.investsmart.trading.SecuredPutPositions listedCompetingPut(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar cal,Clock c,PutSource source){
+            return new com.example.investsmart.trading.SecuredPutPositions(u,d,a,s,cal,c,source);
+        }
         @Bean Source listedSource(){return new Source();}
         @Bean @Primary Clock listedClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
         @Bean ListedExecutions listed(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){
@@ -435,5 +450,50 @@ class ListedServiceMySqlTests {
         assertNull(stocks.findById(sid).orElseThrow().getInstrumentKey());
         assertEquals(after,snapshot(owner));assertEquals(posted,listed.inspect(owner.getEmail(),posted.id()));
         cash(owner,"799.00");
+    }
+
+    @Autowired com.example.investsmart.trading.SecuredPutPositions puts;
+    @Autowired PutSource putSource;@Autowired SettlementCalendar calendar;
+    ListedExecutions.Request explicitEtf(User u,String id,String isin){
+        var request=new ListedExecutions.Request(id,ListedInvestmentPreview.Product.ETF,"NSE_EQ|"+isin,ListedExecutions.Side.BUY,2);
+        var evidence=new ListedInvestmentPreview.Evidence(request.product(),request.key(),isin,true,1,100,
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("100.00"),TRADE,SETTLED,null);
+        source.reviews.put(id,new ListedExecutions.Review(u.getId(),request,"posted-"+id,evidence,n("1.00"),"terms","execution","calendar",NOW.minusSeconds(172800),NOW,true));
+        return request;
+    }
+    com.example.investsmart.trading.SecuredPutPositions.Request putRequest(String id,String key){
+        var req=new com.example.investsmart.trading.SecuredPutPositions.Request(id,"NSE_FO|123456",2);
+        putSource.deliverables.put(id,key);return req;
+    }
+    @Test @Timeout(180) void physicalPutAndListedIdentityReciprocalRace()throws Exception{
+        putSource.calendar=calendar.activate(new ReviewedCalendar("NSE","FNO","https://example.invalid/synthetic.csv","e".repeat(64),
+            List.of(new ReviewedCalendar.Day(SETTLED,true,true,"synthetic"),new ReviewedCalendar.Day(SETTLED.plusDays(1),true,true,"synthetic"))),"TEST","Synthetic physical deliverable calendar");
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        String isin="INE000000095";
+        var etf=explicitEtf(owner,"listed-derivative-race-01",isin);
+        var put=putRequest("secured-put-listed-race-01",etf.key());
+        var outcomes=race(()->attempt(()->listed.apply(owner.getEmail(),etf)),()->attempt(()->puts.open(foreign.getEmail(),put)));
+        assertEquals(List.of(200,503),outcomes.stream().sorted().toList());
+        if(outcomes.getFirst()==200){
+            cash(owner,"799.00");cash(foreign,"1000.00");
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=?",Integer.class,foreign.getId()));
+        }else{
+            cash(owner,"1000.00");cash(foreign,"899.00");
+            assertEquals(0,count(owner));
+            var prior=puts.open(foreign.getEmail(),put);assertEquals(prior,puts.open(foreign.getEmail(),put));
+        }
+        var pending=explicitEtf(owner,"listed-derivative-pending-01","INE000000094");
+        var finalReview=stageForRecovery(owner,pending);listed.stage(owner.getEmail(),pending);
+        var rejected=putRequest("secured-put-listed-pending-01",pending.key());
+        var before=snapshot(foreign);
+        assertEquals(503,attempt(()->puts.open(foreign.getEmail(),rejected)));
+        assertEquals(before,snapshot(foreign));
+        source.reviews.put(pending.requestId(),finalReview);listed.apply(owner.getEmail(),pending);
+        assertEquals(503,attempt(()->puts.open(foreign.getEmail(),rejected)));assertEquals(before,snapshot(foreign));
+        var legacy=new com.example.investsmart.entity.Stock();legacy.setSymbol("SYNTHETIC94");
+        legacy.setInstrumentKey("NSE_EQ|123456");legacy.setIsin(pending.key().substring(7));
+        stocks.saveAndFlush(legacy);
+        var alias=putRequest("secured-put-listed-alias-001",legacy.getInstrumentKey());
+        assertEquals(503,attempt(()->puts.open(foreign.getEmail(),alias)));assertEquals(before,snapshot(foreign));
     }
 }

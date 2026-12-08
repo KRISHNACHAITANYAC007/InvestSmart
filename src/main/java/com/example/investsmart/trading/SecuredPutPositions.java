@@ -1,6 +1,7 @@
 package com.example.investsmart.trading;
 
 import com.example.investsmart.entity.User;
+import com.example.investsmart.investment.ListedIdentityBoundary;
 import com.example.investsmart.repository.UserRepository;
 import com.example.investsmart.settlement.*;
 import java.math.BigDecimal;
@@ -78,10 +79,13 @@ public class SecuredPutPositions {
     public Opening open(String email,Request r){
         if(r==null)throw fail(HttpStatus.BAD_REQUEST,"Secured put request required.");
         var user=owner(email,true);long uid=user.getId();
+        ListedIdentityBoundary.lock(db);
         var prior=replay(uid,r);if(prior.isPresent())return prior.get();
         Instant now=clock.instant();
         var e=source.current(uid,r,now).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed secured put evidence unavailable."));
         validate(uid,r,e,now);
+        if(!ListedIdentityBoundary.availableForDerivative(db,e.contract().deliverableKey()))
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed derivative deliverable conflicts with listed investment history.");
         if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=? AND execution_version=?",Integer.class,uid,e.executionVersion())>0)
             throw fail(HttpStatus.CONFLICT,"Reviewed execution already used for a secured put opening.");
         if(db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE user_id=? AND execution_version=?",Integer.class,uid,e.executionVersion())>0)

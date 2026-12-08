@@ -124,11 +124,12 @@ class FuturesPositionsTests {
         var session=cookie(owner);var foreign=cookie(other);
         mvc.perform(get(path+"/"+key)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(post(path).cookie(session).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).param("ownerId","1").contentType("application/json").content(body)).andExpect(status().isBadRequest());
         source.unavailable=true;
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
         assertEquals(0,count(owner.getId()));
         source.unavailable=false;
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body))
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body))
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(jsonPath("$.requestId").value(key)).andExpect(jsonPath("$.entryPrice").value("100.00"))
             .andExpect(jsonPath("$.initialMargin").value("600.00")).andExpect(jsonPath("$.openingFee").value("2.00"))
@@ -137,15 +138,15 @@ class FuturesPositionsTests {
         var before=settlement.summary(owner.getId());source.unavailable=true;source.openingOwner=-1;
         mvc.perform(get(path+"/"+key).cookie(foreign)).andExpect(status().isNotFound());
         mvc.perform(get(path+"/"+key).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.detail.position.units").value(10));
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body))
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body))
             .andExpect(status().isOk());
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body.replace("LONG","SHORT")))
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body.replace("LONG","SHORT")))
             .andExpect(status().isConflict());
         assertEquals(-1,source.openingOwner);assertEquals(1,count(owner.getId()));assertEquals(before,settlement.summary(owner.getId()));
         assertEquals(money("398.00"),before.settled());assertEquals(money("600.00"),before.reserved());
         db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin+1 WHERE user_id=?",owner.getId());
         try{mvc.perform(get(path+"/"+key).cookie(session)).andExpect(status().isServiceUnavailable());
-            mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());}
+            mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());}
         finally{db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin-1 WHERE user_id=?",owner.getId());}
         assertEquals(before,settlement.summary(owner.getId()));assertFalse(settlement.summary(other.getId()).initialized());
     }

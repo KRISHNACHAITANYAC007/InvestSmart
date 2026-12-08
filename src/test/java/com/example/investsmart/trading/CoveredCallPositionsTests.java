@@ -150,16 +150,17 @@ class CoveredCallPositionsTests {
         var session=cookie(owner);var foreign=cookie(other);
         mvc.perform(get(path+"/COVERED_CALL/"+callKey)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(post(path).cookie(session).contentType("application/json").content(callBody)).andExpect(status().isForbidden());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).param("ownerId","1").contentType("application/json").content(callBody)).andExpect(status().isBadRequest());
         source.missing=true;
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody)).andExpect(status().isServiceUnavailable());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(callBody)).andExpect(status().isServiceUnavailable());
         assertEquals(0,count());assertEquals(0L,pledged());
         source.missing=false;
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody))
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(callBody))
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(jsonPath("$.requestId").value(callKey)).andExpect(jsonPath("$.position.kind").value("COVERED_CALL"))
             .andExpect(jsonPath("$.position.originalCashCollateral").value("25.00")).andExpect(jsonPath("$.position.outstandingShareCollateral").value(10));
         source.execution="new-put-http-execution";
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(putBody))
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(putBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.position.kind").value("SECURED_PUT"))
             .andExpect(jsonPath("$.position.originalCashCollateral").value("500.00")).andExpect(jsonPath("$.position.outstandingShareCollateral").value(0));
         var balance=settlement.summary(owner.getId());assertEquals(money("469.00"),balance.settled());assertEquals(money("525.00"),balance.reserved());
@@ -167,10 +168,10 @@ class CoveredCallPositionsTests {
         source.missing=true;
         mvc.perform(get(path+"/COVERED_CALL/"+callKey).cookie(foreign)).andExpect(status().isNotFound());
         mvc.perform(get(path+"/SECURED_PUT/"+putKey).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.position.grossPremium").value("20.00"));
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody)).andExpect(status().isOk());
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(putBody)).andExpect(status().isOk());
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody.replace("COVERED_CALL","SECURED_PUT"))).andExpect(status().isConflict());
-        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(putBody.replace("\"10\"","\"15\""))).andExpect(status().isConflict());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(callBody)).andExpect(status().isOk());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(putBody)).andExpect(status().isOk());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(callBody.replace("COVERED_CALL","SECURED_PUT"))).andExpect(status().isConflict());
+        mvc.perform(post(path).cookie(session).with(csrf().asHeader()).contentType("application/json").content(putBody.replace("\"10\"","\"15\""))).andExpect(status().isConflict());
         assertEquals(balance,settlement.summary(owner.getId()));assertEquals(10L,pledged());assertEquals(1,count());
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=?",Integer.class,owner.getId()));
         assertFalse(settlement.summary(other.getId()).initialized());

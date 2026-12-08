@@ -70,6 +70,11 @@ public class BasketOrders {
         if(rows.size()!=1||!requestId.equals(rows.getFirst().requestId()))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket evidence unavailable.");
         return rows.getFirst();
     }
+    /** Caller already holds the shared owner lock; never open a separate read transaction here. */
+    void verifyExecutionDefinition(long uid,String basketId){
+        var rows=saved(uid,"SELECT id,request_id,leg_count,created_at,payload_sha256 FROM paper_baskets WHERE user_id=? AND id=?",uid,basketId);
+        if(rows.size()!=1)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket definition unavailable.");
+    }
     private long readOwner(String email){
         if(email==null||email.isBlank())throw fail(HttpStatus.UNAUTHORIZED,"Authenticated account required.");
         var user=users.findByEmailIgnoreCase(email).orElseThrow(()->fail(HttpStatus.UNAUTHORIZED,"Authenticated account required."));

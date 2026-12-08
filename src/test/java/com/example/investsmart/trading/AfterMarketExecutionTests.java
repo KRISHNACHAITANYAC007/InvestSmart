@@ -44,6 +44,13 @@ class AfterMarketExecutionTests {
         assertEquals("FILLED",execution.execute(owner.getId(),id,null).status());assertEquals("FILLED",orders.cancel(owner.getEmail(),id).status());
         windows.now=session.window().close();assertEquals("FILLED",execution.execute(owner.getId(),id,null).status());assertEquals(1,count("orders"));assertEquals(new BigDecimal("9819.95"),cash());
     }
+    @Test void changedQueueFingerprintCannotFillButExpiryStillRefunds(){
+        db.update("UPDATE paper_amo_queue SET payload_sha256=? WHERE id=?","0".repeat(64),id);
+        var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->execution.execute(owner.getId(),id,quote("90")));
+        assertEquals(503,failure.getStatusCode().value());assertEquals(0,count("orders"));assertEquals(0,journal("SPEND"));assertEquals(new BigDecimal("9799.94"),cash());
+        windows.now=session.window().close();
+        assertEquals("EXPIRED",execution.execute(owner.getId(),id,null).status());assertEquals(new BigDecimal("10000.00"),cash());assertEquals(1,journal("RELEASE"));
+    }
     @Test void unavailableOrStaleSourcesAndLimitPreventFills(){
         assertEquals("LIVE_SESSION",execution.execute(owner.getId(),id,null).reason());
         var stale=new AfterMarketExecution.Evidence("NSE",stock.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,windows.now,new BigDecimal("90"),windows.now.minusSeconds(61));

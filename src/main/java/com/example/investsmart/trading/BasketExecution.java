@@ -40,6 +40,7 @@ public class BasketExecution {
         var now=clock.instant();var open=((Timestamp)row.get("session_open")).toInstant();var close=((Timestamp)row.get("session_close")).toInstant();
         if(!now.isBefore(close)){orders.expire(userId,basketId);return new Outcome("EXPIRED","SESSION_EXPIRED");}
         if(now.isBefore(open))return waiting("SCHEDULED_OPEN");
+        orders.verifyExecutionDefinition(userId,basketId);
         if(!"ACTIVE".equals(user.getAccountStatus()))return waiting("ACCOUNT_UNAVAILABLE");
         long stock=((Number)row.get("stock_id")).longValue();String key=(String)row.get("instrument_key");
         var identities=db.queryForList("SELECT instrument_key,exchange FROM stocks WHERE id=?",stock);

@@ -59,7 +59,7 @@ public class AfterMarketOrders {
             if(!original.requestId().equals(key)||!original.payloadSha256().equals(fingerprint))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
         }catch(IllegalArgumentException e){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");}
     }
-    private void verifyPayload(Map<String,Object> row){
+    void verifyPayload(Map<String,Object> row){
         verifyPayload((String)row.get("request_id"),((Number)row.get("stock_id")).longValue(),(String)row.get("instrument_key"),((Number)row.get("quantity")).intValue(),(BigDecimal)row.get("limit_price"),(String)row.get("payload_sha256"));
     }
     @Transactional(readOnly=true)

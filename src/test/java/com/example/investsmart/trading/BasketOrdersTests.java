@@ -362,6 +362,16 @@ class BasketOrdersTests {
         assertEquals(cancelled,orders.cancel(owner.getEmail(),basket.id()));
         assertEquals(journal,count("settlement_journal",uid));
     }
+    @Test void changedBasketFingerprintCannotFillButExpiryStillRefunds(){
+        var basket=orders.submit(owner.getEmail(),request("basket-worker-fingerprint-01",2));
+        long uid=owner.getId();String leg=basket.legs().getFirst().id();
+        db.update("UPDATE paper_baskets SET payload_sha256=? WHERE id=?","0".repeat(64),basket.id());
+        var failure=assertThrows(ResponseStatusException.class,()->execution.execute(uid,basket.id(),leg,quote(first,"90.00")));
+        assertEquals(503,failure.getStatusCode().value());assertEquals(0,count("orders",uid));assertEquals(0,count("paper_fills",uid));
+        assertEquals(new BigDecimal("599.88"),settlement.summary(uid).purchasable());
+        source.now=NOW.plusSeconds(600);assertEquals("EXPIRED",execution.execute(uid,basket.id(),leg,null).status());
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(uid).purchasable());assertEquals(0,settlement.summary(uid).reserved().signum());
+    }
     @Test void missingOrInvalidFillEvidenceCannotSpendReservedCash(){
         reviewedCalendar();
         var basket=orders.submit(owner.getEmail(),request("basket-fill-guard-0001",2));String leg=basket.legs().getFirst().id();long uid=owner.getId();

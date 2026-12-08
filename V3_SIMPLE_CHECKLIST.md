@@ -1,5 +1,7 @@
 # V3 work checklist - simple words
 
+**8 December 2026 — AMO and basket execution intent integrity candidate:** Both owner-locked fill paths validate original immutable economic definition before source use or financial posting; corrupt queue/parent evidence refuses new fills. Preserve expiry/refund even when definition evidence is damaged, with existing exact allocation safeguards. Two synthetic service regressions added. No local compile/test or rendered verification; cumulative CI required. All holds unchanged.
+
 **8 December 2026 — reconciled price-alert read and notification candidate:** Shared bounded joined projection checks trigger receipt presence, revision, identity, accepted observation, threshold and trigger timing before list/inspect/request/history/notification display. Missing or contradictory evidence fails unavailable, not a false notification. Add authenticated corruption regression and exact request recovery across actual MySQL restores. No local compile/test or rendered acceptance; cumulative verification required. All holds unchanged.
 
 **8 December 2026 — cumulative AMO and basket real MySQL request recovery candidate:** Extend existing isolated restart/dump restore tests to compare exact queued and terminal request projections; basket corruption and foreign read refusal included. Explicitly include existing AMO service MySQL suite in cumulative CI (three methods, no synthetic authority activation). No local or rendered tests; cumulative verification required. All holds unchanged.

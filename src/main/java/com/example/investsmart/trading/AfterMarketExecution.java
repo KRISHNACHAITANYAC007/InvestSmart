@@ -35,6 +35,7 @@ public class AfterMarketExecution {
         Instant now=clock.instant(),open=((Timestamp)row.get("session_open")).toInstant(),close=((Timestamp)row.get("session_close")).toInstant();
         if(!now.isBefore(close)){orders.expire(userId,id);return new Outcome("EXPIRED","SESSION_EXPIRED");}
         if(now.isBefore(open))return waitFor(id,now,"SCHEDULED_OPEN");
+        orders.verifyPayload(row);
         if(!"ACTIVE".equals(user.getAccountStatus()))return waitFor(id,now,"ACCOUNT_UNAVAILABLE");
         long stock=((Number)row.get("stock_id")).longValue();String key=(String)row.get("instrument_key");
         var identities=db.queryForList("SELECT instrument_key,exchange FROM stocks WHERE id=?",stock);

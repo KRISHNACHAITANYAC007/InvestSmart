@@ -79,9 +79,10 @@ try {
     const widths=async(name,selector)=>{
         for(const width of [1280,768,400,320]){
             await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(100);
-            assert.equal(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),true,name+' overflow at '+width);
-            assert.equal(await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el||el.tabIndex!==0)return false;el.focus();return document.activeElement===el;})()`),true,name+' scroll region focus');
+            const layout=await evaluate(`(()=>{const limit=document.documentElement.clientWidth;return {client:limit,scroll:document.documentElement.scrollWidth,body:document.body.getBoundingClientRect().width,overflow:[...document.querySelectorAll('body *')].filter(el=>!el.closest('[role=region]')&&el.getBoundingClientRect().right>limit+1).slice(0,12).map(el=>({tag:el.tagName,classes:typeof el.className==='string'?el.className:'',right:Math.round(el.getBoundingClientRect().right)}))};})()`);
             await screenshot(name+'-'+width);
+            assert.ok(layout.scroll<=layout.client,name+' overflow at '+width+': '+JSON.stringify(layout));
+            assert.equal(await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el||el.tabIndex!==0)return false;el.focus();return document.activeElement===el;})()`),true,name+' scroll region focus');
         }
         checks.push(name+' desktop and narrow viewport layout; labelled scroll region focus');
     };

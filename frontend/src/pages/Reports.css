@@ -3,3 +3,6 @@
 .report-product-summary{border:1px solid var(--border-color,#888);border-radius:.5rem;padding:1rem;margin:1rem 0;min-width:0}.report-product-summary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:1rem}.report-product-summary dd{margin:.4rem 0;font-weight:700}
 
 .reports-page{min-width:0}.report-table-scroll{min-width:0;max-width:100%}.reports-page :is(button,input,summary,.report-table-scroll):focus-visible{outline:2px solid currentColor;outline-offset:3px}.reports-page nav{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+
+/* Keep the page within the actual available width, including a desktop scrollbar at narrow sizes. */
+.reports-page{width:100%}.report-form label,.reports-page fieldset label,.report-product-summary dl>div,.report-changes>div{min-width:0;max-width:100%}.reports-page :is(button,fieldset,details,section){max-width:100%}.reports-page fieldset label{align-items:flex-start}.reports-page fieldset input[type=radio]{flex:none}.reports-page .ui-button{white-space:normal;overflow-wrap:anywhere}.report-product-summary dd{overflow-wrap:anywhere}

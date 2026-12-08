@@ -115,3 +115,5 @@ jobs:
 # Cumulative candidate: mixed derivative deletion, option terminal reports, AMO exact fill receipts.
 
 # Cumulative candidate: corrected fixtures, three-product terminal recovery, consistent fund read snapshots.
+
+# Cumulative candidate: investment recovery, four-product backup restoration, and narrow report layout correction.

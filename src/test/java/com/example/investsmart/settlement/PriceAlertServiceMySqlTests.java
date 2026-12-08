@@ -75,6 +75,13 @@ class PriceAlertServiceMySqlTests {
         var worker=new PriceAlertWorker(db,alerts,(stockId,instrument)->quote,clock);var batch=worker.run(10,null);assertEquals(1,batch.triggered());assertEquals(1,batch.waiting());assertEquals(notices,alerts.notifications(owner.getEmail(),25,0));
         restore(finished);assertEquals(triggered,alerts.inspectRequest(owner.getEmail(),request));assertEquals(triggered,alerts.inspect(owner.getEmail(),id));assertEquals(foreign,alerts.inspect(other.getEmail(),foreign.snapshot().definition().id()));
         assertEquals(notices,alerts.notifications(owner.getEmail(),25,0));assertEquals(1,count("paper_price_alert_history",uid));
+        db.update("UPDATE paper_price_alerts SET updated_at=? WHERE id=?",java.sql.Timestamp.from(NOW.plusSeconds(2)),id.toString());
+        try{
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->alerts.notifications(owner.getEmail(),25,0)).getStatusCode().value());
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->alerts.inspectRequest(owner.getEmail(),request)).getStatusCode().value());
+            assertEquals(foreign,alerts.inspect(other.getEmail(),foreign.snapshot().definition().id()));
+        }finally{db.update("UPDATE paper_price_alerts SET updated_at=? WHERE id=?",java.sql.Timestamp.from(NOW.plusSeconds(1)),id.toString());}
+        assertEquals(notices,alerts.notifications(owner.getEmail(),25,0));
         time.value=NOW.plusSeconds(600);var expiryWorker=new PriceAlertWorker(db,alerts,(stockId,instrument)->{fail("Expired alert must not request provider data");return null;},clock);
         assertEquals(1,expiryWorker.run(10,null).expired());assertEquals(0,count("paper_price_alert_history",other.getId()));
         for(var u:List.of(owner,other)){assertEquals(0,count("settlement_accounts",u.getId()));assertEquals(0,count("settlement_journal",u.getId()));assertEquals(new BigDecimal("1000.00"),users.findById(u.getId()).orElseThrow().getVirtualBalance());}

@@ -43,11 +43,25 @@ public class PriceAlerts {
         return new View(rs.getString("request_id"),rs.getLong("stock_id"),new PriceAlertTransition.Snapshot(definition,rs.getLong("revision"),
                 PriceAlertTransition.State.valueOf(rs.getString("state")),last==null?null:last.toInstant()));
     }
+    private static View safeMap(ResultSet rs,int index)throws SQLException{
+        try{return map(rs,index);}
+        catch(IllegalArgumentException|NullPointerException invalid){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved alert evidence unavailable.");}
+    }
     private static final String VERIFIED_READ="SELECT a.*,h.alert_id AS receipt_id,h.trigger_revision,h.quote_price,h.observed_at,h.triggered_at FROM paper_price_alerts a LEFT JOIN paper_price_alert_history h ON h.alert_id=a.id AND h.user_id=a.user_id";
     private record Verified(View view,History history){}
     private static Verified verified(ResultSet rs,int index)throws SQLException{
         try{
             var view=map(rs,index);var s=view.snapshot();var d=s.definition();
+            var updated=rs.getTimestamp("updated_at").toInstant();
+            boolean active=s.state()==PriceAlertTransition.State.ACTIVE;
+            boolean expired=s.state()==PriceAlertTransition.State.EXPIRED;
+            if(updated.isBefore(d.createdAt())||expired!=!updated.isBefore(d.expiresAt())||
+                active&&((s.revision()==0)!=(s.lastAccepted()==null))||
+                active&&s.revision()==0&&!updated.equals(d.createdAt())||
+                active&&s.lastAccepted()!=null&&updated.isBefore(s.lastAccepted())||
+                !active&&s.revision()<1||
+                !active&&s.state()!=PriceAlertTransition.State.TRIGGERED&&((s.revision()==1)!=(s.lastAccepted()==null)))
+                throw new IllegalArgumentException("Inconsistent alert lifecycle.");
             String receipt=rs.getString("receipt_id");
             if(!view.requestId().matches("[a-z0-9-]{16,80}")||view.stockId()<1||
                 (s.state()==PriceAlertTransition.State.TRIGGERED)!=(receipt!=null))
@@ -56,7 +70,7 @@ public class PriceAlerts {
             long revision=rs.getLong("trigger_revision");
             var price=rs.getBigDecimal("quote_price");
             var observed=rs.getTimestamp("observed_at").toInstant();var triggered=rs.getTimestamp("triggered_at").toInstant();
-            if(!d.id().toString().equals(receipt)||revision!=s.revision()||revision<1||!observed.equals(s.lastAccepted())||
+            if(!d.id().toString().equals(receipt)||revision!=s.revision()||revision<1||!observed.equals(s.lastAccepted())||!triggered.equals(updated)||
                 PriceAlertPolicy.evaluate(d,true,null,new PriceAlertPolicy.Observation(d.instrumentKey(),price,observed),triggered)!=PriceAlertPolicy.Decision.TRIGGER_CANDIDATE)
                 throw new IllegalArgumentException("Inconsistent trigger receipt.");
             return new Verified(view,new History(d.id(),revision,price,observed,triggered));
@@ -64,7 +78,7 @@ public class PriceAlerts {
     }
     private View row(long uid,UUID id,boolean lock){
         if(id==null)throw missing();
-        var rows=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND id=?"+(lock?" FOR UPDATE":""),PriceAlerts::map,uid,id.toString());
+        var rows=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND id=?"+(lock?" FOR UPDATE":""),PriceAlerts::safeMap,uid,id.toString());
         if(rows.size()!=1)throw missing();
         // The shared owner lock protects this reconciliation from concurrent lifecycle mutations.
         var reconciled=db.query(VERIFIED_READ+" WHERE a.user_id=? AND a.id=?",PriceAlerts::verified,uid,id.toString());
@@ -77,7 +91,7 @@ public class PriceAlerts {
                 threshold.scale()<0||threshold.scale()>2||threshold.precision()>19||threshold.compareTo(new BigDecimal("10000000"))>0||expiry==null)
             throw fail(HttpStatus.BAD_REQUEST,"Invalid price alert details.");
         String key=requestId.toLowerCase(Locale.ROOT);Instant expires=micros(expiry);
-        var prior=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND request_id=? FOR UPDATE",PriceAlerts::map,uid,key);
+        var prior=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND request_id=? FOR UPDATE",PriceAlerts::safeMap,uid,key);
         if(!prior.isEmpty()){
             var saved=row(uid,prior.getFirst().snapshot().definition().id(),true);var d=saved.snapshot().definition();
             if(saved.stockId()!=stockId||d.condition()!=condition||d.threshold().compareTo(threshold)!=0||!d.expiresAt().equals(expires))

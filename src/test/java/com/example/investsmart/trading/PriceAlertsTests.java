@@ -84,6 +84,29 @@ class PriceAlertsTests {
         assertEquals(triggered,alerts.evaluate(uid,id,null));assertEquals(triggered,alerts.cancel(owner.getEmail(),id));
         assertEquals(history,alerts.history(owner.getEmail(),10,0));assertEquals(0,count("settlement_journal",uid));
     }
+    @Test void contradictorySavedLifecycleFailsUnavailableAcrossRecoveryAndNotifications(){
+        var initial=create(owner.getEmail(),"price-alert-evidence-001");UUID id=id(initial);long uid=owner.getId();
+        var foreign=create(other.getEmail(),"price-alert-evidence-002");
+        db.update("UPDATE paper_price_alerts SET revision=1 WHERE id=?",id.toString());
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->alerts.inspect(owner.getEmail(),id)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->alerts.cancel(owner.getEmail(),id)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->alerts.inspectRequest(owner.getEmail(),initial.requestId())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->alerts.list(owner.getEmail(),10,0)).getStatusCode().value());
+        }finally{db.update("UPDATE paper_price_alerts SET revision=0 WHERE id=?",id.toString());}
+        time.value=NOW.plusSeconds(1);
+        var triggered=alerts.evaluate(uid,id,quote("100.00",time.value));
+        var notices=alerts.notifications(owner.getEmail(),10,0);
+        db.update("UPDATE paper_price_alerts SET updated_at=? WHERE id=?",java.sql.Timestamp.from(NOW.plusSeconds(2)),id.toString());
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->alerts.notifications(owner.getEmail(),10,0)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->alerts.history(owner.getEmail(),10,0)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->alerts.evaluate(uid,id,null)).getStatusCode().value());
+            assertEquals(foreign,alerts.inspect(other.getEmail(),id(foreign)));
+        }finally{db.update("UPDATE paper_price_alerts SET updated_at=? WHERE id=?",java.sql.Timestamp.from(time.value.truncatedTo(ChronoUnit.MICROS)),id.toString());}
+        assertEquals(triggered,alerts.inspect(owner.getEmail(),id));assertEquals(notices,alerts.notifications(owner.getEmail(),10,0));
+        assertEquals(1,count("paper_price_alert_history",uid));assertEquals(0,count("settlement_journal",uid));
+    }
     @Test void historyFailureRollsBackClaimAndRetryIsSafe(){
         var initial=create(owner.getEmail(),"price-alert-rollback-01");long uid=owner.getId();UUID id=id(initial);
         db.execute("ALTER TABLE paper_price_alert_history ADD CONSTRAINT synthetic_history_failure CHECK(quote_price<>100)");

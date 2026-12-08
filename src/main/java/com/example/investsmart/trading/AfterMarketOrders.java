@@ -40,7 +40,7 @@ public class AfterMarketOrders {
             BigDecimal limitPrice,BigDecimal reservedCash,String status,
             @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal fillPrice,
             @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal fillFee,String waitingReason) {}
-    private static final String READ_COLUMNS="q.id,q.request_id,q.stock_id,q.instrument_key,q.quantity,q.limit_price,q.reserved_cash,q.status,f.price AS fill_price,f.fee AS fill_fee,q.last_reason";
+    private static final String READ_COLUMNS="q.id,q.request_id,q.stock_id,q.instrument_key,q.quantity,q.limit_price,q.reserved_cash,q.status,f.price AS fill_price,f.fee AS fill_fee,q.last_reason,q.payload_sha256";
     private static final String READ_FROM=" FROM paper_amo_queue q LEFT JOIN paper_tickets t ON q.status='FILLED' AND t.id=q.execution_ticket_id AND t.id=q.id AND t.user_id=q.user_id AND t.stock_id=q.stock_id AND t.instrument_key=q.instrument_key AND t.variety='AMO' AND t.status='FILLED' AND t.filled_units=q.quantity LEFT JOIN paper_fills f ON f.ticket_id=t.id AND f.user_id=q.user_id AND f.leg_number=0 AND f.quantity=q.quantity";
     private static final Set<String> WAIT_REASONS=Set.of("SCHEDULED_OPEN","ACCOUNT_UNAVAILABLE","LISTING_UNAVAILABLE","REVIEWED_SESSION","LIVE_SESSION","FRESH_QUOTE","CURRENT_RULES","FROZEN_RULES","CONTRACT_CHANGED","LIMIT_PRICE","QUOTE_TICK","SETTLEMENT_CALENDAR","HOLDING_LIMIT");
     private com.example.investsmart.entity.User reader(String email){
@@ -49,8 +49,18 @@ public class AfterMarketOrders {
         user.requireActive();return user;
     }
     private Detail detail(java.sql.ResultSet row,int index)throws java.sql.SQLException{
+        verifyPayload(row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getString("payload_sha256"));
         return new Detail(row.getString("id"),row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),
                 row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getBigDecimal("reserved_cash"),row.getString("status"),row.getBigDecimal("fill_price"),row.getBigDecimal("fill_fee"),WAIT_REASONS.contains(Objects.toString(row.getString("last_reason"),""))?row.getString("last_reason"):null);
+    }
+    private void verifyPayload(String key,long stock,String instrument,int quantity,BigDecimal price,String fingerprint){
+        try{
+            var original=new AfterMarketSubmission(key,stock,instrument,quantity,price);
+            if(!original.requestId().equals(key)||!original.payloadSha256().equals(fingerprint))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
+        }catch(IllegalArgumentException e){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");}
+    }
+    private void verifyPayload(Map<String,Object> row){
+        verifyPayload((String)row.get("request_id"),((Number)row.get("stock_id")).longValue(),(String)row.get("instrument_key"),((Number)row.get("quantity")).intValue(),(BigDecimal)row.get("limit_price"),(String)row.get("payload_sha256"));
     }
     @Transactional(readOnly=true)
     public List<Detail> list(String email,int limit,int offset){
@@ -70,14 +80,7 @@ public class AfterMarketOrders {
     public Detail inspectRequest(String email,String requestId){
         var user=reader(email);
         if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))throw fail(HttpStatus.BAD_REQUEST,"Invalid order request ID.");
-        var rows=db.query("SELECT "+READ_COLUMNS+",q.payload_sha256"+READ_FROM+" WHERE q.user_id=? AND q.request_id=?",(rs,n)->{
-            var d=detail(rs,n);
-            try{
-                var original=new AfterMarketSubmission(d.requestId(),d.stockId(),d.instrumentKey(),d.quantity(),d.limitPrice());
-                if(!requestId.equals(d.requestId())||!original.payloadSha256().equals(rs.getString("payload_sha256")))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
-            }catch(IllegalArgumentException e){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");}
-            return d;
-        },user.getId(),requestId);
+        var rows=db.query("SELECT "+READ_COLUMNS+READ_FROM+" WHERE q.user_id=? AND q.request_id=?",this::detail,user.getId(),requestId);
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");
         if(rows.size()!=1)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
         return rows.getFirst();
@@ -87,8 +90,9 @@ public class AfterMarketOrders {
     public Optional<View> replay(String email,AfterMarketSubmission request){
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Order details required.");
         var user=reader(email);
-        var rows=db.queryForList("SELECT id,request_id,status,reserved_cash,payload_sha256 FROM paper_amo_queue WHERE user_id=? AND request_id=?",user.getId(),request.requestId());
+        var rows=db.queryForList("SELECT id,request_id,status,reserved_cash,payload_sha256,stock_id,instrument_key,quantity,limit_price FROM paper_amo_queue WHERE user_id=? AND request_id=?",user.getId(),request.requestId());
         if(rows.isEmpty())return Optional.empty();
+        verifyPayload(rows.getFirst());
         if(!request.payloadSha256().equals(rows.getFirst().get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID was already used for different order details.");
         return Optional.of(view(rows.getFirst()));
     }
@@ -97,7 +101,7 @@ public class AfterMarketOrders {
         var user=lock(email);
         var prior=db.queryForList("SELECT * FROM paper_amo_queue WHERE user_id=? AND request_id=? FOR UPDATE",user.getId(),request.requestId());
         if(!prior.isEmpty()){
-            var row=prior.getFirst();if(!request.payloadSha256().equals(row.get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID was already used for different order details.");
+            var row=prior.getFirst();verifyPayload(row);if(!request.payloadSha256().equals(row.get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID was already used for different order details.");
             return view(row);
         }
         var stock=stocks.findById(request.stockId()).orElseThrow(()->fail(HttpStatus.BAD_REQUEST,"Listing unavailable."));

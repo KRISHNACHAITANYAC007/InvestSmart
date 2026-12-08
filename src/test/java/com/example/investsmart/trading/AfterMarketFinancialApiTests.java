@@ -86,7 +86,12 @@ class AfterMarketFinancialApiTests {
         mvc.perform(get(path+"?owner=1").cookie(session)).andExpect(status().isBadRequest());
         String fingerprint=db.queryForObject("SELECT payload_sha256 FROM paper_amo_queue WHERE id=?",String.class,order);
         db.update("UPDATE paper_amo_queue SET payload_sha256=? WHERE id=?","0".repeat(64),order);
-        try{mvc.perform(get(path).cookie(session)).andExpect(status().isServiceUnavailable());}
+        try{
+            mvc.perform(get(path).cookie(session)).andExpect(status().isServiceUnavailable());
+            mvc.perform(get(ROUTE).cookie(session)).andExpect(status().isServiceUnavailable());
+            mvc.perform(get(ROUTE+"/"+order).cookie(session)).andExpect(status().isServiceUnavailable());
+            mvc.perform(submit(key,1)).andExpect(status().isServiceUnavailable());
+        }
         finally{db.update("UPDATE paper_amo_queue SET payload_sha256=? WHERE id=?",fingerprint,order);}
         assertEquals(1,preparation.calls.get());assertEquals(1,journal("RESERVE"));assertEquals(0,journal("RELEASE"));
         mvc.perform(delete(ROUTE+"/"+order).cookie(session).with(csrf().asHeader())).andExpect(status().isOk());

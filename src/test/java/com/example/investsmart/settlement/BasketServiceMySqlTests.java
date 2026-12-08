@@ -197,6 +197,7 @@ class BasketServiceMySqlTests {
         var completed=baskets.cancel(email,basket.id());assertEquals("PARTIAL_SUCCESS",completed.status());cash(id,"819.95","0.00");
         var savedFinished=baskets.inspect(email,basket.id());assertEquals("PARTIAL_SUCCESS",savedFinished.status());
         assertEquals("FILLED",savedFinished.legs().getFirst().status());assertEquals("CANCELLED",savedFinished.legs().getLast().status());
+        assertEquals("90.00",savedFinished.legs().getFirst().fillPrice());assertEquals("180.00",savedFinished.legs().getFirst().fillValue());assertEquals("0.05",savedFinished.legs().getFirst().fillFee());assertNull(savedFinished.legs().getLast().fillPrice());
         exactReport(email,other.getEmail());var selected=report(email);var finished=snapshot(id);byte[] filled=backup();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());

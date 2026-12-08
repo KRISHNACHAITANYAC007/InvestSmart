@@ -347,6 +347,13 @@ class BasketOrdersTests {
         assertEquals("FILLED",execution.execute(uid,basket.id(),leg,quote(first,"90.00")).status());
         var partial=orders.submit(owner.getEmail(),request);
         assertEquals("PART_FILLED",partial.status());
+        var receipt=orders.inspect(owner.getEmail(),basket.id()).legs().getFirst();
+        assertEquals("90.00",receipt.fillPrice());assertEquals("180.00",receipt.fillValue());assertEquals("0.05",receipt.fillFee());
+        assertNull(orders.inspect(owner.getEmail(),basket.id()).legs().getLast().fillPrice());
+        db.update("UPDATE paper_fills SET fee=fee+0.01 WHERE ticket_id=?",leg);
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),basket.id())).getStatusCode().value());}
+        finally{db.update("UPDATE paper_fills SET fee=fee-0.01 WHERE ticket_id=?",leg);}
+        assertEquals(receipt,orders.inspectRequest(owner.getEmail(),request.requestId()).legs().getFirst());
         assertEquals(new BigDecimal("200.06"),settlement.summary(uid).reserved());
         assertEquals(new BigDecimal("619.89"),settlement.summary(uid).purchasable());
         assertEquals(1,count("orders",uid));assertEquals(1,count("paper_fills",uid));assertEquals(1,count("settlement_lots",uid));

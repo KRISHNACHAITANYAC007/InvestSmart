@@ -43,7 +43,7 @@ public class BasketOrders {
             return legs.stream().allMatch(l->first.equals(l.status()))?first:"CLOSED_NO_FILL";
         }
     }
-    public record SavedLeg(String id,int ordinal,long stockId,String instrumentKey,int quantity,String limitPrice,String reservedCash,String status){}
+    public record SavedLeg(String id,int ordinal,long stockId,String instrumentKey,int quantity,String limitPrice,String reservedCash,String status,String fillPrice,String fillFee,String fillValue){}
     public record SavedBasket(String id,String requestId,String status,List<SavedLeg> legs){}
     private record SavedRow(String id,String requestId,int count,String fingerprint,SavedLeg leg){}
     /** Read-only owner snapshot. Page parents first, then join at most ten legs per parent. */
@@ -83,14 +83,18 @@ public class BasketOrders {
     private List<SavedBasket> saved(long uid,String selection,Object... args){
         var parameters=new ArrayList<Object>(Arrays.asList(args));parameters.add(uid);
         var rows=db.query("""
-            SELECT b.id,b.request_id,b.leg_count,l.id,l.leg_number,l.stock_id,l.instrument_key,l.quantity,l.limit_price,l.reserved_cash,l.status,b.payload_sha256
+            SELECT b.id,b.request_id,b.leg_count,l.id,l.leg_number,l.stock_id,l.instrument_key,l.quantity,l.limit_price,l.reserved_cash,l.status,b.payload_sha256,
+                l.execution_ticket_id,l.fee_rate,l.fee_cap,t.id AS ticket_id,t.stock_id AS ticket_stock,t.instrument_key AS ticket_key,
+                t.status AS ticket_status,t.variety AS ticket_variety,t.request_id AS ticket_request,t.filled_units,t.fill_value,t.fees,
+                f.id AS fill_id,f.leg_number AS fill_leg,f.quantity AS fill_quantity,f.price AS fill_price,f.fee AS fill_fee
             FROM (
             """+selection+"""
             ) b LEFT JOIN paper_basket_legs l ON l.basket_id=b.id AND l.user_id=?
+            LEFT JOIN paper_tickets t ON t.id=l.id AND t.user_id=l.user_id
+            LEFT JOIN paper_fills f ON f.ticket_id=t.id AND f.user_id=l.user_id
             ORDER BY b.created_at DESC,b.id DESC,l.leg_number LIMIT 251
             """,(rs,n)->new SavedRow(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getString(12),
-                rs.getString(4)==null?null:new SavedLeg(rs.getString(4),rs.getInt(5),rs.getLong(6),rs.getString(7),rs.getInt(8),
-                    rs.getBigDecimal(9).toPlainString(),rs.getBigDecimal(10).toPlainString(),rs.getString(11))),parameters.toArray());
+                rs.getString(4)==null?null:savedLeg(rs)),parameters.toArray());
         if(rows.size()>250)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket evidence unavailable.");
         var grouped=new LinkedHashMap<String,List<SavedRow>>();
         for(var row:rows)grouped.computeIfAbsent(row.id(),k->new ArrayList<>()).add(row);
@@ -120,6 +124,27 @@ public class BasketOrders {
             result.add(new SavedBasket(first.id(),first.requestId(),new View(first.id(),first.requestId(),compact).status(),List.copyOf(legs)));
         }
         return List.copyOf(result);
+    }
+    private static SavedLeg savedLeg(java.sql.ResultSet rs)throws java.sql.SQLException{
+        String id=rs.getString(4),state=rs.getString(11),execution=rs.getString("execution_ticket_id");
+        String ticket=rs.getString("ticket_id"),fill=rs.getString("fill_id");
+        BigDecimal limit=rs.getBigDecimal(9),price=rs.getBigDecimal("fill_price"),fee=rs.getBigDecimal("fill_fee"),value=rs.getBigDecimal("fill_value");
+        int quantity=rs.getInt(8);
+        if("FILLED".equals(state)){
+            if(!id.equals(execution)||!id.equals(ticket)||fill==null||rs.getLong("ticket_stock")!=rs.getLong(6)||
+                !Objects.equals(rs.getString("ticket_key"),rs.getString(7))||!"FILLED".equals(rs.getString("ticket_status"))||
+                !"REGULAR".equals(rs.getString("ticket_variety"))||!("BASKET:"+id).equals(rs.getString("ticket_request"))||
+                rs.getInt("filled_units")!=quantity||rs.getInt("fill_leg")!=0||rs.getInt("fill_quantity")!=quantity||
+                price==null||price.signum()<=0||price.compareTo(limit)>0||fee==null||fee.signum()<0||value==null||
+                value.compareTo(PaperPolicy.money(price.multiply(BigDecimal.valueOf(quantity))))!=0||
+                fee.compareTo(PaperPolicy.money(value.multiply(rs.getBigDecimal("fee_rate")).min(rs.getBigDecimal("fee_cap"))))!=0||
+                fee.compareTo(rs.getBigDecimal("fees"))!=0)
+                throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket fill evidence unavailable.");
+        }else if(execution!=null||ticket!=null||fill!=null){
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Unexpected basket fill evidence.");
+        }
+        return new SavedLeg(id,rs.getInt(5),rs.getLong(6),rs.getString(7),quantity,limit.toPlainString(),rs.getBigDecimal(10).toPlainString(),state,
+            price==null?null:price.toPlainString(),fee==null?null:fee.toPlainString(),value==null?null:value.toPlainString());
     }
     private record Prepared(PaperBasketPreview.Leg leg,BrokerOrderRules.Terms terms,AfterMarketOrders.Session session,BigDecimal cash){}
     private static ResponseStatusException fail(HttpStatus code,String message){return new ResponseStatusException(code,message);}

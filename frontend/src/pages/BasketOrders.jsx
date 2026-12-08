@@ -96,13 +96,13 @@ function SessionBaskets(){
             <button type="submit" disabled={busy}>Recover saved basket</button>
         </form>
         {recovered&&<article><h2>Recovered basket — {basketLabels[recovered.status]}</h2><p>Reference: {recovered.requestId}</p>
-            <div className="amo-scroll"><table><caption>Recovered saved legs</caption><thead><tr><th>Listing</th><th>Quantity</th><th>Limit</th><th>Reserved cash</th><th>State</th></tr></thead><tbody>{recovered.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
+            <div className="amo-scroll"><table><caption>Recovered saved legs</caption><thead><tr><th>Listing</th><th>Quantity</th><th>Limit</th><th>Reserved cash</th><th>Fill price</th><th>Fill value</th><th>Fill fee</th><th>State</th></tr></thead><tbody>{recovered.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{l.fillPrice===null?'—':reportMoney(l.fillPrice)}</td><td>{l.fillValue===null?'—':reportMoney(l.fillValue)}</td><td>{l.fillFee===null?'—':reportMoney(l.fillFee)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
         </article>}
         <button disabled={busy||loading} onClick={()=>void load(offset)}>Refresh my baskets</button>
         {loaded&&!rows.length&&<p>No saved baskets on this page.</p>}
         {rows.map(row=><article key={row.id} className="basket-saved"><h2>Basket — {basketLabels[row.status]}</h2><p>Reference: {row.requestId}</p>
-            <div className="amo-scroll"><table><caption>Saved basket legs</caption><thead><tr><th>Listing</th><th>Quantity</th><th>Limit</th><th>Reserved cash</th><th>State</th></tr></thead><tbody>
-            {row.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
+            <div className="amo-scroll"><table><caption>Saved basket legs</caption><thead><tr><th>Listing</th><th>Quantity</th><th>Limit</th><th>Reserved cash</th><th>Fill price</th><th>Fill value</th><th>Fill fee</th><th>State</th></tr></thead><tbody>
+            {row.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{l.fillPrice===null?'—':reportMoney(l.fillPrice)}</td><td>{l.fillValue===null?'—':reportMoney(l.fillValue)}</td><td>{l.fillFee===null?'—':reportMoney(l.fillFee)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
             {row.legs.some(l=>l.status==='RESERVED')&&<button disabled={busy||loading} onClick={()=>void cancel(row)}>Cancel remaining legs</button>}
         </article>)}
         <nav aria-label="Basket pages"><button disabled={busy||loading||offset===0} onClick={()=>void load(offset-25)}>Previous</button><span>Page {offset/25+1}</span><button disabled={busy||loading||!loaded||rows.length<25||offset>=10000} onClick={()=>void load(offset+25)}>Next</button></nav>

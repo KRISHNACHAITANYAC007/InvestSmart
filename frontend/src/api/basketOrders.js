@@ -16,6 +16,10 @@ export function basketRequest(drafts,stocks,requestId){
     if(new Set(legs.map(l=>l.stockId)).size!==legs.length||new Set(legs.map(l=>l.instrumentKey)).size!==legs.length)throw Error('Choose different listings for each leg.');
     return Object.freeze({requestId,legs:Object.freeze(legs)});
 }
+function fillEvidence(l){
+    if(l.status!=='FILLED')return l.fillPrice===null&&l.fillFee===null&&l.fillValue===null;
+    return money(l.fillPrice)&&money(l.fillFee)&&money(l.fillValue)&&cents(l.fillPrice)>0n&&cents(l.fillPrice)<=cents(l.limitPrice)&&cents(l.fillValue)===cents(l.fillPrice)*BigInt(l.quantity);
+}
 function state(legs){
     const filled=legs.filter(l=>l.status==='FILLED').length,reserved=legs.filter(l=>l.status==='RESERVED').length;
     if(filled===legs.length)return 'FILLED';
@@ -26,7 +30,7 @@ function state(legs){
 export function validBasket(v){
     if(!v||!id(v.id)||!requestKey(v.requestId)||!Array.isArray(v.legs)||v.legs.length<1||v.legs.length>10)return false;
     const legs=v.legs;
-    return legs.every((l,i)=>l&&id(l.id)&&l.ordinal===i&&stockId(l.stockId)&&key(l.instrumentKey)&&quantity(l.quantity)&&money(l.limitPrice)&&cents(l.limitPrice)>0n&&cents(l.limitPrice)<=1000000000n&&money(l.reservedCash)&&['RESERVED','FILLED','CANCELLED','EXPIRED','REJECTED'].includes(l.status)&&(l.status==='RESERVED'?cents(l.reservedCash)>0n:cents(l.reservedCash)===0n))&&
+    return legs.every((l,i)=>l&&id(l.id)&&l.ordinal===i&&stockId(l.stockId)&&key(l.instrumentKey)&&quantity(l.quantity)&&money(l.limitPrice)&&cents(l.limitPrice)>0n&&cents(l.limitPrice)<=1000000000n&&money(l.reservedCash)&&['RESERVED','FILLED','CANCELLED','EXPIRED','REJECTED'].includes(l.status)&&(l.status==='RESERVED'?cents(l.reservedCash)>0n:cents(l.reservedCash)===0n)&&fillEvidence(l))&&
         new Set(legs.map(l=>l.id)).size===legs.length&&new Set(legs.map(l=>l.stockId)).size===legs.length&&new Set(legs.map(l=>l.instrumentKey)).size===legs.length&&state(legs)===v.status;
 }
 export function validBasketPage(rows){return Array.isArray(rows)&&rows.length<=25&&rows.every(validBasket)&&new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.map(r=>r.requestId)).size===rows.length;}
@@ -38,5 +42,5 @@ export function basketRecoveryPath(requestId){
 export function recoveredBasket(row,requestId,attempt=null){
     return requestKey(requestId)&&validBasket(row)&&row.requestId===requestId&&(!attempt||basketAcknowledged(row,attempt));
 }
-export function basketCancelled(row,prior){return validBasket(row)&&validBasket(prior)&&row.id===prior.id&&row.requestId===prior.requestId&&row.legs.length===prior.legs.length&&row.legs.every((l,i)=>{const p=prior.legs[i];return l.id===p.id&&l.stockId===p.stockId&&l.instrumentKey===p.instrumentKey&&l.quantity===p.quantity&&l.limitPrice===p.limitPrice&&l.status!=='RESERVED'&&(p.status==='RESERVED'||p.status===l.status);});}
+export function basketCancelled(row,prior){return validBasket(row)&&validBasket(prior)&&row.id===prior.id&&row.requestId===prior.requestId&&row.legs.length===prior.legs.length&&row.legs.every((l,i)=>{const p=prior.legs[i];return l.id===p.id&&l.stockId===p.stockId&&l.instrumentKey===p.instrumentKey&&l.quantity===p.quantity&&l.limitPrice===p.limitPrice&&l.status!=='RESERVED'&&(p.status==='RESERVED'||(p.status===l.status&&p.fillPrice===l.fillPrice&&p.fillFee===l.fillFee&&p.fillValue===l.fillValue));});}
 export function basketMessage(status){return status===503?'Reviewed basket execution or saved evidence is unavailable. Keep the same request and refresh saved baskets.':status===429?'Too many requests. Wait before retrying.':status===401||status===403||status===423?'Check your sign-in or session before retrying.':status===400||status===409?'Request not accepted. Check the basket details.':'Outcome uncertain. Refresh or retry the same request; do not submit a duplicate.';}

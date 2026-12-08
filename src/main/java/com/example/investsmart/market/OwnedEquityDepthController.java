@@ -37,7 +37,7 @@ public class OwnedEquityDepthController {
         if(evidence==null||!evidence.authorized()||!evidence.normalSession()||evidence.observation()==null||now==null)return empty(key,"UNAVAILABLE");
         var observation=evidence.observation();
         if(!key.equals(observation.instrumentKey())||observation.observedAt()==null||observation.observedAt().isAfter(now))return empty(key,"UNAVAILABLE");
-        if(observation.observedAt().isBefore(now.minusSeconds(60)))return empty(key,"STALE");
+        if(!observation.observedAt().isAfter(now.minusSeconds(60)))return empty(key,"STALE");
         var result=EquityDepthPolicy.validate(key,true,true,observation,now);
         if(result.status()!=EquityDepthPolicy.Status.AVAILABLE)return empty(key,"UNAVAILABLE");
         return new View(key,"AVAILABLE",result.observedAt(),result.bids().stream().map(OwnedEquityDepthController::level).toList(),

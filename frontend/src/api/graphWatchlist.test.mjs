@@ -76,10 +76,12 @@ test("manual refresh forces prices and failures preserve the last membership", a
     assert.equal(state.items.length, 4);
     assert.equal(state.pricesStale, true);
     assert.equal(state.listError, "");
+    assert.equal(state.membershipVerified,true);
     failList = true;
     await loader.refresh();
     assert.equal(state.items.length, 4);
     assert.match(state.listError, /Could not reload your watchlist/);
+    assert.equal(state.membershipVerified,false);
     assert.equal(state.refreshing, false);
     loader.dispose();
 });
@@ -100,4 +102,13 @@ test("unmount cancels requests and prevents late state updates", async () => {
     prices.resolve({ data: { staleSymbols: [] } });
     await pending;
     assert.equal(updates, before);
+});
+
+test("a pending or stale membership response never authorizes saved depth",async()=>{
+    let state,calls=0;const first=deferred(),second=deferred(),prices=deferred();
+    const loader=createGraphWatchlist({get:()=>++calls===1?first.promise:second.promise,post:()=>prices.promise},v=>{state=v;});
+    const a=loader.refresh(),b=loader.refresh();assert.equal(state.membershipVerified,false);
+    first.resolve({data:stocks(3)});await tick();assert.equal(state.membershipVerified,false);
+    second.resolve({data:stocks(1)});await tick();assert.equal(state.membershipVerified,true);assert.equal(state.items.length,1);
+    loader.dispose();prices.resolve({data:{staleSymbols:[]}});await Promise.all([a,b]);
 });

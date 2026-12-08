@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import {useAuth} from "../context/useAuth.js";
 import api from "../api/api.js";
 import { createGraphWatchlist } from "../api/graphWatchlist.js";
 import { chartPath, notifyWatchlistChanged } from "../api/marketInstruments.js";
@@ -10,10 +11,11 @@ import OwnedEquityDepth from "./OwnedEquityDepth.jsx";
 const depthEnabled=import.meta.env.VITE_EQUITY_DEPTH_ENABLED==="true";
 
 const money = value => Number(value) > 0 ? Number(value).toLocaleString("en-IN", { style:"currency", currency:"INR" }) : "Unavailable";
-export default function WatchlistPanel() {
-    const [state, setState] = useState({ items:[], loading:true, refreshing:false, listError:"", pricesStale:false });
+function SessionWatchlistPanel() {
+    const [state, setState] = useState({ items:[], loading:true, refreshing:false, listError:"", pricesStale:false, membershipVerified:false });
     const [showAdd, setShowAdd] = useState(false);
     const [error, setError] = useState("");
+    const [removing,setRemoving]=useState(null);
     const loaderRef = useRef(null);
     useEffect(() => {
         const loader = createGraphWatchlist(api, setState); loaderRef.current = loader;
@@ -23,8 +25,11 @@ export default function WatchlistPanel() {
         return () => { loader.dispose(); clearInterval(timer); window.removeEventListener("investsmart-watchlist-changed", refresh); };
     }, []);
     async function remove(stockId) {
-        try { await api.delete(`/watchlist/me/${stockId}`); notifyWatchlistChanged(); setError(""); }
-        catch { setError("Could not remove this stock. Please retry."); }
+        if(removing!==null)return;
+        setRemoving(stockId);
+        try { await api.delete(`/watchlist/me/${stockId}`); setState(old=>({...old,membershipVerified:false,items:old.items.filter(item=>item.stockId!==stockId)})); notifyWatchlistChanged(); setError(""); }
+        catch { setError("Could not confirm removal. Refresh your watchlist before checking depth."); setState(old=>({...old,membershipVerified:false})); notifyWatchlistChanged(); }
+        finally{setRemoving(null);}
     }
     return <div className="watchlist-page">
         <div className="watchlist-header"><div><h2>My watchlist</h2><p>Your companies, at a glance.</p></div><div className="watchlist-header-actions">
@@ -53,13 +58,15 @@ export default function WatchlistPanel() {
                         <div><dt>Day low</dt><dd>{money(item.dayLow)}</dd></div>
                         <div><dt>Day high</dt><dd>{money(item.dayHigh)}</dd></div>
                     </dl>
-                    {depthEnabled&&<OwnedEquityDepth key={item.stockId+":"+item.instrumentKey} stockId={item.stockId} instrumentKey={item.instrumentKey??null}/>}
+                    {depthEnabled&&state.membershipVerified&&removing===null&&<OwnedEquityDepth key={item.stockId+":"+item.instrumentKey} stockId={item.stockId} instrumentKey={item.instrumentKey??null}/>}
                     <footer className="watchlist-item-actions">
                         <AddToWatchlist symbol={item.symbol} instrumentKey={item.instrumentKey} isin={item.isin} />
-                        <button className="watchlist-remove-button" onClick={() => remove(item.stockId)}>Remove</button>
+                        <button className="watchlist-remove-button" disabled={removing!==null} onClick={() => remove(item.stockId)}>Remove</button>
                     </footer>
                 </article>;
             })}
         </div>}
     </div>;
 }
+
+export default function WatchlistPanel(){const {user}=useAuth();return <SessionWatchlistPanel key={user?.id??user?.email??"signed-out"}/>;}

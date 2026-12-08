@@ -1,5 +1,5 @@
 export function createGraphWatchlist(client, onChange) {
-    let state = { items: [], loading: true, refreshing: false, listError: "", pricesStale: false };
+    let state = { items: [], loading: true, refreshing: false, listError: "", pricesStale: false, membershipVerified: false };
     let disposed = false;
     let listRequest = 0;
     let listController;
@@ -17,6 +17,7 @@ export function createGraphWatchlist(client, onChange) {
         const request = ++listRequest;
         listController?.abort();
         listController = new AbortController();
+        update({membershipVerified:false});
         try {
             const { data } = await client.get("/watchlist/me", { signal: listController.signal });
             if (disposed || request !== listRequest) return;
@@ -25,10 +26,11 @@ export function createGraphWatchlist(client, onChange) {
                 items: [...data].sort((left, right) => Number(right.id) - Number(left.id)),
                 loading: false,
                 listError: "",
+                membershipVerified:true,
             });
         } catch {
             if (disposed || request !== listRequest) return;
-            update({ loading: false, listError: "Could not reload your watchlist. Showing the last loaded list." });
+            update({ loading: false, membershipVerified:false, listError: "Could not reload your watchlist. Showing the last loaded list." });
         }
     }
 

@@ -15,7 +15,7 @@ public final class EquityDepthPolicy {
     }
     private EquityDepthPolicy(){}
     public static Result validate(String expectedKey,boolean authorizedSource,boolean normalSession,Observation observation,Instant now){
-        if(!authorizedSource||!normalSession||expectedKey==null||!expectedKey.matches("(NSE|BSE)_EQ\\|[A-Z0-9]{1,100}")||observation==null||!expectedKey.equals(observation.instrumentKey())||now==null||observation.observedAt()==null||observation.observedAt().isAfter(now)||observation.observedAt().isBefore(now.minusSeconds(60)))return unavailable();
+        if(!authorizedSource||!normalSession||expectedKey==null||!expectedKey.matches("(NSE|BSE)_EQ\\|[A-Z0-9]{1,100}")||observation==null||!expectedKey.equals(observation.instrumentKey())||now==null||observation.observedAt()==null||observation.observedAt().isAfter(now)||!observation.observedAt().isAfter(now.minusSeconds(60)))return unavailable();
         // Conservative initial scope: both sides present, at most 20 distinct ordered levels per side.
         var bids=levels(observation.bids(),true);var asks=levels(observation.asks(),false);
         if(bids.isEmpty()||asks.isEmpty()||bids.getFirst().price().compareTo(asks.getFirst().price())>=0)return unavailable();

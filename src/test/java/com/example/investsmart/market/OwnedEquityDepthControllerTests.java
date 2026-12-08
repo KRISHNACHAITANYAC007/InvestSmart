@@ -33,6 +33,8 @@ class OwnedEquityDepthControllerTests {
             assertNotEquals("AVAILABLE",v.status());assertTrue(v.bids().isEmpty());assertTrue(v.asks().isEmpty());assertNull(v.observedAt());
         }
         assertEquals("STALE",OwnedEquityDepthController.evaluate(KEY,new OwnedEquityDepthController.Evidence(true,true,book(KEY,NOW.minusSeconds(61))),NOW).status());
+        var boundary=OwnedEquityDepthController.evaluate(KEY,new OwnedEquityDepthController.Evidence(true,true,book(KEY,NOW.minusSeconds(60))),NOW);
+        assertEquals("STALE",boundary.status());assertTrue(boundary.bids().isEmpty());assertTrue(boundary.asks().isEmpty());
         assertEquals("UNSUPPORTED",OwnedEquityDepthController.evaluate("NSE_INDEX|NIFTY",null,NOW).status());
     }
     @Test @SuppressWarnings("unchecked") void defaultOffSourceAndForeignWatchlistFailWithoutAdapterInvocation(){

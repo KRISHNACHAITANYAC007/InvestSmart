@@ -38,7 +38,7 @@ public class FundExecutions {
     @FunctionalInterface public interface Source {Optional<Reviewed> current(long owner,Request request,Instant now);}
     public record Posted(String id,String requestId,String executionId,String scheme,FundExecutionPolicy.Action action,BigDecimal requested,
             BigDecimal units,BigDecimal gross,BigDecimal fees,BigDecimal cash,BigDecimal unusedBudget,LocalDate navDate,LocalDate settlementDate){}
-    private record Balance(BigDecimal units,Integer scale,Instant latest){}
+    private record Balance(BigDecimal units,Integer scale,Instant latest,BigDecimal acquisitionCash){}
     private record Historical(Posted posted,int scale,FundExecutionPolicy.Evidence evidence,Instant applied){}
     private static boolean validScheme(String s){return s!=null&&s.matches("[a-z0-9_.:-]{1,100}");}
     private static ResponseStatusException fail(HttpStatus status,String message){return new ResponseStatusException(status,message);}
@@ -65,12 +65,12 @@ public class FundExecutions {
     }
     private record ExpectedEvent(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
     private record ActualEvent(String key,String action,BigDecimal amount,String kind,String reference,String fingerprint){}
-    private void verifyCash(long uid,Posted p){verifyCashBatch(uid,List.of(p));}
+    private void verifyCash(long uid,Posted p){verifyCashBatch(db,uid,List.of(p));}
     private static void expect(Map<String,ExpectedEvent> expected,String key,String action,BigDecimal amount,String kind,String ref,String... extra){
         if(expected.put(key,new ExpectedEvent(action,amount,kind,ref,SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,ref,extra)))!=null)throw unavailable();
     }
     // At most three bounded selects per 200 executions, instead of two or three per execution.
-    private void verifyCashBatch(long uid,List<Posted> posts){
+    private static void verifyCashBatch(JdbcTemplate db,long uid,List<Posted> posts){
         for(int offset=0;offset<posts.size();offset+=200){
             var expected=new HashMap<String,ExpectedEvent>();var refs=new ArrayList<String>();
             for(var p:posts.subList(offset,Math.min(offset+200,posts.size()))){
@@ -95,7 +95,7 @@ public class FundExecutions {
             }
         }
     }
-    private Historical historical(java.sql.ResultSet r,int n)throws java.sql.SQLException{
+    private static Historical historical(java.sql.ResultSet r,int n)throws java.sql.SQLException{
         var p=map(r,n);int scale=r.getInt("unit_scale");
         try{
             if(scale<0||scale>6)throw unavailable();
@@ -107,7 +107,7 @@ public class FundExecutions {
             return new Historical(p,scale,evidence,r.getTimestamp("applied_at").toInstant());
         }catch(IllegalArgumentException|ArithmeticException invalid){throw unavailable();}
     }
-    private void verifyHistoryRow(Historical h){
+    private static void verifyHistoryRow(Historical h){
         var p=h.posted();var e=h.evidence();
         try{
             var result=p.action()==FundExecutionPolicy.Action.PURCHASE?
@@ -116,10 +116,7 @@ public class FundExecutions {
             if(result==null||result.units().compareTo(p.units())!=0||result.cash().compareTo(p.cash())!=0||result.unusedBudget().compareTo(p.unusedBudget())!=0)throw unavailable();
         }catch(ArithmeticException invalid){throw unavailable();}
     }
-    private Balance balance(long uid,String scheme,boolean locked){
-        // All persisted rows for this scheme must reconcile; equal timestamp groups have no proven internal ordering.
-        var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND scheme=? ORDER BY posted_at,id LIMIT 10001"+(locked?" FOR UPDATE":""),this::historical,uid,scheme);
-        if(rows.size()>10000||(locked&&rows.size()==10000))throw unavailable();
+    private static void verifyOwnerJournal(JdbcTemplate db,long uid){
         // Detect cash evidence whose fund execution has disappeared, across the owner's schemes.
         int orphan=db.queryForObject("""
             SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND
@@ -139,17 +136,63 @@ public class FundExecutions {
                 AND f.action_code='PURCHASE')
             """,Integer.class,uid);
         if(unlinked!=0)throw unavailable();
-        verifyCashBatch(uid,rows.stream().map(Historical::posted).toList());
-        BigDecimal units=BigDecimal.ZERO;Integer scale=null;Instant latest=null;
+    }
+    private Balance balance(long uid,String scheme,boolean locked){
+        return balance(db,uid,scheme,locked,true);
+    }
+    private static Balance balance(JdbcTemplate db,long uid,String scheme,boolean locked,boolean checkOwner){
+        // All persisted rows for this scheme must reconcile; equal timestamp groups have no proven internal ordering.
+        var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND scheme=? ORDER BY posted_at,id LIMIT 10001"+(locked?" FOR UPDATE":""),FundExecutions::historical,uid,scheme);
+        if(rows.size()>10000||(locked&&rows.size()==10000))throw unavailable();
+        if(checkOwner)verifyOwnerJournal(db,uid);
+        verifyCashBatch(db,uid,rows.stream().map(Historical::posted).toList());
+        BigDecimal units=BigDecimal.ZERO,acquisition=new BigDecimal("0.00");Integer scale=null;Instant latest=null;
         for(var row:rows){
             verifyHistoryRow(row);
+            if(!scheme.equals(row.posted().scheme()))throw unavailable();
+            if(row.posted().action()==FundExecutionPolicy.Action.REDEMPTION)acquisition=null;
+            else if(acquisition!=null)acquisition=acquisition.add(row.posted().cash());
             if(scale!=null&&!scale.equals(row.scale()))throw unavailable();
             Instant at=row.evidence().postedAt();
             if(latest!=null&&!latest.equals(at)&&units.signum()<0)throw unavailable();
             scale=row.scale();units=units.add(row.posted().action()==FundExecutionPolicy.Action.PURCHASE?row.posted().units():row.posted().units().negate());latest=at;
         }
         if(units.signum()<0||units.setScale(6).precision()>19)throw unavailable();
-        return new Balance(units,scale,latest);
+        return new Balance(units,scale,latest,acquisition);
+    }
+    /** Owned fractional positions derived from saved direct and SIP purchases, without source I/O. */
+    static FundPortfolioEvidence readPortfolio(JdbcTemplate db,long uid){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||
+            !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||
+            !Integer.valueOf(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ).equals(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new IllegalStateException("Read-only repeatable-read fund portfolio snapshot required");
+        try{
+            verifyOwnerJournal(db,uid);
+            // Reverse linkage: even a missing fund execution must not make a posted SIP disappear.
+            if(db.queryForObject("""
+                SELECT COUNT(*) FROM paper_sip_occurrences o WHERE o.user_id=? AND o.status='POSTED'
+                  AND NOT EXISTS(SELECT 1 FROM paper_fund_executions f WHERE f.user_id=o.user_id
+                    AND f.id=o.fund_id AND f.request_id=o.request_id AND f.scheme=o.scheme
+                    AND f.requested_amount=o.amount AND f.nav_date=o.nav_date AND f.action_code='PURCHASE')
+                """,Integer.class,uid)!=0)throw unavailable();
+            var schemes=db.queryForList("SELECT DISTINCT scheme FROM paper_fund_executions WHERE user_id=? ORDER BY scheme LIMIT 21",String.class,uid);
+            if(schemes.size()>20)return FundPortfolioEvidence.unavailable("SCHEME_LIMIT_EXCEEDED");
+            var positions=new ArrayList<FundPortfolioEvidence.Position>();
+            for(String scheme:schemes){
+                if(!validScheme(scheme))throw unavailable();
+                var b=balance(db,uid,scheme,false,false);
+                if(b.units().signum()==0)continue;
+                positions.add(new FundPortfolioEvidence.Position(scheme,b.units().setScale(6).toPlainString(),
+                    b.acquisitionCash()==null?null:b.acquisitionCash().setScale(2).toPlainString()));
+            }
+            return new FundPortfolioEvidence("investsmart-fund-portfolio-v1","VERIFIED_SAVED_HOLDINGS",false,20,positions);
+        }catch(ResponseStatusException invalid){
+            if(invalid.getStatusCode().value()!=503&&invalid.getStatusCode().value()!=409)throw invalid;
+            return FundPortfolioEvidence.unavailable("INCOMPLETE_EVIDENCE");
+        }catch(IllegalArgumentException|ArithmeticException invalid){
+            return FundPortfolioEvidence.unavailable("INCOMPLETE_EVIDENCE");
+        }
     }
     @Transactional(readOnly=true)
     public BigDecimal holding(String email,String scheme){

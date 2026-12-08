@@ -101,6 +101,26 @@ class FundServiceMySqlTests {
     int attempt(Runnable action){try{action.run();return 200;}catch(ResponseStatusException rejected){return rejected.getStatusCode().value();}}
     byte[] backup()throws Exception{return SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),null,"exec","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysqldump","--user=journal_test","--single-transaction","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF",SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);}
     void restore(byte[] dump)throws Exception{SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),dump,"exec","--interactive","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysql","--user=journal_test",SettlementJournalMySqlTests.DATABASE);}
+    @Autowired ListedPortfolioService savedPortfolio;
+    @Test @Timeout(120) void savedFundPortfolioReconcilesFractionalUnitsAndWithholdsUnsupportedCost(){
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        var purchase=funds.apply(owner.getEmail(),buy(owner,"fund-portfolio-purchase-01"));
+        funds.apply(foreign.getEmail(),buy(foreign,"fund-portfolio-foreign-01"));
+        var retained=snapshot(foreign);var before=snapshot(owner);
+        var first=savedPortfolio.readFunds(owner.getEmail());
+        assertEquals("VERIFIED_SAVED_HOLDINGS",first.status());assertFalse(first.completeAccountPortfolio());
+        assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","8.019000","100.00")),first.positions());
+        assertEquals(before,snapshot(owner));assertEquals(retained,snapshot(foreign));
+        funds.apply(owner.getEmail(),sell(owner,"fund-portfolio-redemption-01"));
+        var remaining=snapshot(owner);var second=savedPortfolio.readFunds(owner.getEmail());
+        assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","3.019000",null)),second.positions());
+        assertEquals(remaining,snapshot(owner));assertEquals(retained,snapshot(foreign));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"SPEND:PAYMENT:FUND:"+purchase.id()+":FULL");
+        var invalid=savedPortfolio.readFunds(owner.getEmail());
+        assertEquals("INCOMPLETE_EVIDENCE",invalid.status());assertTrue(invalid.positions().isEmpty());
+        assertEquals(first.positions(),savedPortfolio.readFunds(foreign.getEmail()).positions());
+        assertEquals(retained,snapshot(foreign));
+    }
     @Test @Timeout(300) void settledFundLifecycleConcurrencyRollbackRestoreAndAdminDeletion()throws Exception{
         assertEquals(databaseUrl,assertInstanceOf(com.zaxxer.hikari.HikariDataSource.class,pooledSource).getJdbcUrl());
         var owner=user("USER");initialize(owner);var other=user("USER");initialize(other);
@@ -180,6 +200,7 @@ class FundServiceMySqlTests {
             ()->sip.execute(owner.getEmail(),id,SETTLED));
         var posted=results.getFirst();assertEquals(posted,results.getLast());assertEquals("POSTED",posted.status());assertNull(posted.lastFailure());
         cash(owner,"900.00");units(owner,"8.019000");assertEquals(1,count(owner));assertEquals(SETTLED.plusDays(30),sip.inspect(owner.getEmail(),id).nextDue());
+        assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","8.019000","100.00")),savedPortfolio.readFunds(owner.getEmail()).positions());
         var otherId=UUID.randomUUID();sip.create(other.getEmail(),otherId,"synthetic-1",n("100.00"),SETTLED);
         var retained=snapshot(other);var saved=snapshot(owner);byte[] dump=backup();
         source.reviews.clear();sipSource.reviews.clear();
@@ -190,6 +211,7 @@ class FundServiceMySqlTests {
         db.update("DELETE FROM paper_sip_occurrences WHERE user_id=?",owner.getId());
         assertEquals(503,attempt(()->funds.holding(owner.getEmail(),"synthetic-1")));
         assertEquals(503,attempt(()->funds.inspect(owner.getEmail(),posted.fundId())));
+        assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readFunds(owner.getEmail()).status());
         db.update("DELETE FROM paper_fund_executions WHERE user_id=?",owner.getId());restore(dump);
         assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);

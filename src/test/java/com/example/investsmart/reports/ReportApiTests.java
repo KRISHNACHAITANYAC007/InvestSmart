@@ -101,6 +101,16 @@ class ReportApiTests {
             .andExpect(jsonPath("$.completeAccountPortfolio").value(false))
             .andExpect(jsonPath("$.positions.length()").value(0));
     }
+    @Test void savedFundsRequireOwnedSessionAndRejectParameters()throws Exception{
+        String route="/portfolio/saved-funds";
+        mvc.perform(get(route)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(route).cookie(session).param("userId",other.getId().toString())).andExpect(status().isBadRequest());
+        mvc.perform(get(route).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.format").value("investsmart-fund-portfolio-v1"))
+            .andExpect(jsonPath("$.status").value("VERIFIED_SAVED_HOLDINGS"))
+            .andExpect(jsonPath("$.completeAccountPortfolio").value(false))
+            .andExpect(jsonPath("$.positions.length()").value(0));
+    }
     static final String COMBINED="/reports/combined-financial",EXPORT=COMBINED+"/export";
     org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder combinedRequest(String route){return get(route).cookie(session).param("from",FROM).param("to",TO);}
     @Test void combinedAndExportHideIdentitiesPreserveScopesAndNeverMutateFinancialRows()throws Exception{

@@ -18,11 +18,18 @@ public class ListedPortfolioController {
     }
     @GetMapping("/portfolio/saved-listed")
     public ListedPortfolioEvidence read(Principal principal,HttpServletRequest request){
+        return service.read(authorize(principal,request,"REPORT_LISTED_PORTFOLIO"));
+    }
+    @GetMapping("/portfolio/saved-funds")
+    public FundPortfolioEvidence readFunds(Principal principal,HttpServletRequest request){
+        return service.readFunds(authorize(principal,request,"REPORT_FUND_PORTFOLIO"));
+    }
+    private String authorize(Principal principal,HttpServletRequest request,String event){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         if(!request.getParameterMap().isEmpty())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"No query parameters are supported.");
         var user=users.findByEmailIgnoreCase(principal.getName()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         user.requireActive();
-        events.limit("REPORT_LISTED_PORTFOLIO",user.getEmail(),request,10,30,user.getId());
-        return service.read(user.getEmail());
+        events.limit(event,user.getEmail(),request,10,30,user.getId());
+        return user.getEmail();
     }
 }

@@ -17,10 +17,17 @@ public class ListedPortfolioService {
         this.users=users;this.db=db;this.clock=clock;
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
+    public FundPortfolioEvidence readFunds(String email){
+        return FundExecutions.readPortfolio(db,owner(email).getId());
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
     public ListedPortfolioEvidence read(String email){
+        return ListedExecutions.readPortfolio(db,owner(email).getId(),clock.instant());
+    }
+    private com.example.investsmart.entity.User owner(String email){
         if(email==null||email.isBlank())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var user=users.findByEmailIgnoreCase(email).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         user.requireActive();
-        return ListedExecutions.readPortfolio(db,user.getId(),clock.instant());
+        return user;
     }
 }

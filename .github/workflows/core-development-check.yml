@@ -85,6 +85,19 @@ jobs:
           find src -name '*.test.mjs' -print0 | xargs -0 -r node --test
           npm run lint
           npm run build
+      - name: Render isolated synthetic core screens and verify browser download
+        shell: bash
+        run: |
+          chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$chrome"
+          node scripts/verify-core-browser.mjs "$chrome"
+      - name: Preserve isolated synthetic browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-browser-evidence
+          path: target/core-browser/
+          if-no-files-found: ignore
 
 # Cumulative candidate: exact owner-scoped saved bond coupon receipt recovery.
 

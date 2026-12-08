@@ -1,0 +1,127 @@
+// Run: node scripts/verify-core-browser.mjs [installed Chromium executable]
+// No live backend, authentication, provider or application configuration is used.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(path.join(root, 'frontend/package.json'));
+const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
+const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')).href);
+const output = path.join(root, 'target/core-browser');
+await fs.mkdir(output, { recursive: true });
+const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'investsmart-core-browser-'));
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let browser, server, socket;
+const checks = [], errors = [];
+try {
+    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), plugins: [react(), {
+        name: 'isolated-core-fixture', configureServer(vite) {
+            vite.middlewares.use('/__core-check', async (_req, res) => {
+                const entry = '/@fs/' + path.join(root, 'scripts/fixtures/core-browser.jsx').replaceAll('\\', '/');
+                res.setHeader('Content-Type', 'text/html');
+                res.end(await vite.transformIndexHtml('/__core-check', `<html><head><title>Synthetic core verification</title><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="${entry}"></script></body></html>`));
+            });
+        }
+    }], server: { host: '127.0.0.1', port: 0, fs: { allow: [root] } } });
+    await server.listen();
+    const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+    browser = spawn(process.argv[2] || 'google-chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+    let launchError;
+    browser.on('error', error => { launchError = error; });
+    let port;
+    for (let i = 0; i < 100; i++) {
+        if (launchError) throw launchError;
+        try { port = (await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]; break; } catch { await sleep(100); }
+    }
+    assert.ok(port, 'Chromium debugging endpoint started');
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    const target = targets.find(item => item.type === 'page');
+    socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+    let id = 0;
+    const pending = new Map();
+    socket.onmessage = event => {
+        const data = JSON.parse(event.data);
+        if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.text);
+        if (data.id) { const item = pending.get(data.id); if (item) { clearTimeout(item.timer); pending.delete(data.id); data.error ? item.reject(Error(JSON.stringify(data.error))) : item.resolve(data.result); } }
+    };
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+        const key = ++id;
+        const timer = setTimeout(() => { pending.delete(key); reject(Error(`CDP timeout: ${method}`)); }, 15000);
+        pending.set(key, { resolve, reject, timer }); socket.send(JSON.stringify({ id: key, method, params }));
+    });
+    const evaluate = async expression => {
+        const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+        if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
+        return result.result.value;
+    };
+    const wait = async expression => { for (let i = 0; i < 100; i++) { if (await evaluate(expression)) return; await sleep(50); } throw Error(`UI timeout: ${expression}`); };
+    const click = text => evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(text)}).click()`);
+    const screenshot = async name => {
+        const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+        await fs.writeFile(path.join(output, name + '.png'), Buffer.from(data, 'base64'));
+    };
+    await send('Runtime.enable'); await send('Page.enable');
+    const downloads=path.join(output,'downloads');
+    await fs.rm(downloads,{recursive:true,force:true});await fs.mkdir(downloads,{recursive:true});
+    await send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+    await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await send('Page.navigate',{url:origin+'/__core-check'});
+    await wait("!!document.querySelector('.reports-page')");
+    const setDates=()=>evaluate(`(()=>{const values=['2026-11-25T05:00','2026-11-25T06:00'];document.querySelectorAll('input[type=datetime-local]').forEach((el,i)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,values[i]);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});})()`);
+    const visible=selector=>evaluate('!!document.querySelector('+JSON.stringify(selector)+')');
+    const widths=async(name,selector)=>{
+        for(const width of [1280,768,400,320]){
+            await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(100);
+            assert.equal(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),true,name+' overflow at '+width);
+            assert.equal(await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el||el.tabIndex!==0)return false;el.focus();return document.activeElement===el;})()`),true,name+' scroll region focus');
+            await screenshot(name+'-'+width);
+        }
+        checks.push(name+' desktop and narrow viewport layout; labelled scroll region focus');
+    };
+    await evaluate("document.querySelector('input[value=combined]').click()");
+    await setDates();await click('Show report');
+    await wait("!!document.querySelector('[aria-label=\"Selected report results\"]')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/9,00,71,99,25,47,40,993.25/);
+    assert.match(await evaluate("document.querySelector('main').innerText"),/ETF purchases and sales/);
+    await click('Download loaded combined view (JSON)');
+    let downloaded;
+    for(let i=0;i<100;i++){downloaded=(await fs.readdir(downloads)).find(n=>n.endsWith('.json'));if(downloaded)break;await sleep(100);}
+    assert.ok(downloaded,'actual browser JSON download');
+    const saved=JSON.parse(await fs.readFile(path.join(downloads,downloaded),'utf8'));
+    assert.equal(saved.listed.amounts.bond.purchaseCash,'9007199254740993.25');
+    assert.equal(saved.funds.amounts.redemptionProceeds,'61.00');assert.equal(saved.journal.directChanges,undefined);
+    assert.ok(!JSON.stringify(saved).includes('FIXTURE_PRIVATE_MARKER'));
+    checks.push('Actual combined report JSON download and read-back preserves exact amounts and allowlist');
+    await widths('combined-report','.report-table-scroll');
+    await evaluate("window.coreFixture.mode='delay'");await click('Show report');
+    await wait('window.coreFixture.pending.length===1');await click('Fixture switch account');
+    await evaluate('window.coreFixture.pending.shift()()');await sleep(200);
+    assert.equal(await visible('.report-table-scroll'),false);
+    checks.push('Delayed private report cannot survive fixture account switch');
+    for(const [screen,refresh,selector] of [
+        ['amo','Refresh my orders','[aria-label="Saved paper orders"]'],
+        ['basket','Refresh my baskets','[aria-label^="Saved basket legs "]'],
+        ['alert','Refresh my alerts and notifications','[aria-label="Saved price alerts"]']
+    ]){
+        await click('Fixture '+screen);await wait("!!document.querySelector('.amo-page')");
+        await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(refresh)}&&!b.disabled)`);
+        await click(refresh);await wait('!!document.querySelector('+JSON.stringify(selector)+')');
+        await widths(screen,selector);
+        await evaluate("window.coreFixture.mode='failure'");await click(refresh);
+        await wait("!!document.querySelector('main [role=alert]')");
+        assert.equal(await visible(selector),false);
+        checks.push(screen+' failed refresh removes stale rows');
+    }
+    assert.deepEqual(errors,[]);
+    await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
+    console.log(JSON.stringify({status:'PASS',checks}));
+} finally {
+    socket?.close();browser?.kill();await server?.close();
+    await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});
+}

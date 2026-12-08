@@ -69,6 +69,8 @@ public class ListedExecutions {
     }
     private record Holding(long units,long reserved,Instant latest,LocalDate maturity){long available(){return units-reserved;}}
     private record Stored(Posted posted,Instant settled){}
+    private record VerifiedHistory(Holding current,List<Stored> posts,List<Pending> reservations){}
+    public record BondRecordPosition(String isin,Instant cutoff,long settledUnits,LocalDate maturity){}
     private record ExpectedEvent(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
     private record ActualEvent(String key,String action,BigDecimal amount,String kind,String reference,String fingerprint){}
     private static void expect(Map<String,ExpectedEvent> expected,String key,String action,BigDecimal amount,String kind,String ref,String... extra){
@@ -374,6 +376,9 @@ public class ListedExecutions {
         if(orphanUnits!=0)throw unavailable();
     }
     private Holding history(long uid,ListedInvestmentPreview.Product product,String isin,boolean lock){
+        return verifiedHistory(uid,product,isin,lock).current();
+    }
+    private VerifiedHistory verifiedHistory(long uid,ListedInvestmentPreview.Product product,String isin,boolean lock){
         var rows=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND product=? AND isin=? ORDER BY settled_at,id LIMIT 10001"+(lock?" FOR UPDATE":""),
             this::historical,uid,product.name(),isin);
         if(rows.size()>10000||(lock&&rows.size()==10000))throw unavailable();
@@ -396,7 +401,32 @@ public class ListedExecutions {
         }
         long reserved=reservations.stream().filter(p->p.review().request().side()==Side.SELL&&"PENDING".equals(p.status())).mapToLong(p->p.review().request().units()).sum();
         if(units<0||units>10000000000L||reserved>units)throw unavailable();
-        return new Holding(units,reserved,latest,maturity);
+        return new VerifiedHistory(new Holding(units,reserved,latest,maturity),List.copyOf(rows),List.copyOf(reservations));
+    }
+    /** Internal record-date calculation only; this is not issuer entitlement or payment evidence.
+     * Hold the owner and identity locks while reconciling all persisted trades and reservations.
+     * The supplied cutoff must be independently reviewed by any future coupon caller.
+     */
+    public BondRecordPosition bondRecordPosition(String email,String isin,Instant cutoff){
+        if(isin==null||!isin.matches("IN[A-Z0-9]{10}")||cutoff==null||
+            cutoff.isAfter(clock.instant())||!cutoff.equals(cutoff.truncatedTo(ChronoUnit.MICROS)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid historical bond cutoff.");
+        long uid=owner(email,true).getId();
+        ListedIdentityBoundary.lock(db);
+        var h=verifiedHistory(uid,ListedInvestmentPreview.Product.BOND,isin,true);
+        // Without terminal evidence, an outstanding trade expected to settle by the
+        // cutoff could change the reconstructed entitlement. Do not guess its outcome.
+        if(h.reservations().stream().anyMatch(p->"PENDING".equals(p.status())&&
+            !p.review().evidence().settlementDate().isAfter(day(cutoff))))throw unavailable();
+        long units=0;LocalDate maturity=null;
+        for(var row:h.posts()){
+            if(row.settled().isAfter(cutoff))break;
+            var p=row.posted();
+            units=Math.addExact(units,p.request().side()==Side.BUY?p.request().units():-p.request().units());
+            maturity=p.maturity();
+        }
+        if(units<0||units>10000000000L||(maturity!=null&&day(cutoff).isAfter(maturity)))throw unavailable();
+        return new BondRecordPosition(isin,cutoff,units,maturity);
     }
     @Transactional(readOnly=true)
     public long holding(String email,ListedInvestmentPreview.Product product,String isin){

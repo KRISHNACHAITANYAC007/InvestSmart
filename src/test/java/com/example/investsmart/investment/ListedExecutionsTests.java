@@ -76,6 +76,33 @@ class ListedExecutionsTests {
         cash(u,"599.00");assertEquals(2,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
         assertEquals(n("409.00"),listed.apply(u.getEmail(),sale).cash());cash(u,"1008.00");assertEquals(0,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
     }
+    @Test void historicalBondRecordPositionExcludesLaterSalesAndUnsettledPurchases(){
+        var u=user();var other=user();
+        var buy=req("bond-record-history-buy-01",true,ListedExecutions.Side.BUY,4);
+        review(u,buy,"record-history-buy","100.00","2.00",true);
+        var original=source.review;var e=original.evidence();
+        var earlier=new ListedInvestmentPreview.Evidence(e.product(),e.key(),e.isin(),e.eligible(),e.lotSize(),e.maxUnits(),e.basis(),
+            e.price(),TRADE.minusDays(3),SETTLED.minusDays(3),e.maturity());
+        source.review=new ListedExecutions.Review(u.getId(),buy,original.executionId(),earlier,original.fees(),original.termsVersion(),original.executionVersion(),original.calendarVersion(),
+            NOW.minusSeconds(5*86400),NOW.minusSeconds(3*86400),true);
+        var posted=listed.apply(u.getEmail(),buy);
+        var sale=req("bond-record-history-sale-01",true,ListedExecutions.Side.SELL,2);
+        review(u,sale,"record-history-sale","110.00","1.00",true);listed.apply(u.getEmail(),sale);
+        Instant cutoff=NOW.minusSeconds(86400);
+        assertEquals(4,listed.bondRecordPosition(u.getEmail(),BOND.substring(7),cutoff).settledUnits());
+        assertEquals(2,listed.bondRecordPosition(u.getEmail(),BOND.substring(7),NOW).settledUnits());
+        assertEquals(0,listed.bondRecordPosition(other.getEmail(),BOND.substring(7),cutoff).settledUnits());
+        var pending=req("bond-record-history-pending",true,ListedExecutions.Side.BUY,2);
+        review(u,pending,"record-history-pending","100.00","1.00",false);
+        var p=source.review;
+        source.review=new ListedExecutions.Review(p.owner(),p.request(),p.executionId(),p.evidence(),p.fees(),p.termsVersion(),p.executionVersion(),p.calendarVersion(),p.executedAt(),null,false);
+        listed.stage(u.getEmail(),pending);
+        assertEquals(4,listed.bondRecordPosition(u.getEmail(),BOND.substring(7),cutoff).settledUnits());
+        assertEquals(503,rejected(()->listed.bondRecordPosition(u.getEmail(),BOND.substring(7),NOW)));
+        assertEquals(400,rejected(()->listed.bondRecordPosition(u.getEmail(),BOND.substring(7),NOW.plusSeconds(1))));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+posted.id()+":FULL");
+        assertEquals(503,rejected(()->listed.bondRecordPosition(u.getEmail(),BOND.substring(7),cutoff)));
+    }
     @Test void historicalJournalAndReviewedTermsCorruptionFailsClosed(){
         var u=user();var foreign=user();var buy=req("listed-corrupt-buy-01",false,ListedExecutions.Side.BUY,4);
         review(u,buy,"corrupt-buy","100.00","2.00",true);

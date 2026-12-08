@@ -631,6 +631,34 @@ class ListedServiceMySqlTests {
         tx.executeWithoutResult(status->identityBoundary.requireIpoDelivery(sid,isin));
     }
 
+    @Test @Timeout(120) void historicalBondCutoffReconcilesSettledUnitsAndPendingUncertainty(){
+        var u=user("USER");initialize(u);var other=user("USER");initialize(other);
+        var buy=review(u,"mysql-bond-record-buy-01",true,ListedExecutions.Side.BUY,4,"100.00","2.00");
+        var earlier=new ListedInvestmentPreview.Evidence(buy.product(),buy.key(),BOND,true,2,100,
+            ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(3),SETTLED.minusDays(3),TRADE.plusYears(2));
+        source.reviews.put(buy.requestId(),new ListedExecutions.Review(u.getId(),buy,"bond-record-buy",earlier,n("2.00"),
+            "terms","execution","calendar",NOW.minusSeconds(5*86400),NOW.minusSeconds(3*86400),true));
+        var posted=listed.apply(u.getEmail(),buy);
+        var sale=review(u,"mysql-bond-record-sale-01",true,ListedExecutions.Side.SELL,2,"110.00","1.00");
+        listed.apply(u.getEmail(),sale);
+        Instant cutoff=NOW.minusSeconds(86400);
+        assertEquals(4,listed.bondRecordPosition(u.getEmail(),BOND,cutoff).settledUnits());
+        assertEquals(2,listed.bondRecordPosition(u.getEmail(),BOND,NOW).settledUnits());
+        assertEquals(0,listed.bondRecordPosition(other.getEmail(),BOND,cutoff).settledUnits());
+        var pending=review(u,"mysql-bond-record-pending",true,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        var delivered=stageForRecovery(u,pending);listed.stage(u.getEmail(),pending);
+        var before=snapshot(u);
+        assertEquals(4,listed.bondRecordPosition(u.getEmail(),BOND,cutoff).settledUnits());
+        assertEquals(503,attempt(()->listed.bondRecordPosition(u.getEmail(),BOND,NOW)));
+        assertEquals(before,snapshot(u));
+        source.cancellations.put(pending.requestId(),new ListedExecutions.Cancellation(u.getId(),pending,delivered.executionId(),"record-cancel",NOW));
+        listed.cancel(u.getEmail(),pending);
+        assertEquals(2,listed.bondRecordPosition(u.getEmail(),BOND,NOW).settledUnits());
+        cash(u,"817.00");cash(other,"1000.00");
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+posted.id()+":FULL");
+        assertEquals(503,attempt(()->listed.bondRecordPosition(u.getEmail(),BOND,cutoff)));
+    }
+
     @Autowired ListedIdentityBoundary identityBoundary;
     @Test @Timeout(120) void catalogQuoteSnapshotReadsScaleByBatch(){
         var rows=new ArrayList<com.example.investsmart.entity.Stock>();

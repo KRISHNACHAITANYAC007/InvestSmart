@@ -215,6 +215,9 @@ class FundServiceMySqlTests {
         source.reviews.remove(fund.requestId());sipSource.reviews.remove(id);mixedListedSource.reviews.remove(listed.requestId());
         mixedListedSource.cancellations.remove(listed.requestId());
         var settled=mixedSnapshot(owner);
+        var period=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).funds();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",period.status());assertEquals(1,period.sipPurchaseCount());
+        assertEquals(n("100.00"),period.sipPurchaseCash());assertEquals(n("1.00"),period.recordedFees());
         assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
         assertEquals(cancelled,mixedListed.cancel(owner.getEmail(),listed));
         assertEquals(cancelled,mixedListed.inspectRequest(owner.getEmail(),listed.requestId()).pending());
@@ -417,6 +420,35 @@ class FundServiceMySqlTests {
             System.out.printf("Fund holding reconciliation: selects=%d elapsed_ms=%.3f%n",delta,elapsed/1000000.0);
             return delta;
         });
+    }
+    @Test @Timeout(120) void populatedFundPeriodUsesBoundedQueriesAndRetainsForeignHistory(){
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        var buy=buy(owner,"fund-period-budget-buy-01");var sell=sell(owner,"fund-period-budget-sell-01");
+        funds.apply(owner.getEmail(),buy);funds.apply(owner.getEmail(),sell);
+        source.reviews.remove(buy.requestId());source.reviews.remove(sell.requestId());
+        var from=NOW.minusSeconds(1);var to=NOW.plusSeconds(1);
+        var expected=combinedFinancial.read(owner.getEmail(),from,to).funds();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",expected.status());
+        var before=snapshot(owner);var retained=snapshot(foreign);
+        var capture=new ReportingQueryCapture(pooledSource);
+        var reportDb=new JdbcTemplate(capture);
+        var tx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(capture));
+        tx.setReadOnly(true);tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        String prefix="fund-period-noise-"+UUID.randomUUID()+"-";
+        try{
+            for(int size:List.of(0,100,1000)){
+                db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key LIKE ?",foreign.getId(),prefix+"%");
+                var args=new ArrayList<Object[]>();
+                for(int i=0;i<size;i++)args.add(new Object[]{foreign.getId(),prefix+i,"a".repeat(64),java.sql.Timestamp.from(NOW)});
+                if(!args.isEmpty())db.batchUpdate("INSERT INTO settlement_journal(user_id,event_key,action,fingerprint,amount,reference_kind,reference_id,occurred_at) VALUES(?,?,'WITHDRAW',?,1,NULL,NULL,?)",args);
+                capture.clear();long began=System.nanoTime();
+                assertEquals(expected,tx.execute(status->FundExecutions.readPeriod(reportDb,owner,from,to)));
+                assertEquals(6,capture.snapshot().size(),"Four history/integrity reads and two batched cash reads");
+                System.out.printf("Populated fund period: foreign_rows=%d selects=%d elapsed_ms=%.3f%n",size,capture.snapshot().size(),(System.nanoTime()-began)/1000000.0);
+                assertEquals(before,snapshot(owner));
+            }
+        }finally{db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key LIKE ?",foreign.getId(),prefix+"%");}
+        assertEquals(retained,snapshot(foreign));assertEquals(before,snapshot(owner));
     }
     @Test @Timeout(120) void fundReconciliationSelectCountDoesNotGrowPerExecution(){
         var u=user("USER");initialize(u);

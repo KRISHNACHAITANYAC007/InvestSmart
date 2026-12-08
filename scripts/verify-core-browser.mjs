@@ -18,6 +18,7 @@ await fs.mkdir(output, { recursive: true });
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'investsmart-core-browser-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let browser, server, socket;
+let browserStderr='',browserExit=null,launchError;
 const checks = [], errors = [];
 try {
     server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
@@ -31,17 +32,35 @@ try {
     }], server: { host: '127.0.0.1', port: 0, fs: { allow: [root] } } });
     await server.listen();
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
-    browser = spawn(process.argv[2] || 'google-chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore', windowsHide: true });
-    let launchError;
+    browser = spawn(process.argv[2] || 'google-chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: ['ignore','ignore','pipe'], windowsHide: true });
+    browser.stderr.setEncoding('utf8');
+    browser.stderr.on('data',chunk=>{browserStderr=(browserStderr+chunk).slice(-65536);});
     browser.on('error', error => { launchError = error; });
+    browser.on('exit',(code,signal)=>{browserExit={code,signal};});
     let port;
-    for (let i = 0; i < 100; i++) {
+    // Keep normal Chromium sandboxing. A slow runner gets a bounded startup window, not a security bypass.
+    for (let i = 0; i < 300; i++) {
         if (launchError) throw launchError;
-        try { port = (await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]; break; } catch { await sleep(100); }
+        if (browserExit) throw Error('Chromium exited before debugger startup: '+JSON.stringify(browserExit));
+        try {
+            const candidate=(await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];
+            if (/^[0-9]+$/.test(candidate)&&Number(candidate)>0&&Number(candidate)<=65535){port=candidate;break;}
+        }catch{/* DevToolsActivePort is created asynchronously. */}
+        await sleep(100);
     }
-    assert.ok(port, 'Chromium debugging endpoint started');
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-    const target = targets.find(item => item.type === 'page');
+    assert.ok(port, 'Chromium debugging endpoint started within 30 seconds');
+    let target;
+    for(let i=0;i<100;i++){
+        if(launchError)throw launchError;
+        if(browserExit)throw Error('Chromium exited before page discovery: '+JSON.stringify(browserExit));
+        try {
+            const response=await fetch(`http://127.0.0.1:${port}/json`,{signal:AbortSignal.timeout(1000)});
+            if(response.ok)target=(await response.json()).find(item=>item.type==='page'&&typeof item.webSocketDebuggerUrl==='string');
+        }catch{/* Debugger may still be starting. */}
+        if(target)break;
+        await sleep(100);
+    }
+    assert.ok(target,'Chromium debugger exposed a page target');
     socket = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     let id = 0;
@@ -276,7 +295,15 @@ try {
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));
     }
+} catch(error){
+    const failure={status:'FAIL',checks,error:error instanceof Error?error.message:String(error),browserExit,scope:'Synthetic isolated Chromium acceptance; failure is not a pass.'};
+    await fs.writeFile(path.join(output,'results.json'),JSON.stringify(failure,null,2));
+    console.error(JSON.stringify(failure));
+    throw error;
 } finally {
-    socket?.close();browser?.kill();await server?.close();
+    socket?.close();browser?.kill();
+    // Keep bounded startup diagnostics; remove disposable debugger URLs from artifacts.
+    await fs.writeFile(path.join(output,'chromium-stderr.log'),browserStderr.replace(/ws:\/\/127\.0\.0\.1:[0-9]+\/[^\s]+/g,'[local debugger URL]'));
+    await server?.close();
     await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});
 }

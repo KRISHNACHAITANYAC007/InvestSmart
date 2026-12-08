@@ -91,6 +91,7 @@ jobs:
         run: |
           chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           test -n "$chrome"
+          "$chrome" --version
           node scripts/verify-core-browser.mjs "$chrome"
           node scripts/verify-core-browser.mjs "$chrome" --derivative-closure
       - name: Preserve isolated synthetic browser evidence
@@ -130,3 +131,5 @@ jobs:
 # Cumulative candidate: locked option history and closure with separately authenticated recovery.
 
 # Cumulative candidate: uncertain derivative mutation account invalidation and isolated opt-in closure recovery.
+
+# Cumulative candidate: bounded sandbox-preserving Chromium startup and durable failure evidence.

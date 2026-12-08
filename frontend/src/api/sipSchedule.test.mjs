@@ -24,3 +24,22 @@ test('SIP mutation acknowledgement must match exact intended identity and revisi
     assert.equal(sipMutationMatches({...row,revision:'2',active:false,nextDue:null},'cancel',{revision:'0'},row),false);
     assert.ok(sipMutationMatches({...row,revision:'1',amount:'12.00'},'revise',{revision:'0',amount:'12',nextDue:row.nextDue},row));
 });
+
+import {validSipOccurrence,validSipOccurrencePage} from './sipSchedule.js';
+const scheduleId='00000000-0000-4000-8000-000000000010';
+const occurrence={scheduleId,due:'2026-12-08',revision:'0',scheme:'synthetic-1',amount:'100.01',
+    requestId:'sip-'+scheduleId+'-2026-12-08',navDate:'2026-12-09',nextDue:'2027-01-08',status:'PENDING',fundId:null,lastFailure:503};
+test('saved SIP occurrence validates deterministic owner schedule identity and status evidence',()=>{
+    assert.equal(validSipOccurrence(occurrence,scheduleId),true);
+    assert.equal(validSipOccurrence({...occurrence,status:'CANCELLED'},scheduleId),true);
+    assert.equal(validSipOccurrence({...occurrence,status:'POSTED',fundId:'00000000-0000-4000-8000-000000000011',lastFailure:null},scheduleId),true);
+    for(const bad of [{...occurrence,requestId:'different'},{...occurrence,status:'POSTED'},{...occurrence,lastFailure:500},{...occurrence,navDate:'2026-12-07'},{...occurrence,amount:100.01}])assert.equal(validSipOccurrence(bad,scheduleId),false);
+});
+test('saved SIP occurrence page requires descending unique due dates and selected schedule',()=>{
+    const earlier={...occurrence,due:'2026-12-07',requestId:'sip-'+scheduleId+'-2026-12-07'};
+    assert.equal(validSipOccurrencePage({occurrences:[occurrence,earlier],nextCursor:null},scheduleId),true);
+    assert.equal(validSipOccurrencePage({occurrences:[earlier,occurrence],nextCursor:null},scheduleId),false);
+    assert.equal(validSipOccurrencePage({occurrences:[occurrence,occurrence],nextCursor:null},scheduleId),false);
+    assert.equal(validSipOccurrencePage({occurrences:[occurrence],nextCursor:occurrence.due},scheduleId),false);
+    assert.equal(validSipOccurrencePage({occurrences:[occurrence],nextCursor:null},scheduleId,occurrence.due),false);
+});

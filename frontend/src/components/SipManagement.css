@@ -9,3 +9,8 @@
 .sip-rows{list-style:none;padding:0;margin:0}
 .sip-rows li{border-bottom:1px solid currentColor;padding-bottom:.75rem;overflow-wrap:anywhere}
 .sip-management :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+.sip-occurrence-scroll{max-width:100%;overflow-x:auto;margin:0.75rem 0;}
+.sip-occurrence-scroll table{border-collapse:collapse;width:100%;text-align:left;}
+.sip-occurrence-scroll th,.sip-occurrence-scroll td{padding:0.5rem;vertical-align:top;white-space:nowrap;}
+.sip-occurrence-scroll:focus-visible{outline:2px solid currentColor;outline-offset:2px;}

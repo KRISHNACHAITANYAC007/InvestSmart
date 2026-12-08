@@ -32,3 +32,21 @@ export function sipMutationMatches(result,operation,request,prior){
     if(operation==='cancel')return !result.active&&equalAmount(result.amount,prior.amount);
     return operation==='revise'&&validSipAmount(request.amount)&&result.active&&equalAmount(result.amount,request.amount)&&result.nextDue===request.nextDue;
 }
+
+export const sipOccurrencePageSize=25;
+export function validSipOccurrence(v,scheduleId){
+    return !!v&&validSipId(scheduleId)&&v.scheduleId===scheduleId&&validSipDate(v.due)&&validSipRevision(v.revision)&&
+        validSipScheme(v.scheme)&&validSipAmount(v.amount)&&v.requestId==='sip-'+scheduleId+'-'+v.due&&validSipDate(v.navDate)&&
+        v.navDate>=v.due&&(v.nextDue===null||(validSipDate(v.nextDue)&&v.nextDue>v.due))&&
+        ['PENDING','POSTED','CANCELLED'].includes(v.status)&&(v.status==='POSTED'?validSipId(v.fundId)&&v.lastFailure===null:
+            v.fundId===null&&(v.lastFailure===null||[400,409,503].includes(v.lastFailure)));
+}
+export function validSipOccurrencePage(v,scheduleId,before=null){
+    if(!v||!validSipId(scheduleId)||!Array.isArray(v.occurrences)||v.occurrences.length>sipOccurrencePageSize||(before!==null&&!validSipDate(before)))return false;
+    let prior=before;
+    for(const row of v.occurrences){
+        if(!validSipOccurrence(row,scheduleId)||(prior!==null&&row.due>=prior))return false;
+        prior=row.due;
+    }
+    return v.nextCursor===null||(v.occurrences.length===sipOccurrencePageSize&&v.nextCursor===prior);
+}

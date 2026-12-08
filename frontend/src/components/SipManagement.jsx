@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
 import {validSipId,validSipScheme,validSipAmount,validSipDate,validSipView,validSipPage,sipMutationMatches,sipPageSize} from '../api/sipSchedule.js';
 import './SipManagement.css';
+import SipOccurrenceHistory from './SipOccurrenceHistory.jsx';
 
 const root='/investments/sip-schedules';
 const empty={scheme:'',amount:'',due:''};
@@ -80,6 +81,7 @@ export default function SipManagement(){
             {!page.schedules.length?<p>No schedules on this page.</p>:<ul className="sip-rows">{page.schedules.map(row=><li key={row.id}><button type="button" disabled={locked} aria-pressed={selected?.id===row.id} onClick={()=>choose(row)}>{row.scheme} — ₹{row.amount} — {row.active?'Active':'Inactive'}</button><span>Next due: {row.nextDue??'None'} · Revision {row.revision}</span></li>)}</ul>}
             <nav aria-label="SIP schedule pages"><button type="button" disabled={locked||!after} onClick={()=>reload()}>First page</button><button type="button" disabled={locked||!page.nextCursor} onClick={()=>reload(page.nextCursor)}>Next page</button></nav>
             <button type="button" disabled={locked} onClick={()=>{setSelected(null);setForm(empty);setNotice('');setError('');}}>New schedule</button>
+            {selected&&<SipOccurrenceHistory key={selected.id+':'+selected.revision} schedule={selected}/>}
             {selected&&!selected.active?<p>Inactive schedule; management actions are unavailable.</p>:<form onSubmit={e=>{e.preventDefault();submit(selected?'revise':'create');}}>
                 <h3>{selected?'Revise selected schedule':'Create schedule'}</h3>
                 <label>Scheme key<input required maxLength={100} value={form.scheme} disabled={locked||!!selected} onChange={e=>setForm({...form,scheme:e.target.value})}/></label>

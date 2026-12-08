@@ -266,14 +266,16 @@ class ListedExecutionsTests {
             .andExpect(jsonPath("$[0].id").value(recorded.id())).andExpect(jsonPath("$[0].status").value("ENTITLED"))
             .andExpect(jsonPath("$[0].amount").value("10.50")).andExpect(jsonPath("$[0].paymentId").doesNotExist());
         mvc.perform(get(path).cookie(b)).andExpect(status().isOk()).andExpect(content().json("[]"));
-        String exact=path+"/"+request.eventId();
-        mvc.perform(get(exact)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
-        mvc.perform(get(exact).cookie(a)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+        String exact=LISTED_HTTP+"/bonds/"+request.isin()+"/coupon-receipt";
+        mvc.perform(get(exact).param("eventId",request.eventId())).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(exact).param("eventId",request.eventId()).cookie(a)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(jsonPath("$.id").value(recorded.id())).andExpect(jsonPath("$.status").value("ENTITLED"));
-        mvc.perform(get(exact).cookie(b)).andExpect(status().isNotFound());
-        mvc.perform(get(path+"/missing-event").cookie(a)).andExpect(status().isNotFound());
-        mvc.perform(get(path+"/bad!").cookie(a)).andExpect(status().isBadRequest());
-        mvc.perform(get(exact).cookie(a).param("owner","1")).andExpect(status().isBadRequest());
+        mvc.perform(get(exact).param("eventId",request.eventId()).cookie(b)).andExpect(status().isNotFound());
+        mvc.perform(get(exact).param("eventId","missing-event").cookie(a)).andExpect(status().isNotFound());
+        mvc.perform(get(exact).param("eventId","bad!").cookie(a)).andExpect(status().isBadRequest());
+        mvc.perform(get(exact).param("eventId",request.eventId()).cookie(a).param("owner","1")).andExpect(status().isBadRequest());
+        mvc.perform(get(exact).cookie(a)).andExpect(status().isBadRequest());
+        mvc.perform(get(exact).param("eventId",request.eventId(),"another").cookie(a)).andExpect(status().isBadRequest());
         assertEquals(404,rejected(()->coupons.inspect(foreign.getEmail(),request)));
         assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));cash(u,"799.00");
         // Once entitlement is recorded, reject a new backdated settlement.
@@ -296,12 +298,12 @@ class ListedExecutionsTests {
         source.review=null;
         mvc.perform(get(path).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("PAID"))
             .andExpect(jsonPath("$[0].amount").value("10.50")).andExpect(jsonPath("$[0].termsVersion").doesNotExist());
-        mvc.perform(get(exact).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"))
+        mvc.perform(get(exact).param("eventId",request.eventId()).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"))
             .andExpect(jsonPath("$.amount").value("10.50")).andExpect(jsonPath("$.termsVersion").doesNotExist());
         cash(u,"809.50");cash(foreign,"1000.00");
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"CREDIT:BOND_COUPON:"+paid.id());
-        mvc.perform(get(exact).cookie(a)).andExpect(status().isServiceUnavailable());
-        mvc.perform(get(exact).cookie(b)).andExpect(status().isNotFound());
+        mvc.perform(get(exact).param("eventId",request.eventId()).cookie(a)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(exact).param("eventId",request.eventId()).cookie(b)).andExpect(status().isNotFound());
         mvc.perform(get(path).cookie(a)).andExpect(status().isServiceUnavailable());
         mvc.perform(get(path).cookie(b)).andExpect(status().isOk()).andExpect(content().json("[]"));
         assertEquals(503,rejected(()->coupons.inspect(u.getEmail(),request)));

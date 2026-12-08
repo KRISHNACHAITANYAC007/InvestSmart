@@ -22,10 +22,15 @@ public class BondReceiptController {
         this.portfolio=portfolio;this.accounts=accounts;this.events=events;
     }
     private String account(Principal principal,HttpServletRequest request,String isin){
+        return account(principal,request,isin,false);
+    }
+    private String account(Principal principal,HttpServletRequest request,String isin,boolean exactCoupon){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var user=accounts.user(principal.getName());user.requireActive();
         events.limit("LISTED_READ",user.getEmail(),request,30,100,user.getId());
-        if(!request.getParameterMap().isEmpty())throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var params=request.getParameterMap();
+        if(exactCoupon?(params.size()!=1||!params.containsKey("eventId")||params.get("eventId").length!=1):!params.isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         ListedPortfolioService.requireBondIsin(isin);
         return user.getEmail();
     }
@@ -42,9 +47,9 @@ public class BondReceiptController {
             c.paymentDate(),c.maturity(),c.eligibleUnits(),c.ratePerUnit().toPlainString(),c.amount().toPlainString(),
             c.paidAt(),c.postedAt());
     }
-    @GetMapping("/coupons/{eventId}")
-    public CouponView coupon(Principal p,HttpServletRequest r,@PathVariable String isin,@PathVariable String eventId){
-        return couponView(portfolio.readCoupon(account(p,r,isin),isin,eventId));
+    @GetMapping("/coupon-receipt")
+    public CouponView coupon(Principal p,HttpServletRequest r,@PathVariable String isin){
+        return couponView(portfolio.readCoupon(account(p,r,isin,true),isin,r.getParameter("eventId")));
     }
     @GetMapping("/redemption")
     public RedemptionView redemption(Principal p,HttpServletRequest r,@PathVariable String isin){

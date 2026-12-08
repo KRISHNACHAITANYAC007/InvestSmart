@@ -9,3 +9,5 @@
 .fund-execution-management dt{font-weight:600}
 .fund-execution-management dd{margin:0}
 .fund-execution-management :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+.fund-execution-management button{min-height:44px}.fund-execution-management label{min-width:0}.fund-execution-management :is(input,select){box-sizing:border-box;width:100%}.fund-execution-management [role=region]{min-width:0;max-width:100%}

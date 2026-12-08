@@ -19,7 +19,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let browser, server, socket;
 const checks = [], errors = [];
 try {
-    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), plugins: [react(), {
+    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true')}, plugins: [react(), {
         name: 'isolated-core-fixture', configureServer(vite) {
             vite.middlewares.use('/__core-check', async (_req, res) => {
                 const entry = '/@fs/' + path.join(root, 'scripts/fixtures/core-browser.jsx').replaceAll('\\', '/');
@@ -48,7 +48,7 @@ try {
     socket.onmessage = event => {
         const data = JSON.parse(event.data);
         if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.text);
-        if(data.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:data.params.message==='Cancel remaining reserved legs? Filled legs stay filled.'}).catch(e=>errors.push(e.message));
+        if(data.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:data.params.type==='confirm'&&(/^(Cancel remaining reserved legs\?|Apply this paper execution only if independently reviewed|Cancel this paper SIP schedule\?|Cancel reviewed reservation\?)/.test(data.params.message))}).catch(e=>errors.push(e.message));
         if (data.id) { const item = pending.get(data.id); if (item) { clearTimeout(item.timer); pending.delete(data.id); data.error ? item.reject(Error(JSON.stringify(data.error))) : item.resolve(data.result); } }
     };
     const send = (method, params = {}) => new Promise((resolve, reject) => {
@@ -134,6 +134,51 @@ try {
         assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(cancel)})`),false);
         checks.push(screen+' terminal saved cancellation and lost-response recovery');
     }
+    const fill=async(selector,value)=>evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    const enabled=label=>wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(label)}&&!b.disabled)`);
+    await click('Fixture fund');await wait("!!document.querySelector('.fund-execution-management')");
+    await fill('#fund-history-heading ~ form input','synthetic-1');await click('Load saved history');
+    await wait("!!document.querySelector('[aria-label=\"Saved fund executions table\"]')");
+    await widths('fund-history','[aria-label="Saved fund executions table"]');
+    await fill('.fund-execution-management > form input[maxlength="100"]','synthetic-1');
+    await fill('.fund-execution-management > form input[maxlength="20"]','100.00');
+    await evaluate("window.coreFixture.mode='lost-investment'");await click('Confirm reviewed execution');
+    await wait("document.querySelector('main').innerText.includes('Pending confirmation for request ID')");
+    await enabled('Inspect saved execution');
+    assert.equal(await visible('[aria-label="Saved fund executions table"]'),false);
+    assert.equal(await evaluate("document.querySelector('.fund-execution-management > form button').disabled"),true);
+    await evaluate("window.coreFixture.mode='ready'");await click('Inspect saved execution');
+    await wait("!!document.querySelector('[aria-label=\"Confirmed saved execution\"]')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/8\.019000/);
+    checks.push('Fund uncertain mutation hides history and recovers exact settled units without retry');
+    await click('Fixture sip');await wait("!!document.querySelector('.sip-rows button')");
+    await click('synthetic-1 — ₹100.00 — Active');await wait("!!document.querySelector('.sip-occurrence-scroll')");
+    await widths('sip-occurrences','.sip-occurrence-scroll');
+    await evaluate("window.coreFixture.mode='lost-investment'");await click('Cancel schedule');
+    await enabled('Inspect exact saved outcome');
+    assert.equal(await visible('.sip-occurrence-scroll'),false);assert.equal(await visible('.sip-rows'),false);
+    await evaluate("window.coreFixture.mode='ready'");await click('Inspect exact saved outcome');
+    await wait("document.querySelector('main').innerText.includes('synthetic-1 — ₹100.00 — Inactive')");
+    checks.push('SIP lost cancellation blocks stale schedule and occurrence reads until exact recovery');
+    await click('Fixture listed');await wait("!!document.querySelector('#listed-execution-title')");
+    await fill('.sip-management input[maxlength="12"]','INE000000001');await click('Read saved history');
+    await wait("!!document.querySelector('[aria-label=\"Saved request history\"]')");
+    await click('synthetic-listed-0001 — BUY 4 — PENDING');await click('Inspect exact saved outcome');
+    await wait("!!document.querySelector('[aria-label=\"Saved listed investment evidence\"]')");
+    await enabled('Cancel reviewed reservation');
+    await evaluate("window.coreFixture.mode='lost-investment'");await click('Cancel reviewed reservation');
+    await enabled('Inspect exact saved outcome');await wait("document.querySelector('main').innerText.includes('Outcome unconfirmed')");
+    assert.equal(await visible('[aria-label="Saved request history"]'),false);
+    assert.equal(await visible('[aria-label="Saved listed investment evidence"]'),false);
+    await evaluate("window.coreFixture.mode='ready'");await click('Inspect exact saved outcome');
+    await wait("document.querySelector('main').innerText.includes('Saved reservation cancelled.')");
+    for(const width of [1280,768,400,320]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(100);
+        assert.equal(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),true,'listed overflow at '+width);
+        await screenshot('listed-'+width);
+    }
+    checks.push('Listed exact cancellation recovery and responsive receipt; no automatic write retry');
+    assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='post'&&c.url.startsWith('/investments/')).length"),3);
     assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));

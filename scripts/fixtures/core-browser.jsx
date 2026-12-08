@@ -7,6 +7,9 @@ import Reports from '../../frontend/src/pages/Reports.jsx';
 import AfterMarketOrders from '../../frontend/src/pages/AfterMarketOrders.jsx';
 import BasketOrders from '../../frontend/src/pages/BasketOrders.jsx';
 import PriceAlerts from '../../frontend/src/pages/PriceAlerts.jsx';
+import FundExecutionManagement from '../../frontend/src/components/FundExecutionManagement.jsx';
+import SipManagement from '../../frontend/src/components/SipManagement.jsx';
+import ListedExecutionManagement from '../../frontend/src/components/ListedExecutionManagement.jsx';
 import '../../frontend/src/index.css';
 import '../../frontend/src/styles/ui.css';
 
@@ -29,7 +32,12 @@ const stock={id:1,instrumentKey,symbol:'SYNTHETIC',exchange:'NSE'};
 let amo={id,requestId,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'QUEUED'};
 let basket={id,requestId,status:'RESERVED',legs:[{id:'00000000-0000-0000-0000-000000000002',ordinal:0,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'RESERVED',fillPrice:null,fillFee:null,fillValue:null}]};
 let alert={id,requestId,stockId:1,instrumentKey,threshold:'100.05',condition:'AT_OR_ABOVE',createdAt:'2026-12-07T05:00:00Z',expiresAt:'2026-12-07T06:00:00Z',state:'ACTIVE',revision:0,lastAccepted:null};
-window.coreFixture={mode:'ready',calls:[],pending:[]};
+const scheme='synthetic-1',fundKey='synthetic-fund-0001',listedKey='synthetic-listed-0001',sipId='00000000-0000-4000-8000-000000000010';
+let fund={id:'00000000-0000-4000-8000-000000000011',requestId:fundKey,scheme,action:'PURCHASE',requested:'100.00',units:'8.019000',gross:'99.00',fees:'1.00',cash:'100.00',unusedBudget:'0.00',navDate:'2026-12-07',settlementDate:'2026-12-09'};
+let listed={id:'00000000-0000-4000-8000-000000000012',requestId:listedKey,product:'ETF',instrumentKey,side:'BUY',units:'4',status:'PENDING',price:'100.00',gross:null,fees:'2.00',cash:'402.00',tradeDate:'2026-12-07',settlementDate:'2026-12-09',maturity:null};
+let sip={id:sipId,scheme,amount:'100.00',revision:'0',active:true,nextDue:'2027-01-08'};
+const occurrence={scheduleId:sipId,due:'2026-12-08',revision:'0',scheme,amount:'100.00',requestId:'sip-'+sipId+'-2026-12-08',navDate:'2026-12-09',nextDue:'2027-01-08',status:'PENDING',fundId:null,lastFailure:503};
+window.coreFixture={mode:'ready',calls:[],pending:[],fundKey,listedKey,sipId};
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
     const f=window.coreFixture;
@@ -39,6 +47,25 @@ api.defaults.adapter=async config=>{
     if(config.url==='/stocks')return ok([stock]);
     if(f.mode==='delay'&&config.url.startsWith('/reports/'))await new Promise(resolve=>f.pending.push(resolve));
     if(f.mode==='failure')throw {response:{status:503},config};
+    if(config.method==='post'){
+        const body=JSON.parse(config.data);
+        if(config.url==='/investments/fund-executions'&&body.scheme===scheme&&body.amount==='100.00'&&body.action==='PURCHASE'){
+            fund={...fund,requestId:body.requestId};window.coreFixture.fundKey=body.requestId;
+            if(f.mode==='lost-investment')throw {response:{status:503},config};
+            return ok(fund);
+        }
+        if(config.url==='/investments/sip-schedules/'+sipId+'/cancel'&&body.revision===sip.revision){
+            sip={...sip,revision:'1',active:false,nextDue:null};
+            if(f.mode==='lost-investment')throw {response:{status:503},config};
+            return ok(sip);
+        }
+        if(config.url==='/investments/listed-executions/cancel'&&body.requestId===listedKey&&body.product==='ETF'&&body.instrumentKey===instrumentKey&&body.side==='BUY'&&body.units==='4'){
+            listed={...listed,status:'CANCELLED'};
+            if(f.mode==='lost-investment')throw {response:{status:503},config};
+            return ok(listed);
+        }
+        throw Error('Unexpected synthetic investment mutation: '+config.url);
+    }
     if(config.method==='delete'){
         let result;
         if(config.url==='/orders/after-market/'+id){amo={...amo,status:'CANCELLED',reservedCash:'0.00'};result={id,requestId,status:amo.status,reservedCash:amo.reservedCash};}
@@ -52,6 +79,13 @@ api.defaults.adapter=async config=>{
     if(config.url==='/orders/after-market/requests/'+requestId)return ok(amo);
     if(config.url==='/orders/baskets/requests/'+requestId)return ok(basket);
     if(config.url==='/alerts/price/requests/'+requestId)return ok(alert);
+    if(config.url==='/investments/fund-executions')return ok({executions:[fund],hasMore:false});
+    if(config.url==='/investments/fund-executions/requests/'+fund.requestId)return ok(fund);
+    if(config.url==='/investments/listed-executions')return ok({rows:[listed],next:null});
+    if(config.url==='/investments/listed-executions/requests/'+listedKey)return ok(listed);
+    if(config.url==='/investments/sip-schedules')return ok({schedules:[sip],nextCursor:null});
+    if(config.url==='/investments/sip-schedules/'+sipId)return ok(sip);
+    if(config.url==='/investments/sip-schedules/'+sipId+'/occurrences')return ok({occurrences:[occurrence],nextCursor:null});
     if(config.url==='/reports/combined-financial')return ok(combined);
     if(config.url==='/reports/journal-period')return ok(combined.journal);
     if(config.url==='/orders/after-market')return ok([amo]);
@@ -62,10 +96,10 @@ api.defaults.adapter=async config=>{
 };
 function Fixture(){
     const [screen,setScreen]=useState('report'),[user,setUser]=useState({id:'synthetic-a'});
-    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts}[screen];
+    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement}[screen];
     return <AuthContext.Provider value={{user}}><nav aria-label="Fixture controls" style={{display:'flex',flexWrap:'wrap',gap:8}}>
-        {['report','amo','basket','alert'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
+        {['report','amo','basket','alert','fund','sip','listed'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
         <button onClick={()=>setUser({id:'synthetic-b'})}>Fixture switch account</button>
-    </nav><main><View key={screen}/></main></AuthContext.Provider>;
+    </nav><main><View key={screen+':'+user.id}/></main></AuthContext.Provider>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);

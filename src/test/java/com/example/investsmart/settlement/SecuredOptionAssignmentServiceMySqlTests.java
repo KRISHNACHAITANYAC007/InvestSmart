@@ -199,6 +199,11 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals("25.00",savedCall.outstandingCashCollateral());assertEquals("20.00",savedCall.grossPremium());
         assertEquals("SECURED_PUT",savedPut.kind());assertEquals(0,savedPut.outstandingShareCollateral());
         assertEquals("500.00",savedPut.outstandingCashCollateral());assertEquals("3.00",savedPut.openingFee());
+        var savedCash=savedPortfolio.readCombined(email).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",savedCash.status());assertFalse(savedCash.completeFinancialHistory());
+        assertEquals("469.00",savedCash.amounts().settledCash());assertEquals("525.00",savedCash.amounts().reservedCash());
+        assertEquals("40.00",savedCash.amounts().restrictedCredit());assertEquals(2,savedCash.amounts().pendingCashObligations());
+        assertEquals("469.00",savedCash.amounts().purchasableCash());
         var savedEquity=savedPortfolio.readCombined(email).equity();
         assertEquals("RECONCILED_SAVED_UNITS",savedEquity.status());
         var equity=savedEquity.positions().getFirst();assertEquals(KEY,equity.instrumentKey());

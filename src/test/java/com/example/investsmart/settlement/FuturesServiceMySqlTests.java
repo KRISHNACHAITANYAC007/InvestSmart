@@ -168,6 +168,10 @@ class FuturesServiceMySqlTests {
         var loss=marking.apply(uid,id,DATE.plusDays(2));assertEquals(money("-1090.00"),loss.variation());assertEquals("MARGIN_DEFICIT",loss.status());
         assertEquals(money("490.00"),db.queryForObject("SELECT uncovered_loss FROM paper_futures_marks WHERE position_id=? AND mark_date=?",BigDecimal.class,id,DATE.plusDays(2)));
         cash(uid,"-12.00","0.00");assertEquals(money("0.00"),settlement.summary(uid).purchasable());
+        var debt=savedPortfolio.readCombined(email).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",debt.status());assertFalse(debt.completeFinancialHistory());
+        assertEquals("-12.00",debt.amounts().settledCash());assertEquals("12.00",debt.amounts().cashDebt());
+        assertEquals("0.00",debt.amounts().purchasableCash());assertEquals("0.00",debt.amounts().withdrawableCash());
         assertThrows(ResponseStatusException.class,()->positions.open(email,req("futures-debt-block-01")));
         markEvidence(version,DATE.plusDays(10),"50.00","0.00","2.00",true);
         var end=marking.apply(uid,id,DATE.plusDays(10));assertEquals("SETTLED",end.status());assertEquals(money("490.00"),end.variation());cash(uid,"476.00","0.00");

@@ -48,6 +48,7 @@ try {
     socket.onmessage = event => {
         const data = JSON.parse(event.data);
         if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.text);
+        if(data.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:data.params.message==='Cancel remaining reserved legs? Filled legs stay filled.'}).catch(e=>errors.push(e.message));
         if (data.id) { const item = pending.get(data.id); if (item) { clearTimeout(item.timer); pending.delete(data.id); data.error ? item.reject(Error(JSON.stringify(data.error))) : item.resolve(data.result); } }
     };
     const send = (method, params = {}) => new Promise((resolve, reject) => {
@@ -104,10 +105,10 @@ try {
     await evaluate('window.coreFixture.pending.shift()()');await sleep(200);
     assert.equal(await visible('.report-table-scroll'),false);
     checks.push('Delayed private report cannot survive fixture account switch');
-    for(const [screen,refresh,selector] of [
-        ['amo','Refresh my orders','[aria-label="Saved paper orders"]'],
-        ['basket','Refresh my baskets','[aria-label^="Saved basket legs "]'],
-        ['alert','Refresh my alerts and notifications','[aria-label="Saved price alerts"]']
+    for(const [screen,refresh,selector,cancel,recover] of [
+        ['amo','Refresh my orders','[aria-label="Saved paper orders"]','Cancel paper order','Recover saved order'],
+        ['basket','Refresh my baskets','[aria-label^="Saved basket legs "]','Cancel remaining legs','Recover saved basket'],
+        ['alert','Refresh my alerts and notifications','[aria-label="Saved price alerts"]','Cancel alert','Inspect saved alert']
     ]){
         await click('Fixture '+screen);await wait("!!document.querySelector('.amo-page')");
         await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(refresh)}&&!b.disabled)`);
@@ -117,6 +118,21 @@ try {
         await wait("!!document.querySelector('main [role=alert]')");
         assert.equal(await visible(selector),false);
         checks.push(screen+' failed refresh removes stale rows');
+        await evaluate("window.coreFixture.mode='ready'");await click(refresh);await wait('!!document.querySelector('+JSON.stringify(selector)+')');
+        await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(cancel)}&&!b.disabled)`);
+        if(screen==='basket')await evaluate("window.coreFixture.mode='lost-cancel'");
+        await click(cancel);
+        if(screen==='basket'){
+            await wait("!!document.querySelector('main [role=alert]')");assert.equal(await visible(selector),false);
+            await evaluate("window.coreFixture.mode='ready'");await click(recover);
+            await wait("document.querySelector('main').innerText.includes('Recovered saved basket: Cancelled')");
+        }else{
+            await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(refresh)}&&!b.disabled)`);
+            await wait("document.querySelector('main').innerText.toLowerCase().includes('cancelled')");
+        }
+        await click(refresh);await wait('!!document.querySelector('+JSON.stringify(selector)+')');
+        assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(cancel)})`),false);
+        checks.push(screen+' terminal saved cancellation and lost-response recovery');
     }
     assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));

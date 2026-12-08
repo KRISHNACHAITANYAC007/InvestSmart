@@ -1,4 +1,5 @@
 name: Core development regression (isolated)
+# Cumulative candidate: exact AMO mutation evidence, basket uncertain cancellation and rendered recovery.
 # Cumulative candidate: derivative immutable terms, uncertain SIP state and locked-session schedule acceptance.
 # Cumulative candidate: saved price-alert detail invalidation, UTC validation and locked-session management acceptance.
 # Cumulative candidate: listed restore, core UI fail-closed state, depth membership and shared reservation HTTP lock acceptance.

@@ -40,3 +40,16 @@ test('filled saved rows require a reconciled receipt and never resolve an uncert
     }
     assert.equal(validAmoRows([{...saved,fillPrice:'90.00',fillFee:'0.05'}]),false);
 });
+
+import {amoConfirmedMutation} from './afterMarket.js';
+test('compact AMO acknowledgement requires exact persisted economics and a complete terminal receipt',()=>{
+    assert.ok(amoConfirmedMutation(saved,acknowledgement,original));
+    const filled={...saved,status:'FILLED',reservedCash:'0.00',fillPrice:'90.00',fillFee:'0.05'};
+    const terminal={...acknowledgement,status:'FILLED',reservedCash:'0.00'};
+    assert.ok(amoConfirmedMutation(filled,acknowledgement,original));
+    assert.ok(amoConfirmedMutation(filled,terminal,null,saved));
+    for(const detail of [{...filled,quantity:3},{...filled,limitPrice:'100.06'},{...filled,fillFee:null},{...filled,id:'00000000-0000-0000-0000-000000000003'},saved])assert.equal(amoConfirmedMutation(detail,terminal,original),false);
+    assert.equal(amoConfirmedMutation({...saved,reservedCash:'201.00'},acknowledgement,original),false);
+    assert.equal(amoConfirmedMutation({...filled,status:'CANCELLED',fillPrice:null,fillFee:null},terminal,null,saved),false);
+    assert.equal(amoConfirmedMutation({...filled,stockId:2},terminal,null,saved),false);
+});

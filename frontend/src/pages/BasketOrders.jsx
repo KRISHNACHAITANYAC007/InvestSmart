@@ -15,7 +15,7 @@ function SessionBaskets(){
     const active=useRef(null),read=useRef(null),pending=useRef(null),mounted=useRef(false);
     function remember(value){pending.current=value;setAttempt(value);}
     const load=useCallback(async(page=0)=>{
-        read.current?.abort();const controller=new AbortController();read.current=controller;setLoading(true);setLoaded(false);setRows([]);
+        read.current?.abort();const controller=new AbortController();read.current=controller;setRecovered(null);setLoading(true);setLoaded(false);setRows([]);
         try{
             const {data}=await api.get(route,{params:{limit:25,offset:page},signal:controller.signal});
             if(!mounted.current||controller.signal.aborted)return;
@@ -38,7 +38,7 @@ function SessionBaskets(){
         const retry=pending.current!==null;let ticket=pending.current;
         if(!ticket){try{ticket=basketRequest(drafts,stocks,crypto.randomUUID());}catch(failure){setError(failure.message);return;}}
         if(!window.confirm('Submit or retry this exact virtual cash limit-buy basket? No real order is placed.'))return;
-        remember(ticket);setLookupKey(ticket.requestId);setRecovered(null);setBusy(true);setError('');setMessage('');
+        read.current?.abort();setLoading(false);setLoaded(false);setRows([]);remember(ticket);setLookupKey(ticket.requestId);setRecovered(null);setBusy(true);setError('');setMessage('');
         const controller=new AbortController();active.current=controller;
         try{
             const {data}=await api.post(route,ticket,{signal:controller.signal,timeout:20000});
@@ -46,7 +46,7 @@ function SessionBaskets(){
             if(!basketAcknowledged(data,ticket))throw Error('Uncertain submission');
             remember(null);setMessage('Saved basket: '+basketLabels[data.status]+'. Reserved is not filled.');
             await load(0);window.dispatchEvent(new Event('investsmart-account-changed'));
-        }catch(failure){if(mounted.current&&!controller.signal.aborted&&pending.current===ticket){setError(basketMessage(failure.response?.status));if(!retry&&[400,409].includes(failure.response?.status))remember(null);}}
+        }catch(failure){if(mounted.current&&!controller.signal.aborted&&pending.current===ticket){setError(basketMessage(failure.response?.status));if(!retry&&[400,409].includes(failure.response?.status))remember(null);window.dispatchEvent(new Event('investsmart-account-changed'));}}
         finally{if(active.current===controller)active.current=null;if(mounted.current&&!controller.signal.aborted)setBusy(false);}
     }
     async function recover(event){
@@ -60,20 +60,21 @@ function SessionBaskets(){
             const ticket=pending.current?.requestId===key?pending.current:null;
             if(!recoveredBasket(data,key,ticket))throw Error('Saved basket does not match the requested identity or intent.');
             setRecovered(data);
-            if(ticket)remember(null);
+            if(ticket){remember(null);window.dispatchEvent(new Event('investsmart-account-changed'));}
             setMessage('Recovered saved basket: '+basketLabels[data.status]+'. No order was submitted.');
         }catch(failure){if(mounted.current&&!controller.signal.aborted)setError(failure.response?.status===404?'No saved basket found for this request ID. An uncertain submission remains locked; retry only the identical request.':basketMessage(failure.response?.status));}
         finally{if(active.current===controller)active.current=null;if(mounted.current&&!controller.signal.aborted)setBusy(false);}
     }
     async function cancel(row){
-        if(active.current||!window.confirm('Cancel remaining reserved legs? Filled legs stay filled.'))return;
+        if(active.current||loading||!loaded||!window.confirm('Cancel remaining reserved legs? Filled legs stay filled.'))return;
+        setRecovered(null);setLookupKey(row.requestId);setLoaded(false);setRows([]);
         const controller=new AbortController();active.current=controller;setBusy(true);setError('');setMessage('');
         try{
             const {data}=await api.delete(route+'/'+encodeURIComponent(row.id),{signal:controller.signal,timeout:20000});
             if(!mounted.current||controller.signal.aborted)return;
             if(!basketCancelled(data,row))throw Error('Uncertain cancellation');
             setMessage('Saved basket: '+basketLabels[data.status]+'.');await load(offset);window.dispatchEvent(new Event('investsmart-account-changed'));
-        }catch(failure){if(mounted.current&&!controller.signal.aborted){await load(offset);if(mounted.current)setError(basketMessage(failure.response?.status));}}
+        }catch(failure){if(mounted.current&&!controller.signal.aborted){setLoaded(false);setRows([]);setError(basketMessage(failure.response?.status));window.dispatchEvent(new Event('investsmart-account-changed'));}}
         finally{if(active.current===controller)active.current=null;if(mounted.current&&!controller.signal.aborted)setBusy(false);}
     }
     const disabled=busy||attempt!==null;

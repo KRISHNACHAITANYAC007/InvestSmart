@@ -26,9 +26,9 @@ combined.redemptions={scope:'SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD',status:
 combined.privateMarker='FIXTURE_PRIVATE_MARKER';
 const id='00000000-0000-0000-0000-000000000001',requestId='synthetic-request-0001',instrumentKey='NSE_EQ|INE000000001';
 const stock={id:1,instrumentKey,symbol:'SYNTHETIC',exchange:'NSE'};
-const amo={id,requestId,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'QUEUED'};
-const basket={id,requestId,status:'RESERVED',legs:[{id:'00000000-0000-0000-0000-000000000002',ordinal:0,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'RESERVED',fillPrice:null,fillFee:null,fillValue:null}]};
-const alert={id,requestId,stockId:1,instrumentKey,threshold:'100.05',condition:'AT_OR_ABOVE',createdAt:'2026-12-07T05:00:00Z',expiresAt:'2026-12-07T06:00:00Z',state:'ACTIVE',revision:0,lastAccepted:null};
+let amo={id,requestId,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'QUEUED'};
+let basket={id,requestId,status:'RESERVED',legs:[{id:'00000000-0000-0000-0000-000000000002',ordinal:0,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'RESERVED',fillPrice:null,fillFee:null,fillValue:null}]};
+let alert={id,requestId,stockId:1,instrumentKey,threshold:'100.05',condition:'AT_OR_ABOVE',createdAt:'2026-12-07T05:00:00Z',expiresAt:'2026-12-07T06:00:00Z',state:'ACTIVE',revision:0,lastAccepted:null};
 window.coreFixture={mode:'ready',calls:[],pending:[]};
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
@@ -39,7 +39,19 @@ api.defaults.adapter=async config=>{
     if(config.url==='/stocks')return ok([stock]);
     if(f.mode==='delay'&&config.url.startsWith('/reports/'))await new Promise(resolve=>f.pending.push(resolve));
     if(f.mode==='failure')throw {response:{status:503},config};
+    if(config.method==='delete'){
+        let result;
+        if(config.url==='/orders/after-market/'+id){amo={...amo,status:'CANCELLED',reservedCash:'0.00'};result={id,requestId,status:amo.status,reservedCash:amo.reservedCash};}
+        else if(config.url==='/orders/baskets/'+id){basket={...basket,status:'CANCELLED',legs:basket.legs.map(l=>({...l,status:'CANCELLED',reservedCash:'0.00'}))};result=basket;}
+        else if(config.url==='/alerts/price/'+id){alert={...alert,state:'CANCELLED',revision:1};result=alert;}
+        else throw Error('Unexpected synthetic mutation');
+        if(f.mode==='lost-cancel')throw {response:{status:503},config};
+        return ok(result);
+    }
     if(config.method!=='get')throw {response:{status:503},config};
+    if(config.url==='/orders/after-market/requests/'+requestId)return ok(amo);
+    if(config.url==='/orders/baskets/requests/'+requestId)return ok(basket);
+    if(config.url==='/alerts/price/requests/'+requestId)return ok(alert);
     if(config.url==='/reports/combined-financial')return ok(combined);
     if(config.url==='/reports/journal-period')return ok(combined.journal);
     if(config.url==='/orders/after-market')return ok([amo]);

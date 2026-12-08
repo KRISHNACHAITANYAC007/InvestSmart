@@ -35,3 +35,11 @@ export function recoveredAmo(row,key,attempt=null){
 export function amoFill(row){return row.status==='FILLED'&&cash(row.fillPrice)&&Number(row.fillPrice)>0&&Number(row.fillPrice)<=Number(row.limitPrice)&&cash(row.fillFee)?{price:row.fillPrice,fee:row.fillFee}:null;}
 const waitLabels=Object.freeze({SCHEDULED_OPEN:'Waiting for the reviewed opening time.',ACCOUNT_UNAVAILABLE:'Account is unavailable for execution.',LISTING_UNAVAILABLE:'Listing evidence is unavailable.',REVIEWED_SESSION:'Waiting for a reviewed session.',LIVE_SESSION:'Waiting for an open market.',FRESH_QUOTE:'Waiting for a fresh quote.',CURRENT_RULES:'Current contract rules are unavailable.',FROZEN_RULES:'Saved contract evidence is unavailable.',CONTRACT_CHANGED:'Contract rules changed; execution is on hold.',LIMIT_PRICE:'Current price is above your limit.',QUOTE_TICK:'Quote does not match the price step.',SETTLEMENT_CALENDAR:'Waiting for reviewed settlement dates.',HOLDING_LIMIT:'Position limit prevents execution.'});
 export function amoWaiting(row){const reason=row.waitingReason;return row.status==='QUEUED'?(typeof reason==='string'&&Object.hasOwn(waitLabels,reason)?waitLabels[reason]:'Waiting for verified execution conditions.'):'';}
+
+// A compact mutation response is not economic evidence. Require the exact saved detail before confirming it.
+export function amoConfirmedMutation(detail,compact,intent,prior=null){
+    if(!mutationView(compact)||!recoveredAmo(detail,compact.requestId,intent)||detail.id!==compact.id)return false;
+    if(prior&&(!validAmoRows([prior])||prior.id!==detail.id||prior.requestId!==detail.requestId||prior.stockId!==detail.stockId||prior.instrumentKey!==detail.instrumentKey||prior.quantity!==detail.quantity||Number(prior.limitPrice)!==Number(detail.limitPrice)||detail.status==='QUEUED'))return false;
+    if(compact.status==='QUEUED')return detail.status!=='QUEUED'||Number(compact.reservedCash)===Number(detail.reservedCash);
+    return compact.status===detail.status;
+}

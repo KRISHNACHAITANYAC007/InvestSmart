@@ -43,6 +43,15 @@ function periodSection(value,scope,verified,limit,check){
     if(!object(value)||value.scope!==scope)return false;
     return value.status===verified?object(value.amounts)&&check(value.amounts):[...incomplete,limit].includes(value.status)&&value.amounts===null;
 }
+const fundScope='SAVED_FUND_EXECUTIONS_IN_APPLICATION_PERIOD';
+const fundFields=['directPurchaseCount','sipPurchaseCount','redemptionCount','directPurchaseCash','sipPurchaseCash','redemptionProceeds','recordedFees'];
+function funds(a){
+    const counts=[a.directPurchaseCount,a.sipPurchaseCount,a.redemptionCount];
+    const cash=[a.directPurchaseCash,a.sipPurchaseCash,a.redemptionProceeds];
+    return counts.every(n=>count(n,1000))&&counts.reduce((x,y)=>x+y,0)<=1000&&
+        cash.every((v,i)=>money(v)&&(counts[i]===0?v==='0.00':cents(v)>0n))&&money(a.recordedFees)&&
+        (counts.some(n=>n>0)||a.recordedFees==='0.00');
+}
 function coupons(a){return count(a.paymentCount,20)&&money(a.postedIncome)&&(a.paymentCount===0?a.postedIncome==='0.00':cents(a.postedIncome)>0n);}
 function redemptions(a){
     return count(a.receiptCount,20)&&count(a.redeemedUnits,200000000000)&&a.redeemedUnits>=a.receiptCount&&
@@ -57,7 +66,8 @@ export function validCombinedReport(data,range){
         section(data.futures,'STORED_FUTURES_LIFECYCLES',[...incomplete,'POSITION_LIMIT_EXCEEDED','MARK_LIMIT_EXCEEDED'],futures)&&
         periodSection(data.coupons,couponScope,'VERIFIED_SAVED_PAYMENTS','COUPON_LIMIT_EXCEEDED',coupons)&&
         periodSection(data.redemptions,redemptionScope,'VERIFIED_SAVED_REDEMPTIONS','REDEMPTION_LIMIT_EXCEEDED',redemptions)&&
-        periodSection(data.optionTerminals,optionTerminalScope,VERIFIED,'OPTION_TERMINAL_LIMIT_EXCEEDED',optionTerminals);
+        periodSection(data.optionTerminals,optionTerminalScope,VERIFIED,'OPTION_TERMINAL_LIMIT_EXCEEDED',optionTerminals)&&
+        periodSection(data.funds,fundScope,'VERIFIED_SAVED_EXECUTIONS','FUND_HISTORY_LIMIT_EXCEEDED',funds);
 }
 function project(section,fields){
     return {scope:section.scope,status:section.status,amounts:section.amounts===null?null:Object.fromEntries(fields.map(k=>[k,section.amounts[k]]))};
@@ -71,10 +81,12 @@ export function prepareCombinedDownload(report,mode){
         coupons:project(report.coupons??{scope:couponScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['paymentCount','postedIncome']),
         redemptions:project(report.redemptions??{scope:redemptionScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['receiptCount','redeemedUnits','proceeds','acquisitionCash']),
         optionTerminals:project(report.optionTerminals??{scope:optionTerminalScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['buybackCount','expiryCount',...optionTerminalFields]),
+        funds:project(report.funds??{scope:fundScope,status:'INCOMPLETE_EVIDENCE',amounts:null},fundFields),
         warnings:['Journal covers only the requested UTC period. Assignment and futures figures describe stored lifecycles, NOT period totals.',
             'Journal and product measures overlap. Do not add them. Assignment net premium is not total economic P&L.',
             'Coupon income and redemption proceeds cover the selected posting period. Redemption proceeds are not profit; acquisition cash includes fees and dirty price and may be unavailable.',
             'Option buyback and unassigned expiry results describe at most 10 stored terminal lifecycles, not period totals; they exclude assignments and open positions.',
+            'Fund execution cash and embedded fees cover local application time, not cost basis or profit. Do not subtract fees again. At most 1000 saved fund executions are reconciled.',
             'Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account expense total.',
             'Limits: 1000 journal rows, 1000 trade records, 100 assignments, 10 futures positions, 1000 aggregate marks, 20 saved coupon records and 20 saved redemption receipts. Database scan cost not certified.',
             'This file reflects the loaded response, not a new server snapshot. Amounts are exact decimal strings.']};

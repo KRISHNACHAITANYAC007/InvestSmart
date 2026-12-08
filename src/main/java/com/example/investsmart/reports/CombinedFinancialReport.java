@@ -4,12 +4,19 @@ import java.util.List;
 
 /** Explicit external field allowlist; no internal record identifiers or additive account total. */
 public record CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
-        JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,List<String> limitations){
+        JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,Funds funds,List<String> limitations){
     public CombinedFinancialReport{limitations=List.copyOf(limitations);}
     public CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
             JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,List<String> limitations){
         this(format,simulation,currency,completeAccountFinancialHistory,journal,assignment,futures,coupons,redemptions,null,limitations);
     }
+    public CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
+            JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,List<String> limitations){
+        this(format,simulation,currency,completeAccountFinancialHistory,journal,assignment,futures,coupons,redemptions,optionTerminals,null,limitations);
+    }
+    public record Funds(String scope,String status,FundAmounts amounts){}
+    public record FundAmounts(int directPurchaseCount,int sipPurchaseCount,int redemptionCount,String directPurchaseCash,
+            String sipPurchaseCash,String redemptionProceeds,String recordedFees){}
     public record OptionTerminals(String scope,String status,OptionTerminalAmounts amounts){}
     public record OptionTerminalAmounts(int buybackCount,int expiryCount,String grossPremium,String openingFees,String terminalFees,String buybackCost,String netOptionPnl){}
     public record Assignment(String scope,String status,AssignmentAmounts amounts){}

@@ -101,3 +101,16 @@ test('option terminal results stay separate and exact in display and loaded expo
     assert.ok(validCombinedReport(r));assert.equal(JSON.parse(prepareCombinedDownload(r,'direct').content).optionTerminals.amounts,null);
     assert.equal(JSON.parse(prepareCombinedDownload(fixture(),'direct').content).optionTerminals.amounts,null);
 });
+
+test('fund and SIP cash scope remains separate and exact in display and export',()=>{
+    const r=fixture();
+    r.funds={scope:'SAVED_FUND_EXECUTIONS_IN_APPLICATION_PERIOD',status:'VERIFIED_SAVED_EXECUTIONS',amounts:{directPurchaseCount:1,sipPurchaseCount:1,redemptionCount:1,directPurchaseCash:'100.00',sipPurchaseCash:'100.00',redemptionProceeds:'61.00',recordedFees:'2.73',privateId:'PRIVATE_MARKER'}};
+    assert.ok(validCombinedReport(r));
+    const saved=JSON.parse(prepareCombinedDownload(r,'direct').content);
+    assert.equal(saved.funds.amounts.redemptionProceeds,'61.00');assert.equal(saved.funds.amounts.privateId,undefined);
+    assert.ok(renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r})).includes('Net redemption proceeds (not profit)'));
+    r.funds.amounts.directPurchaseCount=0;assert.equal(validCombinedReport(r),false);
+    r.funds.status='FUND_HISTORY_LIMIT_EXCEEDED';r.funds.amounts=null;
+    assert.ok(validCombinedReport(r));assert.equal(JSON.parse(prepareCombinedDownload(r,'direct').content).funds.amounts,null);
+    assert.equal(JSON.parse(prepareCombinedDownload(fixture(),'direct').content).funds.amounts,null);
+});

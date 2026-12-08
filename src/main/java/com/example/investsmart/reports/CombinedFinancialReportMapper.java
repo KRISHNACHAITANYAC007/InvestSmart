@@ -16,16 +16,33 @@ public class CombinedFinancialReportMapper {
     public CombinedFinancialReportMapper(JournalPeriodReportMapper journal){this.journal=journal;}
     public CombinedFinancialReport map(CombinedFinancialEvidence evidence){
         return new CombinedFinancialReport("investsmart-combined-financial-v1","EDUCATIONAL_PAPER_ONLY","INR",false,
-            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),redemptions(evidence.redemptions()),optionTerminals(evidence.optionTerminals()),List.of(
+            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),redemptions(evidence.redemptions()),optionTerminals(evidence.optionTerminals()),funds(evidence.funds()),List.of(
                 "Journal evidence covers the requested half-open UTC period; assignment and futures amounts are stored lifecycle evidence as of this request, NOT period totals.",
                 "Direct and grouped journal changes are alternatives. Journal and product amounts overlap; do not add them or sum collateral, notional, premiums and cash receipts.",
                 "Coupon income is verified saved virtual receipts posted in the requested UTC period, not extra cash beyond the journal or a prediction of issuer income.",
                 "Redemption proceeds are not profit; acquisition cash includes fees and dirty price, and is unavailable where prior sales require a cost-basis allocation.",
                 "Buybacks and unassigned expiries are selected stored option lifecycle results; not period totals, and exclude assignments and open positions.",
+                "Fund cash and embedded fees are selected saved execution amounts by local application time; not cost basis or profit. Do not subtract fees a second time.",
                 "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only.",
                 "Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
                 "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks, 20 saved coupon records and 20 redemption receipts; scan cost not certified.",
                 "Amounts are exact decimal strings. Export requests read a fresh snapshot; results can differ from earlier requests."));
+    }
+    private static Funds funds(CombinedFinancialEvidence.FundSummary f){
+        String scope="SAVED_FUND_EXECUTIONS_IN_APPLICATION_PERIOD";
+        if(f==null||f.status()==null)return new Funds(scope,INCOMPLETE,null);
+        if(!"VERIFIED_SAVED_EXECUTIONS".equals(f.status()))
+            return new Funds(scope,"FUND_HISTORY_LIMIT_EXCEEDED".equals(f.status())?f.status():INCOMPLETE,null);
+        if(!countCash(f.directPurchaseCount(),f.directPurchaseCash())||!countCash(f.sipPurchaseCount(),f.sipPurchaseCash())||
+            !countCash(f.redemptionCount(),f.redemptionProceeds())||
+            f.directPurchaseCount()+f.sipPurchaseCount()+f.redemptionCount()>1000||!magnitudes(f.recordedFees())||
+            (f.directPurchaseCount()+f.sipPurchaseCount()+f.redemptionCount()==0&&f.recordedFees().signum()!=0))
+            return new Funds(scope,INVALID,null);
+        return new Funds(scope,f.status(),new FundAmounts(f.directPurchaseCount(),f.sipPurchaseCount(),f.redemptionCount(),
+            decimal(f.directPurchaseCash()),decimal(f.sipPurchaseCash()),decimal(f.redemptionProceeds()),decimal(f.recordedFees())));
+    }
+    private static boolean countCash(Integer count,BigDecimal amount){
+        return count!=null&&count>=0&&count<=1000&&magnitudes(amount)&&(count==0?amount.signum()==0:amount.signum()>0);
     }
     private static OptionTerminals optionTerminals(CombinedFinancialEvidence.OptionTerminalSummary o){
         String scope="STORED_OPTION_BUYBACK_AND_EXPIRY_LIFECYCLES";

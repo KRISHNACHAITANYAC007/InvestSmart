@@ -98,6 +98,16 @@ class CombinedFinancialReportMapperTests {
             new OptionTerminalSummary(OptionTerminalStatus.OPTION_TERMINAL_LIMIT_EXCEEDED,11,0,m("40"),m("6"),m("4"),m("40"),m("-10"))))
             assertNull(mapper.map(new CombinedFinancialEvidence(period,t,f,null,null,bad,false,List.of())).optionTerminals().amounts());
     }
+    @Test void fundPeriodCashUsesExplicitAllowlistAndRejectsContradictions(){
+        var valid=new FundSummary("VERIFIED_SAVED_EXECUTIONS",1,1,1,m("100"),m("100"),m("61"),m("2.73"));
+        var report=mapper.map(new CombinedFinancialEvidence(period,null,null,null,null,null,valid,false,List.of()));
+        assertEquals("SAVED_FUND_EXECUTIONS_IN_APPLICATION_PERIOD",report.funds().scope());
+        assertEquals("61.00",report.funds().amounts().redemptionProceeds());
+        assertEquals("2.73",report.funds().amounts().recordedFees());
+        var bad=new FundSummary("VERIFIED_SAVED_EXECUTIONS",0,1,1,m("100"),m("100"),m("61"),m("2.73"));
+        assertNull(mapper.map(new CombinedFinancialEvidence(period,null,null,null,null,null,bad,false,List.of())).funds().amounts());
+        assertNull(map(null,null).funds().amounts());
+    }
     @Test void incompleteStatusesNeverExposeSuppliedAmounts(){
         var t=new CombinedTradeEvidence(Status.INCOMPLETE,List.of(),List.of(),assignment(m("4"),m("-1")));
         var f=new FuturesSummary(FuturesStatus.POSITION_LIMIT_EXCEEDED,11,1,m("10"),Z,m("10"),Z);

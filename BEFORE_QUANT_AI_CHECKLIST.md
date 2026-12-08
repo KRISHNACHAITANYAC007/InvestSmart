@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — current integrated acceptance checkpoint:** CI48071791568/job147496250823 started for 45766d058716905ca505211c8098cde28983961a (protected configuration check passed; synthetic regression running at inspection). It includes e229fa1 listed restart/deletion tests, 209ee6d order/report UI changes, bf52796 depth membership/freshness changes and shared-reservation HTTP lock acceptance. CI48068893780/job147486137589 is the latest fully verified implementation: 1016 synthetic backend passed / 124 skipped, 96 actual MySQL, 169 frontend, zero failures/errors, standalone/lint/build successful. Listed period/report, exact allocations and integrated fund/listed evidence now verified internally; new UI and restart/deletion assertions pending. Rendered/device evidence not obtained (local repository fetch unavailable due DNS; no browser restriction bypass), trusted data and deployment gates unchanged. Next: inspect exact new cumulative CI, fix genuine failures, prioritize remaining combined acceptance and authorized rendered review. No redundant workflow trigger for this documentation-only checkpoint.
+
 **8 December 2026 — integrated shared-reservation HTTP security candidate and cumulative regression:** Extend the existing real synthetic basket/AMO services fixture (both API flags enabled only in test) with one cookie session owning both reservations, foreign exact identity/recovery denial, locked-session read/cancel refusal across both products and combined reports/portfolio, no-store responses and unchanged shared cash/journal/allocations; verify cancellation through a separately issued synthetic authenticated session. Add default-off basket route/service/gateway/worker assertions. Trigger one cumulative run including previously untested listed restore and core UI/depth candidates. CI48068893780/job147486137589 on 822f6a1b195ea1c5e92e44cc2ed4e74f837b6b61 completed successfully: exact raw logs 1140 synthetic total, 124 skipped, 1016 passed; 96 actual MySQL, 169 frontend, zero failures/errors, standalone/lint/build successful. Populated listed period measured 13 SELECTs for 1 execution at 0/100/1000 foreign rows, 3.487/5.221/4.961 ms; 7 executions 4.156/4.566/4.920 ms. All 13 query plans captured; owner-journal antijoin used owner index, 29 key and 56 next reads; owner allocation antijoin 15 key and 28 next reads; union materialized one owner identity (2 rnd_next); batched journal and allocation lookups read 14 and 7 owner rows respectively. No full foreign table scan indicated in fixture; not a production SLA or proof for large owner history. Assignment-only combined measured 27 SELECTs at 0/100/1000 foreign/outside-period owner rows; fund period 6 SELECTs 8.062/2.661/2.895 ms. These verify 822f6a1 only. No rendered or trusted-data acceptance claimed; all holds unchanged.
 
 **8 December 2026 — market-depth membership/freshness acceptance candidate:** Require a currently confirmed watchlist membership before mounting saved depth; invalidate membership during refresh, ignore superseded membership responses, unmount on removal or session identity change, and refresh membership after uncertain removal. Preserve stale watchlist text but never use stale membership to show depth. Align backend, standalone and browser freshness at the exclusive 60-second boundary; add deferred-membership and server boundary regressions. No source activation. Candidate not locally executed; cumulative CI required. Next: complete integrated authorization and browser evidence without bypassing provider or session controls.
@@ -499,10 +501,11 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Reject contradictory coverage flags at exact initialization instant, including nanosecond boundaries. Two new tests reproduced the defect; all 11 focused presentation tests pass after repair.
 - [x] Verified two additional export compatibility tests for inconsistent coverage, unavailable summaries, exact money and separate alternatives.
 - [x] Enforce matching journal action/interpretation and null invalid-row magnitude; 15 focused tests pass after one reproduced failure.
-- [~] Complete supported period-report scope, using existing evidence only; preserve missing history, alternative direct/grouped views and unavailable complete-account totals.
+- [x] Supported saved period and lifecycle report scopes are implemented and verified internally through CI48068893780: journal alternatives, option assignments/buybacks/expiry, futures, coupons/maturity, funds/SIPs, ETF/bond purchases and sales, exact public decimals and loaded JSON export. Missing evidence and unsupported complete-account totals remain unavailable.
+- [~] Final integrated reporting acceptance (new listed restore/deletion and UI candidates in CI48071791568) remains open.
 - [x] Full current frontend regression/lint/build passed on8e6d45b9.
 - [ ] Complete rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
-- [~] Verified basket selected report -180.05 settled and 0.00 reserved without double-counting acquisition metadata in actual MySQL; other-product/combined reconciliation remains.
+- [x] Verified basket selected report -180.05 settled and 0.00 reserved without double-counting acquisition metadata; combined derivative, fund and listed scopes subsequently verified in isolated CI through CI48068893780. Final integrated acceptance remains separate.
 
 ## Basket orders — CORE-03 (active)
 
@@ -540,6 +543,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Market depth — active
 
+- [~] Current membership/session-scoped depth display and exclusive 60-second freshness boundary implemented in bf527961; cumulative CI48071791568 and rendered review pending. No authorized data adapter.
+
 - [x] Offline display-only equity depth snapshot validator; 25 synthetic assertions pass. No provider integration or permission established.
 - [~] Official V3 full quote contract reviewed (five levels per side, exact identity, response-generation timestamp distinct from trade time). No authorized source integration; see deployment checklist. Verify session/freshness evidence before displaying any level.
 - [~] Guarded owned bounded depth read/display with stale/missing/unsupported states implemented in earlier core work; authorized provider evidence and rendered/full acceptance remain open. Never invent levels.
@@ -576,6 +581,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Mutual funds and SIPs — active
 
+- [x] Fund/SIP period reporting and mixed fund/listed report independence verified in cumulative CI48064906217 and CI48068893780; populated fund period six SELECTs at 0/100/1000 unrelated journal rows.
+
 - [x] Offline NAV subscription preview and SIP occurrence identity; 9 + 9 assertions pass. No actual NAV/source, schedule or purchase integration.
 
 - [~] Reviewed posted purchase/redemption, durable owner-scoped fractional units and shared cash, idempotency, rollback and actual MySQL lifecycle/recovery passed in scoped cumulative CI through CI48032544211. Saved APIs/UI implemented; trusted data, rendered and combined acceptance remain open.
@@ -583,6 +590,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
 
 ## Additional eligible ETFs and bonds — active
+
+- [x] CI48068893780: completed purchase/sale financial reporting with exact allocations, separate cash and embedded fees, source removal, pending exclusion, mixed fund isolation and populated 13-SELECT actual MySQL acceptance; standalone/frontend also passed. Latest report-specific restart/deletion acceptance remains pending CI48071791568.
 
 - [x] CI48028244427: protected saved bond coupon history and maturity receipt API, authenticated isolation/corruption checks, actual MySQL recovery assertions, browser protocol regression, lint and build passed. Later exact individual coupon recovery and listed worker changes require cumulative CI; rendered and trusted acceptance remain.
 
@@ -592,6 +601,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.
 
 ## Combined core completion checks — active before Quant/AI
+
+- [~] CI48068893780 passed cumulative synthetic, isolated MySQL and frontend suites for the verified internal core candidate. CI48071791568 covers additional listed report recovery, shared AMO/basket HTTP security, UI and depth changes. Full integrated/rendered/trusted acceptance remains open.
 
 - [ ] Complete all active core sections with evidence; no implicit deferrals.
 - [ ] Run combined financial, ownership, security, data-quality and performance checks on the exact core candidate.

@@ -4,6 +4,8 @@ import {AuthContext} from '../../frontend/src/context/authContext.js';
 import api from '../../frontend/src/api/api.js';
 import {assignmentFields} from '../../frontend/src/api/combinedReport.js';
 import ProtectedRoute from '../../frontend/src/ProtectedRoute.jsx';
+import App from '../../frontend/src/App.jsx';
+import {AuthProvider} from '../../frontend/src/context/AuthContext.jsx';
 import {MemoryRouter} from 'react-router-dom';
 import Orders from '../../frontend/src/pages/Orders.jsx';
 import useAccountData from '../../frontend/src/hooks/useAccountData.js';
@@ -60,12 +62,25 @@ const futureDetail={position:future,marks:[{date:'2026-12-07',price:'110.00',var
 let option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',deliverableKey:'NSE_EQ|ABC',units:10,expiry:'2026-12-18',strike:'100.00',grossPremium:'20.00',openingFee:'2.00',originalCashCollateral:'1000.00',outstandingCashCollateral:'1000.00',outstandingShareCollateral:0,terminalDate:null,terminalFee:null,buybackCost:null,collateralSpent:null,collateralReleased:null,additionalPaid:null,assignmentNotional:null,assignmentCashReceived:null,sharesReleased:0,sharesDelivered:0,sharesReceived:0,netOptionPnl:null,assignmentNetPremium:null};
 window.coreFixture={mode:'ready',calls:[],pending:[],fundKey,listedKey,sipId,account:'synthetic-a'};
 const cancelledConditional=new Set(), cancelledPaper=new Set();
+const shellMode=new URLSearchParams(window.location.search).get('shell');
+let shellSignedIn=shellMode==='signed-in';
+if(shellMode)window.history.replaceState(null,'','/orders');
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
     const f=window.coreFixture;
     f.calls.push({url:config.url,method:config.method});
     const ok=data=>({data:structuredClone(data),status:200,config});
     if(config.url==='/auth/csrf')return ok({token:'synthetic'});
+    if(shellMode){
+        if(config.url==='/users/me'&&config.method==='get'){
+            if(!shellSignedIn)throw {response:{status:401},config};
+            return ok({id:'synthetic-a',email:'synthetic@example.invalid',role:'USER',name:'Synthetic account'});
+        }
+        if(config.url==='/auth/lock-status')return ok({locked:false,canUnlock:false});
+        if(config.url==='/auth/logout'&&config.method==='post'){shellSignedIn=false;return ok({message:'Signed out'});}
+        if(!shellSignedIn&&config.url!=='/auth/lock-status')throw {response:{status:401},config};
+        if(f.mode==='shell-expired'&&config.url==='/orders/me'){shellSignedIn=false;throw {response:{status:401},config};}
+    }
     if(config.url==='/stocks')return ok([stock]);
     if(config.url==='/market/quotes/refresh')return ok({staleSymbols:[]});
     if(config.method==='get'&&config.url==='/orders/paper'){
@@ -212,4 +227,4 @@ function Fixture(){
         <button onClick={()=>{const next=user.id==='synthetic-a'?'synthetic-b':'synthetic-a';window.coreFixture.account=next;setUser({id:next});}}>Fixture switch account</button>
     </nav><main><ProtectedRoute><View key={screen}/></ProtectedRoute></main></AuthContext.Provider>;
 }
-createRoot(document.getElementById('root')).render(<Fixture/>);
+createRoot(document.getElementById('root')).render(shellMode?<AuthProvider><App/></AuthProvider>:<Fixture/>);

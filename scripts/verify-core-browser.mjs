@@ -380,6 +380,8 @@ try {
     assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='delete'&&c.url.startsWith('/orders/conditional/')).length"),1);
     assert.equal(await evaluate('window.coreFixture.conditionalEvents'),1);
     assert.equal(await evaluate("Array.from(document.querySelectorAll('.conditional-orders button')).some(b=>b.textContent==='Cancel pending order')"),false);
+    await evaluate("document.querySelector('.conditional-orders article').scrollIntoView({block:'center',inline:'nearest'})");await sleep(200);
+    assert.equal(await evaluate("(()=>{const r=document.querySelector('.conditional-orders article').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()"),true);
     await screenshot('legacy-conditional-order-recovered');
     checks.push('Actual conditional order panel hides uncertain pending evidence and recovers exact cancellation without a repeated write');
     await wait("Array.from(document.querySelectorAll('.paper-activity button')).some(b=>b.textContent==='Cancel remaining'&&!b.disabled)");
@@ -397,10 +399,52 @@ try {
     assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='delete'&&c.url.startsWith('/orders/paper/')).length"),1);
     assert.equal(await evaluate('window.coreFixture.paperEvents'),1);
     assert.equal(await evaluate("Array.from(document.querySelectorAll('.paper-activity button')).some(b=>['Cancel remaining','Replace'].includes(b.textContent))"),false);
+    await evaluate("document.querySelector('.paper-activity .paper-state.is-closed').scrollIntoView({block:'center',inline:'nearest'})");await sleep(200);
+    assert.equal(await evaluate("(()=>{const r=document.querySelector('.paper-activity .paper-state.is-closed').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth})()"),true);
     await screenshot('legacy-paper-activity-recovered');
     checks.push('Actual paper activity hides stale balances and controls after uncertain cancellation and recovers saved terminal evidence with one write');
+    await send('Page.navigate',{url:origin+'/__core-check?shell=signed-in'});
+    await wait("!!document.querySelector('.app-layout .orders-list .order-card')");
+    assert.match(await evaluate("document.querySelector('.main-content').innerText"),/TRADE-synthetic-a/);
+    assert.equal(await evaluate("document.querySelector('#main-navigation').inert"),true);
+    for(const width of [1280,768,400,320]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150);
+        assert.equal(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth"),true,'actual shell overflow at '+width);
+        await screenshot('actual-shell-orders-'+width);
+    }
+    await evaluate("document.querySelector('.menu-button').click()");
+    await wait("document.querySelector('.menu-button').getAttribute('aria-expanded')==='true'&&!document.querySelector('#main-navigation').inert");
+    await evaluate("document.querySelector('#main-navigation a[href=\"/orders\"]').focus()");
+    assert.equal(await evaluate("document.activeElement.getAttribute('href')"),'/orders');
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+    await wait("document.querySelector('.menu-button').getAttribute('aria-expanded')==='false'&&document.querySelector('#main-navigation').inert");
+    checks.push('Actual App, AuthProvider, Layout and Orders route render synthetic owner evidence at four widths; navigation opens, focuses and closes');
+    await click('Sign out');
+    await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
+    assert.equal(await evaluate("!!document.querySelector('.app-layout')"),false);
+    assert.doesNotMatch(await evaluate("document.body.innerText"),/TRADE-synthetic-a|PAPER-synthetic-a/);
+    assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='post'&&c.url==='/auth/logout').length"),1);
+    await evaluate("history.pushState(null,'','/orders');window.dispatchEvent(new PopStateEvent('popstate'))");
+    await wait("location.pathname==='/login'");
+    assert.equal(await evaluate("!!document.querySelector('.app-layout')"),false);
+    await screenshot('actual-shell-signed-out');
+    checks.push('Actual shell sign out removes private evidence and refuses subsequent protected navigation; one synthetic logout');
+    await send('Page.navigate',{url:origin+'/__core-check?shell=signed-in'});
+    await wait("!!document.querySelector('.app-layout .orders-list .order-card')");
+    await evaluate("window.coreFixture.mode='shell-expired'");
+    await click('Refresh');
+    await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
+    assert.equal(await evaluate("!!document.querySelector('.app-layout')"),false);
+    assert.doesNotMatch(await evaluate("document.body.innerText"),/TRADE-synthetic-a|PAPER-synthetic-a/);
+    assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='post'&&c.url==='/auth/logout').length"),0);
+    await screenshot('actual-shell-session-expired');
+    checks.push('Actual current-session 401 intercept ends synthetic session and removes protected financial evidence');
+    await send('Page.navigate',{url:origin+'/__core-check?shell=signed-out'});
+    await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
+    assert.equal(await evaluate("window.coreFixture.calls.some(c=>c.url==='/orders/me'||c.url==='/orders/paper'||c.url==='/orders/conditional')"),false);
+    checks.push('Actual initial signed-out deep route never requests private financial projections');
     assert.deepEqual(errors,[]);
-    await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
+    await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; includes actual application router/shell with synthetic session adapter; not real server authentication, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));
     }
 } catch(error){

@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 class StockQuoteRefreshServiceTests {
     @Mock private StockRepository stockRepository;
     @Mock private MarketDataService marketDataService;
+    @Mock private com.example.investsmart.investment.ListedIdentityBoundary identity;
     @InjectMocks private StockQuoteRefreshService refreshService;
 
     @Test
@@ -68,6 +69,35 @@ class StockQuoteRefreshServiceTests {
         assertEquals(0, response.getUpdatedCount());
         assertEquals(List.of("INFY"), response.getStaleSymbols());
         assertEquals(0, stock.getCurrentPrice().compareTo(new BigDecimal("1400")));
+    }
+
+    @Test
+    void legacyQuoteAliasCannotAttachConflictingListedIdentity() {
+        Stock stock = stock("LEGACY", null, new BigDecimal("1400"));
+        String key = "NSE_EQ|INE000000091", isin = "INE000000091";
+        when(stockRepository.findAll()).thenReturn(List.of(stock));
+        when(marketDataService.searchInstruments("LEGACY", 1)).thenReturn(new MarketInstrumentSearchResult(
+                List.of(new MarketInstrument(key, "LEGACY", "Synthetic", "NSE", isin)), 1, 1));
+        org.mockito.Mockito.doThrow(new com.example.investsmart.exception.BadRequestException("Listed conflict"))
+                .when(identity).requireCatalogWrite(key, isin);
+        QuoteRefreshResponse result = refreshService.refreshAll(true);
+        assertEquals(0, result.getUpdatedCount());
+        assertEquals(List.of("LEGACY"), result.getStaleSymbols());
+        org.junit.jupiter.api.Assertions.assertNull(stock.getInstrumentKey());
+        org.junit.jupiter.api.Assertions.assertNull(stock.getIsin());
+        assertEquals(new BigDecimal("1400"), stock.getCurrentPrice());
+        verify(marketDataService, never()).getQuotes(anyList());
+    }
+
+    @Test
+    void legacyQuoteAliasRejectsInconsistentProviderIsin() {
+        Stock stock = stock("LEGACY", null, new BigDecimal("1400"));
+        when(stockRepository.findAll()).thenReturn(List.of(stock));
+        when(marketDataService.searchInstruments("LEGACY", 1)).thenReturn(new MarketInstrumentSearchResult(
+                List.of(new MarketInstrument("NSE_EQ|INE000000091", "LEGACY", "Synthetic", "NSE", "INE000000092")), 1, 1));
+        assertEquals(List.of("LEGACY"), refreshService.refreshAll(true).getStaleSymbols());
+        org.junit.jupiter.api.Assertions.assertNull(stock.getInstrumentKey());
+        org.mockito.Mockito.verifyNoInteractions(identity);
     }
 
     private Stock stock(String symbol, String key, BigDecimal price) {

@@ -410,4 +410,30 @@ class ListedServiceMySqlTests {
         assertEquals(404,attempt(()->listed.recover(new ListedExecutions.RecoveryCandidate(purchase.id(),u.getId(),buy))));
         assertEquals(retained,snapshot(other));cash(other,"799.00");
     }
+
+    @Autowired com.example.investsmart.market.StockQuoteRefreshService quoteRefresh;
+    @Test @Timeout(120) void quoteRefreshCannotAttachPendingOrPostedListedAlias(){
+        var owner=user("USER");initialize(owner);
+        String isin="INE000000096",key="NSE_EQ|"+isin,symbol="SYNTHETIC96";
+        var req=new ListedExecutions.Request("listed-mysql-quote-alias",ListedInvestmentPreview.Product.ETF,key,ListedExecutions.Side.BUY,2);
+        var evidence=new ListedInvestmentPreview.Evidence(req.product(),key,isin,true,1,100,
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("100.00"),TRADE,SETTLED,null);
+        source.reviews.put(req.requestId(),new ListedExecutions.Review(owner.getId(),req,"quote-alias",evidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(172800),NOW,true));
+        var delivery=stageForRecovery(owner,req);listed.stage(owner.getEmail(),req);
+        var legacy=new com.example.investsmart.entity.Stock();legacy.setSymbol(symbol);legacy.setCurrentPrice(n("100.00"));
+        long sid=stocks.saveAndFlush(legacy).getId();
+        org.mockito.Mockito.when(market.searchInstruments(symbol,1)).thenReturn(new com.example.investsmart.market.MarketInstrumentSearchResult(
+            List.of(new com.example.investsmart.market.MarketInstrument(key,symbol,symbol,"NSE",isin)),1,1));
+        var before=snapshot(owner);
+        assertTrue(quoteRefresh.refreshAll(true).getStaleSymbols().contains(symbol));
+        assertNull(stocks.findById(sid).orElseThrow().getInstrumentKey());
+        assertEquals(before,snapshot(owner));
+        source.reviews.put(req.requestId(),delivery);var posted=listed.apply(owner.getEmail(),req);
+        var after=snapshot(owner);
+        assertTrue(quoteRefresh.refreshAll(true).getStaleSymbols().contains(symbol));
+        assertNull(stocks.findById(sid).orElseThrow().getInstrumentKey());
+        assertEquals(after,snapshot(owner));assertEquals(posted,listed.inspect(owner.getEmail(),posted.id()));
+        cash(owner,"799.00");
+    }
 }

@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — consistent fund saved reads and active checklist reconciliation candidate:** Standalone fund holding and receipt reads now explicitly request repeatable-read isolation; receipt lookup and scheme reconciliation use one resolved owner, preserving existing SIP write-transaction participation. Add actual MySQL restored receipt/request/history/foreign-owner checks with exact retained snapshots. Mixed terminal acceptance snapshots now include all futures tables. Reconcile obsolete active checklist statements against previously passed internal scopes (latest complete CI48032544211), while keeping trusted/rendered/full combined acceptance open. No local execution or new acceptance claim. Cumulative CI required.
+
 **8 December 2026 — integrated three-product terminal recovery candidate:** Extend actual MySQL assignment acceptance with a fresh owner simultaneously recovering a previously reviewed futures closure, unassigned covered-call expiry and secured-put physical assignment under the same owner lock. Assert exact 1385 settled/0 reserved/40 restricted, 25 delivered shares, one terminal record per product, three distinct report results, source-unavailable terminal replay and unaffected retained account. Synthetic historical closure evidence remains explicit, no source/scheduler activation. Test-only candidate; cumulative CI required.
 
 **8 December 2026 — correct two exact CI fixture failures:** CI48034523377/job147372936778 on d364f54e: 1133 synthetic total, 122 skipped (1011 passed), no failures/errors; actual MySQL 94 total, 93 passed, one assertion failure at BasketServiceMySqlTests.exactReport:121 because retained foreign account now has its own AMO reservation journal. Preserve its exact report and no-fill assertion and use a separate untouched account for the empty-journal check. CI48036596604/job147378741198 on a1eff2cf: 1134 synthetic total, 122 skipped, two errors in CombinedTradeServiceTests caused by missing paper_secured_option_closures table in the handcrafted H2 fixture; load actual managed closure/expiry migrations and assert zero empty terminal amounts. MySQL/frontend/standalone not reached on latter run. No financial assertions weakened; pending cumulative verification; all holds unchanged.
@@ -506,7 +508,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Offline display-only equity depth snapshot validator; 25 synthetic assertions pass. No provider integration or permission established.
 - [~] Official V3 full quote contract reviewed (five levels per side, exact identity, response-generation timestamp distinct from trade time). No authorized source integration; see deployment checklist. Verify session/freshness evidence before displaying any level.
-- [ ] Implement bounded owned read/display with clear stale, missing and unsupported states; never invent bid/ask levels or quantities.
+- [~] Guarded owned bounded depth read/display with stale/missing/unsupported states implemented in earlier core work; authorized provider evidence and rendered/full acceptance remain open. Never invent levels.
 - [ ] Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.
 
 ## Futures practice — active
@@ -522,7 +524,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
 
 - [~] Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay passed synthetic and isolated MySQL. Actual authorized source and complete lifecycle remain unavailable.
-- [~] Unregistered durable daily marks, reviewed next trading date, cash-settled posted gains/losses, shared margin top-up/deficit and final release passed synthetic and isolated MySQL. Early closure, liquidation policy, actual trusted source and full risk/fee/debt/recovery acceptance remain open.
+- [~] Durable daily marks, reviewed next trading date, posted gains/losses, margin top-up/deficit and full-position early closure verified in synthetic and isolated MySQL (including mixed derivatives in CI48032544211). Unsupported liquidation policy, authorized source, rendered and final combined acceptance remain open.
 - [ ] Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.
 
 - [x] Exact opening candidate CI47827816121 passed synthetic opening, schema and owned deletion regressions; actual MySQL futures and combined acceptance remain open.
@@ -536,14 +538,14 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [ ] Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.
 - [x] Shared cash and delivered-share reservation, protected lot disposal, direct/conditional/paper and OCO guards passed CI47839132050; actual MySQL sale race, partial-fill, replace/cancel, rollback and restart/restore passed CI47840117936. Terminal collateral release remains separate.
-- [ ] Verify expiry/closure, collateral release, losses/fees, retries, concurrency, recovery and trusted-data/UI acceptance.
+- [~] Internal expiry, closure, physical assignment, collateral release, fees, concurrency and restore checks passed in synthetic and isolated MySQL scopes through CI48032544211. New three-product terminal and deletion candidates need cumulative verification; authorized terms, rendered and full acceptance remain open.
 
 ## Mutual funds and SIPs — active
 
 - [x] Offline NAV subscription preview and SIP occurrence identity; 9 + 9 assertions pass. No actual NAV/source, schedule or purchase integration.
 
-- [~] Reviewed posted purchase/redemption arithmetic and unregistered durable owner-scoped execution ledger implemented; fractional units, shared settled cash, idempotency and rollback regression candidates pending. Actual MySQL lifecycle/recovery, trusted data and integrated acceptance remain unfinished.
-- [~] Durable SIP schedules, reviewed occurrences, revision/cancellation, atomic purchases and retry outcomes implemented; synthetic candidate passed, owner-bound linkage and isolated MySQL lifecycle/recovery candidate pending. Bounded owner-scoped worker and posted-record migration regression implemented; exact verification, performance and trusted/runtime acceptance remain unfinished.
+- [~] Reviewed posted purchase/redemption, durable owner-scoped fractional units and shared cash, idempotency, rollback and actual MySQL lifecycle/recovery passed in scoped cumulative CI through CI48032544211. Saved APIs/UI implemented; trusted data, rendered and combined acceptance remain open.
+- [~] Durable SIP schedules, reviewed occurrences, revision/cancellation, atomic purchase, owner-bound linkage, bounded recovery and actual MySQL lifecycle/restore verified through CI48032544211 (including scoped rollback correction). Trusted/runtime/rendered and final combined acceptance remain open.
 - [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
 
 ## Additional eligible ETFs and bonds — active
@@ -552,7 +554,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Offline explicitly reviewed product/quote-basis and cash estimate; 18 assertions pass. No eligible instrument expansion or actual execution.
 
-- [~] Unregistered durable reviewed settled ETF/bond execution ledger implemented; reuse existing preview, shared accounting, explicit product/lot/price/date eligibility and owned holdings. Synthetic and MySQL schema candidate pending; pending settlement, bond lifecycle, legacy catalog overlap and trusted runtime integration remain open.
+- [~] Durable reviewed ETF/bond execution, shared accounting, eligible catalog identity, pending lifecycle, owner-bound terminal recovery and saved coupon/maturity receipts implemented; scoped synthetic/MySQL verification through CI48032544211. Authorized pricing and settlement, rendered and final combined acceptance remain open.
 - [ ] Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.
 
 ## Combined core completion checks — active before Quant/AI

@@ -195,7 +195,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     }
     Map<String,Object> snapshot(long uid){
         var rows=new LinkedHashMap<String,Object>();
-        for(String table:List.of("paper_secured_option_assignments","paper_secured_option_expiries","paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","settlement_dependencies","orders"))
+        for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions","paper_secured_option_assignments","paper_secured_option_expiries","paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","settlement_dependencies","orders"))
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }

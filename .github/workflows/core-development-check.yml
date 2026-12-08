@@ -90,3 +90,5 @@ jobs:
 # Cumulative candidate: bounded restored workers, exact basket leg receipts and integrated mixed reservation deletion.
 
 # Cumulative candidate: mixed derivative deletion, option terminal reports, AMO exact fill receipts.
+
+# Cumulative candidate: corrected fixtures, three-product terminal recovery, consistent fund read snapshots.

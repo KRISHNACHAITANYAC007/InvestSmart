@@ -194,7 +194,7 @@ public class FundExecutions {
             return FundPortfolioEvidence.unavailable("INCOMPLETE_EVIDENCE");
         }
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public BigDecimal holding(String email,String scheme){
         if(!validScheme(scheme))throw fail(HttpStatus.BAD_REQUEST,"Invalid scheme.");
         return balance(owner(email,false).getId(),scheme,false).units().setScale(6);
@@ -209,11 +209,14 @@ public class FundExecutions {
         var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND scheme=? ORDER BY posted_at DESC,id DESC LIMIT ? OFFSET ?",FundExecutions::map,uid,scheme,limit+1,offset);
         return new History(rows.subList(0,Math.min(limit,rows.size())),rows.size()>limit);
     }
-    @Transactional(readOnly=true)
+    // SIP callers may already hold the owner write lock; keep their transaction, but standalone
+    // reads use repeatable-read so the receipt, scheme history and journal cannot straddle commits.
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Posted inspect(String email,String id){
-        var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND id=?",FundExecutions::map,owner(email,false).getId(),id);
-        if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Fund execution not found.");
-        var p=rows.getFirst();balance(owner(email,false).getId(),p.scheme(),false);return p;
+        long uid=owner(email,false).getId();
+        var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? AND id=?",FundExecutions::map,uid,id);
+        if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Fund execution not found.");
+        var p=rows.getFirst();balance(uid,p.scheme(),false);return p;
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Posted inspectRequest(String email,String requestId){

@@ -283,6 +283,15 @@ class FundServiceMySqlTests {
         db.update("DELETE FROM paper_fund_executions WHERE user_id=?",owner.getId());restore(dump);
         assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));units(owner,"3.019000");cash(owner,"961.00");
         assertEquals(posted,funds.apply(owner.getEmail(),winner));
+        // All user-facing saved reads survive source loss and recovery and keep direct/SIP identity separate.
+        assertEquals(posted,funds.inspect(owner.getEmail(),posted.id()));
+        assertEquals(posted,funds.inspectRequest(owner.getEmail(),winner.requestId()));
+        var firstPage=funds.history(owner.getEmail(),"synthetic-1",0,1);
+        var secondPage=funds.history(owner.getEmail(),"synthetic-1",1,1);
+        assertTrue(firstPage.hasMore());assertFalse(secondPage.hasMore());
+        assertEquals(Set.of(duplicate.getFirst().id(),posted.id()),Set.of(firstPage.executions().getFirst().id(),secondPage.executions().getFirst().id()));
+        assertEquals(404,attempt(()->funds.inspectRequest(other.getEmail(),winner.requestId())));
+        assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();
         Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",

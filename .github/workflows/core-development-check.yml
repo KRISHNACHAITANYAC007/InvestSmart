@@ -137,3 +137,5 @@ jobs:
 # Cumulative candidate: invalidate legacy account projections after financial mutation.
 
 # Cumulative candidate: isolated bond receipt rendering and account isolation.
+
+# Cumulative candidate: protected account subtree identity and stale session read/401 isolation.

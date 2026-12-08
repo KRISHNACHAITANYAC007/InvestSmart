@@ -52,6 +52,13 @@ public class StockService {
         if (!instrument.getSymbol().equalsIgnoreCase(symbol))
             throw new BadRequestException("Stock symbol does not match the selected listing.");
 
+        // Fetch optional quotes before the global catalog identity mutex is acquired.
+        MarketQuote quote = null;
+        try {
+            quote = marketDataService.getQuote(instrument);
+        } catch (RuntimeException quoteFailure) {
+            log.info("Quote unavailable while adding {} instrument {}; retaining saved prices", instrument.getExchange(), symbol);
+        }
         identity.requireCatalogWrite(instrument.getInstrumentKey(),instrument.getIsin());
         Stock stock = stockRepository.findByInstrumentKey(instrumentKey)
                 .or(() -> "NSE".equals(instrument.getExchange())
@@ -63,17 +70,12 @@ public class StockService {
         stock.setCompanyName(instrument.getCompanyName());
         stock.setExchange(instrument.getExchange());
         stock.setIsin(instrument.getIsin());
-        try {
-            MarketQuote quote = marketDataService.getQuote(instrument);
-            if (quote != null && quote.getCurrentPrice() != null) {
-                stock.setCurrentPrice(quote.getCurrentPrice());
-                stock.setPreviousClose(quote.getPreviousClose());
-                stock.setDayHigh(quote.getDayHigh());
-                stock.setDayLow(quote.getDayLow());
-                stock.setMarketDataUpdatedAt(quote.getLastUpdated());
-            }
-        } catch (RuntimeException quoteFailure) {
-            log.info("Quote unavailable while adding {} instrument {}; retaining saved prices", instrument.getExchange(), symbol);
+        if (quote != null && quote.getCurrentPrice() != null) {
+            stock.setCurrentPrice(quote.getCurrentPrice());
+            stock.setPreviousClose(quote.getPreviousClose());
+            stock.setDayHigh(quote.getDayHigh());
+            stock.setDayLow(quote.getDayLow());
+            stock.setMarketDataUpdatedAt(quote.getLastUpdated());
         }
         return stockRepository.save(stock);
     }

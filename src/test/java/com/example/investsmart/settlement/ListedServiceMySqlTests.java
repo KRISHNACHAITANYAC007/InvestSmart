@@ -496,4 +496,38 @@ class ListedServiceMySqlTests {
         var alias=putRequest("secured-put-listed-alias-001",legacy.getInstrumentKey());
         assertEquals(503,attempt(()->puts.open(foreign.getEmail(),alias)));assertEquals(before,snapshot(foreign));
     }
+
+    @Test @Timeout(120) void slowQuoteDoesNotHoldIdentityMutexAndAttachmentRechecks(){
+        var owner=user("USER");initialize(owner);
+        String isin="INE000000093",key="NSE_EQ|"+isin,symbol="SYNTHETIC93";
+        var req=explicitEtf(owner,"listed-mysql-slow-quote-01",isin);
+        var legacy=new com.example.investsmart.entity.Stock();legacy.setSymbol(symbol);legacy.setCurrentPrice(n("100.00"));
+        long sid=stocks.saveAndFlush(legacy).getId();
+        org.mockito.Mockito.when(market.searchInstruments(symbol,1)).thenReturn(new com.example.investsmart.market.MarketInstrumentSearchResult(
+            List.of(new com.example.investsmart.market.MarketInstrument(key,symbol,symbol,"NSE",isin)),1,1));
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        org.mockito.Mockito.when(market.getQuotes(org.mockito.ArgumentMatchers.anyList())).thenAnswer(invocation->{
+            entered.countDown();
+            if(!release.await(30,TimeUnit.SECONDS))throw new AssertionError("Quote release timed out");
+            return List.of();
+        });
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var refresh=pool.submit(()->quoteRefresh.refreshAll(true));
+            assertTrue(entered.await(10,TimeUnit.SECONDS));
+            long began=System.nanoTime();
+            var trade=pool.submit(()->listed.apply(owner.getEmail(),req));
+            var posted=trade.get(10,TimeUnit.SECONDS);
+            System.out.printf("Listed trade during blocked quote provider: elapsed_ms=%.3f%n",(System.nanoTime()-began)/1e6);
+            assertFalse(refresh.isDone());release.countDown();
+            assertTrue(refresh.get(20,TimeUnit.SECONDS).getStaleSymbols().contains(symbol));
+            assertNull(stocks.findById(sid).orElseThrow().getInstrumentKey());
+            assertEquals(posted,listed.inspect(owner.getEmail(),posted.id()));cash(owner,"799.00");
+        }catch(Exception failure){throw new AssertionError(failure);}
+        finally{
+            release.countDown();pool.shutdownNow();
+            try{assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
+            catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+        }
+    }
 }

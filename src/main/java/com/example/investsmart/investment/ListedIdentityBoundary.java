@@ -42,6 +42,17 @@ public final class ListedIdentityBoundary {
             ||!db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty())
             throw new BadRequestException("Listing conflicts with existing ETF or bond history.");
     }
+    /** Recheck the exact persisted legacy identity after all provider I/O, using a current locking read. */
+    public void requireAliasAttachment(Long stockId,String symbol,String oldKey,String oldIsin,String key,String isin){
+        requireCatalogWrite(key,isin);
+        record Existing(String symbol,String key,String isin){}
+        var rows=db.query("SELECT symbol,instrument_key,isin FROM stocks WHERE id=? FOR UPDATE",
+            (rs,n)->new Existing(rs.getString(1),rs.getString(2),rs.getString(3)),stockId);
+        if(rows.size()!=1||!Objects.equals(rows.getFirst(),new Existing(symbol,oldKey,oldIsin)))
+            throw new BadRequestException("Legacy listing changed during quote lookup.");
+        if(!db.queryForList("SELECT id FROM stocks WHERE instrument_key=? AND id<>? LIMIT 1 FOR UPDATE",Long.class,key,stockId).isEmpty())
+            throw new BadRequestException("Listing already belongs to another stock.");
+    }
     /** New reviewed physical option openings only. Historical obligations are not cancelled or reclassified.
      * Caller holds the shared user lock and then the identity mutex.
      * Numeric exchange aliases require an explicit saved ISIN, never a guessed symbol.

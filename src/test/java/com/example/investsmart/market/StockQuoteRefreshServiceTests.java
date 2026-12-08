@@ -79,14 +79,16 @@ class StockQuoteRefreshServiceTests {
         when(marketDataService.searchInstruments("LEGACY", 1)).thenReturn(new MarketInstrumentSearchResult(
                 List.of(new MarketInstrument(key, "LEGACY", "Synthetic", "NSE", isin)), 1, 1));
         org.mockito.Mockito.doThrow(new com.example.investsmart.exception.BadRequestException("Listed conflict"))
-                .when(identity).requireCatalogWrite(key, isin);
+                .when(identity).requireAliasAttachment(null, "LEGACY", null, null, key, isin);
         QuoteRefreshResponse result = refreshService.refreshAll(true);
         assertEquals(0, result.getUpdatedCount());
         assertEquals(List.of("LEGACY"), result.getStaleSymbols());
         org.junit.jupiter.api.Assertions.assertNull(stock.getInstrumentKey());
         org.junit.jupiter.api.Assertions.assertNull(stock.getIsin());
         assertEquals(new BigDecimal("1400"), stock.getCurrentPrice());
-        verify(marketDataService, never()).getQuotes(anyList());
+        var order = org.mockito.Mockito.inOrder(marketDataService, identity);
+        order.verify(marketDataService).getQuotes(anyList());
+        order.verify(identity).requireAliasAttachment(null, "LEGACY", null, null, key, isin);
     }
 
     @Test

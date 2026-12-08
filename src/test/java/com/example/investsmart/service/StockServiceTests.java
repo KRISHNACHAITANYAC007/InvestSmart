@@ -64,8 +64,10 @@ class StockServiceTests {
         assertEquals(0, imported.getCurrentPrice().compareTo(new BigDecimal("1500.00")));
         assertEquals(0, imported.getDayHigh().compareTo(new BigDecimal("1520.00")));
         assertEquals(0, imported.getDayLow().compareTo(new BigDecimal("1490.00")));
-        verify(identity).requireCatalogWrite(INSTRUMENT_KEY,instrument.getIsin());
-        verify(stockRepository).save(imported);
+        var order = org.mockito.Mockito.inOrder(marketDataService, identity, stockRepository);
+        order.verify(marketDataService).getQuote(instrument);
+        order.verify(identity).requireCatalogWrite(INSTRUMENT_KEY,instrument.getIsin());
+        order.verify(stockRepository).save(imported);
     }
 
     @Test

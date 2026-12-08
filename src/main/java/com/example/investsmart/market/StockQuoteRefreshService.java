@@ -26,11 +26,12 @@ public class StockQuoteRefreshService {
         this.identity = identity;
     }
 
+    private record Candidate(Stock stock, MarketInstrument instrument, boolean attach) {}
     @Transactional
     public QuoteRefreshResponse refreshAll(boolean force) {
         LocalDateTime now = LocalDateTime.now(INDIA);
         List<Stock> stocks = stockRepository.findAll();
-        List<Stock> candidates = new ArrayList<>();
+        List<Candidate> candidates = new ArrayList<>();
         List<String> stale = new ArrayList<>();
         for (Stock stock : stocks) {
             if (!force && stock.getMarketDataUpdatedAt() != null
@@ -49,52 +50,61 @@ public class StockQuoteRefreshService {
                             || (stock.getIsin() != null && !stock.getIsin().equalsIgnoreCase(found.getIsin()))) {
                         stale.add(stock.getSymbol()); continue;
                     }
-                    // Serialize the new catalog identity against pending and posted listed trades.
-                    identity.requireCatalogWrite(found.getInstrumentKey(), found.getIsin());
-                    stock.setInstrumentKey(found.getInstrumentKey());
-                    stock.setExchange(found.getExchange());
-                    stock.setIsin(found.getIsin());
+                    // Gather provider evidence before taking any identity mutex or changing entities.
+                    candidates.add(new Candidate(stock, found, true));
+                    continue;
                 } catch (RuntimeException e) {
                     stale.add(stock.getSymbol());
                     continue;
                 }
             }
-            candidates.add(stock);
+            candidates.add(new Candidate(stock, new MarketInstrument(stock.getInstrumentKey(), stock.getSymbol(), stock.getCompanyName(), stock.getExchange(), stock.getIsin()), false));
         }
 
-        int updated = 0;
+        Map<Candidate, MarketQuote> fetched = new HashMap<>();
+        // Complete every provider call before attaching any identity, including later batches.
         for (int start = 0; start < candidates.size(); start += BATCH_SIZE) {
-            List<Stock> batch = candidates.subList(start, Math.min(start + BATCH_SIZE, candidates.size()));
-            List<MarketInstrument> instruments = batch.stream()
-                    .map(s -> new MarketInstrument(s.getInstrumentKey(), s.getSymbol(), s.getCompanyName(), s.getExchange(), s.getIsin()))
-                    .toList();
+            List<Candidate> batch = candidates.subList(start, Math.min(start + BATCH_SIZE, candidates.size()));
+            List<MarketInstrument> instruments = batch.stream().map(Candidate::instrument).toList();
             Map<String, MarketQuote> quotes = new HashMap<>();
             try {
                 for (MarketQuote quote : marketDataService.getQuotes(instruments)) {
                     if (quote.getInstrumentKey() != null) quotes.put(quote.getInstrumentKey(), quote);
-                    // Legacy providers/tests may omit identity; accept only an unambiguous single listing.
-                    else if (batch.stream().filter(s -> s.getSymbol().equalsIgnoreCase(quote.getSymbol())).count() == 1)
-                        batch.stream().filter(s -> s.getSymbol().equalsIgnoreCase(quote.getSymbol()))
-                                .filter(s -> "NSE".equals(s.getExchange()))
-                                .forEach(s -> quotes.put(s.getInstrumentKey(), quote));
+                    else if (instruments.stream().filter(i -> i.getSymbol().equalsIgnoreCase(quote.getSymbol())).count() == 1)
+                        instruments.stream().filter(i -> i.getSymbol().equalsIgnoreCase(quote.getSymbol()))
+                                .filter(i -> "NSE".equals(i.getExchange()))
+                                .forEach(i -> quotes.put(i.getInstrumentKey(), quote));
                 }
+                for (Candidate candidate : batch) fetched.put(candidate, quotes.get(candidate.instrument().getInstrumentKey()));
             } catch (RuntimeException e) {
-                batch.forEach(s -> stale.add(s.getSymbol()));
-                continue;
+                batch.forEach(candidate -> stale.add(candidate.stock().getSymbol()));
             }
-            for (Stock stock : batch) {
-                MarketQuote quote = quotes.get(stock.getInstrumentKey());
-                if (quote == null || quote.getCurrentPrice() == null || quote.getCurrentPrice().signum() <= 0) {
-                    stale.add(stock.getSymbol());
-                    continue;
+        }
+        int updated = 0;
+        for (Candidate candidate : candidates) {
+            Stock stock = candidate.stock();
+            MarketInstrument instrument = candidate.instrument();
+            if (candidate.attach()) {
+                try {
+                    identity.requireAliasAttachment(stock.getId(), stock.getSymbol(), stock.getInstrumentKey(), stock.getIsin(),
+                            instrument.getInstrumentKey(), instrument.getIsin());
+                } catch (com.example.investsmart.exception.BadRequestException rejected) {
+                    stale.add(stock.getSymbol()); continue;
                 }
-                stock.setCurrentPrice(quote.getCurrentPrice());
-                if (quote.getPreviousClose() != null) stock.setPreviousClose(quote.getPreviousClose());
-                if (quote.getDayHigh() != null) stock.setDayHigh(quote.getDayHigh());
-                if (quote.getDayLow() != null) stock.setDayLow(quote.getDayLow());
-                stock.setMarketDataUpdatedAt(quote.getLastUpdated() == null ? now : quote.getLastUpdated());
-                updated++;
+                stock.setInstrumentKey(instrument.getInstrumentKey());
+                stock.setExchange(instrument.getExchange());
+                stock.setIsin(instrument.getIsin());
             }
+            MarketQuote quote = fetched.get(candidate);
+            if (quote == null || quote.getCurrentPrice() == null || quote.getCurrentPrice().signum() <= 0) {
+                stale.add(stock.getSymbol()); continue;
+            }
+            stock.setCurrentPrice(quote.getCurrentPrice());
+            if (quote.getPreviousClose() != null) stock.setPreviousClose(quote.getPreviousClose());
+            if (quote.getDayHigh() != null) stock.setDayHigh(quote.getDayHigh());
+            if (quote.getDayLow() != null) stock.setDayLow(quote.getDayLow());
+            stock.setMarketDataUpdatedAt(quote.getLastUpdated() == null ? now : quote.getLastUpdated());
+            updated++;
         }
         stockRepository.saveAll(stocks);
         LocalDateTime asOf = stocks.stream().map(Stock::getMarketDataUpdatedAt)

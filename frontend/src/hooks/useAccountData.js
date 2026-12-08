@@ -11,8 +11,9 @@ export default function useAccountData({includeOrders=false,includeWatchlist=fal
         let queued=false;
         const reload=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;void loader.reload();});};
         const interval=setInterval(()=>{if(!document.hidden)void loader.refresh();},60000);
-        window.addEventListener("investsmart-account-changed",reload);window.addEventListener("investsmart-watchlist-changed",reload);
-        return ()=>{clearTimeout(initial);clearInterval(interval);loader.dispose();window.removeEventListener("investsmart-account-changed",reload);window.removeEventListener("investsmart-watchlist-changed",reload);};
+        const invalidate=()=>{void loader.invalidate();};
+        window.addEventListener("investsmart-account-changed",invalidate);window.addEventListener("investsmart-watchlist-changed",reload);
+        return ()=>{clearTimeout(initial);clearInterval(interval);loader.dispose();window.removeEventListener("investsmart-account-changed",invalidate);window.removeEventListener("investsmart-watchlist-changed",reload);};
     },[includeOrders,includeWatchlist]);
     const refresh=useCallback((force=true)=>loaderRef.current?.refresh(force),[]);
     const reload=useCallback(()=>loaderRef.current?.reload(),[]);

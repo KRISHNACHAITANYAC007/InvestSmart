@@ -1,6 +1,6 @@
 export function createAccountDataLoader(client,onChange,{includeOrders=false,includeWatchlist=false}={}) {
     let state={portfolio:null,orders:[],watchlist:[],loading:true,refreshing:false,error:"",watchlistError:"",refreshInfo:null};
-    let disposed=false, sequence=0, listController, priceWork;
+    let disposed=false, sequence=0, listController, priceWork, invalidated=false;
     const priceController=new AbortController();
     function update(changes){ if(!disposed){state={...state,...changes};onChange(state);} }
     async function load(){
@@ -8,10 +8,10 @@ export function createAccountDataLoader(client,onChange,{includeOrders=false,inc
         const signal=listController.signal;
         const responses=await Promise.allSettled([client.get("/portfolio/me",{signal}),includeOrders?client.get("/orders/me",{signal}):Promise.resolve(null),includeWatchlist?client.get("/watchlist/me",{signal}):Promise.resolve(null)]);
         if(disposed||request!==sequence)return;
-        const changes={loading:false,error:responses[0].status==="rejected"?"Could not load your account. Showing the last loaded values.":""};
-        if(responses[0].status==="fulfilled")changes.portfolio=responses[0].value.data;
+        const changes={loading:false,error:responses[0].status==="rejected"?(invalidated?"Current account evidence is unavailable. Reload before relying on balances.":"Could not load your account. Showing the last loaded values."):""};
+        if(responses[0].status==="fulfilled"){changes.portfolio=responses[0].value.data;invalidated=false;}
         if(includeOrders&&responses[1].status==="fulfilled")changes.orders=responses[1].value.data;
-        if(includeOrders&&responses[1].status==="rejected")changes.error="Could not refresh recent orders. Showing the last loaded values.";
+        if(includeOrders&&responses[1].status==="rejected"&&!changes.error)changes.error="Could not refresh recent orders.";
         if(includeWatchlist){ changes.watchlistError=responses[2].status==="rejected"?"Could not load your watchlist.":""; if(responses[2].status==="fulfilled")changes.watchlist=responses[2].value.data; }
         update(changes);
     }
@@ -28,5 +28,12 @@ export function createAccountDataLoader(client,onChange,{includeOrders=false,inc
         }
         return Promise.all([membership,priceWork]);
     }
-    return {refresh,reload:load,dispose(){disposed=true;sequence++;listController?.abort();priceController.abort();}};
+    function invalidate(){
+        if(disposed)return Promise.resolve();
+        invalidated=true;
+        sequence++;listController?.abort();
+        update({portfolio:null,orders:[],loading:true,error:""});
+        return load();
+    }
+    return {refresh,reload:load,invalidate,dispose(){disposed=true;sequence++;listController?.abort();priceController.abort();}};
 }

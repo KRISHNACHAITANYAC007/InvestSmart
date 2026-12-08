@@ -20,3 +20,20 @@ test("provider and account errors preserve saved data and cleanup ignores late r
     await loader.refresh();assert.equal(state.portfolio.balance,500);assert.equal(state.refreshInfo.failed,true);
     fail=true;const pending=loader.reload();loader.dispose();late.resolve({data:{balance:0}});await pending;assert.equal(state.portfolio.balance,500);
 });
+
+test("account mutation removes financial evidence immediately and a failed recovery cannot restore old balances",async()=>{
+    let state,reads=0;
+    const old=deferred(),recovery=deferred();
+    const client={get:(url)=>url==="/orders/me"?Promise.resolve({data:[{id:"saved"}]}):++reads===1?Promise.resolve({data:{balance:500}}):reads===2?old.promise:reads===3?recovery.promise:Promise.resolve({data:{balance:350}})};
+    const loader=createAccountDataLoader(client,s=>{state=s;},{includeOrders:true});
+    await loader.reload();
+    assert.equal(state.portfolio.balance,500);
+    const prior=loader.reload(),work=loader.invalidate();
+    assert.equal(state.portfolio,null);assert.deepEqual(state.orders,[]);assert.equal(state.loading,true);
+    old.resolve({data:{balance:500}});await prior;
+    assert.equal(state.portfolio,null);
+    recovery.reject(Error("network"));await work;
+    assert.equal(state.portfolio,null);assert.match(state.error,/Current account evidence is unavailable/);
+    await loader.reload();assert.equal(state.portfolio.balance,350);assert.equal(state.error,"");
+    loader.dispose();
+});

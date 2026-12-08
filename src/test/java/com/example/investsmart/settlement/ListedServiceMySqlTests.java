@@ -81,7 +81,7 @@ class ListedServiceMySqlTests {
     int count(User u){return db.queryForObject("SELECT COUNT(*) FROM paper_listed_executions WHERE user_id=?",Integer.class,u.getId());}
     Map<String,Object> snapshot(User u){
         var rows=new LinkedHashMap<String,Object>();
-        for(String t:List.of("paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+        for(String t:List.of("paper_listed_sale_reservations","paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
             rows.put(t,db.queryForList("SELECT * FROM "+t+" WHERE user_id=? ORDER BY 1,2,3",u.getId()));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,u.getId()));return rows;
     }
@@ -296,5 +296,53 @@ class ListedServiceMySqlTests {
         assertTrue(small>0&&small<=15,"Expected bounded initial SELECT count");
         assertTrue(larger<=small+1,"Pending verification must not issue per-reservation SELECTs");
         cash(u,"293.00");assertEquals(n("707.00"),settlement.summary(u.getId()).reserved());
+    }
+    @Test @Timeout(180) void pendingSaleCompetingReservationsCancellationAndRecovery()throws Exception{
+        var u=user("USER");initialize(u);var other=user("USER");initialize(other);
+        var buy=review(u,"listed-mysql-sale-seed",false,ListedExecutions.Side.BUY,4,"100.00","2.00");
+        var e=new ListedInvestmentPreview.Evidence(buy.product(),buy.key(),ETF,true,1,100,
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("100.00"),TRADE.minusDays(5),TRADE.minusDays(3),null);
+        source.reviews.put(buy.requestId(),new ListedExecutions.Review(u.getId(),buy,"mysql-sale-seed",e,n("2.00"),
+            "terms","execution","calendar",NOW.minusSeconds(7*86400),NOW.minusSeconds(5*86400),true));
+        listed.apply(u.getEmail(),buy);cash(u,"598.00");units(u,4);
+        var first=review(u,"listed-mysql-sale-race-01",false,ListedExecutions.Side.SELL,3,"110.00","1.00");
+        var firstFinal=stageForRecovery(u,first);
+        var second=review(u,"listed-mysql-sale-race-02",false,ListedExecutions.Side.SELL,3,"110.00","1.00");
+        var secondFinal=stageForRecovery(u,second);
+        var results=race(()->attempt(()->listed.stage(u.getEmail(),first)),()->attempt(()->listed.stage(u.getEmail(),second)));
+        assertEquals(List.of(200,503),results.stream().sorted().toList());
+        var winner=results.getFirst()==200?first:second;
+        var loser=results.getFirst()==200?second:first;
+        var winnerFinal=results.getFirst()==200?firstFinal:secondFinal;
+        var loserFinal=results.getFirst()==200?secondFinal:firstFinal;
+        var p=listed.stage(u.getEmail(),winner);
+        cash(u,"598.00");units(u,4);assertEquals(1,listed.availableUnits(u.getEmail(),winner.product(),ETF));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_listed_sale_reservations WHERE user_id=? AND status='PENDING'",Integer.class,u.getId()));
+        assertEquals(0,settlement.summary(u.getId()).reserved().signum());
+        var direct=review(u,"listed-mysql-sale-direct",false,ListedExecutions.Side.SELL,2,"110.00","1.00");
+        assertEquals(503,attempt(()->listed.apply(u.getEmail(),direct)));
+        var retained=snapshot(other);
+        var cancellation=new ListedExecutions.Cancellation(u.getId(),winner,winnerFinal.executionId(),"reviewed-cancel",NOW);
+        source.cancellations.put(winner.requestId(),cancellation);
+        assertEquals("CANCELLED",listed.cancel(u.getEmail(),winner).status());
+        assertEquals("CANCELLED",listed.cancel(u.getEmail(),winner).status());
+        cash(u,"598.00");assertEquals(4,listed.availableUnits(u.getEmail(),winner.product(),ETF));
+        var staged=listed.stage(u.getEmail(),loser);assertEquals(1,listed.availableUnits(u.getEmail(),loser.product(),ETF));
+        source.reviews.put(loser.requestId(),loserFinal);
+        var candidate=new ListedExecutions.RecoveryCandidate(staged.id(),u.getId(),loser);
+        var before=snapshot(u);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{listed.recover(candidate);tx.setRollbackOnly();});
+        assertEquals(before,snapshot(u));
+        assertEquals(List.of("POSTED","POSTED"),race(()->listed.recover(candidate),()->listed.recover(candidate)));
+        cash(u,"927.00");units(u,1);assertEquals(1,listed.availableUnits(u.getEmail(),loser.product(),ETF));
+        assertEquals(staged.id(),db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id=?",String.class,staged.id()));
+        assertEquals("POSTED",db.queryForObject("SELECT status FROM paper_listed_sale_reservations WHERE id=?",String.class,staged.id()));
+        db.update("UPDATE paper_listed_sale_reservations SET units=2 WHERE id=?",staged.id());
+        assertEquals(503,attempt(()->listed.inspect(u.getEmail(),staged.id())));
+        db.update("UPDATE paper_listed_sale_reservations SET units=3 WHERE id=?",staged.id());
+        assertEquals(n("329.00"),listed.inspect(u.getEmail(),staged.id()).cash());
+        db.update("DELETE FROM paper_listed_pending WHERE id=?",p.id());
+        assertEquals(503,attempt(()->listed.holding(u.getEmail(),loser.product(),ETF)));
+        assertEquals(retained,snapshot(other));cash(other,"1000.00");
     }
 }

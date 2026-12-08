@@ -38,6 +38,13 @@ class ListedSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET status='CANCELLED' WHERE id='pending-a'"));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET units=0 WHERE id='pending-a'"));
         assertEquals(201,db.queryForObject("SELECT cash FROM paper_listed_pending WHERE id='pending-a'",Integer.class));
+        assertEquals("BUY",db.queryForObject("SELECT side_code FROM paper_listed_pending WHERE id='pending-a'",String.class));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET side_code='SELL' WHERE id='pending-a'"));
+        db.update("UPDATE paper_listed_pending SET side_code='SELL',cash=199 WHERE id='pending-a'");
+        db.update("INSERT INTO paper_listed_sale_reservations(id,user_id,units,status) VALUES('pending-a',1,2,'PENDING')");
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_sale_reservations SET units=0 WHERE id='pending-a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_sale_reservations SET status='INVALID' WHERE id='pending-a'"));
+        assertEquals(199,db.queryForObject("SELECT cash FROM paper_listed_pending WHERE id='pending-a'",Integer.class));
         String insert="INSERT INTO paper_listed_executions(id,user_id,request_id,execution_id,product,instrument_key,isin,side_code,units,lot_size,max_units,basis,price,gross,fees,cash,trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,settled_at,applied_at) VALUES(?,?,?,?,'ETF','NSE_EQ|INE000000001','INE000000001','BUY',4,1,100,'INR_PER_UNIT',100,400,2,402,'2026-12-07','2026-12-09',NULL,'terms','execution','calendar','2026-12-07 05:00:00','2026-12-09 05:00:00','2026-12-09 05:00:00')";
         db.update(insert,"a",1,"same","posted");db.update(insert,"b",2,"same","posted");
         assertThrows(DataAccessException.class,()->db.update(insert,"c",1,"same","other"));
@@ -101,7 +108,9 @@ class ListedSchemaMySqlTests {
             assertEquals("matched",f.db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id='matched'",String.class));
             assertNull(f.db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id='direct'",String.class));
             assertNull(f.db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id='foreign'",String.class));
-            assertEquals(before,f.db.queryForList("SELECT * FROM paper_listed_pending ORDER BY id"));
+            var upgraded=f.db.queryForList("SELECT id,user_id,request_id,execution_id,product,instrument_key,isin,units,lot_size,max_units,basis,price,fees,cash,trade_date,settlement_date,maturity,terms_version,execution_version,calendar_version,executed_at,created_at,updated_at,status,cancel_version,cancelled_at FROM paper_listed_pending ORDER BY id");
+            assertEquals(before,upgraded);
+            assertEquals(3,f.db.queryForObject("SELECT COUNT(*) FROM paper_listed_pending WHERE side_code='BUY'",Integer.class));
             assertEquals(financial,ReportingIndexTestSupport.rows(f.db));
             var after=f.db.queryForList("SELECT * FROM paper_listed_executions ORDER BY id");
             apply(source);assertEquals(after,f.db.queryForList("SELECT * FROM paper_listed_executions ORDER BY id"));

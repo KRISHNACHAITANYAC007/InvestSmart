@@ -25,7 +25,7 @@ function SessionAlerts(){
     }
     function refresh(p=page,n=noticePage){void run(async controller=>{setRows(null);setNotices(null);await load(controller,p,n);});}
     function submit(event){event.preventDefault();if(active.current)return;let ticket=pending;try{ticket??=priceAlertRequest(stocks.find(s=>String(s.id)===stock),rule,price,hours,crypto.randomUUID());}catch(failure){setError(failure.message);return;}
-        setPending(ticket);setLookup(ticket.requestId);setSaved(null);void run(async controller=>{let response;try{response=await api.post(route,ticket,{signal:controller.signal,timeout:20000});}catch(failure){throw failure;}
+        setPending(ticket);setLookup(ticket.requestId);setSaved(null);void run(async controller=>{const response=await api.post(route,ticket,{signal:controller.signal,timeout:20000});
             if(!mounted.current||controller.signal.aborted)return;if(!alertAcknowledged(response.data,ticket))throw Error('Uncertain request');
             setPending(null);setSaved(response.data);setMessage('Alert saved: '+response.data.state+'. A saved alert is not a guaranteed notification.');setRows(null);setNotices(null);await load(controller,0,0);});}
     function inspectRequest(event){

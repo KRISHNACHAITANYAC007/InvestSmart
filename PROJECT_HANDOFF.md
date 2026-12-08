@@ -1,5 +1,8 @@
 # InvestSmart Project Handoff
 
+**8 December 2026 — protected market-depth display candidate:** Add independent default-off watchlist display, owner-keyed remount, manual abortable reads, exact bid/ask price and quantity strings, scope/order/spread validation, explicit unavailable/unsupported/stale/error states and expiry clearing on timeout/focus/visibility. Three Node contract cases added. No provider, automatic polling, runtime flag or execution changes. Not locally compiled, tested or rendered. Cumulative isolated CI required; next exact acceptance and remaining independent work. All holds unchanged.
+
+
 **8 December 2026 — guarded owned market-depth read candidate:** Add default-off single-watchlist-instrument read API, active owner and rate limit, strict no query parameters, canonical equity identity, no-store including denied routes, separately default-off unregistered source boundary, explicit unavailable/stale/unsupported responses with no levels, existing conservative book validation and exact string prices/quantities. Two synthetic controller/evidence tests added; not compiled or executed locally. No provider implementation or activation, no client-supplied evidence, no execution, financial or schema changes. Next protected browser display and exact CI. All holds unchanged.
 
 

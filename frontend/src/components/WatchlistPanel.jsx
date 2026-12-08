@@ -6,6 +6,8 @@ import { chartPath, notifyWatchlistChanged } from "../api/marketInstruments.js";
 import ChartStockSearch from "./ChartStockSearch.jsx";
 import AddToWatchlist from "./AddToWatchlist.jsx";
 import "./WatchlistPanel.css";
+import OwnedEquityDepth from "./OwnedEquityDepth.jsx";
+const depthEnabled=import.meta.env.VITE_EQUITY_DEPTH_ENABLED==="true";
 
 const money = value => Number(value) > 0 ? Number(value).toLocaleString("en-IN", { style:"currency", currency:"INR" }) : "Unavailable";
 export default function WatchlistPanel() {
@@ -51,6 +53,7 @@ export default function WatchlistPanel() {
                         <div><dt>Day low</dt><dd>{money(item.dayLow)}</dd></div>
                         <div><dt>Day high</dt><dd>{money(item.dayHigh)}</dd></div>
                     </dl>
+                    {depthEnabled&&<OwnedEquityDepth key={item.stockId+":"+item.instrumentKey} stockId={item.stockId} instrumentKey={item.instrumentKey??null}/>}
                     <footer className="watchlist-item-actions">
                         <AddToWatchlist symbol={item.symbol} instrumentKey={item.instrumentKey} isin={item.isin} />
                         <button className="watchlist-remove-button" onClick={() => remove(item.stockId)}>Remove</button>

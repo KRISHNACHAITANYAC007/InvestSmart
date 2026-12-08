@@ -11,6 +11,7 @@ import MarketIndices from "../components/MarketIndices.jsx";
 import InvestmentMarket from "../components/InvestmentMarket.jsx";
 import OptionsDesk from "../components/OptionsDesk.jsx";
 import "./Market.css";
+import {useAuth} from "../context/useAuth.js";
 
 const currency = new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -19,6 +20,7 @@ const currency = new Intl.NumberFormat("en-IN", {
 });
 
 function Market() {
+    const {user}=useAuth();
     const tab=usePageTab(["explore","watchlist","ipos","bonds","options"],"explore");
     const [quotes, setQuotes] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -48,7 +50,7 @@ function Market() {
                 </div>
             </header>
             <PageTabs label="Market sections" selected={tab} tabs={[["explore","Explore"],["watchlist","Watchlist"],["options","Options"],["ipos","IPOs"],["bonds","Bonds"]]} />
-            {tab === "options" ? <OptionsDesk trading /> : tab === "watchlist" ? <WatchlistPanel /> : tab === "ipos" ? <InvestmentMarket key="IPO" kind="IPO" /> : tab === "bonds" ? <InvestmentMarket key="BOND" kind="BOND" /> : (
+            {tab === "options" ? <OptionsDesk trading /> : tab === "watchlist" ? (user?<WatchlistPanel key={user.id??user.email??"signed-out"} />:null) : tab === "ipos" ? <InvestmentMarket key="IPO" kind="IPO" /> : tab === "bonds" ? <InvestmentMarket key="BOND" kind="BOND" /> : (
                 <div className="market-overview-layout">
                     <div className="market-primary-column">
                         <section className="market-search" aria-labelledby="market-search-title">

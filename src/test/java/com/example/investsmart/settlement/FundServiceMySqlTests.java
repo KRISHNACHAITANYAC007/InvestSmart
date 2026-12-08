@@ -342,7 +342,7 @@ class FundServiceMySqlTests {
             cash(owner,"1000.00");assertEquals(0,count(owner));
         }finally{db.update("UPDATE paper_sip_occurrences SET request_id=? WHERE schedule_id=?",pending.requestId(),id.toString());}
         var before=snapshot(owner);
-        db.execute("ALTER TABLE paper_sip_occurrences ADD CONSTRAINT synthetic_sip_post_failure CHECK(status<>'POSTED')");
+        db.execute("ALTER TABLE paper_sip_occurrences ADD CONSTRAINT synthetic_sip_post_failure CHECK(user_id<>"+owner.getId()+" OR status<>'POSTED')");
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->sip.execute(owner.getEmail(),id,SETTLED));}
         finally{db.execute("ALTER TABLE paper_sip_occurrences DROP CHECK synthetic_sip_post_failure");}
         assertEquals(before,snapshot(owner));assertEquals(0,count(owner));

@@ -84,3 +84,5 @@ jobs:
 # Cumulative candidate: integrated futures, secured put and covered call coexistence and closure.
 
 # Cumulative candidate: mixed derivative lifecycle and concurrent price alert terminal outcome.
+
+# Cumulative candidate: scope the SIP rollback injection to its own account.

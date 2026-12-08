@@ -16,15 +16,31 @@ public class CombinedFinancialReportMapper {
     public CombinedFinancialReportMapper(JournalPeriodReportMapper journal){this.journal=journal;}
     public CombinedFinancialReport map(CombinedFinancialEvidence evidence){
         return new CombinedFinancialReport("investsmart-combined-financial-v1","EDUCATIONAL_PAPER_ONLY","INR",false,
-            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),redemptions(evidence.redemptions()),List.of(
+            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),redemptions(evidence.redemptions()),optionTerminals(evidence.optionTerminals()),List.of(
                 "Journal evidence covers the requested half-open UTC period; assignment and futures amounts are stored lifecycle evidence as of this request, NOT period totals.",
                 "Direct and grouped journal changes are alternatives. Journal and product amounts overlap; do not add them or sum collateral, notional, premiums and cash receipts.",
                 "Coupon income is verified saved virtual receipts posted in the requested UTC period, not extra cash beyond the journal or a prediction of issuer income.",
                 "Redemption proceeds are not profit; acquisition cash includes fees and dirty price, and is unavailable where prior sales require a cost-basis allocation.",
+                "Buybacks and unassigned expiries are selected stored option lifecycle results; not period totals, and exclude assignments and open positions.",
                 "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only.",
                 "Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
                 "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks, 20 saved coupon records and 20 redemption receipts; scan cost not certified.",
                 "Amounts are exact decimal strings. Export requests read a fresh snapshot; results can differ from earlier requests."));
+    }
+    private static OptionTerminals optionTerminals(CombinedFinancialEvidence.OptionTerminalSummary o){
+        String scope="STORED_OPTION_BUYBACK_AND_EXPIRY_LIFECYCLES";
+        if(o==null||o.status()==null)return new OptionTerminals(scope,INCOMPLETE,null);
+        if(o.status()!=CombinedFinancialEvidence.OptionTerminalStatus.VERIFIED_SELECTED_LIFECYCLES)
+            return new OptionTerminals(scope,o.status().name(),null);
+        if(o.buybackCount()==null||o.expiryCount()==null||o.buybackCount()<0||o.expiryCount()<0||
+            o.buybackCount()>10||o.expiryCount()>10||o.buybackCount()+o.expiryCount()>10||
+            !magnitudes(o.grossPremium(),o.openingFees(),o.terminalFees(),o.buybackCost())||decimal(o.netOptionPnl())==null||
+            o.grossPremium().subtract(o.openingFees()).subtract(o.terminalFees()).subtract(o.buybackCost()).compareTo(o.netOptionPnl())!=0||
+            (o.buybackCount()==0&&o.buybackCost().signum()!=0)||
+            (o.buybackCount()+o.expiryCount()==0&&!zeros(o.grossPremium(),o.openingFees(),o.terminalFees(),o.buybackCost(),o.netOptionPnl())))
+            return new OptionTerminals(scope,INVALID,null);
+        return new OptionTerminals(scope,VERIFIED,new OptionTerminalAmounts(o.buybackCount(),o.expiryCount(),decimal(o.grossPremium()),
+            decimal(o.openingFees()),decimal(o.terminalFees()),decimal(o.buybackCost()),decimal(o.netOptionPnl())));
     }
     private static Assignment assignment(CombinedTradeEvidence trade){
         if(trade==null||trade.status()!=CombinedTradeEvidence.Status.COMBINED_SUPPLIED_RECORDS||trade.assignmentSummary()==null)

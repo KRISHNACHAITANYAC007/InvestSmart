@@ -4,8 +4,14 @@ import java.util.List;
 
 /** Explicit external field allowlist; no internal record identifiers or additive account total. */
 public record CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
-        JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,List<String> limitations){
+        JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,List<String> limitations){
     public CombinedFinancialReport{limitations=List.copyOf(limitations);}
+    public CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
+            JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,List<String> limitations){
+        this(format,simulation,currency,completeAccountFinancialHistory,journal,assignment,futures,coupons,redemptions,null,limitations);
+    }
+    public record OptionTerminals(String scope,String status,OptionTerminalAmounts amounts){}
+    public record OptionTerminalAmounts(int buybackCount,int expiryCount,String grossPremium,String openingFees,String terminalFees,String buybackCost,String netOptionPnl){}
     public record Assignment(String scope,String status,AssignmentAmounts amounts){}
     public record AssignmentAmounts(int assignmentCount,String grossPremium,String openingFees,String assignmentFees,String netPremium,
             String equityPurchaseNotional,String equitySaleNotional,String originalCashCollateral,String collateralSpent,

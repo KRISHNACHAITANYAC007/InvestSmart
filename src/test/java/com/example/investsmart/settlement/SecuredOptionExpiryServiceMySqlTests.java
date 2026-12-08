@@ -100,6 +100,7 @@ class SecuredOptionExpiryServiceMySqlTests {
     @Autowired SecuredOptionEarlyClosure closures;@Autowired CloseSource closeSource;
     @Autowired Source source;@Autowired javax.sql.DataSource pooledSource;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;
     @Autowired SettlementLots lots;@Autowired com.example.investsmart.service.OrderService orders;
+    @Autowired CombinedFinancialService combinedFinancial;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
@@ -171,6 +172,12 @@ class SecuredOptionExpiryServiceMySqlTests {
         expirySource.execution="put-expiry";var pe=expiries.expire(email,pk,put.id());
         assertEquals(money("2.00"),pe.spent());assertEquals(money("498.00"),pe.released());
         cash(uid,"990.00","0.00","40.00");assertEquals(2,count("paper_secured_option_expiries",uid));
+        var summary=combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400)).optionTerminals();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.OptionTerminalStatus.VERIFIED_SELECTED_LIFECYCLES,summary.status());
+        assertEquals(0,summary.buybackCount());assertEquals(2,summary.expiryCount());
+        assertEquals(money("40.00"),summary.grossPremium());assertEquals(money("6.00"),summary.openingFees());
+        assertEquals(money("4.00"),summary.terminalFees());assertEquals(money("0.00"),summary.buybackCost());
+        assertEquals(money("30.00"),summary.netOptionPnl());
         var other=user();assertEquals(404,attempt(()->expiries.expire(other.getEmail(),k,call.id())));
         // Separate account: competing reviewed terminal outcomes may never both apply.
         var competing=user();delivered(competing,15);var position=calls.open(competing.getEmail(),req("competing-terminal-01"));

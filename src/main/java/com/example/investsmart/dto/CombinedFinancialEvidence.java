@@ -7,15 +7,22 @@ import java.util.List;
  * scopes are intentionally separate and cannot be summed into an account total.
  */
 public record CombinedFinancialEvidence(JournalPeriodEvidence journal,CombinedTradeEvidence trades,
-        FuturesSummary futures,CouponSummary coupons,RedemptionSummary redemptions,boolean completeAccountFinancialHistory,List<String> limitations){
+        FuturesSummary futures,CouponSummary coupons,RedemptionSummary redemptions,OptionTerminalSummary optionTerminals,boolean completeAccountFinancialHistory,List<String> limitations){
     public CombinedFinancialEvidence(JournalPeriodEvidence journal,CombinedTradeEvidence trades,FuturesSummary futures,
             boolean completeAccountFinancialHistory,List<String> limitations){
-        this(journal,trades,futures,null,null,completeAccountFinancialHistory,limitations);
+        this(journal,trades,futures,null,null,null,completeAccountFinancialHistory,limitations);
     }
     public CombinedFinancialEvidence(JournalPeriodEvidence journal,CombinedTradeEvidence trades,FuturesSummary futures,
             CouponSummary coupons,boolean completeAccountFinancialHistory,List<String> limitations){
-        this(journal,trades,futures,coupons,null,completeAccountFinancialHistory,limitations);
+        this(journal,trades,futures,coupons,null,null,completeAccountFinancialHistory,limitations);
     }
+    public CombinedFinancialEvidence(JournalPeriodEvidence journal,CombinedTradeEvidence trades,FuturesSummary futures,
+            CouponSummary coupons,RedemptionSummary redemptions,boolean completeAccountFinancialHistory,List<String> limitations){
+        this(journal,trades,futures,coupons,redemptions,null,completeAccountFinancialHistory,limitations);
+    }
+    public enum OptionTerminalStatus { VERIFIED_SELECTED_LIFECYCLES, OPTION_TERMINAL_LIMIT_EXCEEDED, INCOMPLETE_EVIDENCE }
+    public record OptionTerminalSummary(OptionTerminalStatus status,Integer buybackCount,Integer expiryCount,
+            BigDecimal grossPremium,BigDecimal openingFees,BigDecimal terminalFees,BigDecimal buybackCost,BigDecimal netOptionPnl){}
     public enum RedemptionStatus { VERIFIED_SAVED_REDEMPTIONS, REDEMPTION_LIMIT_EXCEEDED, INCOMPLETE_EVIDENCE }
     public record RedemptionSummary(RedemptionStatus status,Integer receiptCount,Long redeemedUnits,BigDecimal proceeds,BigDecimal acquisitionCash){}
     public enum CouponStatus { VERIFIED_SAVED_PAYMENTS, COUPON_LIMIT_EXCEEDED, INCOMPLETE_EVIDENCE }

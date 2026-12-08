@@ -87,6 +87,17 @@ class CombinedFinancialReportMapperTests {
             assertNull(mapper.map(new CombinedFinancialEvidence(period,t,f,null,bad,false,List.of())).redemptions().amounts());
         }
     }
+    @Test void optionTerminalResultsRemainSeparateAndRequireExactArithmetic(){
+        var t=trade(assignment(m("4"),m("-1")));var f=futures(Z,Z,Z);
+        var valid=new OptionTerminalSummary(OptionTerminalStatus.VERIFIED_SELECTED_LIFECYCLES,1,1,m("40"),m("6"),m("4"),m("40"),m("-10"));
+        var report=mapper.map(new CombinedFinancialEvidence(period,t,f,null,null,valid,false,List.of()));
+        assertEquals("STORED_OPTION_BUYBACK_AND_EXPIRY_LIFECYCLES",report.optionTerminals().scope());
+        assertEquals("-10.00",report.optionTerminals().amounts().netOptionPnl());
+        for(var bad:List.of(new OptionTerminalSummary(OptionTerminalStatus.VERIFIED_SELECTED_LIFECYCLES,1,1,m("40"),m("6"),m("4"),m("40"),m("-9")),
+            new OptionTerminalSummary(OptionTerminalStatus.VERIFIED_SELECTED_LIFECYCLES,0,1,m("40"),m("6"),m("4"),m("40"),m("-10")),
+            new OptionTerminalSummary(OptionTerminalStatus.OPTION_TERMINAL_LIMIT_EXCEEDED,11,0,m("40"),m("6"),m("4"),m("40"),m("-10"))))
+            assertNull(mapper.map(new CombinedFinancialEvidence(period,t,f,null,null,bad,false,List.of())).optionTerminals().amounts());
+    }
     @Test void incompleteStatusesNeverExposeSuppliedAmounts(){
         var t=new CombinedTradeEvidence(Status.INCOMPLETE,List.of(),List.of(),assignment(m("4"),m("-1")));
         var f=new FuturesSummary(FuturesStatus.POSITION_LIMIT_EXCEEDED,11,1,m("10"),Z,m("10"),Z);

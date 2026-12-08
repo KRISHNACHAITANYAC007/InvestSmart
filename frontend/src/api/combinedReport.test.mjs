@@ -87,3 +87,17 @@ test('coupon and redemption sections remain separate in screen and loaded export
     const old=JSON.parse(prepareCombinedDownload(fixture(),'direct').content);
     assert.equal(old.coupons.amounts,null);assert.equal(old.redemptions.amounts,null);
 });
+
+test('option terminal results stay separate and exact in display and loaded export',()=>{
+    const r=fixture();
+    r.optionTerminals={scope:'STORED_OPTION_BUYBACK_AND_EXPIRY_LIFECYCLES',status:'VERIFIED_SELECTED_LIFECYCLES',amounts:{buybackCount:1,expiryCount:1,grossPremium:'40.00',openingFees:'6.00',terminalFees:'4.00',buybackCost:'40.00',netOptionPnl:'-10.00',privateId:'PRIVATE_MARKER'}};
+    assert.ok(validCombinedReport(r));const saved=JSON.parse(prepareCombinedDownload(r,'direct').content);
+    assert.equal(saved.optionTerminals.amounts.netOptionPnl,'-10.00');assert.equal(saved.optionTerminals.amounts.privateId,undefined);
+    assert.ok(renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r})).includes('Net selected option P&amp;L'));
+    for(const change of [{netOptionPnl:'-9.00'},{buybackCount:0},{expiryCount:10}]){
+        const bad=structuredClone(r);Object.assign(bad.optionTerminals.amounts,change);assert.equal(validCombinedReport(bad),false);
+    }
+    r.optionTerminals.status='OPTION_TERMINAL_LIMIT_EXCEEDED';r.optionTerminals.amounts=null;
+    assert.ok(validCombinedReport(r));assert.equal(JSON.parse(prepareCombinedDownload(r,'direct').content).optionTerminals.amounts,null);
+    assert.equal(JSON.parse(prepareCombinedDownload(fixture(),'direct').content).optionTerminals.amounts,null);
+});

@@ -8,6 +8,8 @@ const money=(v,signed=false)=>typeof v==='string'&&/^-?(0|[1-9]\d{0,19})\.\d{2}$
 const cents=v=>BigInt(v.replace('.',''));
 export const assignmentFields=Object.freeze(['grossPremium','openingFees','assignmentFees','netPremium','equityPurchaseNotional','equitySaleNotional','originalCashCollateral','collateralSpent','collateralReleased','additionalCashPaid','assignmentCashReceived']);
 export const futuresFields=Object.freeze(['postedVariation','recordedFees','postedVariationLessFees','reservedMargin']);
+export const optionTerminalFields=Object.freeze(['grossPremium','openingFees','terminalFees','buybackCost','netOptionPnl']);
+const optionTerminalScope='STORED_OPTION_BUYBACK_AND_EXPIRY_LIFECYCLES';
 const incomplete=['INCOMPLETE_EVIDENCE','INVALID_EVIDENCE'];
 function section(value,scope,statuses,check){
     if(!object(value)||value.scope!==scope)return false;
@@ -26,6 +28,13 @@ function futures(a){
     return count(a.positionCount,10)&&count(a.markCount,1000)&&futuresFields.every(k=>money(a[k],k==='postedVariation'||k==='postedVariationLessFees'))&&
         cents(a.postedVariation)-cents(a.recordedFees)===cents(a.postedVariationLessFees)&&
         (a.positionCount!==0||(a.markCount===0&&futuresFields.every(k=>a[k]==='0.00')));
+}
+function optionTerminals(a){
+    return count(a.buybackCount,10)&&count(a.expiryCount,10)&&a.buybackCount+a.expiryCount<=10&&
+        optionTerminalFields.every(k=>money(a[k],k==='netOptionPnl'))&&
+        cents(a.grossPremium)-cents(a.openingFees)-cents(a.terminalFees)-cents(a.buybackCost)===cents(a.netOptionPnl)&&
+        (a.buybackCount!==0||a.buybackCost==='0.00')&&
+        (a.buybackCount+a.expiryCount!==0||optionTerminalFields.every(k=>a[k]==='0.00'));
 }
 const couponScope='SAVED_COUPON_CREDITS_IN_POSTING_PERIOD',redemptionScope='SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD';
 function periodSection(value,scope,verified,limit,check){
@@ -47,7 +56,8 @@ export function validCombinedReport(data,range){
         section(data.assignment,'STORED_ASSIGNMENT_LIFECYCLES',incomplete,assignment)&&
         section(data.futures,'STORED_FUTURES_LIFECYCLES',[...incomplete,'POSITION_LIMIT_EXCEEDED','MARK_LIMIT_EXCEEDED'],futures)&&
         periodSection(data.coupons,couponScope,'VERIFIED_SAVED_PAYMENTS','COUPON_LIMIT_EXCEEDED',coupons)&&
-        periodSection(data.redemptions,redemptionScope,'VERIFIED_SAVED_REDEMPTIONS','REDEMPTION_LIMIT_EXCEEDED',redemptions);
+        periodSection(data.redemptions,redemptionScope,'VERIFIED_SAVED_REDEMPTIONS','REDEMPTION_LIMIT_EXCEEDED',redemptions)&&
+        periodSection(data.optionTerminals,optionTerminalScope,VERIFIED,'OPTION_TERMINAL_LIMIT_EXCEEDED',optionTerminals);
 }
 function project(section,fields){
     return {scope:section.scope,status:section.status,amounts:section.amounts===null?null:Object.fromEntries(fields.map(k=>[k,section.amounts[k]]))};
@@ -60,9 +70,11 @@ export function prepareCombinedDownload(report,mode){
         journal,assignment:project(report.assignment,['assignmentCount',...assignmentFields]),futures:project(report.futures,['positionCount','markCount',...futuresFields]),
         coupons:project(report.coupons??{scope:couponScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['paymentCount','postedIncome']),
         redemptions:project(report.redemptions??{scope:redemptionScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['receiptCount','redeemedUnits','proceeds','acquisitionCash']),
+        optionTerminals:project(report.optionTerminals??{scope:optionTerminalScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['buybackCount','expiryCount',...optionTerminalFields]),
         warnings:['Journal covers only the requested UTC period. Assignment and futures figures describe stored lifecycles, NOT period totals.',
             'Journal and product measures overlap. Do not add them. Assignment net premium is not total economic P&L.',
             'Coupon income and redemption proceeds cover the selected posting period. Redemption proceeds are not profit; acquisition cash includes fees and dirty price and may be unavailable.',
+            'Option buyback and unassigned expiry results describe at most 10 stored terminal lifecycles, not period totals; they exclude assignments and open positions.',
             'Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account expense total.',
             'Limits: 1000 journal rows, 1000 trade records, 100 assignments, 10 futures positions, 1000 aggregate marks, 20 saved coupon records and 20 saved redemption receipts. Database scan cost not certified.',
             'This file reflects the loaded response, not a new server snapshot. Amounts are exact decimal strings.']};

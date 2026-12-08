@@ -238,6 +238,12 @@ class SecuredOptionClosureServiceMySqlTests {
         assertEquals(1,report.futures().positionCount());assertEquals(money("-100.00"),report.futures().postedVariation());
         assertEquals(money("5.00"),report.futures().recordedFees());assertEquals(money("-105.00"),report.futures().postedVariationLessFees());
         assertEquals(money("0.00"),report.futures().reservedMargin());
+        var optionReport=report.optionTerminals();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.OptionTerminalStatus.VERIFIED_SELECTED_LIFECYCLES,optionReport.status());
+        assertEquals(2,optionReport.buybackCount());assertEquals(0,optionReport.expiryCount());
+        assertEquals(money("40.00"),optionReport.grossPremium());assertEquals(money("6.00"),optionReport.openingFees());
+        assertEquals(money("4.00"),optionReport.terminalFees());assertEquals(money("80.00"),optionReport.buybackCost());
+        assertEquals(money("-50.00"),optionReport.netOptionPnl());
         var mixedTerminal=snapshot(mid);
         integratedFutureSource.closureUnavailable=true;integratedFutureSource.unavailable=true;closeSource.unavailable=true;
         assertEquals(money("-100.00"),integratedFutureClosure.close(me,mf.id()).variation());

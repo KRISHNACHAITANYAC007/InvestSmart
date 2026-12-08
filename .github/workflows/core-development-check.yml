@@ -86,3 +86,5 @@ jobs:
 # Cumulative candidate: mixed derivative lifecycle and concurrent price alert terminal outcome.
 
 # Cumulative candidate: scope the SIP rollback injection to its own account.
+
+# Cumulative candidate: bounded restored workers, exact basket leg receipts and integrated mixed reservation deletion.

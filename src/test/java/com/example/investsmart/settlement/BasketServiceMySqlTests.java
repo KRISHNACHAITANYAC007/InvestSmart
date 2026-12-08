@@ -73,6 +73,7 @@ class BasketServiceMySqlTests {
     @Autowired SettlementStatus settlement;@Autowired SettlementAccounting accounting;@Autowired SettlementCalendar calendar;
     @Autowired PlatformTransactionManager transactions;@Autowired JournalPeriodService periods;@Autowired JournalPeriodReportMapper reports;
     @Autowired ExecutionFeePeriodService fees;
+    @Autowired com.example.investsmart.security.AdminService admin;
     private User user(){
         var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(new BigDecimal("1000.00"));
         return users.saveAndFlush(u);
@@ -134,6 +135,9 @@ class BasketServiceMySqlTests {
             List.of(new ReviewedCalendar.Day(day,true,true,"synthetic"),new ReviewedCalendar.Day(day.plusDays(1),true,true,"synthetic"))),"TEST_OPERATOR","Synthetic basket dates");
         var basketRequest=input("mixed-basket-reserve-01",first,second,2);
         var amoRequest=new AfterMarketSubmission("mixed-amo-reserve-0001",first.getId(),first.getInstrumentKey(),3,new BigDecimal("100.00"));
+        new TransactionTemplate(transactions).executeWithoutResult(tx->accounting.prepare(users.findByIdForUpdate(foreign.getId()).orElseThrow()));
+        var foreignRequest=new AfterMarketSubmission("retained-amo-reserve-01",first.getId(),first.getInstrumentKey(),1,new BigDecimal("100.00"));
+        var retainedOrder=amo.submit(foreign.getEmail(),foreignRequest);
         var retained=snapshot(foreign.getId());
         var outcomes=race(()->attempt(()->baskets.submit(email,basketRequest)),()->attempt(()->amo.submit(email,amoRequest)));
         assertEquals(List.of(200,200),outcomes);
@@ -144,6 +148,21 @@ class BasketServiceMySqlTests {
         var quote=new AfterMarketExecution.Evidence("NSE",first.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,NOW,new BigDecimal("90.00"),NOW);
         assertEquals("EXECUTED",execution.execute(uid,basket.id(),basket.legs().getFirst().id(),quote).reason());
         cash(uid,"319.80","500.15");
+        var actor=user();actor.setRole("ADMIN");actor=users.saveAndFlush(actor);
+        String actorEmail=actor.getEmail(),session=UUID.randomUUID().toString();Instant current=Instant.now();
+        var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+uid);
+        deletion.setAttribute("sessionId",session);
+        var mixed=snapshot(uid);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic mixed reservation rollback",deletion)>0);
+            for(String table:List.of("paper_baskets","paper_basket_legs","paper_amo_queue","paper_fills","settlement_allocations","settlement_journal"))
+                assertEquals(0,count(table,uid));
+            tx.setRollbackOnly();
+        });
+        assertTrue(users.existsById(uid));assertEquals(mixed,snapshot(uid));assertEquals(retained,snapshot(foreign.getId()));
         assertEquals("PARTIAL_SUCCESS",baskets.cancel(email,basket.id()).status());
         cash(uid,"519.86","300.09");
         assertEquals(queued,amo.submit(email,amoRequest));
@@ -156,6 +175,17 @@ class BasketServiceMySqlTests {
         assertEquals(retained,snapshot(foreign.getId()));
         exactReport(email,foreign.getEmail());
         assertEquals(1,count("paper_fills",uid));assertEquals(1,count("settlement_lots",uid));
+        var nextBasket=baskets.submit(email,input("mixed-delete-basket-01",first,second,1));
+        var nextAmo=amo.submit(email,new AfterMarketSubmission("mixed-delete-amo-0001",first.getId(),first.getInstrumentKey(),1,new BigDecimal("100.00")));
+        assertEquals("RESERVED",nextBasket.status());assertEquals("QUEUED",nextAmo.status());
+        assertTrue(admin.deleteUser(actorEmail,uid,email,"synthetic mixed reservation deletion",deletion)>0);
+        assertFalse(users.existsById(uid));
+        for(String table:List.of("paper_baskets","paper_basket_legs","paper_amo_queue","paper_tickets","paper_fills","orders","holdings","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_lots","settlement_lot_events","settlement_obligations"))
+            assertEquals(0,count(table,uid));
+        assertEquals(retained,snapshot(foreign.getId()));
+        assertEquals(retainedOrder,amo.submit(foreign.getEmail(),foreignRequest));
+        assertEquals("CANCELLED",amo.cancel(foreign.getEmail(),retainedOrder.id()).status());
+        cash(foreign.getId(),"1000.00","0.00");
     }
 
     @Test @Timeout(300) void competingCashDuplicateFillAndQueuedAndFilledRestoreReconcile()throws Exception{

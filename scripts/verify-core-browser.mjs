@@ -21,7 +21,7 @@ let browser, server, socket;
 let browserStderr='',browserExit=null,launchError;
 const checks = [], errors = [];
 try {
-    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_AMO_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_BASKETS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_PRICE_ALERTS_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
+    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_AMO_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_BASKETS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_PRICE_ALERTS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_FUND_EXECUTION_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_SIP_MANAGEMENT_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_LISTED_EXECUTIONS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_SAVED_DERIVATIVES_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
         name: 'isolated-core-fixture', configureServer(vite) {
             vite.middlewares.use('/__core-check', async (_req, res) => {
                 const entry = '/@fs/' + path.join(root, 'scripts/fixtures/core-browser.jsx').replaceAll('\\', '/');
@@ -144,16 +144,55 @@ try {
             }
             checks.push('Actual opt-in '+name+' entry link, protected route, saved listing, four viewport widths and labelled scroll focus');
         }
+        // Exercise real Portfolio tabs using the existing synthetic read fixtures.
+        await navigateOptIn('/portfolio?tab=saved-combined');
+        await wait("location.pathname==='/portfolio'&&document.querySelector('.main-content').innerText.includes('fund-1')");
+        const fillOptIn=(selector,value)=>evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+        const portfolioTab=async(label,tab,selector)=>{
+            await wait(`Array.from(document.querySelectorAll('.page-tabs button')).some(b=>b.textContent===${JSON.stringify(label)})`);
+            await click(label);
+            await wait(`location.pathname==='/portfolio'&&new URLSearchParams(location.search).get('tab')===${JSON.stringify(tab)}&&!!document.querySelector(${JSON.stringify(selector)})`);
+            assert.equal(await evaluate(`Array.from(document.querySelectorAll('.page-tabs button')).find(b=>b.textContent===${JSON.stringify(label)}).getAttribute('aria-current')`),'page');
+        };
+        const portfolioWidths=async(name,selector,identity,focusRegion=false)=>{
+            await wait('!!document.querySelector('+JSON.stringify(selector)+')');
+            assert.ok((await evaluate('document.querySelector('+JSON.stringify(selector)+').innerText')).includes(identity),name+' exact saved identity');
+            for(const width of [1280,768,400,320]){
+                await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150);
+                assert.ok(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),name+' actual portfolio overflow at '+width);
+                if(focusRegion)assert.equal(await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el||el.tabIndex!==0)return false;el.focus();return document.activeElement===el;})()`),true,name+' scroll focus');
+                await screenshot('actual-shell-'+name+'-'+width);
+            }
+            checks.push('Actual protected portfolio '+name+' tab, exact saved evidence and four viewport widths');
+        };
+        await portfolioTab('Paper mutual fund execution','fund-executions','.fund-execution-management');
+        await fillOptIn('#fund-history-heading ~ form input','synthetic-1');await click('Load saved history');
+        await portfolioWidths('fund-history','[aria-label="Saved fund executions table"]','8.019000',true);
+        await portfolioTab('Paper SIP schedules','sip-schedules','.sip-management');
+        await wait("!!document.querySelector('.sip-rows button')");
+        await click('synthetic-1 — ₹100.00 — Active');
+        await portfolioWidths('sip-occurrences','.sip-occurrence-scroll','PENDING',true);
+        await portfolioTab('Paper ETF and bond requests','listed-executions','#listed-execution-title');
+        await fillOptIn('.sip-management input[maxlength="12"]','INE000000001');await click('Read saved history');
+        await portfolioWidths('listed-history','[aria-label="Saved request history"]','synthetic-listed-0001');
+        await click('synthetic-listed-0001 — BUY 4 — PENDING');await click('Inspect exact saved outcome');
+        const listedDetail='[aria-label="Saved listed investment evidence"]';
+        await wait('!!document.querySelector('+JSON.stringify(listedDetail)+')');
+        assert.ok((await evaluate('document.querySelector('+JSON.stringify(listedDetail)+').innerText')).includes('INE000000001'));
+        await portfolioTab('Saved futures','saved-futures','#saved-derivative-title');
+        await portfolioWidths('futures-history','[aria-label="Saved positions"]','NSE_FO|123',true);
+        await portfolioTab('Saved secured options','saved-options','#saved-derivative-title');
+        await portfolioWidths('option-history','[aria-label="Saved positions"]','NSE_FO|123',true);
         await click('Sign out');
         await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
-        const privateCalls=await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')).length");
-        for(const route of ['/orders/after-market','/orders/baskets','/alerts/price']){
+        const privateCalls=await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')||c.url.startsWith('/investments/')||c.url.startsWith('/portfolio/saved-derivatives')).length");
+        for(const route of ['/orders/after-market','/orders/baskets','/alerts/price','/portfolio?tab=fund-executions','/portfolio?tab=sip-schedules','/portfolio?tab=listed-executions','/portfolio?tab=saved-futures','/portfolio?tab=saved-options']){
             await navigateOptIn(route);
             await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
             assert.equal(await evaluate("!!document.querySelector('.app-layout .amo-page')"),false);
         }
-        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')).length"),privateCalls);
-        checks.push('Signed-out opt-in AMO, basket and alert routes do not read private projections');
+        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')||c.url.startsWith('/investments/')||c.url.startsWith('/portfolio/saved-derivatives')).length"),privateCalls);
+        checks.push('Signed-out opt-in order, alert and portfolio routes do not read private projections');
         assert.deepEqual(errors,[]);
         await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Isolated synthetic derivative closure and opt-in protected application routes; no backend or production flag or provider enabled.'},null,2));
         console.log(JSON.stringify({status:'PASS',checks}));
@@ -477,6 +516,8 @@ try {
     assert.equal(await visible('.report-table-scroll'),false);
     assert.match(await evaluate("document.querySelector('.main-content').innerText"),/8\.019001/);
     assert.match(await evaluate("document.querySelector('.main-content').innerText"),/No combined value, cost or profit/);
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('.page-tabs button')).some(b=>['Paper mutual fund execution','Paper SIP schedules','Paper ETF and bond requests','Saved futures','Saved secured options'].includes(b.textContent))"),false);
+    checks.push('Default-off actual portfolio hides opt-in investment and derivative tabs');
     for(const width of [1280,768,400,320]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150);
         await screenshot('actual-shell-combined-portfolio-'+width);

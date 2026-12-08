@@ -20,6 +20,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,org.springframework.http.converter.HttpMessageNotReadableException.class,jakarta.validation.ConstraintViolationException.class,org.springframework.web.method.annotation.HandlerMethodValidationException.class})
     public ResponseEntity<ErrorResponse> handleInvalidRequest(Exception exception){return ResponseEntity.badRequest().body(new ErrorResponse(400,"Check the supplied fields and try again.",LocalDateTime.now()));}
 
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleUnsupportedMedia(org.springframework.web.HttpMediaTypeNotSupportedException exception){
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(new ErrorResponse(415,"Unsupported request content type.",LocalDateTime.now()));
+    }
+
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleStatus(org.springframework.web.server.ResponseStatusException exception) {
         return ResponseEntity.status(exception.getStatusCode()).headers(exception.getHeaders()).body(new ErrorResponse(

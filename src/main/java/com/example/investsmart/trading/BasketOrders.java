@@ -87,7 +87,7 @@ public class BasketOrders {
             for(var row:group){
                 var leg=row.leg();
                 if(leg==null||leg.ordinal()!=legs.size()||leg.stockId()<1||leg.quantity()<1||leg.quantity()>1000000||
-                    leg.instrumentKey()==null||!leg.instrumentKey().matches("(NSE|BSE)_EQ\\\\|[A-Z0-9]{1,100}")||
+                    leg.instrumentKey()==null||!leg.instrumentKey().matches("(NSE|BSE)_EQ\\|[A-Z0-9]{1,100}")||
                     !Set.of("RESERVED","FILLED","CANCELLED","EXPIRED","REJECTED").contains(leg.status())||
                     new BigDecimal(leg.limitPrice()).signum()<=0||
                     ("RESERVED".equals(leg.status())?new BigDecimal(leg.reservedCash()).signum()<=0:new BigDecimal(leg.reservedCash()).signum()!=0))

@@ -782,6 +782,29 @@ class ListedServiceMySqlTests {
         cash(first,"809.50");cash(second,"809.50");
     }
 
+    @Autowired ListedPortfolioService listedPortfolio;
+    @Test @Timeout(120) void savedListedPortfolioReconcilesUnitsReservationsAndOwnerEvidence(){
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        var buy=review(owner,"portfolio-owned-purchase-01",false,ListedExecutions.Side.BUY,4,"100.00","1.00");
+        listed.apply(owner.getEmail(),buy);
+        var sale=review(owner,"portfolio-pending-sale-01",false,ListedExecutions.Side.SELL,1,"100.00","1.00");
+        stageForRecovery(owner,sale);listed.stage(owner.getEmail(),sale);
+        var pending=review(owner,"portfolio-pending-buy-01",false,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        stageForRecovery(owner,pending);var reserved=listed.stage(owner.getEmail(),pending);
+        var other=review(foreign,"portfolio-foreign-purchase-01",true,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        listed.apply(foreign.getEmail(),other);
+        var saved=snapshot(owner);var retained=snapshot(foreign);
+        var response=listedPortfolio.read(owner.getEmail());
+        assertEquals("VERIFIED_SAVED_HOLDINGS",response.status());assertFalse(response.completeAccountPortfolio());
+        assertEquals(List.of(new ListedPortfolioEvidence.Position("ETF",ETF,4,1,3,2,"201.00","401.00")),response.positions());
+        assertEquals("BOND",listedPortfolio.read(foreign.getEmail()).positions().getFirst().product());
+        assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(foreign));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"RESERVE:PAYMENT:LISTED:"+reserved.id());
+        var invalid=listedPortfolio.read(owner.getEmail());
+        assertEquals("INCOMPLETE_EVIDENCE",invalid.status());assertTrue(invalid.positions().isEmpty());
+        assertEquals(retained,snapshot(foreign));
+    }
+
     @Test @Timeout(120) void couponReportReusesVerifiedHistoryAcrossSameInstrumentCutoffs(){
         var owner=user("USER");initialize(owner);
         String isin="INE000000078",key="NSE_EQ|"+isin;

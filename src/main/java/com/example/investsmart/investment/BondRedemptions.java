@@ -77,7 +77,7 @@ public class BondRedemptions {
             return new Stored(rs.getLong("user_id"),c,rs.getString("fingerprint"));
         }catch(IllegalArgumentException|NullPointerException invalid){throw unavailable();}
     }
-    private static void verifyOwnerJournal(JdbcTemplate db,long owner){
+    static void verifyOwnerJournal(JdbcTemplate db,long owner){
         // Check both directions in one statement; either missing counterpart fails closed.
         if(Boolean.TRUE.equals(db.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM settlement_journal j WHERE j.user_id=? AND j.event_key LIKE 'CREDIT:BOND!_REDEMPTION:%' ESCAPE '!'

@@ -508,6 +508,51 @@ public class ListedExecutions {
         if(units<0||units>10000000000L)throw unavailable();
         return new BondRecordPosition(isin,cutoff,units,maturity);
     }
+    /** Bounded owned saved evidence; never query a provider or expose an internal execution ID. */
+    static ListedPortfolioEvidence readPortfolio(JdbcTemplate db,long owner,Instant now){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||
+            !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||
+            !Integer.valueOf(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ).equals(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new IllegalStateException("Read-only repeatable-read listed portfolio snapshot required");
+        try{
+            verifyOwnerJournal(db,owner);
+            BondRedemptions.verifyOwnerJournal(db,owner);
+            record Identity(String product,String isin){}
+            var ids=db.query("""
+                SELECT product,isin FROM (
+                    SELECT product,isin FROM paper_listed_executions WHERE user_id=?
+                    UNION SELECT product,isin FROM paper_listed_pending WHERE user_id=?
+                    UNION SELECT 'BOND' AS product,isin FROM paper_bond_redemptions WHERE user_id=?
+                ) owned ORDER BY product,isin LIMIT 21
+                """,(rs,n)->new Identity(rs.getString(1),rs.getString(2)),owner,owner,owner);
+            if(ids.size()>20)return ListedPortfolioEvidence.unavailable("INSTRUMENT_LIMIT_EXCEEDED");
+            var positions=new ArrayList<ListedPortfolioEvidence.Position>();
+            for(var id:ids){
+                if(id.isin()==null||!id.isin().matches("IN[A-Z0-9]{10}"))throw unavailable();
+                var product=ListedInvestmentPreview.Product.valueOf(id.product());
+                var h=verifiedHistory(db,owner,product,id.isin(),now,false);
+                var current=h.current();
+                var pendingBuys=h.reservations().stream().filter(p->"PENDING".equals(p.status())&&p.review().request().side()==Side.BUY).toList();
+                long pendingUnits=pendingBuys.stream().mapToLong(p->p.review().request().units()).sum();
+                var pendingCash=pendingBuys.stream().map(Pending::cash).reduce(new BigDecimal("0.00"),BigDecimal::add);
+                if(current.units()==0&&pendingUnits==0)continue;
+                // Acquisition cash is not an average cost and cannot be allocated after a sale.
+                BigDecimal acquisition=current.units()==0?new BigDecimal("0.00"):
+                    h.posts().stream().anyMatch(p->p.posted().request().side()==Side.SELL)?null:
+                    h.posts().stream().map(p->p.posted().cash()).reduce(new BigDecimal("0.00"),BigDecimal::add);
+                positions.add(new ListedPortfolioEvidence.Position(product.name(),id.isin(),current.units(),current.reserved(),
+                    current.available(),pendingUnits,pendingCash.toPlainString(),acquisition==null?null:acquisition.toPlainString()));
+            }
+            return new ListedPortfolioEvidence("investsmart-listed-portfolio-v1","VERIFIED_SAVED_HOLDINGS",false,20,positions);
+        }catch(ResponseStatusException invalid){
+            if(invalid.getStatusCode().value()!=503&&invalid.getStatusCode().value()!=409)throw invalid;
+            return ListedPortfolioEvidence.unavailable("INCOMPLETE_EVIDENCE");
+        }catch(IllegalArgumentException|ArithmeticException invalid){
+            return ListedPortfolioEvidence.unavailable("INCOMPLETE_EVIDENCE");
+        }
+    }
+
     @Transactional(readOnly=true)
     public long holding(String email,ListedInvestmentPreview.Product product,String isin){
         if(product==null||isin==null||!isin.matches("IN[A-Z0-9]{10}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);

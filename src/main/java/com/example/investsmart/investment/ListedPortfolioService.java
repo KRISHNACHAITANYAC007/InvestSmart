@@ -1,0 +1,26 @@
+package com.example.investsmart.investment;
+
+import com.example.investsmart.repository.UserRepository;
+import java.time.Clock;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ListedPortfolioService {
+    private final UserRepository users;
+    private final JdbcTemplate db;
+    private final Clock clock;
+    public ListedPortfolioService(UserRepository users,JdbcTemplate db,Clock clock){
+        this.users=users;this.db=db;this.clock=clock;
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
+    public ListedPortfolioEvidence read(String email){
+        if(email==null||email.isBlank())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        var user=users.findByEmailIgnoreCase(email).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        user.requireActive();
+        return ListedExecutions.readPortfolio(db,user.getId(),clock.instant());
+    }
+}

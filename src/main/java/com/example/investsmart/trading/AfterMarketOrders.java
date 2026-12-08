@@ -40,8 +40,13 @@ public class AfterMarketOrders {
             BigDecimal limitPrice,BigDecimal reservedCash,String status,
             @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal fillPrice,
             @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal fillFee,String waitingReason) {}
-    private static final String READ_COLUMNS="q.id,q.request_id,q.stock_id,q.instrument_key,q.quantity,q.limit_price,q.reserved_cash,q.status,f.price AS fill_price,f.fee AS fill_fee,q.last_reason,q.payload_sha256";
-    private static final String READ_FROM=" FROM paper_amo_queue q LEFT JOIN paper_tickets t ON q.status='FILLED' AND t.id=q.execution_ticket_id AND t.id=q.id AND t.user_id=q.user_id AND t.stock_id=q.stock_id AND t.instrument_key=q.instrument_key AND t.variety='AMO' AND t.status='FILLED' AND t.filled_units=q.quantity LEFT JOIN paper_fills f ON f.ticket_id=t.id AND f.user_id=q.user_id AND f.leg_number=0 AND f.quantity=q.quantity";
+    private static final String READ_COLUMNS="q.id,q.request_id,q.stock_id,q.instrument_key,q.quantity,q.limit_price,q.reserved_cash,q.status,f.price AS fill_price,f.fee AS fill_fee,q.last_reason,q.payload_sha256,"+
+        "q.execution_ticket_id,q.fee_rate,q.fee_cap,t.id AS ticket_id,t.fill_value AS ticket_value,t.fees AS ticket_fees,"+
+        "(SELECT COUNT(*) FROM paper_fills x WHERE x.ticket_id=q.id) AS receipt_count";
+    private static final String READ_FROM=" FROM paper_amo_queue q LEFT JOIN paper_tickets t ON t.id=q.id AND t.user_id=q.user_id"+
+        " AND t.stock_id=q.stock_id AND t.instrument_key=q.instrument_key AND t.variety='AMO' AND t.side='BUY' AND t.product='CASH'"+
+        " AND t.status='FILLED' AND t.quantity=q.quantity AND t.filled_units=q.quantity AND t.request_id=CONCAT('AMO-',q.id)"+
+        " LEFT JOIN paper_fills f ON f.ticket_id=t.id AND f.user_id=q.user_id AND f.leg_number=0 AND f.quantity=q.quantity";
     private static final Set<String> WAIT_REASONS=Set.of("SCHEDULED_OPEN","ACCOUNT_UNAVAILABLE","LISTING_UNAVAILABLE","REVIEWED_SESSION","LIVE_SESSION","FRESH_QUOTE","CURRENT_RULES","FROZEN_RULES","CONTRACT_CHANGED","LIMIT_PRICE","QUOTE_TICK","SETTLEMENT_CALENDAR","HOLDING_LIMIT");
     private com.example.investsmart.entity.User reader(String email){
         if(email==null||email.isBlank())throw fail(HttpStatus.UNAUTHORIZED,"Authenticated account required.");
@@ -50,6 +55,23 @@ public class AfterMarketOrders {
     }
     private Detail detail(java.sql.ResultSet row,int index)throws java.sql.SQLException{
         verifyPayload(row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getString("payload_sha256"));
+        String state=row.getString("status"),id=row.getString("id"),ticket=row.getString("ticket_id"),execution=row.getString("execution_ticket_id");
+        BigDecimal limit=row.getBigDecimal("limit_price"),reserve=row.getBigDecimal("reserved_cash"),price=row.getBigDecimal("fill_price"),fee=row.getBigDecimal("fill_fee");
+        long receipts=row.getLong("receipt_count");
+        boolean filled="FILLED".equals(state);
+        if(state==null||!Set.of("QUEUED","FILLED","CANCELLED","EXPIRED","REJECTED").contains(state)||reserve==null||
+            ("QUEUED".equals(state)?reserve.signum()<=0:reserve.signum()!=0))
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
+        if(filled){
+            var value=row.getBigDecimal("ticket_value");var fees=row.getBigDecimal("ticket_fees");
+            var rate=row.getBigDecimal("fee_rate");var cap=row.getBigDecimal("fee_cap");
+            if(!id.equals(execution)||!id.equals(ticket)||receipts!=1||price==null||price.signum()<=0||price.compareTo(limit)>0||
+                fee==null||fee.signum()<0||value==null||fees==null||rate==null||rate.signum()<0||cap==null||cap.signum()<0||
+                value.compareTo(PaperPolicy.money(price.multiply(BigDecimal.valueOf(row.getInt("quantity")))))!=0||
+                fee.compareTo(fees)!=0||fee.compareTo(PaperPolicy.money(value.multiply(rate).min(cap)))!=0)
+                throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order fill evidence unavailable.");
+        }else if(execution!=null||ticket!=null||receipts!=0||price!=null||fee!=null)
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Unexpected saved order fill evidence.");
         return new Detail(row.getString("id"),row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),
                 row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getBigDecimal("reserved_cash"),row.getString("status"),row.getBigDecimal("fill_price"),row.getBigDecimal("fill_fee"),WAIT_REASONS.contains(Objects.toString(row.getString("last_reason"),""))?row.getString("last_reason"):null);
     }

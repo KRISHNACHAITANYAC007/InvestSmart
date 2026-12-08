@@ -171,6 +171,10 @@ class AfterMarketServiceMySqlTests {
         finally{db.execute("ALTER TABLE paper_fills DROP CHECK amo_mysql_fill_failure");}
         assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());assertEquals(new BigDecimal("9819.95"),cash(owner));assertEquals(new BigDecimal("0.00"),balances(owner).reserved());
         var savedFilled=service.inspectRequest(email,request.requestId());assertEquals("FILLED",savedFilled.status());
+        db.update("UPDATE paper_fills SET fee=fee+0.01 WHERE ticket_id=?",queued.id());
+        try{assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.inspectRequest(email,request.requestId())).getStatusCode().value());}
+        finally{db.update("UPDATE paper_fills SET fee=fee-0.01 WHERE ticket_id=?",queued.id());}
+        assertEquals(savedFilled,service.inspectRequest(email,request.requestId()));
         var filled=executionSnapshot(owner);byte[] filledBackup=backup();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);awaitRestart();
         assertEquals(filled,executionSnapshot(owner));assertOpeningProjection(email,queued.id());assertEquals(savedFilled,service.inspectRequest(email,request.requestId()));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals("FILLED",service.cancel(email,queued.id()).status());assertEquals(filled,executionSnapshot(owner));

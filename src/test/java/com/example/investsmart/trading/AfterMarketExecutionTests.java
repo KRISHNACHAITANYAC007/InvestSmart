@@ -132,7 +132,12 @@ class AfterMarketExecutionTests {
         execution.execute(owner.getId(),id,quote("90"));var detail=orders.inspect(owner.getEmail(),id);
         assertEquals(new BigDecimal("90.00"),detail.fillPrice());assertEquals(new BigDecimal("0.05"),detail.fillFee());assertEquals(detail,orders.list(owner.getEmail(),25,0).getFirst());
         db.update("UPDATE paper_fills SET user_id=? WHERE ticket_id=?",owner.getId()+10000,id);
-        try{assertNull(orders.inspect(owner.getEmail(),id).fillPrice());assertNull(orders.inspect(owner.getEmail(),id).fillFee());}finally{db.update("UPDATE paper_fills SET user_id=? WHERE ticket_id=?",owner.getId(),id);}
+        try{assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->orders.inspect(owner.getEmail(),id)).getStatusCode().value());}
+        finally{db.update("UPDATE paper_fills SET user_id=? WHERE ticket_id=?",owner.getId(),id);}
+        db.update("UPDATE paper_fills SET fee=fee+0.01 WHERE ticket_id=?",id);
+        try{assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->orders.list(owner.getEmail(),25,0)).getStatusCode().value());}
+        finally{db.update("UPDATE paper_fills SET fee=fee-0.01 WHERE ticket_id=?",id);}
+        assertEquals(detail,orders.inspect(owner.getEmail(),id));
         db.update("UPDATE paper_amo_queue SET last_reason='private arbitrary text' WHERE id=?",id);assertNull(orders.inspect(owner.getEmail(),id).waitingReason());
         assertEquals(new BigDecimal("9819.95"),cash());assertEquals(1,journal("SPEND"));
     }

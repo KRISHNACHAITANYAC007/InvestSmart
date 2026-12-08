@@ -88,3 +88,5 @@ jobs:
 # Cumulative candidate: scope the SIP rollback injection to its own account.
 
 # Cumulative candidate: bounded restored workers, exact basket leg receipts and integrated mixed reservation deletion.
+
+# Cumulative candidate: mixed derivative deletion, option terminal reports, AMO exact fill receipts.

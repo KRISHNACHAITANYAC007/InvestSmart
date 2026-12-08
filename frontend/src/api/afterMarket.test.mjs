@@ -5,7 +5,7 @@ test('unknown outcomes stay retryable while unsupported replies never look fille
 import {resolveAmoAttempt} from './afterMarket.js';
 const original=amoTicket({id:1,instrumentKey:'NSE_EQ|INE000000001'},'2','100.05','00000000-0000-0000-0000-000000000001');
 const saved={...original,id:'00000000-0000-0000-0000-000000000002',limitPrice:'100.05',reservedCash:'200.16',status:'QUEUED'};
-test('refresh recovers the exact uncertain request in queued or terminal state',()=>{for(const status of ['QUEUED','FILLED','CANCELLED','EXPIRED']){const row={...saved,status,reservedCash:status==='QUEUED'?saved.reservedCash:'0.00'};assert.equal(resolveAmoAttempt(original,[row]),row);}assert.equal(original.requestId,saved.requestId);});
+test('refresh recovers the exact uncertain request in queued or terminal state',()=>{for(const status of ['QUEUED','FILLED','CANCELLED','EXPIRED']){const row={...saved,status,reservedCash:status==='QUEUED'?saved.reservedCash:'0.00',...(status==='FILLED'?{fillPrice:'90.00',fillFee:'0.05'}:{})};assert.equal(resolveAmoAttempt(original,[row]),row);}assert.equal(original.requestId,saved.requestId);});
 test('missing or foreign request on a bounded page never clears an uncertain attempt',()=>{assert.equal(resolveAmoAttempt(original,[]),null);assert.equal(resolveAmoAttempt(original,[{...saved,requestId:'other-request-id'}]),null);});
 test('same request with changed financial payload or ambiguous records cannot resolve',()=>{for(const delta of [{stockId:2},{instrumentKey:'BSE_EQ|INE000000001'},{quantity:3},{limitPrice:'100.06'},{status:'SUCCESS'}])assert.equal(resolveAmoAttempt(original,[{...saved,...delta}]),null);assert.equal(resolveAmoAttempt(original,[saved,saved]),null);});
 
@@ -30,4 +30,13 @@ test('exact AMO recovery path and response match saved request and complete orig
     assert.ok(recoveredAmo(saved,original.requestId,original));assert.ok(recoveredAmo(saved,original.requestId));
     assert.equal(recoveredAmo({...saved,quantity:3},original.requestId,original),false);
     assert.equal(recoveredAmo(saved,'another-request-id'),false);
+});
+
+test('filled saved rows require a reconciled receipt and never resolve an uncertain attempt on missing evidence',()=>{
+    const filled={...saved,status:'FILLED',reservedCash:'0.00',fillPrice:'90.00',fillFee:'0.05'};
+    assert.ok(validAmoRows([filled]));assert.equal(resolveAmoAttempt(original,[filled]),filled);
+    for(const delta of [{fillPrice:null},{fillPrice:'100.06'},{fillFee:null},{fillFee:'-0.01'}]){
+        const bad={...filled,...delta};assert.equal(validAmoRows([bad]),false);assert.equal(resolveAmoAttempt(original,[bad]),null);
+    }
+    assert.equal(validAmoRows([{...saved,fillPrice:'90.00',fillFee:'0.05'}]),false);
 });

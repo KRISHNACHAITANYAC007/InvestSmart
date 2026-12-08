@@ -103,6 +103,7 @@ class SecuredOptionClosureServiceMySqlTests {
     @Autowired IntegratedFutureSource integratedFutureSource;@Autowired CombinedFinancialService combinedFinancial;
     @Autowired Source source;@Autowired javax.sql.DataSource pooledSource;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;
     @Autowired SettlementLots lots;@Autowired com.example.investsmart.service.OrderService orders;
+    @Autowired com.example.investsmart.security.AdminService admin;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
@@ -196,7 +197,24 @@ class SecuredOptionClosureServiceMySqlTests {
         var fr=new FuturesPositions.Request("integrated-futures-open-01","NSE_FO|12347",FuturesMarkPolicy.Side.LONG,10);
         var mf=integratedFutures.open(me,fr);
         cash(mid,"867.00","1125.00","40.00");assertEquals(10L,pledged(mid));
+        var retainedActive=user();delivered(retainedActive,15);long aid=retainedActive.getId();
+        source.execution="retained-mixed-put-open";
+        var activePut=puts.open(retainedActive.getEmail(),putReq("retained-mixed-put-01"));
+        cash(aid,"497.00","500.00","20.00");var activeBefore=snapshot(aid);
         var beforeMixed=snapshot(mid);
+        var blockedSale=new com.example.investsmart.dto.OrderRequest();blockedSale.setStockId(stock.getId());blockedSale.setQuantity(6);
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->orders.sellStock(me,blockedSale));
+        assertEquals(beforeMixed,snapshot(mid));assertEquals(10L,pledged(mid));
+        var actor=user();actor.setRole("ADMIN");actor=users.saveAndFlush(actor);
+        String actorEmail=actor.getEmail(),session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+mid);deletion.setAttribute("sessionId",session);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actorEmail,mid,me,"synthetic mixed derivative rollback",deletion)>0);
+            for(String table:List.of("paper_futures_positions","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","settlement_allocations","settlement_journal"))assertEquals(0,count(table,mid));
+            tx.setRollbackOnly();
+        });
+        assertTrue(users.existsById(mid));assertEquals(beforeMixed,snapshot(mid));assertEquals(activeBefore,snapshot(aid));
         integratedFutureSource.closureUnavailable=true;
         assertEquals(503,attempt(()->integratedFutureClosure.close(me,mf.id())));
         assertEquals(beforeMixed,snapshot(mid));
@@ -226,5 +244,13 @@ class SecuredOptionClosureServiceMySqlTests {
         assertEquals("CLOSED",integratedFutures.open(me,fr).status());
         assertEquals(putClosed,closures.close(me,pk,mp.id()));
         assertEquals(mixedTerminal,snapshot(mid));assertEquals(retained,snapshot(uid));
+        assertTrue(admin.deleteUser(actorEmail,mid,me,"synthetic mixed derivative deletion",deletion)>0);
+        assertFalse(users.existsById(mid));
+        for(String table:mixedTerminal.keySet())if(!"wallet".equals(table))assertEquals(0,count(table,mid),table);
+        assertEquals(retained,snapshot(uid));assertEquals(activeBefore,snapshot(aid));
+        closeSource.unavailable=false;closeSource.execution="retained-mixed-put-close";
+        var recovered=closures.close(retainedActive.getEmail(),pk,activePut.id());
+        assertEquals(money("458.00"),recovered.released());cash(aid,"955.00","0.00","20.00");
+        assertEquals(retained,snapshot(uid));
     }
 }

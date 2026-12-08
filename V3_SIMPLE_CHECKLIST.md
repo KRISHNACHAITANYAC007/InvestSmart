@@ -1,5 +1,7 @@
 # V3 work checklist - simple words
 
+**8 December 2026 — protected AMO exact browser recovery candidate:** Add request-ID lookup, exact saved intent match, explicit confirmation before queue/retry, preserve uncertainty on rejected retries, and show recovered saved details without submission. One Node contract regression. Trigger cumulative CI including listed atomic acknowledgement, basket and AMO exact HTTP/browser recovery, and concurrent alert changes. No local compile/test or rendered verification. All holds unchanged; next exact CI and integrated acceptance.
+
 **8 December 2026 — exact owned AMO request recovery candidate:** Read-only owner/request lookup validates original persisted order fingerprint and rejects ambiguous, malformed, foreign or corrupted evidence; source-independent authenticated HTTP regression verifies no cash mutation and terminal cancellation recovery. No local compile/test or rendered verification. Prior cumulative CI48023519390 pending at inspection; next protected AMO browser exact recovery. All holds unchanged.
 
 **8 December 2026 — protected basket exact recovery candidate:** Browser can inspect original request ID without mutation, match all ordered legs before clearing an uncertain submission, preserve uncertainty on rejected retries and display recovered saved evidence. One Node regression. Cumulative workflow triggered for listed atomic stage acknowledgement, basket HTTP and browser recovery plus concurrent price-alert work. No local compile/test or rendered verification. All holds unchanged.

@@ -22,3 +22,12 @@ test('cancel acknowledges the exact saved order and request only in a terminal s
 
 test('saved order page rejects malformed identifiers, statuses, quantities, prices and duplicate rows',()=>{for(const delta of [{id:'------------------------------------'},{requestId:'short'},{stockId:0},{stockId:null},{status:['QUEUED']},{quantity:1000001},{limitPrice:'0.00'},{limitPrice:'10000000.01'}])assert.equal(validAmoRows([{...saved,...delta}]),false,JSON.stringify(delta));assert.equal(validAmoRows([saved,saved]),false);assert.equal(validAmoRows([saved,{...saved,id:'00000000-0000-0000-0000-000000000003'}]),false);assert.equal(validAmoRows([saved,{...saved,requestId:'different-request-id'}]),false);});
 test('saved rows and mutation replies fail closed on contradictory reservation states',()=>{for(const delta of [{status:'QUEUED',reservedCash:'0.00'},{status:'CANCELLED',reservedCash:'200.16'},{status:'FILLED',reservedCash:'0.01'}]){assert.equal(validAmoRows([{...saved,...delta}]),false,JSON.stringify(delta));assert.equal(amoSubmitAcknowledged({...acknowledgement,...delta},original),false);assert.equal(resolveAmoAttempt(original,[{...saved,...delta}]),null);}assert.equal(amoCancelAcknowledged({...acknowledgement,status:'CANCELLED',reservedCash:'200.16'},saved),false);});
+
+import {amoRecoveryPath,recoveredAmo} from './afterMarket.js';
+test('exact AMO recovery path and response match saved request and complete original intent',()=>{
+    assert.equal(amoRecoveryPath(original.requestId),'/orders/after-market/requests/'+original.requestId);
+    for(const invalid of ['short','../'+original.requestId,original.requestId+'?owner=1'])assert.throws(()=>amoRecoveryPath(invalid));
+    assert.ok(recoveredAmo(saved,original.requestId,original));assert.ok(recoveredAmo(saved,original.requestId));
+    assert.equal(recoveredAmo({...saved,quantity:3},original.requestId,original),false);
+    assert.equal(recoveredAmo(saved,'another-request-id'),false);
+});

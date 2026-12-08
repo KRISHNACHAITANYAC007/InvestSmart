@@ -27,7 +27,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:basket-orders;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.baskets.api-enabled=true"})
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:basket-orders;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.baskets.api-enabled=true","investsmart.paper.amo.api-enabled=true"})
 @AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(BasketOrdersTests.Config.class)
 class BasketOrdersTests {
@@ -476,6 +476,37 @@ class BasketOrdersTests {
         assertEquals(0,settlement.summary(uid).reserved().signum());
         assertEquals(new BigDecimal("1000.00"),users.findById(uid).orElseThrow().getVirtualBalance());
         assertEquals(0,count("orders",uid));assertEquals(0,count("paper_fills",uid));
+    }
+
+    @Test void lockedCookieCannotReadOrMutateEitherSharedReservationProduct()throws Exception{
+        var basket=orders.submit(owner.getEmail(),request("basket-http-locked-0001",1));
+        var queued=amo.submit(owner.getEmail(),new AfterMarketSubmission("amo-http-locked-0001",first.getId(),first.getInstrumentKey(),2,new BigDecimal("100.00")));
+        long uid=owner.getId();var session=cookie(owner);var foreign=cookie(other);
+        source.unavailable=true;
+        var paths=List.of("/orders/baskets","/orders/baskets/"+basket.id(),"/orders/baskets/requests/"+basket.requestId(),
+            "/orders/after-market","/orders/after-market/"+queued.id(),"/orders/after-market/requests/"+queued.requestId());
+        mvc.perform(get(paths.get(0)).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(basket.id()));
+        mvc.perform(get(paths.get(3)).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(queued.id()));
+        for(String path:List.of(paths.get(1),paths.get(2),paths.get(4),paths.get(5)))
+            mvc.perform(get(path).cookie(foreign)).andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store"));
+        var before=settlement.summary(uid);int journal=count("settlement_journal",uid),allocations=count("settlement_allocations",uid);
+        String sid=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,uid);
+        db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",sid,java.sql.Timestamp.from(Instant.now()));
+        for(String path:paths)mvc.perform(get(path).cookie(session)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        for(String path:List.of("/portfolio/saved-combined","/reports/combined-financial?from=2026-12-07T05:00:00Z&to=2026-12-07T05:00:01Z"))
+            mvc.perform(get(path).cookie(session)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        for(String path:List.of(paths.get(1),paths.get(4)))
+            mvc.perform(delete(path).cookie(session).with(csrf().asHeader())).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        assertEquals(journal,count("settlement_journal",uid));assertEquals(allocations,count("settlement_allocations",uid));
+        assertEquals(before.reserved(),settlement.summary(uid).reserved());assertEquals(before.purchasable(),settlement.summary(uid).purchasable());
+        assertEquals(0,count("settlement_accounts",other.getId()));
+        // Use a new authenticated test session rather than bypassing the locked session.
+        var fresh=cookie(owner);
+        mvc.perform(delete(paths.get(1)).cookie(fresh).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        mvc.perform(delete(paths.get(4)).cookie(fresh).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertEquals(new BigDecimal("1000.00"),settlement.summary(uid).purchasable());
+        assertEquals(0,settlement.summary(uid).reserved().signum());assertEquals(0,count("paper_fills",uid));
+        assertEquals(0,count("settlement_accounts",other.getId()));
     }
 
     @Test void gatewayPreparesAllOwnedListingsOutsideMoneyTransactionAndReplaysWithoutSources(){

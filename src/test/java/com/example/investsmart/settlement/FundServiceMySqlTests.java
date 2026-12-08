@@ -69,7 +69,39 @@ class FundServiceMySqlTests {
             return Optional.of(new AfterMarketOrders.Session(exchange,"synthetic-session",new AfterMarketDispatchPolicy.Window(NOW.minusSeconds(600),NOW.plusSeconds(600))));
         }
     }
+    static class MixedDerivativeSource {
+        String calendarVersion;
+        boolean available=true;
+        static final String DELIVERABLE="NSE_EQ|INE000000085";
+        Optional<FuturesPositions.Evidence> future(FuturesPositions.Request r,Instant now){
+            return available?Optional.of(new FuturesPositions.Evidence(r.contractKey(),r.side(),r.units(),5,SETTLED,SETTLED.plusDays(10),
+                n("100.00"),n("0.05"),n("600.00"),n("2.00"),"synthetic-contract","synthetic-session","synthetic-margin",true,NOW,NOW.minusSeconds(600),NOW.plusSeconds(600))):Optional.empty();
+        }
+        Optional<SecuredPutPositions.Evidence> put(long uid,SecuredPutPositions.Request r,Instant now){
+            return available?Optional.of(new SecuredPutPositions.Evidence(uid,r.requestId(),
+                new SecuredOptionCoverage.Contract(r.contractKey(),DELIVERABLE,SecuredOptionCoverage.Type.CASH_SECURED_PUT,5,100,n("50.00"),SETTLED.plusDays(10),true),
+                r.units(),SETTLED,n("2.00"),n("0.05"),n("500.00"),n("3.00"),"contract","session","collateral",r.requestId(),calendarVersion,
+                true,NOW,NOW.minusSeconds(600),NOW.plusSeconds(600))):Optional.empty();
+        }
+        Optional<CoveredCallPositions.Evidence> call(long uid,CoveredCallPositions.Request r,Instant now){
+            return available?Optional.of(new CoveredCallPositions.Evidence(uid,r.requestId(),
+                new SecuredOptionCoverage.Contract(r.contractKey(),DELIVERABLE,SecuredOptionCoverage.Type.COVERED_CALL,5,100,n("50.00"),SETTLED.plusDays(10),true),
+                r.units(),SETTLED,n("2.00"),n("0.05"),r.units(),n("25.00"),n("3.00"),"contract","session","collateral",r.requestId(),calendarVersion,
+                true,NOW,NOW.minusSeconds(600),NOW.plusSeconds(600))):Optional.empty();
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean MixedDerivativeSource mixedDerivativeSource(){return new MixedDerivativeSource();}
+        @Bean FuturesPositions mixedFutures(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,Clock c,MixedDerivativeSource source){
+            return new FuturesPositions(u,d,a,s,c,source::future);
+        }
+        @Bean SecuredPutPositions mixedPuts(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar cal,Clock c,MixedDerivativeSource source){
+            return new SecuredPutPositions(u,d,a,s,cal,c,source::put);
+        }
+        @Bean CoveredCallPositions mixedCalls(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar cal,Clock c,MixedDerivativeSource source,StockRepository stocks,SettlementLots lots){
+            return new CoveredCallPositions(u,d,a,s,cal,c,source::call,stocks,lots);
+        }
+        @Bean PriceAlerts mixedAlerts(UserRepository u,StockRepository stocks,JdbcTemplate d,Clock c){return new PriceAlerts(u,stocks,d,c);}
         @Bean MixedOrderSource mixedOrderSource(){return new MixedOrderSource();}
         @Bean BasketOrders mixedBaskets(UserRepository users,StockRepository stocks,JdbcTemplate db,SettlementAccounting a,SettlementStatus status,PaperPolicy policy,Clock clock,MixedOrderSource source){
             return new BasketOrders(users,stocks,db,a,status,policy,clock,source,source);
@@ -139,6 +171,19 @@ class FundServiceMySqlTests {
     void restore(byte[] dump)throws Exception{SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),dump,"exec","--interactive","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysql","--user=journal_test",SettlementJournalMySqlTests.DATABASE);}
     @Autowired BasketOrders mixedBaskets;@Autowired AfterMarketOrders mixedAmo;@Autowired StockRepository stocks;
     @Autowired ListedPortfolioService savedPortfolio;
+    @Autowired MixedDerivativeSource mixedDerivativeSource;@Autowired FuturesPositions mixedFutures;
+    @Autowired SecuredPutPositions mixedPuts;@Autowired CoveredCallPositions mixedCalls;@Autowired PriceAlerts mixedAlerts;
+    @Autowired SettlementCalendar calendar;@Autowired com.example.investsmart.repository.HoldingRepository holdings;
+    @Autowired SavedDerivativeService savedDerivatives;
+    Map<String,Object> allProductSnapshot(User owner){
+        var result=mixedSnapshot(owner);
+        for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions",
+            "paper_secured_put_openings","paper_covered_call_openings","paper_secured_option_closures","paper_secured_option_expiries",
+            "paper_secured_option_assignments","paper_share_collateral","paper_price_alerts","paper_price_alert_history",
+            "paper_bond_coupons","paper_bond_redemptions","settlement_obligations","settlement_dependencies","settlement_lots","settlement_lot_events","holdings"))
+            result.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",owner.getId()));
+        return result;
+    }
     @Autowired CombinedFinancialService combinedFinancial;
     @Autowired ListedExecutions mixedListed;@Autowired ListedSource mixedListedSource;
     ListedExecutions.Request etf(User owner,String id,String isin,int quantity,String price){
@@ -263,8 +308,8 @@ class FundServiceMySqlTests {
         assertEquals("900.00",recovered.cash().amounts().settledCash());assertEquals("0.00",recovered.cash().amounts().reservedCash());
         assertEquals(combined.funds(),recovered.funds());assertEquals(settled,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
     }
-    @Test @Timeout(300) void fundListedBasketAndAmoShareOneCashAccount()throws Exception{
-        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+    @Test @Timeout(300) void allApprovedProductsShareOneCashAccountAndRecover()throws Exception{
+        var owner=user("USER");owner.setVirtualBalance(n("2500.00"));users.saveAndFlush(owner);initialize(owner);var foreign=user("USER");initialize(foreign);
         var stock=new Stock();stock.setSymbol("CROSSPRODUCTA");stock.setInstrumentKey("NSE_EQ|CROSSPRODUCTA");stock.setExchange("NSE");stock.setIsin("INE000000081");stock=stocks.saveAndFlush(stock);
         var second=new Stock();second.setSymbol("CROSSPRODUCTB");second.setInstrumentKey("NSE_EQ|CROSSPRODUCTB");second.setExchange("NSE");second.setIsin("INE000000082");second=stocks.saveAndFlush(second);
         String email=owner.getEmail();long uid=owner.getId();
@@ -273,67 +318,128 @@ class FundServiceMySqlTests {
         var reviewed=mixedListedSource.reviews.get(listed.requestId());
         mixedListedSource.reviews.put(listed.requestId(),new ListedExecutions.Review(reviewed.owner(),listed,reviewed.executionId(),reviewed.evidence(),reviewed.fees(),reviewed.termsVersion(),reviewed.executionVersion(),reviewed.calendarVersion(),reviewed.executedAt(),null,false));
         var staged=mixedListed.stage(email,listed);
+        var scheduleId=UUID.randomUUID();
+        var schedule=sip.create(email,scheduleId,"synthetic-1",n("100.00"),SETTLED);
+        sipSource.reviews.put(scheduleId,new SipSchedules.Review(uid,scheduleId,0,schedule.scheme(),schedule.amount(),SETTLED,SETTLED,SETTLED.plusDays(30),"reviewed-schedule"));
+        var occurrence=sip.prepare(email,scheduleId,0,SETTLED);
+        var sipFund=new FundExecutions.Request(occurrence.requestId(),occurrence.scheme(),FundExecutionPolicy.Action.PURCHASE,occurrence.amount());
+        var sipEvidence=new FundExecutionPolicy.Evidence(sipFund.action(),sipFund.scheme(),new FundPurchasePolicy.Nav(sipFund.scheme(),SETTLED,n("12.345678"),3),
+            true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,NOW.minusSeconds(60),NOW,true);
+        source.reviews.put(sipFund.requestId(),new FundExecutions.Reviewed(uid,sipFund,"posted-"+sipFund.requestId(),SETTLED,SETTLED,sipEvidence));
+        var postedSip=sip.execute(email,scheduleId,SETTLED);assertEquals("POSTED",postedSip.status());
+        var bond=new ListedExecutions.Request("cross-product-bond-0001",ListedInvestmentPreview.Product.BOND,"NSE_EQ|INE000000086",ListedExecutions.Side.BUY,2);
+        var bondEvidence=new ListedInvestmentPreview.Evidence(bond.product(),bond.key(),"INE000000086",true,1,100,ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("50.00"),NAV,SETTLED,SETTLED.plusYears(1));
+        mixedListedSource.reviews.put(bond.requestId(),new ListedExecutions.Review(uid,bond,"posted-"+bond.requestId(),bondEvidence,n("1.00"),"terms","execution","calendar",NOW.minusSeconds(172800),NOW,true));
+        var postedBond=mixedListed.apply(email,bond);
+        var deliverable=new Stock();deliverable.setSymbol("CROSSPRODUCTCALL");deliverable.setInstrumentKey(MixedDerivativeSource.DELIVERABLE);
+        deliverable.setExchange("NSE");deliverable.setIsin("INE000000085");
+        final var deliveredStock=stocks.saveAndFlush(deliverable);
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.deliver(locked,"cross-product-delivery-"+uid,deliveredStock.getId(),10,n("1000.00"));
+            var holding=new com.example.investsmart.entity.Holding();holding.setUser(locked);holding.setStock(deliveredStock);holding.setQuantity(10);
+            holdings.saveAndFlush(holding);
+        });
+        mixedDerivativeSource.calendarVersion=calendar.activate(new ReviewedCalendar("NSE","FNO","https://example.invalid/cross-product.csv","e".repeat(64),
+            List.of(new ReviewedCalendar.Day(SETTLED,true,true,"synthetic"),new ReviewedCalendar.Day(SETTLED.plusDays(1),true,true,"synthetic"))),"TEST","Synthetic cross-product settlement calendar");
+        var futureRequest=new FuturesPositions.Request("cross-product-future-01","NSE_FO|12347",FuturesMarkPolicy.Side.LONG,10);
+        var putRequest=new SecuredPutPositions.Request("cross-product-put-0001","NSE_FO|12346",10);
+        var callRequest=new CoveredCallPositions.Request("cross-product-call-001","NSE_FO|12345",10);
+        var future=mixedFutures.open(email,futureRequest);
+        var put=mixedPuts.open(email,putRequest);
+        var call=mixedCalls.open(email,callRequest);
+        var alert=mixedAlerts.create(email,"cross-product-alert-01",deliveredStock.getId(),PriceAlertPolicy.Condition.AT_OR_ABOVE,n("100.05"),NOW.plusSeconds(600));
+        var alertId=alert.snapshot().definition().id();
+        var triggered=mixedAlerts.evaluate(uid,alertId,new PriceAlertPolicy.Observation(deliveredStock.getInstrumentKey(),n("101.00"),NOW));
+        assertEquals(PriceAlertTransition.State.TRIGGERED,triggered.snapshot().state());
+        assertEquals(1,mixedAlerts.notifications(email,25,0).size());
+        assertEquals(n("40.00"),settlement.summary(uid).restricted());
         var basketRequest=new BasketSubmission("cross-product-basket-01",List.of(new PaperBasketPreview.Leg(stock.getId(),stock.getInstrumentKey(),1,n("100.00")),new PaperBasketPreview.Leg(second.getId(),second.getInstrumentKey(),1,n("100.00"))));
         var amoRequest=new AfterMarketSubmission("cross-product-amo-0001",stock.getId(),stock.getInstrumentKey(),2,n("100.00"));
         var foreignRequest=new AfterMarketSubmission("cross-product-foreign-01",stock.getId(),stock.getInstrumentKey(),1,n("100.00"));
         var foreignOrder=mixedAmo.submit(foreign.getEmail(),foreignRequest);
-        var retained=mixedSnapshot(foreign);
+        var retained=allProductSnapshot(foreign);
         assertEquals(List.of(200,200),race(()->attempt(()->mixedBaskets.submit(email,basketRequest)),()->attempt(()->mixedAmo.submit(email,amoRequest))));
         var basket=mixedBaskets.submit(email,basketRequest);var amo=mixedAmo.submit(email,amoRequest);
         BigDecimal basketCash=basket.legs().stream().map(BasketOrders.LegView::reservedCash).reduce(n("0.00"),BigDecimal::add);
-        BigDecimal reserve=n("201.00").add(basketCash).add(amo.reservedCash());
-        assertEquals(reserve,settlement.summary(uid).reserved());cash(owner,n("900.00").subtract(reserve).toPlainString());
-        var rejected=etf(owner,"cross-product-overdraw-01","INE000000084",1,"400.00");
-        var before=mixedSnapshot(owner);
+        BigDecimal derivativeReserve=n("1125.00");
+        BigDecimal reserve=n("201.00").add(basketCash).add(amo.reservedCash()).add(derivativeReserve);
+        assertEquals(reserve,settlement.summary(uid).reserved());cash(owner,n("2191.00").subtract(reserve).toPlainString());
+        var rejected=etf(owner,"cross-product-overdraw-01","INE000000084",1,"10000.00");
+        var before=allProductSnapshot(owner);
         assertEquals(400,attempt(()->mixedListed.apply(email,rejected)));
-        assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertEquals(before,allProductSnapshot(owner));assertEquals(retained,allProductSnapshot(foreign));
         assertEquals(404,attempt(()->mixedAmo.cancel(foreign.getEmail(),amo.id())));
         assertEquals(404,attempt(()->mixedBaskets.cancel(foreign.getEmail(),basket.id())));
-        assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertEquals(404,attempt(()->mixedAlerts.inspect(foreign.getEmail(),alertId)));
+        assertEquals(404,attempt(()->sip.inspectOccurrence(foreign.getEmail(),scheduleId,SETTLED)));
+        assertEquals(404,attempt(()->savedDerivatives.futureRequest(foreign.getEmail(),futureRequest.requestId())));
+        assertEquals(404,attempt(()->mixedPuts.inspect(foreign.getEmail(),put.id())));
+        assertEquals(404,attempt(()->mixedCalls.inspect(foreign.getEmail(),call.id())));
+        assertEquals(before,allProductSnapshot(owner));assertEquals(retained,allProductSnapshot(foreign));
         byte[] openDump=backup();assertTrue(openDump.length>1000);
-        source.reviews.remove(fund.requestId());mixedListedSource.reviews.remove(listed.requestId());
+        source.reviews.remove(fund.requestId());source.reviews.remove(sipFund.requestId());sipSource.reviews.remove(scheduleId);
+        mixedListedSource.reviews.remove(listed.requestId());mixedListedSource.reviews.remove(bond.requestId());
+        mixedDerivativeSource.available=false;
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertEquals(before,allProductSnapshot(owner));assertEquals(retained,allProductSnapshot(foreign));
         assertEquals(postedFund,funds.apply(email,fund));assertEquals(staged,mixedListed.inspectRequest(email,listed.requestId()).pending());
         assertEquals(basket,mixedBaskets.submit(email,basketRequest));assertEquals(amo,mixedAmo.submit(email,amoRequest));
-        // The dump contains the actual posted purchase and all three still-open reservations.
+        assertEquals(postedSip,sip.execute(email,scheduleId,SETTLED));
+        assertEquals(postedBond,mixedListed.apply(email,bond));
+        assertEquals(future,mixedFutures.open(email,futureRequest));
+        assertEquals(put,mixedPuts.open(email,putRequest));assertEquals(call,mixedCalls.open(email,callRequest));
+        assertEquals(triggered,mixedAlerts.inspect(email,alertId));
+        // The dump contains the actual posted purchases, alert receipt and all shared reservations.
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();
         Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
             session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
         var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+uid);deletion.setAttribute("sessionId",session);
         new TransactionTemplate(transactions).executeWithoutResult(tx->{
-            assertTrue(admin.deleteUser(actor.getEmail(),uid,email,"synthetic four product rollback",deletion)>0);
+            assertTrue(admin.deleteUser(actor.getEmail(),uid,email,"synthetic all product rollback",deletion)>0);
             for(String table:before.keySet())if(!table.equals("wallet"))
                 assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,uid));
             tx.setRollbackOnly();
         });
-        assertTrue(users.existsById(uid));assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
-        assertTrue(admin.deleteUser(actor.getEmail(),uid,email,"synthetic four product deletion",deletion)>0);
-        assertFalse(users.existsById(uid));assertEquals(retained,mixedSnapshot(foreign));
+        assertTrue(users.existsById(uid));assertEquals(before,allProductSnapshot(owner));assertEquals(retained,allProductSnapshot(foreign));
+        assertTrue(admin.deleteUser(actor.getEmail(),uid,email,"synthetic all product deletion",deletion)>0);
+        assertFalse(users.existsById(uid));assertEquals(retained,allProductSnapshot(foreign));
         restore(openDump);
-        assertTrue(users.existsById(uid));assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertTrue(users.existsById(uid));assertEquals(before,allProductSnapshot(owner));assertEquals(retained,allProductSnapshot(foreign));
         assertEquals(reserve,settlement.summary(uid).reserved());assertEquals(postedFund,funds.inspectRequest(email,fund.requestId()));
         assertEquals(staged,mixedListed.inspectRequest(email,listed.requestId()).pending());
         assertEquals(basket,mixedBaskets.submit(email,basketRequest));assertEquals(amo,mixedAmo.submit(email,amoRequest));
+        assertEquals(postedSip,sip.execute(email,scheduleId,SETTLED));
+        assertEquals(postedBond,mixedListed.apply(email,bond));
+        assertEquals(future,mixedFutures.open(email,futureRequest));
+        assertEquals(put,mixedPuts.open(email,putRequest));assertEquals(call,mixedCalls.open(email,callRequest));
+        assertEquals(triggered,mixedAlerts.inspect(email,alertId));
         assertEquals(List.of(200,200),race(()->attempt(()->mixedBaskets.cancel(email,basket.id())),()->attempt(()->mixedAmo.cancel(email,amo.id()))));
-        cash(owner,"699.00");assertEquals(n("201.00"),settlement.summary(uid).reserved());
+        cash(owner,"865.00");assertEquals(n("1326.00"),settlement.summary(uid).reserved());
         mixedListedSource.cancellations.put(listed.requestId(),new ListedExecutions.Cancellation(uid,listed,reviewed.executionId(),"reviewed-cancel",NOW));
         var cancelled=mixedListed.cancel(email,listed);assertEquals("CANCELLED",cancelled.status());
-        cash(owner,"900.00");assertEquals(n("0.00"),settlement.summary(uid).reserved());
-        var terminal=mixedSnapshot(owner);
+        cash(owner,"1066.00");assertEquals(derivativeReserve,settlement.summary(uid).reserved());
+        var terminal=allProductSnapshot(owner);
         assertEquals("CANCELLED",mixedBaskets.cancel(email,basket.id()).status());
         assertEquals("CANCELLED",mixedAmo.cancel(email,amo.id()).status());
         assertEquals(cancelled,mixedListed.cancel(email,listed));
-        assertEquals(terminal,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertEquals(terminal,allProductSnapshot(owner));assertEquals(retained,allProductSnapshot(foreign));
         var report=combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(1));
         assertEquals("VERIFIED_SAVED_EXECUTIONS",report.funds().status());assertEquals(n("100.00"),report.funds().directPurchaseCash());
+        assertEquals(1,report.funds().sipPurchaseCount());assertEquals(n("100.00"),report.funds().sipPurchaseCash());
         assertEquals("VERIFIED_SAVED_EXECUTIONS",report.listed().status());assertEquals(0,report.listed().etf().purchaseCount());
-        assertEquals("900.00",savedPortfolio.readCombined(email).cash().amounts().settledCash());
-        assertEquals("0.00",savedPortfolio.readCombined(email).cash().amounts().reservedCash());
+        assertEquals(1,report.listed().bond().purchaseCount());assertEquals(n("101.00"),report.listed().bond().purchaseCash());
+        var portfolio=savedPortfolio.readCombined(email);
+        assertEquals("SAVED_BALANCE_PROJECTION",portfolio.cash().status());
+        assertEquals("1066.00",portfolio.cash().amounts().settledCash());
+        assertEquals("1125.00",portfolio.cash().amounts().reservedCash());
+        assertEquals("VERIFIED_SAVED_POSITIONS",portfolio.futures().status());assertEquals(1,portfolio.futures().positions().size());
+        assertEquals("VERIFIED_SAVED_POSITIONS",portfolio.securedOptions().status());assertEquals(2,portfolio.securedOptions().positions().size());
+        assertEquals("40.00",portfolio.cash().amounts().restrictedCredit());
         assertEquals(foreignOrder,mixedAmo.submit(foreign.getEmail(),foreignRequest));
-        assertEquals(retained,mixedSnapshot(foreign));assertEquals(terminal,mixedSnapshot(owner));
+        assertEquals(retained,allProductSnapshot(foreign));assertEquals(terminal,allProductSnapshot(owner));
     }
     @Test @Timeout(120) void savedFundPortfolioReconcilesFractionalUnitsAndWithholdsUnsupportedCost(){
         var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);

@@ -122,6 +122,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @Autowired TestClock testClock;
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;
     @Autowired SecuredOptionStatus positionStatus;
+    @Autowired com.example.investsmart.investment.ListedPortfolioService savedPortfolio;
     @Autowired CombinedTradeService combinedTrades;
     @Autowired CombinedFinancialService combinedFinancial;
     @Autowired com.example.investsmart.reports.CombinedFinancialReportMapper combinedMapper;
@@ -191,6 +192,13 @@ class SecuredOptionAssignmentServiceMySqlTests {
         new TransactionTemplate(transactions).executeWithoutResult(t->lots.reserveDeliveredCollateral(uid,stock.getId(),"independent-share-reservation",5));
         var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var pk=SecuredOptionEarlyClosure.Kind.SECURED_PUT;
         cash(uid,"469.00","525.00","40.00");assertEquals(15L,pledged(uid));
+        var savedOptions=savedPortfolio.readCombined(email).securedOptions();
+        assertEquals("VERIFIED_SAVED_POSITIONS",savedOptions.status());assertEquals(2,savedOptions.positions().size());
+        var savedCall=savedOptions.positions().getFirst();var savedPut=savedOptions.positions().getLast();
+        assertEquals("COVERED_CALL",savedCall.kind());assertEquals(10,savedCall.outstandingShareCollateral());
+        assertEquals("25.00",savedCall.outstandingCashCollateral());assertEquals("20.00",savedCall.grossPremium());
+        assertEquals("SECURED_PUT",savedPut.kind());assertEquals(0,savedPut.outstandingShareCollateral());
+        assertEquals("500.00",savedPut.outstandingCashCollateral());assertEquals("3.00",savedPut.openingFee());
         var original=snapshot(uid);
         // A legacy metadata bypass may introduce a conflicting explicit ISIN after an opening.
         // Neither physical transfer may post against that inconsistent stock; collateral stays intact.
@@ -217,6 +225,8 @@ class SecuredOptionAssignmentServiceMySqlTests {
         cash(uid,"990.00","0.00","40.00");assertEquals(5L,pledged(uid));
         var cv=positionStatus.inspect(email,k,call.id());var pv=positionStatus.inspect(email,pk,put.id());
         assertEquals(SecuredOptionStatus.State.ASSIGNED,cv.state());assertEquals(SecuredOptionStatus.State.ASSIGNED,pv.state());
+        var terminalOptions=savedPortfolio.readCombined(email).securedOptions();
+        assertEquals("VERIFIED_SAVED_POSITIONS",terminalOptions.status());assertTrue(terminalOptions.positions().isEmpty());
         assertEquals(money("15.00"),cv.assignmentNetPremium());assertEquals(money("15.00"),pv.assignmentNetPremium());
         assertNull(cv.netOptionPnl());assertNull(pv.netOptionPnl());assertEquals(10,cv.sharesDelivered());assertEquals(10,pv.sharesReceived());
         var combined=combinedTrades.read(email);

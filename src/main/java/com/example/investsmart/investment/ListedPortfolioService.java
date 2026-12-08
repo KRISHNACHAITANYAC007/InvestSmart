@@ -29,7 +29,8 @@ public class ListedPortfolioService {
         var user=owner(email);long uid=user.getId();
         var now=clock.instant();
         return SavedCombinedPortfolioEvidence.of(FundExecutions.readPortfolio(db,uid),
-            ListedExecutions.readPortfolio(db,uid,now),SavedFuturesPortfolioEvidence.read(db,users,uid,user.getEmail()));
+            ListedExecutions.readPortfolio(db,uid,now),SavedFuturesPortfolioEvidence.read(db,users,uid,user.getEmail()),
+            SavedSecuredOptionPortfolioEvidence.read(db,users,uid,user.getEmail()));
     }
     private com.example.investsmart.entity.User owner(String email){
         if(email==null||email.isBlank())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

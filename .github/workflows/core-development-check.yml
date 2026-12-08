@@ -117,3 +117,5 @@ jobs:
 # Cumulative candidate: corrected fixtures, three-product terminal recovery, consistent fund read snapshots.
 
 # Cumulative candidate: investment recovery, four-product backup restoration, and narrow report layout correction.
+
+# Cumulative candidate: contain SIP occurrence grid and verify reachable wide table.

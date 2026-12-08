@@ -155,6 +155,8 @@ try {
     await click('Fixture sip');await wait("!!document.querySelector('.sip-rows button')");
     await click('synthetic-1 — ₹100.00 — Active');await wait("!!document.querySelector('.sip-occurrence-scroll')");
     await widths('sip-occurrences','.sip-occurrence-scroll');
+    const sipLayout=await evaluate("(()=>{const el=document.querySelector('.sip-occurrence-scroll');return {client:el.clientWidth,scroll:el.scrollWidth,right:el.getBoundingClientRect().right,viewport:document.documentElement.clientWidth};})()");
+    assert.ok(sipLayout.client>0&&sipLayout.scroll>sipLayout.client&&sipLayout.right<=sipLayout.viewport,'SIP occurrence columns remain accessible through contained horizontal scrolling: '+JSON.stringify(sipLayout));
     await evaluate("window.coreFixture.mode='lost-investment'");await click('Cancel schedule');
     await enabled('Inspect exact saved outcome');
     assert.equal(await visible('.sip-occurrence-scroll'),false);assert.equal(await visible('.sip-rows'),false);

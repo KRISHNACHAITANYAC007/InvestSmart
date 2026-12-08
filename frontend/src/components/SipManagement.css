@@ -16,3 +16,8 @@
 .sip-occurrence-scroll:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
 
 .sip-management :is(input,select,button){min-height:44px;box-sizing:border-box;max-width:100%;min-width:0}.sip-management label{min-width:0}.sip-management :is(input,select){width:100%}.sip-management dl,.sip-management dd{min-width:0;overflow-wrap:anywhere}.sip-occurrence-scroll{min-width:0}
+
+/* A wide occurrence table must scroll inside its grid item, not size the page track. */
+.sip-management{grid-template-columns:minmax(0,1fr);width:100%;box-sizing:border-box}
+.sip-management>*,.sip-management>section,.sip-management form{min-width:0;max-width:100%;box-sizing:border-box}
+.sip-occurrence-scroll{width:100%;box-sizing:border-box}

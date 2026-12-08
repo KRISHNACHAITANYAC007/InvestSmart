@@ -1,5 +1,8 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — market-depth exact exchange identity and authenticated HTTP candidate:** Support the existing six-digit BSE listing-key convention in addition to ISIN keys; reject cross-exchange/key substitution. Add isolated Spring/H2 real cookie tests for owner-only reads, no-store, no foreign/client-evidence adapter invocation and authorized versus unavailable output; add a Node BSE identity regression. Synthetic source is registered only in test context. No runtime activation or provider calls. Not compiled or executed locally; cumulative CI required. Next exact verification and remaining core acceptance. All holds unchanged.
+
+
 **8 December 2026 — protected market-depth display candidate:** Add independent default-off watchlist display, owner-keyed remount, manual abortable reads, exact bid/ask price and quantity strings, scope/order/spread validation, explicit unavailable/unsupported/stale/error states and expiry clearing on timeout/focus/visibility. Three Node contract cases added. No provider, automatic polling, runtime flag or execution changes. Not locally compiled, tested or rendered. Cumulative isolated CI required; next exact acceptance and remaining independent work. All holds unchanged.
 
 

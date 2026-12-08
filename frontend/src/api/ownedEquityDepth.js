@@ -1,4 +1,4 @@
-const keyPattern=/^(NSE|BSE)_EQ\|IN[A-Z0-9]{10}$/;
+const keyPattern=/^(?:NSE_EQ\|IN[A-Z0-9]{10}|BSE_EQ\|(?:IN[A-Z0-9]{10}|[0-9]{6}))$/;
 const exact=(value,pattern)=>typeof value==='string'&&pattern.test(value)&&!/[\r\n]/.test(value);
 const validKey=key=>exact(key,keyPattern);
 const priceCents=value=>exact(value,/^(0|[1-9][0-9]{0,7})\.[0-9]{2}$/)?BigInt(value.replace('.','')):null;

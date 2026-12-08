@@ -31,7 +31,7 @@ public class OwnedEquityDepthController {
     }
     private static View empty(String key,String status){return new View(key,status,null,List.of(),List.of());}
     private static Level level(EquityDepthPolicy.Level level){return new Level(level.price().toPlainString(),Long.toString(level.quantity()));}
-    static boolean supported(String key){return key!=null&&key.matches("(NSE|BSE)_EQ\\|IN[A-Z0-9]{10}");}
+    static boolean supported(String key){return key!=null&&key.matches("(?:NSE_EQ\\|IN[A-Z0-9]{10}|BSE_EQ\\|(?:IN[A-Z0-9]{10}|[0-9]{6}))");}
     static View evaluate(String key,Evidence evidence,Instant now){
         if(!supported(key))return empty(key,"UNSUPPORTED");
         if(evidence==null||!evidence.authorized()||!evidence.normalSession()||evidence.observation()==null||now==null)return empty(key,"UNAVAILABLE");

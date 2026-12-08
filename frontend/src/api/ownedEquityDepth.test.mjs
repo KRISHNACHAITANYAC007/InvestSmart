@@ -26,3 +26,10 @@ test('reject crossed unordered oversized and malformed books',()=>{
         assert.ok(!validOwnedDepth({...book,bids},key,now));
     }
 });
+
+test('numeric BSE listing is exact and cannot substitute for NSE or a different BSE listing',()=>{
+    const bse={...book,instrumentKey:'BSE_EQ|500209'};
+    assert.ok(validOwnedDepth(bse,bse.instrumentKey,now));
+    assert.ok(!validOwnedDepth(bse,'BSE_EQ|500210',now));
+    assert.ok(!validOwnedDepth({...bse,instrumentKey:'NSE_EQ|500209'},'NSE_EQ|500209',now));
+});

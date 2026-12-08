@@ -31,9 +31,10 @@ public final class BasketWorker {
             var rows=db.query("SELECT user_id,basket_id,id,stock_id,instrument_key,session_close FROM paper_basket_legs WHERE status='RESERVED' AND session_open<=?"+seek+" ORDER BY session_close,id LIMIT ?",
                     (rs,n)->new Candidate(rs.getLong("user_id"),rs.getString("basket_id"),rs.getString("id"),rs.getLong("stock_id"),rs.getString("instrument_key"),rs.getTimestamp("session_close").toInstant()),args.toArray());
             int selected=Math.min(limit,rows.size()),filled=0,expired=0,waiting=0,terminal=0,failed=0;
+            var batchSources=new AfterMarketWorker.BatchSources(sources);
             for(var row:rows.subList(0,selected)){
                 try{
-                    var evidence=clock.instant().isBefore(row.close())?sources.prepare(row.stock(),row.key()):null;
+                    var evidence=clock.instant().isBefore(row.close())?batchSources.prepare(row.stock(),row.key()):null;
                     var result=execution.execute(row.user(),row.basket(),row.id(),evidence);
                     if("TERMINAL".equals(result.reason()))terminal++;
                     else switch(result.status()){case "FILLED"->filled++;case "EXPIRED"->expired++;case "RESERVED"->waiting++;default->terminal++;}

@@ -525,6 +525,19 @@ class BasketOrdersTests {
         assertEquals(new BigDecimal("629.89"),settlement.summary(uid).purchasable());
         assertEquals(0,settlement.summary(uid).reserved().signum());
     }
+    @Test void workerSharesListingEvidenceAcrossTwoBasketsWithinEachBatch(){
+        reviewedCalendar();orders.submit(owner.getEmail(),request("basket-shared-source-01",2));orders.submit(owner.getEmail(),request("basket-shared-source-02",2));
+        var reads=new java.util.concurrent.atomic.AtomicInteger();
+        var unavailable=new BasketWorker(db,execution,(stock,key)->{reads.incrementAndGet();throw new IllegalStateException("synthetic outage");},Clock.fixed(source.now,ZoneOffset.UTC));
+        var failed=unavailable.run(10,null);assertEquals(4,failed.failed());assertEquals(2,reads.get());
+        assertEquals(new BigDecimal("800.24"),settlement.summary(owner.getId()).reserved());
+        var recovered=new BasketWorker(db,execution,(stock,key)->{
+            reads.incrementAndGet();return stock==first.getId()?quote(first,"90.00"):quote(second,"190.00");
+        },Clock.fixed(source.now,ZoneOffset.UTC)).run(10,null);
+        assertEquals(4,recovered.filled());assertEquals(4,reads.get());assertEquals(4,count("orders",owner.getId()));
+        assertEquals(new BigDecimal("259.78"),settlement.summary(owner.getId()).purchasable());
+        assertEquals(0,settlement.summary(owner.getId()).reserved().signum());
+    }
     @Test void workerExpiryReturnsCashWithoutProviderAndCannotSelectTerminalRows(){
         var request=request("basket-worker-expire-01",2);orders.submit(owner.getEmail(),request);
         source.now=NOW.plusSeconds(600);

@@ -98,6 +98,28 @@ class AfterMarketExecutionTests {
         windows.now=session.window().close();var expired=new AfterMarketWorker(db,execution,(stock,key)->{fail("Expired orders must not request source data");return null;},java.time.Clock.fixed(windows.now,java.time.ZoneOffset.UTC));
         assertEquals(1,expired.run(1,null).expired());assertEquals(new BigDecimal("10000.00"),cash());assertEquals(0,expired.run(1,null).selected());
     }
+    @Test void batchSharesOneListingReadAndRefreshesAfterOutage(){
+        windows.now=AfterMarketOrdersTests.NOW;
+        for(int i=0;i<2;i++)orders.submit(owner.getEmail(),new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),stock.getInstrumentKey(),1,new BigDecimal("100")));
+        windows.now=session.window().open();
+        var reads=new java.util.concurrent.atomic.AtomicInteger();
+        var worker=new AfterMarketWorker(db,execution,(stock,key)->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            if(reads.incrementAndGet()==1)throw new IllegalStateException("synthetic outage");
+            return quote("90");
+        },Clock.fixed(windows.now,ZoneOffset.UTC));
+        var failed=worker.run(10,null);assertEquals(3,failed.failed());assertEquals(1,reads.get());assertEquals(0,count("orders"));
+        var recovered=worker.run(10,null);assertEquals(3,recovered.filled());assertEquals(2,reads.get());
+        assertEquals(3,count("orders"));assertEquals(new BigDecimal("9639.89"),cash());
+        assertEquals(0,worker.run(10,null).selected());assertEquals(2,reads.get());
+    }
+    @Test void concurrentTerminalFillIsNotCountedAsNewWorkerFill(){
+        var worker=new AfterMarketWorker(db,execution,(stock,key)->{
+            assertEquals("FILLED",execution.execute(owner.getId(),id,quote("90")).status());return quote("90");
+        },Clock.fixed(windows.now,ZoneOffset.UTC));
+        var result=worker.run(10,null);assertEquals(1,result.terminal());assertEquals(0,result.filled());
+        assertEquals(1,count("orders"));assertEquals(new BigDecimal("9819.95"),cash());
+    }
     @Test void boundedWorkerCursorProcessesEachQueuedRowOnceAcrossInstances(){
         windows.now=AfterMarketOrdersTests.NOW;
         for(int i=0;i<2;i++)orders.submit(owner.getEmail(),new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),stock.getInstrumentKey(),1,new BigDecimal("100")));

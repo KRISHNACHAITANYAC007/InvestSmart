@@ -41,6 +41,9 @@ function OptionDetail({position:p}){
     </>;
 }
 export default function SavedDerivativeHistory({kind}){
+    return <DerivativeHistory key={kind} kind={kind}/>;
+}
+function DerivativeHistory({kind}){
     const futures=kind==='futures';
     const [offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[rows,setRows]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState('');
     const [selected,setSelected]=useState(null),[detail,setDetail]=useState(null),[detailBusy,setDetailBusy]=useState(false),[detailError,setDetailError]=useState('');

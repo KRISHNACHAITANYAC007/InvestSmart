@@ -10,6 +10,7 @@ import PriceAlerts from '../../frontend/src/pages/PriceAlerts.jsx';
 import FundExecutionManagement from '../../frontend/src/components/FundExecutionManagement.jsx';
 import SipManagement from '../../frontend/src/components/SipManagement.jsx';
 import ListedExecutionManagement from '../../frontend/src/components/ListedExecutionManagement.jsx';
+import SavedDerivativeHistory from '../../frontend/src/components/SavedDerivativeHistory.jsx';
 import OwnedEquityDepth from '../../frontend/src/components/OwnedEquityDepth.jsx';
 import '../../frontend/src/index.css';
 import '../../frontend/src/styles/ui.css';
@@ -38,6 +39,9 @@ let fund={id:'00000000-0000-4000-8000-000000000011',requestId:fundKey,scheme,act
 let listed={id:'00000000-0000-4000-8000-000000000012',requestId:listedKey,product:'ETF',instrumentKey,side:'BUY',units:'4',status:'PENDING',price:'100.00',gross:null,fees:'2.00',cash:'402.00',tradeDate:'2026-12-07',settlementDate:'2026-12-09',maturity:null};
 let sip={id:sipId,scheme,amount:'100.00',revision:'0',active:true,nextDue:'2027-01-08'};
 const occurrence={scheduleId:sipId,due:'2026-12-08',revision:'0',scheme,amount:'100.00',requestId:'sip-'+sipId+'-2026-12-08',navDate:'2026-12-09',nextDue:'2027-01-08',status:'PENDING',fundId:null,lastFailure:503};
+const future={id,contractKey:'NSE_FO|123',side:'LONG',units:10,expiry:'2026-12-18',state:'MARGIN_DEFICIT',reservedMargin:'600.00',postedVariation:'-100.00',recordedFees:'2.00',postedVariationLessFees:'-102.00'};
+const futureDetail={position:future,marks:[{date:'2026-12-07',price:'110.00',variation:'-100.00',fee:'0.00',marginAfter:'600.00',state:'MARGIN_DEFICIT'}],closure:null,completeFinancialHistory:false,limitation:'Saved evidence only.'};
+const option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',deliverableKey:'NSE_EQ|ABC',units:10,expiry:'2026-12-18',strike:'100.00',grossPremium:'20.00',openingFee:'2.00',originalCashCollateral:'1000.00',outstandingCashCollateral:'1000.00',outstandingShareCollateral:0,terminalDate:null,terminalFee:null,buybackCost:null,collateralSpent:null,collateralReleased:null,additionalPaid:null,assignmentNotional:null,assignmentCashReceived:null,sharesReleased:0,sharesDelivered:0,sharesReceived:0,netOptionPnl:null,assignmentNetPremium:null};
 window.coreFixture={mode:'ready',calls:[],pending:[],fundKey,listedKey,sipId};
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
@@ -46,6 +50,14 @@ api.defaults.adapter=async config=>{
     const ok=data=>({data:structuredClone(data),status:200,config});
     if(config.url==='/auth/csrf')return ok({token:'synthetic'});
     if(config.url==='/stocks')return ok([stock]);
+    const derivativeRoot='/portfolio/saved-derivatives';
+    if(config.url===derivativeRoot+'/futures')return ok([future]);
+    if(config.url===derivativeRoot+'/options')return ok([option]);
+    if(config.url===derivativeRoot+'/futures/'+id){
+        if(f.mode==='derivative-delay')await new Promise(resolve=>f.pending.push(resolve));
+        return ok(futureDetail);
+    }
+    if(config.url===derivativeRoot+'/options/SECURED_PUT/'+id)return ok(f.mode==='derivative-wrong'?{...option,strike:'99.00'}:option);
     if(config.url.startsWith('/market/depth/')){
         const key=config.url.endsWith('/2')?'BSE_EQ|INE000000001':'NSE_EQ|INE000000001';
         const view={instrumentKey:key,status:'AVAILABLE',observedAt:new Date(Date.now()-(f.mode==='depth-expiring'?59000:0)).toISOString(),bids:[{price:'100.10',quantity:'9223372036854775807'}],asks:[{price:'100.20',quantity:'1'}]};
@@ -102,15 +114,19 @@ api.defaults.adapter=async config=>{
     if(config.url==='/alerts/price/notifications')return ok([]);
     throw Error('Unexpected synthetic request: '+config.url);
 };
+function DerivativeFixture(){
+    const [kind,setKind]=useState('futures');
+    return <><button onClick={()=>setKind(v=>v==='futures'?'options':'futures')}>Fixture change derivative kind</button><SavedDerivativeHistory kind={kind}/></>;
+}
 function DepthFixture(){
     const [second,setSecond]=useState(false);
     return <><button onClick={()=>setSecond(v=>!v)}>Fixture change listing</button><OwnedEquityDepth stockId={second?2:1} instrumentKey={second?'BSE_EQ|INE000000001':'NSE_EQ|INE000000001'}/></>;
 }
 function Fixture(){
     const [screen,setScreen]=useState('report'),[user,setUser]=useState({id:'synthetic-a'});
-    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement,depth:DepthFixture}[screen];
+    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement,depth:DepthFixture,derivatives:DerivativeFixture}[screen];
     return <AuthContext.Provider value={{user}}><nav aria-label="Fixture controls" style={{display:'flex',flexWrap:'wrap',gap:8}}>
-        {['report','amo','basket','alert','fund','sip','listed','depth'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
+        {['report','amo','basket','alert','fund','sip','listed','depth','derivatives'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
         <button onClick={()=>setUser({id:'synthetic-b'})}>Fixture switch account</button>
     </nav><main><View key={screen+':'+user.id}/></main></AuthContext.Provider>;
 }

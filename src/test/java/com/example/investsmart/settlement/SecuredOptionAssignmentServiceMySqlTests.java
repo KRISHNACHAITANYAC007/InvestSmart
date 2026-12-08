@@ -208,8 +208,15 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals("RECONCILED_SAVED_UNITS",savedEquity.status());
         var equity=savedEquity.positions().getFirst();assertEquals(KEY,equity.instrumentKey());
         assertEquals(15,equity.ownedUnits());assertEquals(15,equity.settledUnits());assertEquals(15,equity.protectedShareUnits());
-        assertEquals(0,equity.unreservedUnits());assertNull(equity.acquisitionCash());
+        assertEquals(0,equity.unreservedUnits());assertEquals("1500.00",equity.acquisitionCash());
         var original=snapshot(uid);
+        var lotEvent=db.queryForObject("SELECT event_key FROM settlement_lot_events WHERE user_id=? AND action='ACQUIRE'",String.class,uid);
+        var fingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,lotEvent);
+        assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),uid,lotEvent));
+        try{var rejectedCost=savedPortfolio.readCombined(email).equity();
+            assertEquals("RECONCILED_SAVED_UNITS",rejectedCost.status());assertNull(rejectedCost.positions().getFirst().acquisitionCash());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fingerprint,uid,lotEvent));}
+        assertEquals(savedEquity,savedPortfolio.readCombined(email).equity());assertEquals(original,snapshot(uid));
         var portfolioForeign=user();initialize(portfolioForeign);
         var foreignBefore=snapshot(portfolioForeign.getId());
         assertTrue(savedPortfolio.readCombined(portfolioForeign.getEmail()).securedOptions().positions().isEmpty());
@@ -257,7 +264,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals("VERIFIED_SAVED_POSITIONS",terminalOptions.status());assertTrue(terminalOptions.positions().isEmpty());
         var afterAssignment=savedPortfolio.readCombined(email).equity().positions().getFirst();
         assertEquals(15,afterAssignment.ownedUnits());assertEquals(5,afterAssignment.protectedShareUnits());
-        assertEquals(10,afterAssignment.unreservedUnits());
+        assertEquals(10,afterAssignment.unreservedUnits());assertNull(afterAssignment.acquisitionCash());
         assertEquals(money("15.00"),cv.assignmentNetPremium());assertEquals(money("15.00"),pv.assignmentNetPremium());
         assertNull(cv.netOptionPnl());assertNull(pv.netOptionPnl());assertEquals(10,cv.sharesDelivered());assertEquals(10,pv.sharesReceived());
         var combined=combinedTrades.read(email);

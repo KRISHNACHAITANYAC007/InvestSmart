@@ -1,11 +1,15 @@
 package com.example.investsmart.investment;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import com.example.investsmart.settlement.SettlementFunds;
 import java.util.HashSet;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Saved unit reconciliation only. No quotes, inferred aliases, cost basis or account valuation. */
+/** Saved units and optional intact recorded acquisition-lot costs. No quotes, inferred cost basis, cash debit or valuation. */
 public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,List<Position> positions) {
     private static final long MAX_UNITS=10000000000L;
     public SavedEquityPortfolioEvidence {positions=List.copyOf(positions);}
@@ -39,6 +43,7 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
         if(!"VERIFIED_SAVED_POSITIONS".equals(options.status())&&
             db.queryForObject("SELECT COUNT(*) FROM paper_share_collateral WHERE user_id=?",Long.class,uid)>0)
             return unavailable("INCOMPLETE_EVIDENCE");
+        var costs=acquisitionCosts(db,uid);
         var result=new ArrayList<Position>();var keys=new HashSet<String>();
         for(Long id:ids){
             if(id==null||id<1)return unavailable("INCOMPLETE_EVIDENCE");
@@ -83,10 +88,56 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
             if(owned==0)continue;
             long reserved=pending+conditional+pledged;
             result.add(new Position(key,owned,lots.settled(),lots.unsettled(),pending,conditional,pledged,
-                owned-reserved,Math.max(0,lots.settled()-reserved),null));
+                owned-reserved,Math.max(0,lots.settled()-reserved),costs.get(id)));
         }
         result.sort(java.util.Comparator.comparing(Position::instrumentKey));
         return new SavedEquityPortfolioEvidence("RECONCILED_SAVED_UNITS",20,result);
+    }
+    private record Acquisition(long stock,String lot,String source,int initial,int remaining,BigDecimal cost,
+        String obligation,String exchange,String date,String event,String action,Integer units,Boolean settledAtEvent,
+        String journalAction,BigDecimal amount,String kind,String reference,String fingerprint,boolean disposed){}
+    // One owner-scoped bounded read. Unknown or partial lots never receive a prorated or inferred basis.
+    private static Map<Long,String> acquisitionCosts(JdbcTemplate db,long uid){
+        var rows=db.query("""
+            SELECT l.stock_id,l.id,l.source_key,l.initial_units,l.remaining_units,l.cost_amount,
+                   l.obligation_id,o.exchange_code,CAST(o.trade_date AS CHAR),
+                   e.event_key,e.action,e.units,e.settled_at_event,j.action,j.amount,j.reference_kind,j.reference_id,j.fingerprint,
+                   EXISTS(SELECT 1 FROM settlement_lot_events d WHERE d.user_id=l.user_id AND d.lot_id=l.id AND d.action='DISPOSE')
+            FROM settlement_lots l
+            LEFT JOIN settlement_obligations o ON o.user_id=l.user_id AND o.id=l.obligation_id
+            LEFT JOIN settlement_lot_events e ON e.user_id=l.user_id AND e.lot_id=l.id AND e.action='ACQUIRE'
+            LEFT JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.event_key
+            WHERE l.user_id=? AND l.remaining_units>0
+            ORDER BY l.stock_id,l.id,e.event_key LIMIT 1001
+            """,(rs,n)->new Acquisition(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getInt(4),rs.getInt(5),
+                rs.getBigDecimal(6),rs.getString(7),rs.getString(8),rs.getString(9),rs.getString(10),rs.getString(11),
+                rs.getObject(12,Integer.class),rs.getObject(13,Boolean.class),rs.getString(14),rs.getBigDecimal(15),
+                rs.getString(16),rs.getString(17),rs.getString(18),rs.getBoolean(19)),uid);
+        if(rows.size()>1000)return Map.of();
+        var totals=new HashMap<Long,BigDecimal>();var invalid=new HashSet<Long>();var seen=new HashSet<String>();
+        for(var row:rows){
+            if(!seen.add(row.lot())||!verifiedAcquisition(row)){
+                invalid.add(row.stock());continue;
+            }
+            totals.merge(row.stock(),row.cost(),BigDecimal::add);
+        }
+        var result=new HashMap<Long,String>();
+        totals.forEach((stock,total)->{if(!invalid.contains(stock)&&total.precision()<=27)result.put(stock,total.toPlainString());});
+        return result;
+    }
+    private static boolean verifiedAcquisition(Acquisition row){
+        if(row.cost()==null||row.cost().signum()<=0||row.initial()<=0||row.initial()!=row.remaining()||
+            row.disposed()||row.source()==null||row.event()==null||!"ACQUIRE".equals(row.action())||
+            row.units()==null||row.units()!=row.initial()||row.settledAtEvent()==null||
+            row.amount()==null||row.amount().compareTo(row.cost())!=0||!"STOCK".equals(row.kind())||
+            !Long.toString(row.stock()).equals(row.reference()))return false;
+        boolean delivered=row.obligation()==null;
+        if(delivered!=row.settledAtEvent())return false;
+        if(!delivered&&(row.exchange()==null||!java.util.Set.of("NSE","BSE").contains(row.exchange())||row.date()==null))return false;
+        String action=delivered?"DELIVER_SETTLED":"PURCHASE_LOT";
+        return action.equals(row.journalAction())&&SettlementFunds.journalFingerprint(action,row.cost(),
+            "STOCK",row.reference(),row.source(),Integer.toString(row.initial()),
+            delivered?null:row.exchange(),delivered?null:row.date()).equals(row.fingerprint());
     }
     private static long sum(JdbcTemplate db,String sql,long uid,long id){return db.queryForObject(sql,Long.class,uid,id);}
     private static boolean bounded(long units){return units>=0&&units<=MAX_UNITS;}

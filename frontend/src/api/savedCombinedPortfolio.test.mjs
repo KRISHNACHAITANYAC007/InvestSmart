@@ -76,7 +76,7 @@ test('saved equity reconciles quantities without treating protected shares as av
     const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
     assert.ok(html.includes('Pending delivery units'));assert.ok(html.includes('Protected share units'));
     assert.ok(html.includes('Conservative unreserved settled units'));
-    for(const mutate of [p=>p.ownedUnits=14,p=>p.unreservedUnits=8,p=>p.unreservedSettledUnits=5,p=>p.acquisitionCash='100.00',p=>p.protectedShareUnits=13]){
+    for(const mutate of [p=>p.ownedUnits=14,p=>p.unreservedUnits=8,p=>p.unreservedSettledUnits=5,p=>p.acquisitionCash=100,p=>p.protectedShareUnits=13]){
         const bad=fixture();mutate(bad.equity.positions[0]);assert.equal(validSavedCombinedPortfolio(bad),false);
     }
     data.equity.status='UNINITIALIZED';data.equity.positions=[];
@@ -95,4 +95,15 @@ test('saved cash preserves debt and rejects invalid or double-counted balance ar
     data.cash.status='INCOMPLETE_EVIDENCE';data.cash.amounts=null;
     assert.ok(validSavedCombinedPortfolio(data));
     assert.ok(renderToStaticMarkup(React.createElement(SavedCombinedResults,{data})).includes('Saved cash and wallet records do not reconcile'));
+});
+
+
+test('equity displays only exact positive recorded intact lot costs',()=>{
+    const data=fixture();data.equity.positions[0].acquisitionCash='1500.00';
+    assert.ok(validSavedCombinedPortfolio(data));
+    const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(html.includes('Recorded intact lot cost'));assert.ok(html.includes('₹1500.00'));
+    for(const amount of ['0.00','-1.00','1.001','01.00',1500]){
+        data.equity.positions[0].acquisitionCash=amount;assert.equal(validSavedCombinedPortfolio(data),false);
+    }
 });

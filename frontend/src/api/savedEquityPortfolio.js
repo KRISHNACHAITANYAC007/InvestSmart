@@ -6,7 +6,7 @@ export function validSavedEquityPortfolio(data){
     return data.positions.every(p=>{
         if(!p||typeof p.instrumentKey!=='string'||!/^(NSE|BSE)_EQ\|[A-Z0-9]{1,100}$/.test(p.instrumentKey)||keys.has(p.instrumentKey)||
             ![p.ownedUnits,p.settledUnits,p.pendingDeliveryUnits,p.pendingSaleUnits,p.conditionalSaleUnits,p.protectedShareUnits,p.unreservedUnits,p.unreservedSettledUnits].every(units)||
-            p.ownedUnits===0||p.ownedUnits!==p.settledUnits+p.pendingDeliveryUnits||p.protectedShareUnits>p.settledUnits||p.acquisitionCash!==null)return false;
+            p.ownedUnits===0||p.ownedUnits!==p.settledUnits+p.pendingDeliveryUnits||p.protectedShareUnits>p.settledUnits||(p.acquisitionCash!==null&&(typeof p.acquisitionCash!=='string'||!/^(0|[1-9][0-9]{0,24})\.[0-9]{2}$/.test(p.acquisitionCash)||p.acquisitionCash==='0.00')))return false;
         const reserved=p.pendingSaleUnits+p.conditionalSaleUnits+p.protectedShareUnits;
         if(reserved>p.ownedUnits||p.unreservedUnits!==p.ownedUnits-reserved||
             p.unreservedSettledUnits!==Math.max(0,p.settledUnits-reserved))return false;

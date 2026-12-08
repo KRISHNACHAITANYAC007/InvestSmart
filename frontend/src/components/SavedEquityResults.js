@@ -15,6 +15,6 @@ export default function SavedEquityResults({data,page=0}){
                     ['Owned units',p.ownedUnits],['Settled units',p.settledUnits],['Pending delivery units',p.pendingDeliveryUnits],
                     ['Pending sale units',p.pendingSaleUnits],['Conditional sale units',p.conditionalSaleUnits],
                     ['Protected share units (includes covered calls)',p.protectedShareUnits],['Unreserved units',p.unreservedUnits],
-                    ['Conservative unreserved settled units',p.unreservedSettledUnits],['Acquisition cash','Unavailable']
+                    ['Conservative unreserved settled units',p.unreservedSettledUnits],['Recorded intact lot cost (not a cash debit)',p.acquisitionCash===null?'Unavailable':'₹'+p.acquisitionCash]
                 ].map(([label,value])=>h('div',{key:label},h('dt',null,label),h('dd',null,value))))))));
 }

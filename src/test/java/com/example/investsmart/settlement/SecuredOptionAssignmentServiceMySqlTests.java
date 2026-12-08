@@ -271,6 +271,16 @@ class SecuredOptionAssignmentServiceMySqlTests {
         try{var corruptCash=savedPortfolio.readCombined(email).cash();assertEquals("INCOMPLETE_EVIDENCE",corruptCash.status());assertNull(corruptCash.amounts());}
         finally{assertEquals(1,db.update("UPDATE users SET virtual_balance=virtual_balance-1 WHERE id=?",uid));}
         assertEquals(savedCash,savedPortfolio.readCombined(email).cash());assertEquals(original,snapshot(uid));
+        var allocation=db.queryForObject("SELECT id FROM settlement_allocations WHERE user_id=? AND remaining_amount>0 ORDER BY id LIMIT 1",String.class,uid);
+        assertEquals(1,db.update("UPDATE settlement_allocations SET remaining_amount=remaining_amount-1 WHERE user_id=? AND id=?",uid,allocation));
+        try{var bad=savedPortfolio.readCombined(email).cash();assertEquals("INCOMPLETE_EVIDENCE",bad.status());assertNull(bad.amounts());}
+        finally{assertEquals(1,db.update("UPDATE settlement_allocations SET remaining_amount=remaining_amount+1 WHERE user_id=? AND id=?",uid,allocation));}
+        var reserveEvent=db.queryForObject("SELECT event_key FROM settlement_allocation_events WHERE user_id=? AND allocation_id=? AND action='RESERVE' ORDER BY event_key LIMIT 1",String.class,uid,allocation);
+        var reserveFingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,reserveEvent);
+        assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),uid,reserveEvent));
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(email).cash().status());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",reserveFingerprint,uid,reserveEvent));}
+        assertEquals(savedCash,savedPortfolio.readCombined(email).cash());assertEquals(original,snapshot(uid));
         // A legacy metadata bypass may introduce a conflicting explicit ISIN after an opening.
         // Neither physical transfer may post against that inconsistent stock; collateral stays intact.
         assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000090",stock.getId()));

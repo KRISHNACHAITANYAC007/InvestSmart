@@ -39,6 +39,7 @@ class StockServiceTests {
     private MarketDataService marketDataService;
 
     @Mock private com.example.investsmart.market.EquityCatalogService catalog;
+    @Mock private com.example.investsmart.investment.ListedIdentityBoundary identity;
 
     @InjectMocks
     private StockService stockService;
@@ -63,6 +64,7 @@ class StockServiceTests {
         assertEquals(0, imported.getCurrentPrice().compareTo(new BigDecimal("1500.00")));
         assertEquals(0, imported.getDayHigh().compareTo(new BigDecimal("1520.00")));
         assertEquals(0, imported.getDayLow().compareTo(new BigDecimal("1490.00")));
+        verify(identity).requireCatalogWrite(INSTRUMENT_KEY,instrument.getIsin());
         verify(stockRepository).save(imported);
     }
 

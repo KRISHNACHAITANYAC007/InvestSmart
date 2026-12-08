@@ -77,7 +77,7 @@ public class IntradayTrading {
         var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();
         if(t==null||t.requestId()==null||!t.requestId().matches("[A-Za-z0-9-]{16,80}"))throw bad("A unique intraday request ID is required.");
         var prior=db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND request_id=?",u.getId(),t.requestId());if(!prior.isEmpty())return view(prior.getFirst());
-        accounting.prepare(u);var p=prepare(u.getId(),t);String id=UUID.randomUUID().toString();accounting.reserve(u,"PAPER_TICKET",id,p.required(),false);
+        accounting.prepare(u);var p=prepare(u.getId(),t);if(t.positionId()==null)accounting.requireLegacyAcquisition(u,t.stockId());String id=UUID.randomUUID().toString();accounting.reserve(u,"PAPER_TICKET",id,p.required(),false);
         Instant end=india().toLocalDate().atTime(t.positionId()==null?CUTOFF:LocalTime.of(15,30)).atZone(SettlementCalendar.INDIA).toInstant();
         db.update("INSERT INTO paper_tickets(id,user_id,request_id,stock_id,instrument_key,position_id,side,product,variety,order_kind,validity,quantity,legs,lot_size,limit_price,trigger_price,ceiling_price,reserved_cash,reserved_units,status,policy_version,expires_at,created_at) VALUES(?,?,?,?,?,?,?,'MIS',?,?,?,?,1,1,?,?,?,?,?,'PENDING',?,?,?)",id,u.getId(),t.requestId(),t.stockId(),p.stock().getInstrumentKey(),t.positionId(),t.side(),t.variety(),t.orderType(),t.validity(),t.quantity(),t.limitPrice(),t.triggerPrice(),p.ceiling(),p.required(),t.positionId()==null?0:t.quantity(),version(),Timestamp.from(end),stamp());
         if("MARKET".equals(t.orderType())||"IOC".equals(t.validity()))processLocked(u,row(id));return row(id);
@@ -92,6 +92,7 @@ public class IntradayTrading {
         if(kind.contains("LIMIT")&&(buy?price.compareTo(amount(r,"limit_price"))>0:price.compareTo(amount(r,"limit_price"))<0)){ioc(u,r);return;}
         int quantity=((Number)r.get("quantity")).intValue();BigDecimal value=price.multiply(BigDecimal.valueOf(quantity)),fee=policy.fee(value);String id=(String)r.get("id"),position;
         if(entry){
+            accounting.requireLegacyAcquisition(u,stock.getId());
             if(!india().toLocalTime().isBefore(CUTOFF)||db.queryForObject("SELECT COUNT(*) FROM paper_intraday_positions WHERE user_id=? AND quantity>0 AND close_requested=TRUE",Integer.class,u.getId())>0){release(u,r,"CANCELLED");return;}
             BigDecimal collateral=margin(value);if(collateral.add(fee).compareTo(amount(r,"reserved_cash"))>0){ioc(u,r);return;}
             accounting.release(u,"PAPER_TICKET",id,amount(r,"reserved_cash"),"FILL");accounting.pay(u,"MIS_OPEN:"+id,collateral.add(fee),true);

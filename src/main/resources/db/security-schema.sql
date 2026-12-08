@@ -578,3 +578,6 @@ CREATE TABLE IF NOT EXISTS paper_listed_executions (
  CONSTRAINT ck_listed_dates CHECK(trade_date<settlement_date AND executed_at<=settled_at AND settled_at<=applied_at),
  INDEX ix_listed_owner_holding(user_id,product,isin,settled_at,id)
 );
+
+CREATE TABLE IF NOT EXISTS paper_listed_identity_mutex (id INT PRIMARY KEY);
+INSERT INTO paper_listed_identity_mutex(id) SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM paper_listed_identity_mutex WHERE id=1);

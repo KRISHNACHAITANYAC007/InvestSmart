@@ -9,6 +9,8 @@ import com.example.investsmart.market.MarketQuote;
 import com.example.investsmart.market.EquityCatalogService;
 import com.example.investsmart.repository.StockRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.example.investsmart.investment.ListedIdentityBoundary;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,14 +22,16 @@ public class StockService {
      private final StockRepository stockRepository;
      private final MarketDataService marketDataService;
      private final EquityCatalogService catalog;
+     private final ListedIdentityBoundary identity;
 
      public StockService(
              StockRepository stockRepository,
-             MarketDataService marketDataService, EquityCatalogService catalog)
+             MarketDataService marketDataService, EquityCatalogService catalog, ListedIdentityBoundary identity)
      {
         this.stockRepository = stockRepository;
         this.marketDataService = marketDataService;
         this.catalog = catalog;
+        this.identity = identity;
      }
 
      public List<Stock> getStocks()
@@ -35,16 +39,20 @@ public class StockService {
          return stockRepository.findAll();
      }
 
-     public  Stock createStock(Stock stock)
+     @Transactional
+     public Stock createStock(Stock stock)
      {
+         identity.requireCatalogWrite(stock.getInstrumentKey(),stock.getIsin());
          return stockRepository.save(stock);
      }
 
+    @Transactional
     public Stock importNseStock(String instrumentKey, String symbol) {
         MarketInstrument instrument = catalog.resolve(instrumentKey);
         if (!instrument.getSymbol().equalsIgnoreCase(symbol))
             throw new BadRequestException("Stock symbol does not match the selected listing.");
 
+        identity.requireCatalogWrite(instrument.getInstrumentKey(),instrument.getIsin());
         Stock stock = stockRepository.findByInstrumentKey(instrumentKey)
                 .or(() -> "NSE".equals(instrument.getExchange())
                         ? stockRepository.findBySymbolIgnoreCaseAndInstrumentKeyIsNull(symbol) : java.util.Optional.empty())

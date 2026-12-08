@@ -155,4 +155,35 @@ class ListedServiceMySqlTests {
         assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic listed deletion",deletion)>0);
         assertFalse(users.existsById(owner.getId()));assertEquals(0,count(owner));assertEquals(retained,snapshot(other));
     }
+    @Autowired com.example.investsmart.service.StockService stockService;
+    @Autowired com.example.investsmart.repository.StockRepository stocks;
+    @Test @Timeout(120) void reciprocalIdentityRaceAcrossCatalogAndListedTrade()throws Exception{
+        var owner=user("USER");initialize(owner);var other=user("USER");initialize(other);
+        String key="NSE_EQ|INE000000097";
+        var request=new ListedExecutions.Request("listed-mysql-catalog-race",ListedInvestmentPreview.Product.ETF,key,ListedExecutions.Side.BUY,2);
+        var evidence=new ListedInvestmentPreview.Evidence(request.product(),key,key.substring(7),true,1,100,
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("100.00"),TRADE,SETTLED,null);
+        source.reviews.put(request.requestId(),new ListedExecutions.Review(owner.getId(),request,"catalog-race",evidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(172800),NOW,true));
+        var stock=new com.example.investsmart.entity.Stock();stock.setSymbol("SYNTHETIC97");stock.setInstrumentKey("BSE_EQ|"+key.substring(7));
+        var outcomes=race(()->attempt(()->listed.apply(owner.getEmail(),request)),()->{
+            try{stockService.createStock(stock);return 200;}
+            catch(com.example.investsmart.exception.BadRequestException rejected){return 400;}
+        });
+        assertEquals(1,outcomes.stream().filter(x->x==200).count());
+        if(outcomes.getFirst()==200){
+            assertEquals(400,outcomes.getLast());assertTrue(stocks.findByInstrumentKey(stock.getInstrumentKey()).isEmpty());
+            assertEquals(1,count(owner));cash(owner,"799.00");
+            var bond=new ListedExecutions.Request("listed-mysql-other-bond",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
+            var bondEvidence=new ListedInvestmentPreview.Evidence(bond.product(),key,key.substring(7),true,2,100,
+                ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE,SETTLED,TRADE.plusYears(2));
+            source.reviews.put(bond.requestId(),new ListedExecutions.Review(other.getId(),bond,"catalog-bond",bondEvidence,n("1.00"),
+                "terms","execution","calendar",NOW.minusSeconds(172800),NOW,true));
+            assertEquals(503,attempt(()->listed.apply(other.getEmail(),bond)));
+        }else{
+            assertEquals(503,outcomes.getFirst());assertEquals(200,outcomes.getLast());
+            assertTrue(stocks.findByInstrumentKey(stock.getInstrumentKey()).isPresent());assertEquals(0,count(owner));cash(owner,"1000.00");
+        }
+        cash(other,"1000.00");assertEquals(0,count(other));
+    }
 }

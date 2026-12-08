@@ -153,6 +153,7 @@ public class ListedExecutions {
     public Posted apply(String email,Request req){
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var user=owner(email,true);long uid=user.getId();
+        ListedIdentityBoundary.lock(db);
         var prior=replay(uid,req);if(prior.isPresent()){
             history(uid,req.product(),prior.get().isin(),true);return prior.get();
         }
@@ -168,8 +169,7 @@ public class ListedExecutions {
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,review.executionId()).isEmpty())throw conflict();
         // Quarantine any explicit legacy catalog collision, including the opposite exchange.
         // A catalog row alone is sufficient to prevent new listed mutations; do not convert existing lots.
-        if(db.queryForObject("SELECT COUNT(*) FROM stocks WHERE UPPER(isin)=? OR UPPER(instrument_key) IN (?,?)",
-                Long.class,e.isin(),"NSE_EQ|"+e.isin(),"BSE_EQ|"+e.isin())!=0)throw unavailable();
+        if(!ListedIdentityBoundary.availableForListed(db,e.isin(),req.product().name()))throw unavailable();
         var h=history(uid,req.product(),e.isin(),true);
         if(h.latest()!=null&&(!Objects.equals(h.maturity(),e.maturity())||stamp(review.settledAt()).toInstant().isBefore(h.latest())))throw unavailable();
         if(req.side()==Side.SELL&&req.units()>h.units())throw unavailable();

@@ -127,4 +127,18 @@ class ListedExecutionsTests {
         tx.executeWithoutResult(status->accounting.requireLegacyAcquisition(users.findByIdForUpdate(other.getId()).orElseThrow(),sid));
         cash(u,"799.00");cash(other,"1000.00");
     }
+    @Autowired com.example.investsmart.service.StockService stockService;
+    @Test void crossOwnerProductConflictAndReciprocalCatalogWrite(){
+        var u=user();var other=user();String key="NSE_EQ|INE000000098";
+        var etf=new ListedExecutions.Request("listed-global-etf-01",ListedInvestmentPreview.Product.ETF,key,ListedExecutions.Side.BUY,2);
+        review(u,etf,"global-etf","100.00","1.00",true);
+        var posted=listed.apply(u.getEmail(),etf);
+        var bond=new ListedExecutions.Request("listed-global-bond-01",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
+        review(other,bond,"global-bond","100.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(other.getEmail(),bond)));
+        var stock=new com.example.investsmart.entity.Stock();stock.setSymbol("SYNTHETIC98");stock.setInstrumentKey("BSE_EQ|"+key.substring(7));
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->stockService.createStock(stock));
+        assertTrue(stocks.findByInstrumentKey(stock.getInstrumentKey()).isEmpty());
+        assertEquals(posted,listed.inspect(u.getEmail(),posted.id()));cash(u,"799.00");cash(other,"1000.00");
+    }
 }

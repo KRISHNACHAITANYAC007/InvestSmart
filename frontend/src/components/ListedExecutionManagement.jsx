@@ -1,0 +1,62 @@
+import {useEffect,useRef,useState} from 'react';
+import api from '../api/api.js';
+import {validListedRequestId,validListedIntent,validListedExecution,listedIdentityMatches,listedOperationMatches} from '../api/listedExecution.js';
+import './SipManagement.css';
+const root='/investments/listed-executions';
+const enabled=import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED==='true';
+const empty={requestId:'',product:'ETF',instrumentKey:'',side:'BUY',units:''};
+const descriptions={stage:'Stage reviewed reservation',apply:'Apply reviewed settled delivery',cancel:'Cancel reviewed reservation'};
+function Evidence({row}){
+    return <article aria-label="Saved listed investment evidence"><h3>{row.product} — {row.side} — {row.status}</h3>
+        <p>{row.status==='PENDING'?'Reservation only; not delivered holdings or sale proceeds.':row.status==='CANCELLED'?'Saved reservation cancelled.':'Saved settled delivery recorded.'}</p>
+        <dl>{[['Request ID',row.requestId],['Record ID',row.id],['Instrument key',row.instrumentKey],['Units',row.units],['Reviewed price (INR)',row.price],['Posted gross (INR)',row.gross??'Not posted'],['Fees (INR)',row.fees],['Reviewed cash amount (INR)',row.cash],['Trade date',row.tradeDate],['Settlement date',row.settlementDate],['Maturity',row.maturity??'Not applicable']].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></article>;
+}
+export default function ListedExecutionManagement(){
+    const [form,setForm]=useState(empty),[lookup,setLookup]=useState(''),[result,setResult]=useState(null),[uncertain,setUncertain]=useState(null);
+    const [working,setWorking]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+    const active=useRef(null);
+    useEffect(()=>()=>active.current?.abort(),[]);
+    function edit(patch){setForm(p=>({...p,...patch}));setResult(null);setError('');setNotice('');}
+    async function mutate(operation){
+        if(active.current||uncertain||!enabled)return;
+        if(!validListedIntent(form)){setError('Enter an exact request ID, instrument key, product, side and whole units.');return;}
+        if(!window.confirm(descriptions[operation]+'? No real order or payment is sent.'))return;
+        const intent={...form},controller=new AbortController();active.current=controller;
+        setWorking(true);setError('');setNotice('');setResult(null);setLookup(intent.requestId);
+        try{
+            const {data}=await api.post(root+'/'+operation,intent,{signal:controller.signal});
+            if(controller.signal.aborted)return;
+            if(!listedOperationMatches(data,intent,operation))throw Error('Invalid acknowledgement');
+            setResult(data);setNotice('Saved request state confirmed.');
+        }catch{if(!controller.signal.aborted){setUncertain({intent,operation});setError('Outcome unconfirmed. Inspect the original request ID before further operations. No automatic retry.');}}
+        finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
+    }
+    async function inspect(){
+        const id=uncertain?.intent.requestId??lookup;
+        if(active.current||!validListedRequestId(id)){setError('Enter the original request ID.');return;}
+        const controller=new AbortController();active.current=controller;setWorking(true);setError('');setNotice('');setResult(null);
+        try{
+            const {data}=await api.get(root+'/requests/'+id,{signal:controller.signal});
+            if(controller.signal.aborted)return;
+            if(!validListedExecution(data)||data.requestId!==id||(uncertain&&!listedIdentityMatches(data,uncertain.intent)))throw Error('Invalid evidence');
+            setResult(data);
+            if(uncertain&&!listedOperationMatches(data,uncertain.intent,uncertain.operation)){setError('Saved state does not confirm the requested operation. Further writes remain blocked in this view.');return;}
+            setUncertain(null);setForm({requestId:data.requestId,product:data.product,instrumentKey:data.instrumentKey,side:data.side,units:data.units});setNotice('Exact saved state confirmed.');
+        }catch{if(!controller.signal.aborted)setError('Unable to confirm the saved request. This does not prove no operation occurred.');}
+        finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
+    }
+    const locked=working||!!uncertain;
+    return <section className="sip-management" aria-labelledby="listed-execution-title"><h2 id="listed-execution-title">Paper ETF and bond requests</h2>
+        <p>Independently reviewed eligible reservations and settled deliveries only. No live prices, broker orders, coupon or maturity payments.</p>
+        {enabled&&<form onSubmit={e=>e.preventDefault()}><h3>Reviewed request intent</h3>
+            <label>Request ID<input required maxLength={80} value={form.requestId} disabled={locked} onChange={e=>edit({requestId:e.target.value})}/></label>
+            <button type="button" disabled={locked} onClick={()=>{const id=globalThis.crypto?.randomUUID?.();if(validListedRequestId(id))edit({requestId:id});else setError('Secure request ID unavailable.');}}>Generate request ID</button>
+            <p>Keep the ID for recovery. Do not generate another ID for an uncertain request.</p>
+            <label>Product<select value={form.product} disabled={locked} onChange={e=>edit({product:e.target.value})}><option>ETF</option><option>BOND</option></select></label>
+            <label>Instrument key<input required maxLength={19} value={form.instrumentKey} disabled={locked} onChange={e=>edit({instrumentKey:e.target.value})}/></label>
+            <label>Side<select value={form.side} disabled={locked} onChange={e=>edit({side:e.target.value})}><option>BUY</option><option>SELL</option></select></label>
+            <label>Whole units<input required inputMode="numeric" maxLength={7} value={form.units} disabled={locked} onChange={e=>edit({units:e.target.value})}/></label>
+            {Object.entries(descriptions).map(([key,label])=><button key={key} type="button" disabled={locked} onClick={()=>mutate(key)}>{label}</button>)}</form>}
+        <form onSubmit={e=>{e.preventDefault();inspect();}}><h3>Inspect saved request</h3><label>Original request ID<input required maxLength={80} value={uncertain?.intent.requestId??lookup} disabled={locked} onChange={e=>setLookup(e.target.value)}/></label><button type="submit" disabled={working}>Inspect exact saved outcome</button></form>
+        {working&&<p role="status">Checking saved evidence…</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{result&&<Evidence row={result}/>}</section>;
+}

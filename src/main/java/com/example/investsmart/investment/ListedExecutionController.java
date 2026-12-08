@@ -53,7 +53,7 @@ public class ListedExecutionController {
         }catch(IllegalArgumentException e){throw invalid();}
     }
     @GetMapping("/requests/{requestId}") public View inspectRequest(Principal p,HttpServletRequest r,@PathVariable String requestId){
-        var saved=service().inspectRequest(account(p,r,false),requestId);
+        var email=account(p,r,false);var saved=service().inspectRequest(email,requestId);
         return saved.posted()!=null?posted(saved.posted()):pending(saved.pending());
     }
     @GetMapping("/{id}") public View inspect(Principal p,HttpServletRequest r,@PathVariable String id){

@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Verify exact lot decimal scale, terminal settlement and saved cash conservation evidence.
+      # Verify cumulative saved cash policy, completed delivery provenance, bounded history and debt recovery.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

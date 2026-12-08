@@ -15,6 +15,7 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
     static SavedCashPortfolioEvidence read(JdbcTemplate db,long uid){
         var balances=db.queryForList("SELECT settled_cash FROM settlement_accounts WHERE user_id=?",BigDecimal.class,uid);
         if(balances.size()!=1)return unavailable("UNINITIALIZED");
+        if(!boundedHistory(db,uid))return unavailable("INCOMPLETE_EVIDENCE");
         var credits=db.query("""
             SELECT COALESCE(SUM(CASE WHEN status='PENDING' AND credit_policy='REUSABLE' THEN remaining_credit ELSE 0 END),0),
                 COALESCE(SUM(CASE WHEN status='PENDING' AND credit_policy='RESTRICTED' THEN remaining_credit ELSE 0 END),0),
@@ -48,6 +49,20 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
                 money(settled.negate().max(zero)),money(settled.signum()<0?zero:settled.add(credits.reusable())),
                 money(settled.max(zero)),credits.cashCount(),credits.deliveryCount()));
         }catch(ArithmeticException invalid){return unavailable("INCOMPLETE_EVIDENCE");}
+    }
+    /** Bound owner history before grouped joins, not merely the number of rows returned by them. */
+    private static boolean boundedHistory(JdbcTemplate db,long uid){
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT CASE WHEN
+                EXISTS(SELECT 1 FROM settlement_journal WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM settlement_obligations WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM settlement_allocations WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM settlement_dependencies WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM settlement_allocation_events WHERE user_id=? LIMIT 1 OFFSET 10000)
+                OR EXISTS(SELECT 1 FROM settlement_lot_events WHERE user_id=? LIMIT 1 OFFSET 10000)
+                OR EXISTS(SELECT 1 FROM settlement_lots WHERE user_id=? LIMIT 1 OFFSET 10000)
+                THEN FALSE ELSE TRUE END
+            """,Boolean.class,uid,uid,uid,uid,uid,uid,uid));
     }
     private record Allocation(String source,BigDecimal amount,BigDecimal remaining,BigDecimal reserved,
         BigDecimal resolved,long invalid){}

@@ -205,6 +205,77 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(cash,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
     }
 
+    @Test @Timeout(120) void savedCashDebtRepaymentConcurrentCreditsAndReplay()throws Exception{
+        var u=user();initialize(u);long uid=u.getId();
+        var other=user();initialize(other);var foreign=snapshot(other.getId());
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.fee(locked,"repayment-loss",money("1030.00"));
+        });
+        var debt=savedPortfolio.readCombined(u.getEmail()).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",debt.status());assertEquals("30.00",debt.amounts().cashDebt());
+        race(()->{new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.credit(locked,"repayment-one",money("20.00"));
+        });return true;},()->{new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.credit(locked,"repayment-two",money("25.00"));
+        });return true;});
+        var result=savedPortfolio.readCombined(u.getEmail()).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",result.status());assertEquals("15.00",result.amounts().settledCash());
+        assertEquals("0.00",result.amounts().cashDebt());assertEquals("15.00",result.amounts().withdrawableCash());
+        var before=snapshot(uid);
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.credit(locked,"repayment-one",money("20.00"));
+        });
+        assertEquals(before,snapshot(uid));assertEquals(result,savedPortfolio.readCombined(u.getEmail()).cash());
+        assertEquals(foreign,snapshot(other.getId()));
+    }
+
+    @Test @Timeout(120) void savedCashBoundedHistoryAndQueryScaling(){
+        var small=user();var larger=user();var oversized=user();
+        initialize(small);initialize(larger);initialize(oversized);
+        for(var owner:List.of(small,larger)){
+            int size=owner==small?1:7;
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(owner.getId()).orElseThrow();
+                for(int i=0;i<size;i++)accounting.credit(locked,"cash-scaling-"+i,money("1.00"));
+            });
+        }
+        long one=measureCash(small.getId(),"SAVED_BALANCE_PROJECTION",1);
+        long seven=measureCash(larger.getId(),"SAVED_BALANCE_PROJECTION",7);
+        assertEquals(one,seven);
+        // Populate an isolated valid, oversized direct-credit ledger with its exact balance.
+        long uid=oversized.getId();
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            users.findByIdForUpdate(uid).orElseThrow();
+            var args=new ArrayList<Object[]>();
+            String fp=SettlementFunds.journalFingerprint("SETTLED_CREDIT",money("1.00"),null,null);
+            for(int i=0;i<1001;i++)args.add(new Object[]{uid,"CREDIT:bounded-fixture-"+i,"SETTLED_CREDIT",fp,money("1.00"),java.sql.Timestamp.from(NOW)});
+            db.batchUpdate("INSERT INTO settlement_journal(user_id,event_key,action,fingerprint,amount,occurred_at) VALUES(?,?,?,?,?,?)",args);
+            assertEquals(1,db.update("UPDATE settlement_accounts SET settled_cash=2001 WHERE user_id=?",uid));
+            assertEquals(1,db.update("UPDATE users SET virtual_balance=2001 WHERE id=?",uid));
+        });
+        assertEquals(2,measureCash(uid,"INCOMPLETE_EVIDENCE",1001));
+        assertEquals(1001,count("settlement_journal",uid));
+        assertEquals(money("2001.00"),db.queryForObject("SELECT settled_cash FROM settlement_accounts WHERE user_id=?",BigDecimal.class,uid));
+        assertEquals(one,measureCash(small.getId(),"SAVED_BALANCE_PROJECTION",1));
+    }
+    private long measureCash(long uid,String expected,int size){
+        var tx=new TransactionTemplate(transactions);tx.setReadOnly(true);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return tx.execute(t->{
+            long start=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst(),began=System.nanoTime();
+            var result=com.example.investsmart.investment.SavedCashEvidenceTestAccess.read(db,uid);
+            assertEquals(expected,result.status());
+            if("INCOMPLETE_EVIDENCE".equals(expected))assertNull(result.amounts());
+            long elapsed=System.nanoTime()-began,delta=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst()-start;
+            System.out.printf("Saved cash reconciliation: journals=%d selects=%d elapsed_ms=%.3f%n",size,delta,elapsed/1000000.0);
+            return delta;
+        });
+    }
+
     @Test @Timeout(120) void savedTerminalSettlementRejectsAlteredJournal(){
         var u=user();initialize(u);long uid=u.getId();
         // Use BSE to avoid replacing the independent NSE fixture's active calendar.

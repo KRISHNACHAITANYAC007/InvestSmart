@@ -52,4 +52,60 @@ final class SavedDeliveryEvidence {
         }
         return true;
     }
+
+    private record Dependency(String credit,String delivery,String creditKind,String creditPolicy,String creditStatus,
+        String deliveryKind,String deliveryStatus){}
+    private record Link(String event,String credit,String kind,BigDecimal amount,String fingerprint){}
+    /** Check both directions so a lost edge or a lost journal cannot silently free restricted sale cash. */
+    static boolean dependenciesReconcile(JdbcTemplate db,long owner){
+        var edges=db.query("""
+            SELECT d.credit_obligation_id,d.delivery_obligation_id,c.obligation_kind,c.credit_policy,c.status,
+                o.obligation_kind,o.status
+            FROM settlement_dependencies d
+            LEFT JOIN settlement_obligations c ON c.user_id=d.user_id AND c.id=d.credit_obligation_id
+            LEFT JOIN settlement_obligations o ON o.user_id=d.user_id AND o.id=d.delivery_obligation_id
+            WHERE d.user_id=? ORDER BY d.credit_obligation_id,d.delivery_obligation_id LIMIT 1001
+            """,(rs,n)->new Dependency(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
+                rs.getString(5),rs.getString(6),rs.getString(7)),owner);
+        if(edges.size()>1000)return false;
+        var grouped=new java.util.HashMap<String,java.util.TreeSet<String>>();
+        for(var e:edges){
+            if(!"CASH_CREDIT".equals(e.creditKind())||!"RESTRICTED".equals(e.creditPolicy())||
+                !"EQUITY_DELIVERY".equals(e.deliveryKind())||e.creditStatus()==null||e.deliveryStatus()==null||
+                !java.util.Set.of("PENDING","SETTLED").contains(e.creditStatus())||
+                !java.util.Set.of("PENDING","SETTLED").contains(e.deliveryStatus())||
+                ("SETTLED".equals(e.creditStatus())&&!"SETTLED".equals(e.deliveryStatus()))||
+                !grouped.computeIfAbsent(e.credit(),k->new java.util.TreeSet<>()).add(e.delivery()))return false;
+        }
+        var links=db.query("""
+            SELECT event_key,reference_id,reference_kind,amount,fingerprint FROM settlement_journal
+            WHERE user_id=? AND action='LINK_DELIVERIES' ORDER BY event_key LIMIT 1001
+            """,(rs,n)->new Link(rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getString(5)),owner);
+        if(links.size()>1000)return false;
+        var verified=new HashSet<String>();
+        for(var link:links){
+            var deliveries=grouped.get(link.credit());
+            if(deliveries==null||!"OBLIGATION".equals(link.kind())||link.amount().signum()!=0||
+                !SettlementFunds.journalFingerprint("LINK_DELIVERIES",link.amount(),"OBLIGATION",link.credit(),
+                    deliveries.toArray(String[]::new)).equals(link.fingerprint()))return false;
+            verified.add(link.credit());
+        }
+        if(!verified.equals(grouped.keySet()))return false;
+        // The standard equity sale path uses a stable source suffix and journal key.
+        // Check it independently, including when both the link and the edge were lost.
+        var btst=db.query("""
+            SELECT id,source_key FROM settlement_obligations
+            WHERE user_id=? AND obligation_kind='CASH_CREDIT' AND credit_policy='RESTRICTED'
+                AND status='PENDING' AND source_key LIKE '%:BTST'
+            ORDER BY id LIMIT 1001
+            """,(rs,n)->new String[]{rs.getString(1),rs.getString(2)},owner);
+        if(btst.size()>1000)return false;
+        var byKey=new java.util.HashMap<String,String>();
+        for(var link:links)byKey.put(link.event(),link.credit());
+        for(var credit:btst){
+            String source=credit[1];
+            if(!credit[0].equals(byKey.get("BTST_DELIVERY:"+source.substring(0,source.length()-5))))return false;
+        }
+        return true;
+    }
 }

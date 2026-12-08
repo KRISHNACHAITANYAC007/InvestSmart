@@ -175,7 +175,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     }
     Map<String,Object> snapshot(long uid){
         var rows=new LinkedHashMap<String,Object>();
-        for(String table:List.of("paper_secured_option_assignments","paper_secured_option_expiries","paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","orders"))
+        for(String table:List.of("paper_secured_option_assignments","paper_secured_option_expiries","paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","settlement_dependencies","orders"))
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
@@ -206,6 +206,16 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(1,db.update("UPDATE settlement_lot_events SET units=3 WHERE user_id=? AND event_key=?",uid,"SELL_LOTS:pending-evidence-sell"));
         try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
         finally{assertEquals(1,db.update("UPDATE settlement_lot_events SET units=4 WHERE user_id=? AND event_key=?",uid,"SELL_LOTS:pending-evidence-sell"));}
+        assertEquals(after.cash(),savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
+        var creditId=db.queryForObject("SELECT credit_obligation_id FROM settlement_dependencies WHERE user_id=?",String.class,uid);
+        var deliveryId=db.queryForObject("SELECT delivery_obligation_id FROM settlement_dependencies WHERE user_id=?",String.class,uid);
+        assertEquals(1,db.update("DELETE FROM settlement_dependencies WHERE user_id=? AND credit_obligation_id=? AND delivery_obligation_id=?",uid,creditId,deliveryId));
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+        finally{assertEquals(1,db.update("INSERT INTO settlement_dependencies(user_id,credit_obligation_id,delivery_obligation_id) VALUES(?,?,?)",uid,creditId,deliveryId));}
+        var linkFingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,"BTST_DELIVERY:pending-evidence-sell");
+        assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),uid,"BTST_DELIVERY:pending-evidence-sell"));
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",linkFingerprint,uid,"BTST_DELIVERY:pending-evidence-sell"));}
         assertEquals(after.cash(),savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
     }
 

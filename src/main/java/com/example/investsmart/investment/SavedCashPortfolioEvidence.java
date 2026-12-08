@@ -40,7 +40,7 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
         if(settled==null||wallet==null||credits.invalid()!=0||allocations.invalid()!=0||
             credits.reusable().signum()<0||credits.restricted().signum()<0||allocations.reserved().signum()<0||
             credits.cashCount()>10000000000L||credits.deliveryCount()>10000000000L||
-            wallet.compareTo(settled.add(credits.reusable()))!=0||!activeAllocationsReconcile(db,uid)||!pendingCreditsReconcile(db,uid)||!SavedDeliveryEvidence.pendingReconciles(db,uid))return unavailable("INCOMPLETE_EVIDENCE");
+            wallet.compareTo(settled.add(credits.reusable()))!=0||!activeAllocationsReconcile(db,uid)||!pendingCreditsReconcile(db,uid)||!SavedDeliveryEvidence.pendingReconciles(db,uid)||!SavedDeliveryEvidence.dependenciesReconcile(db,uid))return unavailable("INCOMPLETE_EVIDENCE");
         BigDecimal zero=new BigDecimal("0.00");
         try{
             return new SavedCashPortfolioEvidence("SAVED_BALANCE_PROJECTION",false,new Amounts(

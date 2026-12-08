@@ -50,3 +50,18 @@ export function validSipOccurrencePage(v,scheduleId,before=null){
     }
     return v.nextCursor===null||(v.occurrences.length===sipOccurrencePageSize&&v.nextCursor===prior);
 }
+
+/** The retry URL and payload are derived only from the original validated intent. */
+export function sipRecoveryRequest(intent){
+    if(!intent||!validSipId(intent.id)||!intent.body||!['create','revise','cancel'].includes(intent.operation))return null;
+    const {id,operation,body,prior}=intent,keys=Object.keys(body);
+    const root='/investments/sip-schedules';
+    if(operation==='create'){
+        if(keys.length!==4||body.id!==id||!validSipScheme(body.scheme)||!validSipAmount(body.amount)||!validSipDate(body.firstDue))return null;
+        return {path:root,body:{id,scheme:body.scheme,amount:body.amount,firstDue:body.firstDue}};
+    }
+    if(!validSipView(prior)||!prior.active||prior.id!==id||body.revision!==prior.revision)return null;
+    if(operation==='cancel')return keys.length===1?{path:root+'/'+id+'/cancel',body:{revision:body.revision}}:null;
+    return keys.length===3&&validSipAmount(body.amount)&&validSipDate(body.nextDue)?
+        {path:root+'/'+id+'/revise',body:{revision:body.revision,amount:body.amount,nextDue:body.nextDue}}:null;
+}

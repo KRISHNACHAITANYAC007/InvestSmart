@@ -43,3 +43,18 @@ test('saved SIP occurrence page requires descending unique due dates and selecte
     assert.equal(validSipOccurrencePage({occurrences:[occurrence],nextCursor:occurrence.due},scheduleId),false);
     assert.equal(validSipOccurrencePage({occurrences:[occurrence],nextCursor:null},scheduleId,occurrence.due),false);
 });
+
+import {sipRecoveryRequest} from './sipSchedule.js';
+test('SIP recovery retains original creation identity and rejects additional authority',()=>{
+    const original={id,operation:'create',body:{id,scheme:row.scheme,amount:row.amount,firstDue:row.nextDue}};
+    assert.deepEqual(sipRecoveryRequest(original),{path:'/investments/sip-schedules',body:original.body});
+    assert.equal(sipRecoveryRequest({...original,body:{...original.body,id:scheduleId}}),null);
+    assert.equal(sipRecoveryRequest({...original,body:{...original.body,nav:'100.00'}}),null);
+});
+test('SIP recovery retains original revision and never targets another schedule',()=>{
+    const original={id,operation:'revise',prior:row,body:{revision:'0',amount:'12.00',nextDue:row.nextDue}};
+    assert.deepEqual(sipRecoveryRequest(original),{path:'/investments/sip-schedules/'+id+'/revise',body:original.body});
+    assert.equal(sipRecoveryRequest({...original,id:scheduleId}),null);
+    assert.equal(sipRecoveryRequest({...original,body:{...original.body,revision:'1'}}),null);
+    assert.deepEqual(sipRecoveryRequest({id,operation:'cancel',prior:row,body:{revision:'0'}}),{path:'/investments/sip-schedules/'+id+'/cancel',body:{revision:'0'}});
+});

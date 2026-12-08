@@ -1,4 +1,5 @@
 """Full fresh/runtime MySQL baseline and synthetic retention acceptance. No operator DB inputs."""
+import difflib
 import hashlib
 import json
 import os
@@ -131,7 +132,16 @@ def forward_migrations(port, env):
     expected_ledger = "".join(f"{name}\t{hashlib.sha256((directory/name).read_text().replace(chr(13)+chr(10),chr(10)).encode()).hexdigest()}\tAPPLIED\n" for name in sorted(ordered)).encode()
     if ledger() != expected_ledger:
         raise RuntimeError("Managed ledger exact version/checksum/state mismatch")
-    if schema(DB, migration_comparison=True) != schema(MIGRATED, migration_comparison=True):
+    fresh_metadata = schema(DB, migration_comparison=True)
+    migrated_metadata = schema(MIGRATED, migration_comparison=True)
+    if fresh_metadata != migrated_metadata:
+        # Only structural metadata from disposable synthetic schemas; no rows or credentials.
+        diff = list(difflib.unified_diff(fresh_metadata.decode().splitlines(),
+                    migrated_metadata.decode().splitlines(), fromfile="fresh", tofile="managed", n=1))
+        print("Managed schema mismatch (first 120 metadata diff lines):", flush=True)
+        for line in diff[:120]:
+            print(line, flush=True)
+        print(f"Total metadata diff lines: {len(diff)}", flush=True)
         raise RuntimeError("Managed upgrade and fresh schema differ")
     if data_fingerprint(MIGRATED, legacy_tables) != before:
         raise RuntimeError("Managed upgrade changed retained legacy rows")

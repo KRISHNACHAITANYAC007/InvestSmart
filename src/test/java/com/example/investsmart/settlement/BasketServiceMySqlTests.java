@@ -204,8 +204,22 @@ class BasketServiceMySqlTests {
         assertEquals("TERMINAL",execution.execute(id,basket.id(),leg,null).reason());assertEquals(finished,snapshot(id));
         assertEquals(selected,report(email));exactReport(email,other.getEmail());
         restore(queued);assertEquals(original,snapshot(id));assertEquals(savedQueued,baskets.inspect(email,basket.id()));assertEquals(savedQueued,baskets.inspectRequest(email,request.requestId()));assertEquals(basket,baskets.submit(email,request));cash(id,"599.88","400.12");
-        assertEquals("EXECUTED",execution.execute(id,basket.id(),leg,quote).reason());
+        var sourceReads=new java.util.concurrent.atomic.AtomicInteger();
+        AfterMarketWorker.Sources source=(stockId,key)->{
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            sourceReads.incrementAndGet();
+            return first.getInstrumentKey().equals(key)?quote:null;
+        };
+        var page=new BasketWorker(db,execution,source,Clock.fixed(NOW,ZoneOffset.UTC)).run(1,null);
+        assertEquals(1,page.selected());assertNotNull(page.next());
+        var resumed=new BasketWorker(db,execution,source,Clock.fixed(NOW,ZoneOffset.UTC)).run(1,page.next());
+        assertEquals(1,resumed.selected());assertNull(resumed.next());
+        assertEquals(1,page.filled()+resumed.filled());assertEquals(1,page.waiting()+resumed.waiting());
+        assertEquals(0,page.failed()+resumed.failed());assertEquals(2,sourceReads.get());
+        cash(id,"619.89","200.06");
         assertEquals(completed,baskets.cancel(email,basket.id()));cash(id,"819.95","0.00");
+        assertEquals(0,new BasketWorker(db,execution,source,Clock.fixed(NOW,ZoneOffset.UTC)).run(100,null).selected());
+        assertEquals(2,sourceReads.get());
         assertEquals(1,count("orders",id));assertEquals(1,count("paper_tickets",id));assertEquals(1,count("paper_fills",id));assertEquals(1,count("settlement_lots",id));
         exactReport(email,other.getEmail());
         restore(filled);assertEquals(finished,snapshot(id));assertEquals(savedFinished,baskets.inspect(email,basket.id()));assertEquals(savedFinished,baskets.inspectRequest(email,request.requestId()));assertEquals(404,attempt(()->baskets.inspectRequest(other.getEmail(),request.requestId())));assertEquals(completed,baskets.cancel(email,basket.id()));

@@ -198,6 +198,17 @@ public class BondRedemptions {
                 com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.INCOMPLETE_EVIDENCE,null,null,null,null);
         }
     }
+    /** No provider calls or financial locks; called within a read-only snapshot. */
+    static Optional<Receipt> savedReceipt(JdbcTemplate db,User user,String isin,Instant now){
+        user.requireActive();long owner=user.getId();
+        verifyOwnerJournal(db,owner);
+        var rows=db.query("SELECT * FROM paper_bond_redemptions WHERE user_id=? AND isin=? LIMIT 2",BondRedemptions::map,owner,isin);
+        if(rows.isEmpty())return Optional.empty();
+        if(rows.size()!=1)throw unavailable();
+        var receipt=ListedExecutions.redemptionReportEvidence(db,owner,isin,now).receipt();
+        if(!receipt.equals(rows.getFirst().receipt())||!isin.equals(receipt.request().isin()))throw unavailable();
+        return Optional.of(receipt);
+    }
     public Receipt inspect(String email,Request request){
         var u=owner(email,request);
         var receipt=ListedExecutions.redemptionReceipt(db,u.getId(),request.isin(),clock.instant());

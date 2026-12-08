@@ -712,6 +712,8 @@ class ListedServiceMySqlTests {
         var records=race(()->coupons.record(owner.getEmail(),request),()->coupons.record(owner.getEmail(),request));
         assertEquals(records.getFirst(),records.getLast());var entitled=records.getFirst();
         assertEquals("ENTITLED",entitled.status());cash(owner,"799.00");
+        assertEquals(List.of(entitled),listedPortfolio.readCoupons(owner.getEmail(),BOND));
+        assertTrue(listedPortfolio.readCoupons(other.getEmail(),BOND).isEmpty());
         assertEquals(503,attempt(()->coupons.pay(owner.getEmail(),request)));
         assertEquals(404,attempt(()->coupons.inspect(other.getEmail(),request)));
         var late=review(owner,"mysql-coupon-backdated",true,ListedExecutions.Side.BUY,2,"100.00","1.00");
@@ -733,12 +735,14 @@ class ListedServiceMySqlTests {
         couponSource.payments.remove(sourceKey);couponSource.entitlements.remove(sourceKey);
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(paid,coupons.pay(owner.getEmail(),request));assertEquals(saved,snapshot(owner));
+        assertEquals(paid,coupons.pay(owner.getEmail(),request));assertEquals(List.of(paid),listedPortfolio.readCoupons(owner.getEmail(),BOND));assertEquals(saved,snapshot(owner));
         db.update("UPDATE paper_bond_coupons SET record_version=? WHERE id=?","corrupt",paid.id());
+        assertEquals(503,attempt(()->listedPortfolio.readCoupons(owner.getEmail(),BOND)));
         assertEquals(503,attempt(()->coupons.inspect(owner.getEmail(),request)));
         assertNull(combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
         restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
         assertEquals(paid,coupons.inspect(owner.getEmail(),request));
+        assertEquals(List.of(paid),listedPortfolio.readCoupons(owner.getEmail(),BOND));
         String couponKey="CREDIT:BOND_COUPON:"+paid.id(),couponAlias="credit:BOND_COUPON:"+paid.id();
         assertEquals(1,db.update("UPDATE settlement_journal SET event_key=? WHERE user_id=? AND event_key=?",couponAlias,owner.getId(),couponKey));
         assertEquals(503,attempt(()->coupons.inspect(owner.getEmail(),request)));
@@ -941,6 +945,9 @@ class ListedServiceMySqlTests {
         cash(owner,"809.50");assertEquals(2,listed.holding(owner.getEmail(),purchase.product(),isin));
         var receipts=race(()->redemptions.apply(owner.getEmail(),request),()->redemptions.apply(owner.getEmail(),request));assertEquals(receipts.getFirst(),receipts.getLast());var receipt=receipts.getFirst();
         assertEquals(n("200.00"),receipt.amount());assertEquals(1,receipt.couponCount());
+        assertEquals(Optional.of(receipt),listedPortfolio.readRedemption(owner.getEmail(),isin));
+        assertTrue(listedPortfolio.readRedemption(foreign.getEmail(),isin).isEmpty());
+        assertEquals(List.of(paid),listedPortfolio.readCoupons(owner.getEmail(),isin));
         cash(owner,"1009.50");cash(foreign,"1000.00");
         var report=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1));
         assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,report.redemptions().status());
@@ -996,8 +1003,9 @@ class ListedServiceMySqlTests {
         var saved=snapshot(owner);var retained=snapshot(foreign);byte[] dump=backup();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));assertEquals(saved,snapshot(owner));
+        assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));assertEquals(Optional.of(receipt),listedPortfolio.readRedemption(owner.getEmail(),isin));assertEquals(saved,snapshot(owner));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:BOND_REDEMPTION:"+receipt.id());
+        assertEquals(503,attempt(()->listedPortfolio.readRedemption(owner.getEmail(),isin)));
         assertEquals(503,attempt(()->redemptions.inspect(owner.getEmail(),request)));
         assertEquals(503,attempt(()->listed.holding(owner.getEmail(),purchase.product(),isin)));
         var invalid=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions();

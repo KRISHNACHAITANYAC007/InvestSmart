@@ -33,6 +33,19 @@ public class ListedPortfolioService {
             ListedExecutions.readPortfolio(db,uid,now),SavedFuturesPortfolioEvidence.read(db,users,uid,user.getEmail()),
             securedOptions,SavedEquityPortfolioEvidence.read(db,uid,securedOptions),SavedCashPortfolioEvidence.read(db,uid));
     }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
+    public java.util.List<BondCoupons.Coupon> readCoupons(String email,String isin){
+        requireBondIsin(isin);
+        return BondCoupons.savedHistory(db,owner(email),isin,clock.instant());
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
+    public java.util.Optional<BondRedemptions.Receipt> readRedemption(String email,String isin){
+        requireBondIsin(isin);
+        return BondRedemptions.savedReceipt(db,owner(email),isin,clock.instant());
+    }
+    static void requireBondIsin(String isin){
+        if(isin==null||!isin.matches("IN[A-Z0-9]{10}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid bond ISIN.");
+    }
     private com.example.investsmart.entity.User owner(String email){
         if(email==null||email.isBlank())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var user=users.findByEmailIgnoreCase(email).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));

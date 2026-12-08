@@ -276,6 +276,25 @@ public class BondCoupons {
                 com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.INCOMPLETE_EVIDENCE,null,null);
         }
     }
+    /** Bounded owner-only history from a read-only repeatable-read snapshot. */
+    static List<Coupon> savedHistory(JdbcTemplate db,User user,String isin,Instant now){
+        user.requireActive();long owner=user.getId();
+        verifyOwnerJournal(db,owner);
+        var rows=db.query("SELECT * FROM paper_bond_coupons WHERE user_id=? AND isin=? ORDER BY record_cutoff,id LIMIT 21",
+            BondCoupons::map,owner,isin);
+        if(rows.size()>20)throw unavailable();
+        if(rows.isEmpty())return List.of();
+        var history=ListedExecutions.couponPositionReader(db,owner,isin,now);
+        var result=new ArrayList<Coupon>();
+        for(var row:rows){
+            var c=verifyPersisted(db,owner,row,now);
+            if(!isin.equals(c.request().isin()))throw unavailable();
+            var position=history.apply(c.recordCutoff());
+            if(position.settledUnits()!=c.eligibleUnits()||!Objects.equals(position.maturity(),c.maturity()))throw unavailable();
+            result.add(c);
+        }
+        return List.copyOf(result);
+    }
     /** Owner-scoped verified inspection; neither a provider call nor a payment attempt. */
     public Coupon inspect(String email,Request request){
         var u=owner(email,request);verifyOwnerJournal(db,u.getId());

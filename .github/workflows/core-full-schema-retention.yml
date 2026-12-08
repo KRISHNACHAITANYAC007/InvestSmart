@@ -3,6 +3,7 @@ on:
   push:
     branches: [work/v3-progress-20261127]
     paths:
+      - '.github/workflows/core-development-check.yml'
       - '.github/workflows/core-full-schema-retention.yml'
       - 'scripts/verify-core-full-schema.py'
       - 'scripts/fixtures/core-retained-v3.sql'

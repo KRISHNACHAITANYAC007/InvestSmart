@@ -3,6 +3,7 @@ on:
   push:
     branches: [work/v3-progress-20261127]
     paths:
+      - '.github/workflows/core-development-check.yml'
       - '.github/workflows/core-final-database-acceptance.yml'
       - 'src/test/java/com/example/investsmart/settlement/SettlementJournalMySqlTests.java'
   workflow_dispatch:

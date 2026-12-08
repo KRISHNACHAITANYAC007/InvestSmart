@@ -425,7 +425,7 @@ try {
     await wait("location.pathname==='/reports'&&!!document.querySelector('.app-layout .reports-page')");
     await evaluate("document.querySelector('input[value=combined]').click()");
     await setDates();await click('Show report');
-    await wait("!!document.querySelector('.app-layout [aria-label=\\\"Selected report results\\\"]')");
+    await wait("!!document.querySelector('.app-layout .report-table-scroll')");
     assert.match(await evaluate("document.querySelector('.main-content').innerText"),/9,00,71,99,25,47,40,993.25/);
     await widths('actual-shell-combined-report','.report-table-scroll');
     await evaluate("window.coreFixture.mode='delay'");await click('Show report');
@@ -435,7 +435,7 @@ try {
     await evaluate("window.coreFixture.mode='ready';window.coreFixture.pending.shift()()");
     await sleep(200);
     assert.equal(await visible('.report-table-scroll'),false);
-    assert.match(await evaluate("document.querySelector('.main-content').innerText"),/8\\.019001/);
+    assert.match(await evaluate("document.querySelector('.main-content').innerText"),/8\.019001/);
     assert.match(await evaluate("document.querySelector('.main-content').innerText"),/No combined value, cost or profit/);
     for(const width of [1280,768,400,320]){
         await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150);

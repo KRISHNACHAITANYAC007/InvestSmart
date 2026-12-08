@@ -65,6 +65,21 @@ jobs:
         run: |
           docker pull mysql:8.4
           mvn -B -ntp -Dspring.profiles.active=test -Dtest=AfterMarketServiceMySqlTests,BasketSchemaMySqlTests,BasketServiceMySqlTests,PriceAlertSchemaMySqlTests,PriceAlertServiceMySqlTests,FuturesSchemaMySqlTests,FuturesServiceMySqlTests,FundSchemaMySqlTests,FundServiceMySqlTests,SipSchemaMySqlTests,ListedSchemaMySqlTests,ListedServiceMySqlTests,SecuredPutSchemaMySqlTests,SecuredPutServiceMySqlTests,ShareCollateralSchemaMySqlTests,ShareCollateralServiceMySqlTests,CoveredCallSchemaMySqlTests,CoveredCallServiceMySqlTests,SecuredOptionClosureSchemaMySqlTests,SecuredOptionClosureServiceMySqlTests,SecuredOptionExpirySchemaMySqlTests,SecuredOptionExpiryServiceMySqlTests,SecuredOptionAssignmentSchemaMySqlTests,SecuredOptionAssignmentServiceMySqlTests test
+      - name: Require exact isolated MySQL suite counts and no skips
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          root = pathlib.Path('target/surefire-reports')
+          expected = {"AfterMarketServiceMySqlTests":3,"BasketSchemaMySqlTests":3,"BasketServiceMySqlTests":2,"PriceAlertSchemaMySqlTests":3,"PriceAlertServiceMySqlTests":1,"FuturesSchemaMySqlTests":3,"FuturesServiceMySqlTests":1,"FundSchemaMySqlTests":3,"FundServiceMySqlTests":9,"SipSchemaMySqlTests":3,"ListedSchemaMySqlTests":4,"ListedServiceMySqlTests":24,"SecuredPutSchemaMySqlTests":3,"SecuredPutServiceMySqlTests":1,"ShareCollateralSchemaMySqlTests":3,"ShareCollateralServiceMySqlTests":1,"CoveredCallSchemaMySqlTests":3,"CoveredCallServiceMySqlTests":1,"SecuredOptionClosureSchemaMySqlTests":3,"SecuredOptionClosureServiceMySqlTests":1,"SecuredOptionExpirySchemaMySqlTests":3,"SecuredOptionExpiryServiceMySqlTests":1,"SecuredOptionAssignmentSchemaMySqlTests":3,"SecuredOptionAssignmentServiceMySqlTests":15}
+          assert len(expected) == 24 and sum(expected.values()) == 97
+          for name, count in expected.items():
+              matches = list(root.glob('TEST-*.' + name + '.xml'))
+              assert len(matches) == 1, (name, len(matches))
+              suite = ET.parse(matches[0]).getroot()
+              actual = {key: int(suite.attrib[key]) for key in ('tests', 'failures', 'errors', 'skipped')}
+              assert actual == dict(tests=count, failures=0, errors=0, skipped=0), (name, actual)
+              print(name, actual)
+          PY
       - name: Run standalone core contract regressions
         shell: bash
         run: |
@@ -151,3 +166,5 @@ jobs:
 # Cumulative candidate: actual Orders and conditional cancellation recovery, with contrast checks.
 
 # Cumulative candidate: actual application Reports and combined Portfolio routes and protected departure.
+
+# Exact-candidate cumulative, supplemental and full-schema acceptance checkpoint.

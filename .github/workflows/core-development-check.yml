@@ -143,3 +143,5 @@ jobs:
 # Cumulative candidate: real protected route and legacy account loader rendered isolation.
 
 # Cumulative candidate: session-bound CSRF reads and rejection of writes delayed across account changes.
+
+# Cumulative candidate: verified supplemental journal fixture, session-bound CSRF and narrow form text contrast.

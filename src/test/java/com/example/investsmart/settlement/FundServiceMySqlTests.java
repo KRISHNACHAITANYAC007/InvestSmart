@@ -138,7 +138,14 @@ class FundServiceMySqlTests {
         var listed=mixedListed.apply(owner.getEmail(),etf(owner,"mixed-etf-owner-01","INE000000071",2,"100.00"));
         mixedListed.apply(foreign.getEmail(),etf(foreign,"mixed-etf-foreign-01","INE000000072",1,"50.00"));
         cash(owner,"699.00");cash(foreign,"949.00");
+        source.reviews.remove("mixed-fund-owner-01");mixedListedSource.reviews.remove("mixed-etf-owner-01");
         var before=mixedSnapshot(owner);var retained=mixedSnapshot(foreign);
+        var from=NOW.minusSeconds(1);var to=NOW.plusSeconds(1);
+        var financial=combinedFinancial.read(owner.getEmail(),from,to);
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",financial.funds().status());assertEquals(n("100.00"),financial.funds().directPurchaseCash());
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",financial.listed().status());assertEquals(n("201.00"),financial.listed().etf().purchaseCash());
+        assertEquals(n("1.00"),financial.listed().etf().recordedFees());assertEquals(0,financial.listed().bond().purchaseCount());
+        assertEquals(n("51.00"),combinedFinancial.read(foreign.getEmail(),from,to).listed().etf().purchaseCash());
         var result=savedPortfolio.readCombined(owner.getEmail());
         assertFalse(result.completeAccountPortfolio());
         assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","8.019000","100.00")),result.funds().positions());
@@ -151,6 +158,10 @@ class FundServiceMySqlTests {
         var corrupted=mixedSnapshot(owner);var partial=savedPortfolio.readCombined(owner.getEmail());
         assertEquals("INCOMPLETE_EVIDENCE",partial.funds().status());assertTrue(partial.funds().positions().isEmpty());
         assertEquals(result.listed(),partial.listed());
+        var partialFinancial=combinedFinancial.read(owner.getEmail(),from,to);
+        assertEquals("INCOMPLETE_EVIDENCE",partialFinancial.funds().status());assertNull(partialFinancial.funds().directPurchaseCash());
+        assertEquals(financial.listed(),partialFinancial.listed());
+        assertEquals(n("51.00"),combinedFinancial.read(foreign.getEmail(),from,to).listed().etf().purchaseCash());
         assertEquals(corrupted,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
         assertEquals(listed.isin(),partial.listed().positions().getFirst().isin());
     }
@@ -215,7 +226,10 @@ class FundServiceMySqlTests {
         source.reviews.remove(fund.requestId());sipSource.reviews.remove(id);mixedListedSource.reviews.remove(listed.requestId());
         mixedListedSource.cancellations.remove(listed.requestId());
         var settled=mixedSnapshot(owner);
-        var period=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).funds();
+        var integratedReport=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1));
+        var period=integratedReport.funds();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",integratedReport.listed().status());assertEquals(0,integratedReport.listed().etf().purchaseCount());
+        assertEquals(n("0.00"),integratedReport.listed().etf().purchaseCash());assertEquals(n("0.00"),integratedReport.listed().etf().recordedFees());
         assertEquals("VERIFIED_SAVED_EXECUTIONS",period.status());assertEquals(1,period.sipPurchaseCount());
         assertEquals(n("100.00"),period.sipPurchaseCash());assertEquals(n("1.00"),period.recordedFees());
         assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));

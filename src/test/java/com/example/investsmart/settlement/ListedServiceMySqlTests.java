@@ -399,6 +399,13 @@ class ListedServiceMySqlTests {
         assertEquals(n("402.00"),period.etf().purchaseCash());assertEquals(n("329.00"),period.etf().saleProceeds());assertEquals(n("3.00"),period.etf().recordedFees());
         assertEquals(0,period.bond().purchaseCount());assertEquals(0,combinedFinancial.read(other.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed().etf().purchaseCount());
         assertEquals(0,combinedFinancial.read(u.getEmail(),NOW.minusSeconds(2),NOW).listed().etf().purchaseCount());
+        var allocation=db.queryForObject("SELECT id FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id LIKE 'LISTED:%' AND amount=402.00",String.class,u.getId());
+        var unmodified=snapshot(u);
+        assertEquals(1,db.update("UPDATE settlement_allocations SET amount=403.00 WHERE id=? AND user_id=?",allocation,u.getId()));
+        var invalidAllocation=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed();
+        assertEquals("INCOMPLETE_EVIDENCE",invalidAllocation.status());assertNull(invalidAllocation.etf());
+        assertEquals(1,db.update("UPDATE settlement_allocations SET amount=402.00 WHERE id=? AND user_id=?",allocation,u.getId()));
+        assertEquals(unmodified,snapshot(u));assertEquals(period,combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed());
         db.update("DELETE FROM paper_listed_pending WHERE id=?",p.id());
         assertEquals(503,attempt(()->listed.holding(u.getEmail(),loser.product(),ETF)));
         var invalidReport=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed();

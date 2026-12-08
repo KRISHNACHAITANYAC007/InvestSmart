@@ -79,13 +79,13 @@ public class ListedExecutions {
     // At most three bounded selects per 200 executions, instead of two or three per execution.
     private static void verifyCashBatch(JdbcTemplate db,long uid,List<Posted> posts){
         for(int offset=0;offset<posts.size();offset+=200){
-            var expected=new HashMap<String,ExpectedEvent>();var refs=new ArrayList<String>();
+            var expected=new HashMap<String,ExpectedEvent>();var refs=new ArrayList<String>();var payments=new HashMap<String,BigDecimal>();
             for(var p:posts.subList(offset,Math.min(offset+200,posts.size()))){
-                String ref="LISTED:"+p.id();
+                String ref="LISTED:"+p.id();refs.add(ref);
                 if(p.request().side()==Side.BUY){
                     expect(expected,"RESERVE:PAYMENT:"+ref,"RESERVE",p.cash(),"PAYMENT",ref,"false");
                     expect(expected,"SPEND:PAYMENT:"+ref+":FULL","SPEND",p.cash(),"PAYMENT",ref);
-                    refs.add(ref);
+                    payments.put(ref,p.cash());
                 }else expect(expected,"CREDIT:"+ref,"SETTLED_CREDIT",p.cash(),null,null);
             }
             var args=new ArrayList<Object>();args.add(uid);args.addAll(expected.keySet());
@@ -98,7 +98,12 @@ public class ListedExecutions {
             if(!expected.isEmpty())throw unavailable();
             if(!refs.isEmpty()){
                 args.clear();args.add(uid);args.addAll(refs);
-                if(db.queryForObject("SELECT COUNT(*) FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+String.join(",",Collections.nCopies(refs.size(),"?"))+") AND remaining_amount<>0",Integer.class,args.toArray())!=0)throw unavailable();
+                db.query("SELECT reference_id,amount,remaining_amount,source_key,status FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+String.join(",",Collections.nCopies(refs.size(),"?"))+")",rs->{
+                    var cash=payments.remove(rs.getString(1));
+                    if(cash==null||cash.compareTo(rs.getBigDecimal(2))!=0||rs.getBigDecimal(3).signum()!=0||
+                        !"SETTLED".equals(rs.getString(4))||!"CLOSED".equals(rs.getString(5)))throw unavailable();
+                },args.toArray());
+                if(!payments.isEmpty())throw unavailable();
             }
         }
     }
@@ -400,12 +405,15 @@ public class ListedExecutions {
         return verifiedHistory(db,uid,product,isin,clock.instant(),lock).current();
     }
     private static VerifiedHistory verifiedHistory(JdbcTemplate db,long uid,ListedInvestmentPreview.Product product,String isin,Instant now,boolean lock){
+        return verifiedHistory(db,uid,product,isin,now,lock,true);
+    }
+    private static VerifiedHistory verifiedHistory(JdbcTemplate db,long uid,ListedInvestmentPreview.Product product,String isin,Instant now,boolean lock,boolean verifyOwner){
         var rows=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND product=? AND isin=? ORDER BY settled_at,id LIMIT 10001"+(lock?" FOR UPDATE":""),
             ListedExecutions::historical,uid,product.name(),isin);
         if(rows.size()>10000||(lock&&rows.size()==10000))throw unavailable();
         // The same owner/ISIN must not be represented as two different listed products.
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND isin=? AND product<>? LIMIT 1"+(lock?" FOR UPDATE":""),String.class,uid,isin,product.name()).isEmpty())throw unavailable();
-        verifyOwnerJournal(db,uid);
+        if(verifyOwner)verifyOwnerJournal(db,uid);
         // Exact verification of every reservation for the selected instrument, independent of the current source.
         var reservations=db.query("SELECT * FROM paper_listed_pending WHERE user_id=? AND isin=? ORDER BY id LIMIT 1001"+(lock?" FOR UPDATE":""),
             ListedExecutions::pendingRow,uid,isin);
@@ -542,7 +550,8 @@ public class ListedExecutions {
             for(var id:ids){
                 if(id.isin()==null||!id.isin().matches("IN[A-Z0-9]{10}"))throw unavailable();
                 var product=ListedInvestmentPreview.Product.valueOf(id.product());
-                var h=verifiedHistory(db,uid,product,id.isin(),now,false);
+                // The owner-wide journal was already verified in this same repeatable-read snapshot.
+                var h=verifiedHistory(db,uid,product,id.isin(),now,false,false);
                 for(var row:h.posts()){
                     if(row.applied().isAfter(now))throw unavailable();
                     if(row.applied().isBefore(from)||!row.applied().isBefore(to))continue;

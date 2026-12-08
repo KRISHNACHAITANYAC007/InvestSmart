@@ -179,6 +179,42 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(120) void savedEquityGroupedQueryBudgetAndOwnerIsolation(){
+        var owner=user();initialize(owner);var foreign=user();initialize(foreign);
+        long small=0,large=0;
+        for(int i=1;i<=7;i++){
+            var listing=new Stock();listing.setSymbol("EQBATCH"+i);listing.setInstrumentKey("NSE_EQ|EQBATCH"+i);
+            listing.setExchange("NSE");listing.setCurrentPrice(money("100.00"));var saved=stocks.saveAndFlush(listing);
+            for(var u:List.of(owner,foreign)){
+                new TransactionTemplate(transactions).executeWithoutResult(t->{
+                    var locked=users.findByIdForUpdate(u.getId()).orElseThrow();
+                    accounting.deliver(locked,"batch-delivery-"+saved.getId(),saved.getId(),2,money("200.00"));
+                    var holding=new Holding();holding.setUser(locked);holding.setStock(saved);holding.setQuantity(2);holdings.saveAndFlush(holding);
+                });
+            }
+            if(i==1)small=measureSavedEquity(owner,1);
+            if(i==7)large=measureSavedEquity(owner,7);
+        }
+        assertTrue(small>0&&small<=10,"bounded saved equity SELECTs");
+        assertEquals(small,large,"no per-instrument SELECT growth");
+        var before=snapshot(owner.getId());
+        assertEquals(7,savedPortfolio.readCombined(owner.getEmail()).equity().positions().size());
+        assertEquals(before,snapshot(owner.getId()));
+    }
+    private long measureSavedEquity(User owner,int expected){
+        var tx=new TransactionTemplate(transactions);tx.setReadOnly(true);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return tx.execute(t->{
+            long start=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst(),began=System.nanoTime();
+            var result=com.example.investsmart.investment.SavedEquityEvidenceTestAccess.read(db,owner.getId());
+            assertEquals("RECONCILED_SAVED_UNITS",result.status());assertEquals(expected,result.positions().size());
+            assertTrue(result.positions().stream().allMatch(p->p.ownedUnits()==2&&"200.00".equals(p.acquisitionCash())));
+            long elapsed=System.nanoTime()-began,delta=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst()-start;
+            System.out.printf("Saved equity reconciliation: instruments=%d selects=%d elapsed_ms=%.3f%n",expected,delta,elapsed/1000000.0);
+            return delta;
+        });
+    }
+
     @Test @Timeout(300) void assignmentRaceRollbackOtherCollateralAndRestore()throws Exception{
         assertEquals(databaseUrl,assertInstanceOf(com.zaxxer.hikari.HikariDataSource.class,pooledSource).getJdbcUrl());
         stock=new Stock();stock.setSymbol("COVERED");stock.setInstrumentKey(KEY);stock.setExchange("NSE");stock.setCurrentPrice(money("100.00"));stock=stocks.saveAndFlush(stock);

@@ -43,47 +43,59 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
         if(!"VERIFIED_SAVED_POSITIONS".equals(options.status())&&
             db.queryForObject("SELECT COUNT(*) FROM paper_share_collateral WHERE user_id=?",Long.class,uid)>0)
             return unavailable("INCOMPLETE_EVIDENCE");
+        if(ids.isEmpty())return new SavedEquityPortfolioEvidence("RECONCILED_SAVED_UNITS",20,List.of());
+        if(ids.stream().anyMatch(id->id==null||id<1))return unavailable("INCOMPLETE_EVIDENCE");
+        String in=String.join(",",java.util.Collections.nCopies(ids.size(),"?"));
+        Object[] args=new Object[ids.size()+1];args[0]=uid;
+        for(int i=0;i<ids.size();i++)args[i+1]=ids.get(i);
+        var listings=new HashMap<Long,Listing>();
+        db.query("SELECT id,instrument_key,isin,exchange FROM stocks WHERE id IN ("+in+")",
+            rs->{listings.put(rs.getLong(1),new Listing(rs.getString(2),rs.getString(3),rs.getString(4)));},ids.toArray());
+        var holdings=totals(db,"SELECT stock_id,COALESCE(SUM(quantity),0),SUM(CASE WHEN quantity IS NULL OR quantity<0 THEN 1 ELSE 0 END) FROM holdings WHERE user_id=? AND stock_id IN ("+in+") GROUP BY stock_id",args);
+        var lotRows=new HashMap<Long,Lots>();
+        db.query("""
+            SELECT l.stock_id,COALESCE(SUM(CASE WHEN l.settled=TRUE THEN l.remaining_units ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN l.settled=FALSE THEN l.remaining_units ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN l.settled=TRUE AND l.cost_amount IS NOT NULL THEN l.remaining_units ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN l.initial_units<=0 OR l.remaining_units<0 OR l.remaining_units>l.initial_units
+                    OR (l.cost_amount IS NOT NULL AND l.cost_amount<=0)
+                    OR (l.settled=FALSE AND (o.id IS NULL OR o.obligation_kind<>'EQUITY_DELIVERY' OR o.status<>'PENDING'))
+                    OR (l.settled=TRUE AND l.obligation_id IS NOT NULL AND (o.id IS NULL OR o.obligation_kind<>'EQUITY_DELIVERY' OR o.status<>'SETTLED'))
+                    THEN 1 ELSE 0 END),0)
+            FROM settlement_lots l LEFT JOIN settlement_obligations o ON o.id=l.obligation_id AND o.user_id=l.user_id
+            WHERE l.user_id=? AND l.stock_id IN ("""+in+") GROUP BY l.stock_id",
+            rs->{lotRows.put(rs.getLong(1),new Lots(rs.getLong(2),rs.getLong(3),rs.getLong(4),rs.getLong(5)));},args);
+        var pendingRows=totals(db,"SELECT stock_id,COALESCE(SUM(units),0),SUM(CASE WHEN units<=0 THEN 1 ELSE 0 END) FROM equity_pending_orders WHERE user_id=? AND stock_id IN ("+in+") AND side='SELL' AND status='PENDING' GROUP BY stock_id",args);
+        var conditionalRows=totals(db,"SELECT stock_id,COALESCE(SUM(reserved_units),0),SUM(CASE WHEN reserved_units<0 OR (reserved_units>0 AND side<>'SELL') THEN 1 ELSE 0 END) FROM paper_tickets WHERE user_id=? AND stock_id IN ("+in+") AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED') GROUP BY stock_id",args);
+        var pledgedRows=totals(db,"""
+            SELECT s.stock_id,COALESCE(SUM(s.units),0),SUM(CASE WHEN s.units<=0 THEN 1 ELSE 0 END)
+            FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id IN ("""+in+") "+"""
+                AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL')
+                AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL')
+                AND NOT EXISTS(SELECT 1 FROM paper_secured_option_assignments a WHERE a.user_id=s.user_id AND a.position_id=s.reference_id AND a.share_collateral_id=s.id AND a.stock_id=s.stock_id AND a.kind='COVERED_CALL' AND a.shares_delivered=s.units)
+            GROUP BY s.stock_id
+            """,args);
         var costs=acquisitionCosts(db,uid);
         var result=new ArrayList<Position>();var keys=new HashSet<String>();
         for(Long id:ids){
-            if(id==null||id<1)return unavailable("INCOMPLETE_EVIDENCE");
-            var listings=db.query("SELECT instrument_key,isin,exchange FROM stocks WHERE id=?",
-                (rs,n)->new Listing(rs.getString(1),rs.getString(2),rs.getString(3)),id);
-            if(listings.size()!=1)return unavailable("INCOMPLETE_EVIDENCE");
-            var listing=listings.getFirst();String key=listing.key();
+            var listing=listings.get(id);
+            if(listing==null)return unavailable("INCOMPLETE_EVIDENCE");
+            String key=listing.key();
             if(key==null||!key.matches("(NSE|BSE)_EQ\\|[A-Z0-9]{1,100}")||!keys.add(key)||
                 (listing.exchange()!=null&&!key.startsWith(listing.exchange()+"_EQ|"))||
                 (listing.isin()!=null&&(!listing.isin().matches("IN[A-Z0-9]{10}")||
                     (key.substring(7).matches("IN[A-Z0-9]{10}")&&!listing.isin().equals(key.substring(7))))))
                 return unavailable("INCOMPLETE_EVIDENCE");
-            long owned=sum(db,"SELECT COALESCE(SUM(quantity),0) FROM holdings WHERE user_id=? AND stock_id=?",uid,id);
-            if(sum(db,"SELECT COUNT(*) FROM holdings WHERE user_id=? AND stock_id=? AND (quantity IS NULL OR quantity<0)",uid,id)>0)
-                return unavailable("INCOMPLETE_EVIDENCE");
-            var lots=db.query("""
-                SELECT COALESCE(SUM(CASE WHEN l.settled=TRUE THEN l.remaining_units ELSE 0 END),0),
-                    COALESCE(SUM(CASE WHEN l.settled=FALSE THEN l.remaining_units ELSE 0 END),0),
-                    COALESCE(SUM(CASE WHEN l.settled=TRUE AND l.cost_amount IS NOT NULL THEN l.remaining_units ELSE 0 END),0),
-                    COALESCE(SUM(CASE WHEN l.initial_units<=0 OR l.remaining_units<0 OR l.remaining_units>l.initial_units
-                        OR (l.cost_amount IS NOT NULL AND l.cost_amount<=0)
-                        OR (l.settled=FALSE AND (o.id IS NULL OR o.obligation_kind<>'EQUITY_DELIVERY' OR o.status<>'PENDING'))
-                        OR (l.settled=TRUE AND l.obligation_id IS NOT NULL AND (o.id IS NULL OR o.obligation_kind<>'EQUITY_DELIVERY' OR o.status<>'SETTLED'))
-                        THEN 1 ELSE 0 END),0)
-                FROM settlement_lots l LEFT JOIN settlement_obligations o ON o.id=l.obligation_id AND o.user_id=l.user_id
-                WHERE l.user_id=? AND l.stock_id=?
-                """,(rs,n)->new Lots(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4)),uid,id).getFirst();
-            long pending=sum(db,"SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",uid,id);
-            long conditional=sum(db,"SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",uid,id);
-            long pledged=sum(db,"""
-                SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=?
-                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL')
-                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL')
-                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_assignments a WHERE a.user_id=s.user_id AND a.position_id=s.reference_id AND a.share_collateral_id=s.id AND a.stock_id=s.stock_id AND a.kind='COVERED_CALL' AND a.shares_delivered=s.units)
-                """,uid,id);
-            if(lots.invalid()!=0||!bounded(owned)||!bounded(lots.settled())||!bounded(lots.unsettled())||
+            var held=holdings.getOrDefault(id,Totals.ZERO);
+            var lots=lotRows.getOrDefault(id,new Lots(0,0,0,0));
+            var sell=pendingRows.getOrDefault(id,Totals.ZERO);
+            var ticket=conditionalRows.getOrDefault(id,Totals.ZERO);
+            var share=pledgedRows.getOrDefault(id,Totals.ZERO);
+            long owned=held.units(),pending=sell.units(),conditional=ticket.units(),pledged=share.units();
+            if(held.invalid()!=0||sell.invalid()!=0||ticket.invalid()!=0||share.invalid()!=0||
+                lots.invalid()!=0||!bounded(owned)||!bounded(lots.settled())||!bounded(lots.unsettled())||
                 !bounded(pending)||!bounded(conditional)||!bounded(pledged)||owned!=lots.settled()+lots.unsettled()||
-                pledged>lots.reviewedDelivered()||pending+conditional+pledged>owned||
-                sum(db,"SELECT COUNT(*) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING' AND units<=0",uid,id)>0||
-                sum(db,"SELECT COUNT(*) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED') AND (reserved_units<0 OR (reserved_units>0 AND side<>'SELL'))",uid,id)>0)
+                pledged>lots.reviewedDelivered()||pending+conditional+pledged>owned)
                 return unavailable("INCOMPLETE_EVIDENCE");
             if(owned==0)continue;
             long reserved=pending+conditional+pledged;
@@ -139,6 +151,11 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
             "STOCK",row.reference(),row.source(),Integer.toString(row.initial()),
             delivered?null:row.exchange(),delivered?null:row.date()).equals(row.fingerprint());
     }
-    private static long sum(JdbcTemplate db,String sql,long uid,long id){return db.queryForObject(sql,Long.class,uid,id);}
+    private record Totals(long units,long invalid){private static final Totals ZERO=new Totals(0,0);}
+    private static Map<Long,Totals> totals(JdbcTemplate db,String sql,Object[] args){
+        var result=new HashMap<Long,Totals>();
+        db.query(sql,rs->{result.put(rs.getLong(1),new Totals(rs.getLong(2),rs.getLong(3)));},args);
+        return result;
+    }
     private static boolean bounded(long units){return units>=0&&units<=MAX_UNITS;}
 }

@@ -31,3 +31,10 @@ export function validListedHistoryPage(v,filter,after=null,limit=25){
     }
     return v.next===null||(v.rows.length===limit&&validListedRequestId(v.next)&&v.next===previous);
 }
+
+/** Reconstruct only the original allowlisted operation and exact intent; never accept saved prices as input. */
+export function listedRetryRequest(uncertain){
+    if(!uncertain||!['stage','apply','cancel'].includes(uncertain.operation)||!validListedIntent(uncertain.intent))return null;
+    const {requestId,product,instrumentKey,side,units}=uncertain.intent;
+    return {operation:uncertain.operation,intent:{requestId,product,instrumentKey,side,units}};
+}

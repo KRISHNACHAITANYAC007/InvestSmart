@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
-import {validListedRequestId,validListedIntent,validListedExecution,listedIdentityMatches,listedOperationMatches,validListedHistoryFilter,validListedHistoryPage} from '../api/listedExecution.js';
+import {validListedRequestId,validListedIntent,validListedExecution,listedIdentityMatches,listedOperationMatches,validListedHistoryFilter,validListedHistoryPage,listedRetryRequest} from '../api/listedExecution.js';
 import './SipManagement.css';
 const root='/investments/listed-executions';
 const enabled=import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED==='true';
@@ -46,6 +46,20 @@ export default function ListedExecutionManagement(){
         }catch{if(!controller.signal.aborted)setError('Unable to confirm the saved request. This does not prove no operation occurred.');}
         finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
     }
+    async function retryUncertain(){
+        if(active.current||!enabled)return;
+        const request=listedRetryRequest(uncertain);
+        if(!request||!window.confirm('Retry the identical '+request.operation+' request '+request.intent.requestId+'? No new request ID or changed terms will be submitted.'))return;
+        const controller=new AbortController();active.current=controller;
+        setWorking(true);setError('');setNotice('');setResult(null);
+        try{
+            const {data}=await api.post(root+'/'+request.operation,request.intent,{signal:controller.signal});
+            if(controller.signal.aborted)return;
+            if(!listedOperationMatches(data,request.intent,request.operation))throw Error('Invalid retry acknowledgement');
+            setResult(data);setUncertain(null);setNotice('Identical request state confirmed.');
+        }catch{if(!controller.signal.aborted)setError('Retry did not confirm the outcome. Inspect the original request ID; further changes remain blocked.');}
+        finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
+    }
     async function readHistory(after=null){
         if(active.current||uncertain)return;
         if(!validListedHistoryFilter(historyFilter)){setError('Enter an exact product and ISIN.');return;}
@@ -80,5 +94,6 @@ export default function ListedExecutionManagement(){
             <label>Whole units<input required inputMode="numeric" maxLength={7} value={form.units} disabled={locked} onChange={e=>edit({units:e.target.value})}/></label>
             {Object.entries(descriptions).map(([key,label])=><button key={key} type="button" disabled={locked} onClick={()=>mutate(key)}>{label}</button>)}</form>}
         <form onSubmit={e=>{e.preventDefault();inspect();}}><h3>Inspect saved request</h3><label>Original request ID<input required maxLength={80} value={uncertain?.intent.requestId??lookup} disabled={locked} onChange={e=>setLookup(e.target.value)}/></label><button type="submit" disabled={working}>Inspect exact saved outcome</button></form>
+        {uncertain&&enabled&&<button type="button" disabled={working} onClick={retryUncertain}>Retry identical request</button>}
         {working&&<p role="status">Checking saved evidence…</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{result&&<Evidence row={result}/>}</section>;
 }

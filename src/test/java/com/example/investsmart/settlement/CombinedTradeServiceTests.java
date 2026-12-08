@@ -21,6 +21,8 @@ class CombinedTradeServiceTests {
         f.db.execute("CREATE TABLE option_orders(id VARCHAR(36) PRIMARY KEY,user_id BIGINT,instrument_key VARCHAR(100),expiry DATE,side VARCHAR(10),units INT,lot_size INT,fill_price DECIMAL(19,2),status VARCHAR(20),order_kind VARCHAR(20))");
         f.db.execute("CREATE TABLE paper_futures_positions(id VARCHAR(36) PRIMARY KEY,user_id BIGINT)");
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261207_secured_option_closures.sql"),new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261207_secured_option_expiries.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261208_paper_listed_zzzzz_bond_coupons.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261208_paper_listed_zzzzzz_bond_redemptions.sql")).execute(f.db.getDataSource());
     }
@@ -147,6 +149,8 @@ class CombinedTradeServiceTests {
             assertEquals(1,result.journal().entries().size());assertEquals("owned-credit",result.journal().entries().getFirst().raw().eventKey());
             assertEquals(1,result.trades().groups().size());assertEquals(0,result.trades().assignmentSummary().assignments());
             assertEquals(0,result.futures().positionCount());assertEquals(new java.math.BigDecimal("0.00"),result.futures().postedVariation());
+            assertEquals(0,result.optionTerminals().buybackCount());assertEquals(0,result.optionTerminals().expiryCount());
+            assertEquals(new java.math.BigDecimal("0.00"),result.optionTerminals().netOptionPnl());
             assertFalse(result.completeAccountFinancialHistory());
             assertSame(outer,TransactionSynchronizationManager.getResource(source));return null;
         });

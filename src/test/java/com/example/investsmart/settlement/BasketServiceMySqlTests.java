@@ -138,7 +138,7 @@ class BasketServiceMySqlTests {
         new TransactionTemplate(transactions).executeWithoutResult(tx->accounting.prepare(users.findByIdForUpdate(foreign.getId()).orElseThrow()));
         var foreignRequest=new AfterMarketSubmission("retained-amo-reserve-01",first.getId(),first.getInstrumentKey(),1,new BigDecimal("100.00"));
         var retainedOrder=amo.submit(foreign.getEmail(),foreignRequest);
-        var retained=snapshot(foreign.getId());
+        var retained=snapshot(foreign.getId());var retainedReport=report(foreign.getEmail());
         var outcomes=race(()->attempt(()->baskets.submit(email,basketRequest)),()->attempt(()->amo.submit(email,amoRequest)));
         assertEquals(List.of(200,200),outcomes);
         cash(uid,"299.79","700.21");
@@ -173,7 +173,9 @@ class BasketServiceMySqlTests {
         assertEquals("CANCELLED",amo.cancel(email,queued.id()).status());
         assertEquals(terminal,snapshot(uid));
         assertEquals(retained,snapshot(foreign.getId()));
-        exactReport(email,foreign.getEmail());
+        assertEquals(retainedReport,report(foreign.getEmail()));
+        assertTrue(fees.read(foreign.getEmail(),NOW,NOW.plusSeconds(1)).selectedFills().isEmpty());
+        var untouched=user();exactReport(email,untouched.getEmail());
         assertEquals(1,count("paper_fills",uid));assertEquals(1,count("settlement_lots",uid));
         var nextBasket=baskets.submit(email,input("mixed-delete-basket-01",first,second,1));
         var nextAmo=amo.submit(email,new AfterMarketSubmission("mixed-delete-amo-0001",first.getId(),first.getInstrumentKey(),1,new BigDecimal("100.00")));

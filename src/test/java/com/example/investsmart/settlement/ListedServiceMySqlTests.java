@@ -713,6 +713,8 @@ class ListedServiceMySqlTests {
         assertEquals(records.getFirst(),records.getLast());var entitled=records.getFirst();
         assertEquals("ENTITLED",entitled.status());cash(owner,"799.00");
         assertEquals(List.of(entitled),listedPortfolio.readCoupons(owner.getEmail(),BOND));
+        assertEquals(entitled,listedPortfolio.readCoupon(owner.getEmail(),BOND,request.eventId()));
+        assertEquals(404,attempt(()->listedPortfolio.readCoupon(other.getEmail(),BOND,request.eventId())));
         assertTrue(listedPortfolio.readCoupons(other.getEmail(),BOND).isEmpty());
         assertEquals(503,attempt(()->coupons.pay(owner.getEmail(),request)));
         assertEquals(404,attempt(()->coupons.inspect(other.getEmail(),request)));
@@ -736,13 +738,16 @@ class ListedServiceMySqlTests {
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(paid,coupons.pay(owner.getEmail(),request));assertEquals(List.of(paid),listedPortfolio.readCoupons(owner.getEmail(),BOND));assertEquals(saved,snapshot(owner));
+        assertEquals(paid,listedPortfolio.readCoupon(owner.getEmail(),BOND,request.eventId()));
         db.update("UPDATE paper_bond_coupons SET record_version=? WHERE id=?","corrupt",paid.id());
+        assertEquals(503,attempt(()->listedPortfolio.readCoupon(owner.getEmail(),BOND,request.eventId())));
         assertEquals(503,attempt(()->listedPortfolio.readCoupons(owner.getEmail(),BOND)));
         assertEquals(503,attempt(()->coupons.inspect(owner.getEmail(),request)));
         assertNull(combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
         restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
         assertEquals(paid,coupons.inspect(owner.getEmail(),request));
         assertEquals(List.of(paid),listedPortfolio.readCoupons(owner.getEmail(),BOND));
+        assertEquals(paid,listedPortfolio.readCoupon(owner.getEmail(),BOND,request.eventId()));
         String couponKey="CREDIT:BOND_COUPON:"+paid.id(),couponAlias="credit:BOND_COUPON:"+paid.id();
         assertEquals(1,db.update("UPDATE settlement_journal SET event_key=? WHERE user_id=? AND event_key=?",couponAlias,owner.getId(),couponKey));
         assertEquals(503,attempt(()->coupons.inspect(owner.getEmail(),request)));

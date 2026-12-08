@@ -46,6 +46,10 @@ class FundServiceMySqlTests {
     }
     static class ListedSource implements ListedExecutions.Source{
         final Map<String,ListedExecutions.Review> reviews=new ConcurrentHashMap<>();
+        final Map<String,ListedExecutions.Cancellation> cancellations=new ConcurrentHashMap<>();
+        public Optional<ListedExecutions.Cancellation> cancellation(long owner,ListedExecutions.Request request,Instant now){
+            return Optional.ofNullable(cancellations.get(request.requestId()));
+        }
         public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){
             return Optional.ofNullable(reviews.get(request.requestId()));
         }
@@ -168,6 +172,55 @@ class FundServiceMySqlTests {
             assertEquals("851.00",result.listed().positions().getFirst().acquisitionCash());
         }
         assertEquals(retained,mixedSnapshot(foreign));
+    }
+    @Test @Timeout(120) void simultaneousSipAndEtfReservationConserveCashAndRecoverWithoutSources()throws Exception{
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        var id=UUID.randomUUID();
+        var schedule=sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED);
+        sipSource.reviews.put(id,new SipSchedules.Review(owner.getId(),id,0,schedule.scheme(),schedule.amount(),
+            SETTLED,SETTLED,SETTLED.plusDays(30),"reviewed-schedule"));
+        var occurrence=sip.prepare(owner.getEmail(),id,0,SETTLED);
+        var fund=new FundExecutions.Request(occurrence.requestId(),occurrence.scheme(),FundExecutionPolicy.Action.PURCHASE,occurrence.amount());
+        var evidence=new FundExecutionPolicy.Evidence(fund.action(),fund.scheme(),new FundPurchasePolicy.Nav(fund.scheme(),SETTLED,n("12.345678"),3),
+            true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,NOW.minusSeconds(60),NOW,true);
+        source.reviews.put(fund.requestId(),new FundExecutions.Reviewed(owner.getId(),fund,"posted-"+fund.requestId(),SETTLED,SETTLED,evidence));
+        var listed=etf(owner,"sip-etf-reserve-0001","INE000000074",2,"400.00");
+        var reviewed=mixedListedSource.reviews.get(listed.requestId());
+        mixedListedSource.reviews.put(listed.requestId(),new ListedExecutions.Review(reviewed.owner(),listed,reviewed.executionId(),
+            reviewed.evidence(),reviewed.fees(),reviewed.termsVersion(),reviewed.executionVersion(),reviewed.calendarVersion(),reviewed.executedAt(),null,false));
+        var retained=mixedSnapshot(foreign);
+        assertEquals(List.of(200,200),race(()->attempt(()->sip.execute(owner.getEmail(),id,SETTLED)),
+            ()->attempt(()->mixedListed.stage(owner.getEmail(),listed))));
+        var posted=sip.inspectOccurrence(owner.getEmail(),id,SETTLED);
+        var pending=mixedListed.inspectRequest(owner.getEmail(),listed.requestId()).pending();
+        assertEquals("POSTED",posted.status());assertEquals("PENDING",pending.status());
+        cash(owner,"99.00");assertEquals(n("801.00"),settlement.summary(owner.getId()).reserved());assertEquals(1,count(owner));
+        var combined=savedPortfolio.readCombined(owner.getEmail());
+        assertEquals("SAVED_BALANCE_PROJECTION",combined.cash().status());
+        assertEquals("99.00",combined.cash().amounts().settledCash());assertEquals("801.00",combined.cash().amounts().reservedCash());
+        assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","8.019000","100.00")),combined.funds().positions());
+        var rejected=etf(owner,"sip-etf-reject-0002","INE000000075",1,"100.00");
+        var rejectedReview=mixedListedSource.reviews.get(rejected.requestId());
+        mixedListedSource.reviews.put(rejected.requestId(),new ListedExecutions.Review(rejectedReview.owner(),rejected,rejectedReview.executionId(),
+            rejectedReview.evidence(),rejectedReview.fees(),rejectedReview.termsVersion(),rejectedReview.executionVersion(),
+            rejectedReview.calendarVersion(),rejectedReview.executedAt(),null,false));
+        var before=mixedSnapshot(owner);
+        assertEquals(400,attempt(()->mixedListed.stage(owner.getEmail(),rejected)));
+        assertEquals(404,attempt(()->mixedListed.inspectRequest(owner.getEmail(),rejected.requestId())));
+        assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        mixedListedSource.cancellations.put(listed.requestId(),new ListedExecutions.Cancellation(owner.getId(),listed,reviewed.executionId(),"reviewed-cancel",NOW));
+        var cancelled=mixedListed.cancel(owner.getEmail(),listed);assertEquals("CANCELLED",cancelled.status());
+        cash(owner,"900.00");assertEquals(n("0.00"),settlement.summary(owner.getId()).reserved());
+        source.reviews.remove(fund.requestId());sipSource.reviews.remove(id);mixedListedSource.reviews.remove(listed.requestId());
+        mixedListedSource.cancellations.remove(listed.requestId());
+        var settled=mixedSnapshot(owner);
+        assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
+        assertEquals(cancelled,mixedListed.cancel(owner.getEmail(),listed));
+        assertEquals(cancelled,mixedListed.inspectRequest(owner.getEmail(),listed.requestId()).pending());
+        var recovered=savedPortfolio.readCombined(owner.getEmail());
+        assertEquals("SAVED_BALANCE_PROJECTION",recovered.cash().status());
+        assertEquals("900.00",recovered.cash().amounts().settledCash());assertEquals("0.00",recovered.cash().amounts().reservedCash());
+        assertEquals(combined.funds(),recovered.funds());assertEquals(settled,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
     }
     @Test @Timeout(120) void savedFundPortfolioReconcilesFractionalUnitsAndWithholdsUnsupportedCost(){
         var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);

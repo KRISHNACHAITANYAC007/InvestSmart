@@ -10,7 +10,7 @@ import "./PaperTicket.css";
 
 const money = value => value == null ? "Unavailable" : Number(value).toLocaleString("en-IN", { style: "currency", currency: "INR" });
 const numeric = value => value === "" || value == null ? null : Number(value);
-export default function PaperTicket({ symbol, instrumentKey, initialSide = "buy", optionQuote, initialOrder, financedPosition, onClose, onCompleted }) {
+export default function PaperTicket({ symbol, instrumentKey, initialSide = "buy", optionQuote, initialOrder, financedPosition, onClose, onCompleted, onUncertain }) {
     const dialog = useRef(null), busyRef = useRef(false), previewBlockedUntil = useRef(0);
     const [previewRetryAt, setPreviewRetryAt] = useState(0);
     const [previewRevision, setPreviewRevision] = useState(0), [previewNow, setPreviewNow] = useState(Date.now);
@@ -75,8 +75,8 @@ export default function PaperTicket({ symbol, instrumentKey, initialSide = "buy"
     async function submit(event) {
         event.preventDefault(); if (busyRef.current || excessExit || !previewIsFresh(preview?.value) || styleUnavailable(draft.product, draft.tab) || uncertain) return;
         busyRef.current = true; setBusy(true); setError("");
-        try { const { data } = initialOrder ? await api.put(`/orders/paper/${encodeURIComponent(initialOrder.id)}`, payload) : await api.post("/orders/paper", payload); setSuccess(data); window.dispatchEvent(new Event("investsmart-account-changed")); onCompleted?.(); }
-        catch (failure) { if (!failure.response) { setUncertain(true); setError("Confirmation interrupted. Check Orders before submitting another ticket."); } else setError(failure.response.data?.message || "Paper order rejected."); }
+        try { const { data } = initialOrder ? await api.put(`/orders/paper/${encodeURIComponent(initialOrder.id)}`, payload) : await api.post("/orders/paper", payload); setSuccess(data); onCompleted?.(); window.dispatchEvent(new Event("investsmart-account-changed")); }
+        catch (failure) { if (!failure.response || failure.response.status >= 500) { setUncertain(true); setError("Confirmation interrupted. Check Orders before submitting another ticket."); onUncertain?.(); window.dispatchEvent(new Event("investsmart-account-changed")); } else setError(failure.response.data?.message || "Paper order rejected."); }
         finally { busyRef.current = false; setBusy(false); }
     }
     const input = (field, label, min = "0.01", max) => <label>{label}<input type="number" min={min} max={max} step={field === "legs" ? "1" : "0.01"} value={draft[field]} onChange={event => change(field, event.target.value)} /></label>;

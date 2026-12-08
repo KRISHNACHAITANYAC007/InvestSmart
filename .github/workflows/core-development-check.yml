@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Verify reciprocal listed identity mutex and isolated concurrent catalog race.
+      # Verify reviewed pending listed purchase reservation and terminal reconciliation.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

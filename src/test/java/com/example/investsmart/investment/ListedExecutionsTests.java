@@ -27,6 +27,8 @@ class ListedExecutionsTests {
     static BigDecimal n(String s){return new BigDecimal(s);}
     static class Source implements ListedExecutions.Source{
         volatile ListedExecutions.Review review;
+        volatile ListedExecutions.Cancellation cancellation;
+        public Optional<ListedExecutions.Cancellation> cancellation(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(cancellation);}
         public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(review);}
     }
     @TestConfiguration static class Config{
@@ -140,5 +142,28 @@ class ListedExecutionsTests {
         assertThrows(com.example.investsmart.exception.BadRequestException.class,()->stockService.createStock(stock));
         assertTrue(stocks.findByInstrumentKey(stock.getInstrumentKey()).isEmpty());
         assertEquals(posted,listed.inspect(u.getEmail(),posted.id()));cash(u,"799.00");cash(other,"1000.00");
+    }
+    @Test void reviewedPendingPurchaseReserveDeliverReplayCancelAndCorruption(){
+        var u=user();var foreign=user();var buy=req("listed-pending-buy-01",false,ListedExecutions.Side.BUY,4);
+        review(u,buy,"pending-buy","100.00","2.00",false);var r=source.review;
+        source.review=new ListedExecutions.Review(r.owner(),r.request(),r.executionId(),r.evidence(),r.fees(),r.termsVersion(),r.executionVersion(),r.calendarVersion(),r.executedAt(),null,false);
+        var p=listed.stage(u.getEmail(),buy);cash(u,"598.00");assertEquals("PENDING",p.status());assertEquals(0,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));
+        assertEquals(p,listed.stage(u.getEmail(),buy));assertTrue(listed.due(100).stream().anyMatch(d->d.owner()==u.getId()&&d.request().equals(buy)));
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),buy)));assertEquals(404,rejected(()->listed.cancel(foreign.getEmail(),buy)));
+        source.cancellation=null;assertEquals(503,rejected(()->listed.cancel(u.getEmail(),buy)));
+        review(u,buy,"pending-buy","101.00","2.00",true);assertEquals(503,rejected(()->listed.apply(u.getEmail(),buy)));cash(u,"598.00");
+        review(u,buy,"pending-buy","100.00","2.00",true);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{listed.apply(u.getEmail(),buy);tx.setRollbackOnly();});
+        assertEquals(p,listed.stage(u.getEmail(),buy));assertEquals(0,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));
+        var posted=listed.apply(u.getEmail(),buy);assertEquals(p.id(),posted.id());cash(u,"598.00");assertEquals(4,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));
+        source.review=null;assertEquals(posted,listed.apply(u.getEmail(),buy));assertEquals("POSTED",listed.stage(u.getEmail(),buy).status());assertEquals(409,rejected(()->listed.cancel(u.getEmail(),buy)));
+        var next=req("listed-pending-buy-02",false,ListedExecutions.Side.BUY,2);review(u,next,"pending-cancel","100.00","1.00",false);r=source.review;
+        source.review=new ListedExecutions.Review(r.owner(),r.request(),r.executionId(),r.evidence(),r.fees(),r.termsVersion(),r.executionVersion(),r.calendarVersion(),r.executedAt(),null,false);
+        var reserved=listed.stage(u.getEmail(),next);cash(u,"397.00");
+        source.cancellation=new ListedExecutions.Cancellation(u.getId(),next,"pending-cancel","cancel-evidence",NOW);
+        var cancelled=listed.cancel(u.getEmail(),next);assertEquals("CANCELLED",cancelled.status());cash(u,"598.00");source.cancellation=null;
+        assertEquals(cancelled,listed.cancel(u.getEmail(),next));assertEquals(409,rejected(()->listed.apply(u.getEmail(),next)));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"RELEASE:PAYMENT:LISTED:"+reserved.id()+":CANCEL");
+        assertEquals(503,rejected(()->listed.cancel(u.getEmail(),next)));cash(foreign,"1000.00");
     }
 }

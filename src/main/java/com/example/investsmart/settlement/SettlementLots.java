@@ -35,6 +35,11 @@ public class SettlementLots {
                 UPPER(s.instrument_key)=CONCAT('BSE_EQ|',e.isin))
             LIMIT 1 FOR UPDATE
             """,String.class,stock,owner);
+        if(matches.isEmpty())matches=db.queryForList("""
+            SELECT e.id FROM paper_listed_pending e JOIN stocks s ON s.id=?
+            WHERE e.user_id=? AND (e.isin=UPPER(s.isin) OR UPPER(s.instrument_key)=CONCAT('NSE_EQ|',e.isin) OR UPPER(s.instrument_key)=CONCAT('BSE_EQ|',e.isin))
+            LIMIT 1 FOR UPDATE
+            """,String.class,stock,owner);
         if(!matches.isEmpty())throw new IllegalArgumentException("Listed investment history conflicts with legacy equity acquisition.");
     }
 

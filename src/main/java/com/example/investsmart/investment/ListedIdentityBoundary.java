@@ -38,7 +38,8 @@ public final class ListedIdentityBoundary {
         String id=a!=null?a:b;
         if(id==null)return; // Do not guess an ISIN from a legacy symbol.
         lock(db);
-        if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty())
+        if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty()
+            ||!db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty())
             throw new BadRequestException("Listing conflicts with existing ETF or bond history.");
     }
     public static boolean availableForListed(JdbcTemplate db,String isin,String product){
@@ -46,6 +47,8 @@ public final class ListedIdentityBoundary {
         return db.queryForList("SELECT id FROM stocks WHERE UPPER(isin)=? OR UPPER(instrument_key) IN (?,?) LIMIT 1 FOR UPDATE",
                 Long.class,isin,"NSE_EQ|"+isin,"BSE_EQ|"+isin).isEmpty()
             &&db.queryForList("SELECT id FROM paper_listed_executions WHERE isin=? AND product<>? LIMIT 1 FOR UPDATE",
+                String.class,isin,product).isEmpty()
+            &&db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? AND product<>? LIMIT 1 FOR UPDATE",
                 String.class,isin,product).isEmpty();
     }
 }

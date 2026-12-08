@@ -6,8 +6,10 @@ export function validSavedSecuredOptionPortfolio(data){
     if(data.status!=='VERIFIED_SAVED_POSITIONS')return ['POSITION_LIMIT_EXCEEDED','INCOMPLETE_EVIDENCE'].includes(data.status)&&data.positions.length===0;
     return data.positions.every(p=>!!p&&['COVERED_CALL','SECURED_PUT'].includes(p.kind)&&
         typeof p.contractKey==='string'&&/^(NSE|BSE)_FO\|[0-9]{1,30}$/.test(p.contractKey)&&
-        typeof p.deliverableKey==='string'&&/^(NSE|BSE)_EQ\|IN[A-Z0-9]{10}$/.test(p.deliverableKey)&&
+        typeof p.deliverableKey==='string'&&/^(NSE|BSE)_EQ\|[A-Z0-9]{1,100}$/.test(p.deliverableKey)&&
+        p.contractKey.slice(0,3)===p.deliverableKey.slice(0,3)&&
         Number.isSafeInteger(p.units)&&p.units>=1&&p.units<=1000000&&date(p.expiry)&&
         p.outstandingShareCollateral===(p.kind==='COVERED_CALL'?p.units:0)&&
-        money(p.strike)&&p.strike!=='0.00'&&money(p.outstandingCashCollateral)&&money(p.grossPremium)&&money(p.openingFee));
+        money(p.strike)&&p.strike!=='0.00'&&money(p.outstandingCashCollateral)&&
+        (p.kind==='COVERED_CALL'||BigInt(p.outstandingCashCollateral.replace('.',''))>=BigInt(p.strike.replace('.',''))*BigInt(p.units))&&money(p.grossPremium)&&money(p.openingFee));
 }

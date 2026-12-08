@@ -36,10 +36,12 @@ public record SavedSecuredOptionPortfolioEvidence(String status,int positionLimi
                 if(view.state()!=SecuredOptionStatus.State.OPEN)continue;
                 boolean call=view.kind()==Kind.COVERED_CALL;
                 if(view.contractKey()==null||!view.contractKey().matches("(NSE|BSE)_FO\\|[0-9]{1,30}")||
-                    view.deliverableKey()==null||!view.deliverableKey().matches("(NSE|BSE)_EQ\\|IN[A-Z0-9]{10}")||
+                    view.deliverableKey()==null||!view.deliverableKey().matches("(NSE|BSE)_EQ\\|[A-Z0-9]{1,100}")||
+                    !view.contractKey().substring(0,3).equals(view.deliverableKey().substring(0,3))||
                     view.units()<1||view.units()>1000000||view.expiry()==null||
                     view.outstandingShareCollateral()!=(call?view.units():0)||
                     view.strike().signum()<=0||view.outstandingCashCollateral().signum()<0||
+                    (!call&&view.outstandingCashCollateral().compareTo(view.strike().multiply(BigDecimal.valueOf(view.units())))<0)||
                     view.grossPremium().signum()<0||view.openingFee().signum()<0)
                     return unavailable("INCOMPLETE_EVIDENCE");
                 result.add(new Position(view.kind().name(),view.contractKey(),view.deliverableKey(),view.units(),

@@ -200,6 +200,19 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals("SECURED_PUT",savedPut.kind());assertEquals(0,savedPut.outstandingShareCollateral());
         assertEquals("500.00",savedPut.outstandingCashCollateral());assertEquals("3.00",savedPut.openingFee());
         var original=snapshot(uid);
+        var portfolioForeign=user();initialize(portfolioForeign);
+        var foreignBefore=snapshot(portfolioForeign.getId());
+        assertTrue(savedPortfolio.readCombined(portfolioForeign.getEmail()).securedOptions().positions().isEmpty());
+        assertEquals(original,snapshot(uid));assertEquals(foreignBefore,snapshot(portfolioForeign.getId()));
+        assertEquals(1,db.update("UPDATE paper_share_collateral SET units=9 WHERE user_id=? AND reference_id=?",uid,call.id()));
+        try{
+            var corrupt=snapshot(uid);
+            var rejected=savedPortfolio.readCombined(email).securedOptions();
+            assertEquals("INCOMPLETE_EVIDENCE",rejected.status());assertTrue(rejected.positions().isEmpty());
+            assertEquals(corrupt,snapshot(uid));assertEquals(foreignBefore,snapshot(portfolioForeign.getId()));
+        }finally{assertEquals(1,db.update("UPDATE paper_share_collateral SET units=10 WHERE user_id=? AND reference_id=?",uid,call.id()));}
+        assertEquals(savedOptions,savedPortfolio.readCombined(email).securedOptions());
+        assertEquals(original,snapshot(uid));
         // A legacy metadata bypass may introduce a conflicting explicit ISIN after an opening.
         // Neither physical transfer may post against that inconsistent stock; collateral stays intact.
         assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000090",stock.getId()));

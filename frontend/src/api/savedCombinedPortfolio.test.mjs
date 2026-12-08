@@ -57,10 +57,12 @@ test('secured option evidence preserves separate cash and share collateral and r
     const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
     assert.ok(html.includes('Covered call'));assert.ok(html.includes('Outstanding share collateral'));
     assert.ok(html.includes('Gross opening premium (not profit)'));
-    for(const mutate of [p=>p.outstandingShareCollateral=9,p=>p.kind='SECURED_PUT',p=>p.outstandingCashCollateral=25,p=>p.strike='0.00']){
+    for(const mutate of [p=>p.outstandingShareCollateral=9,p=>p.kind='SECURED_PUT',p=>p.outstandingCashCollateral=25,p=>p.strike='0.00',p=>p.deliverableKey='BSE_EQ|ABC']){
         const bad=fixture();mutate(bad.securedOptions.positions[0]);assert.equal(validSavedCombinedPortfolio(bad),false);
     }
     data.securedOptions.positions[0].kind='SECURED_PUT';data.securedOptions.positions[0].outstandingShareCollateral=0;
+    data.securedOptions.positions[0].outstandingCashCollateral='500.00';
+    data.securedOptions.positions[0].deliverableKey='NSE_EQ|INE123456789';
     assert.ok(validSavedCombinedPortfolio(data));
     data.securedOptions.status='INCOMPLETE_EVIDENCE';data.securedOptions.positions=[];
     const partial=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));

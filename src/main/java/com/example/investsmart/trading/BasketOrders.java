@@ -43,7 +43,7 @@ public class BasketOrders {
             return legs.stream().allMatch(l->first.equals(l.status()))?first:"CLOSED_NO_FILL";
         }
     }
-    public record SavedLeg(String id,int ordinal,String instrumentKey,int quantity,String limitPrice,String reservedCash,String status){}
+    public record SavedLeg(String id,int ordinal,long stockId,String instrumentKey,int quantity,String limitPrice,String reservedCash,String status){}
     public record SavedBasket(String id,String requestId,String status,List<SavedLeg> legs){}
     private record SavedRow(String id,String requestId,int count,SavedLeg leg){}
     /** Read-only owner snapshot. Page parents first, then join at most ten legs per parent. */
@@ -68,14 +68,14 @@ public class BasketOrders {
     private List<SavedBasket> saved(long uid,String selection,Object... args){
         var parameters=new ArrayList<Object>(Arrays.asList(args));parameters.add(uid);
         var rows=db.query("""
-            SELECT b.id,b.request_id,b.leg_count,l.id,l.leg_number,l.instrument_key,l.quantity,l.limit_price,l.reserved_cash,l.status
+            SELECT b.id,b.request_id,b.leg_count,l.id,l.leg_number,l.stock_id,l.instrument_key,l.quantity,l.limit_price,l.reserved_cash,l.status
             FROM (
             """+selection+"""
             ) b LEFT JOIN paper_basket_legs l ON l.basket_id=b.id AND l.user_id=?
             ORDER BY b.created_at DESC,b.id DESC,l.leg_number LIMIT 251
             """,(rs,n)->new SavedRow(rs.getString(1),rs.getString(2),rs.getInt(3),
-                rs.getString(4)==null?null:new SavedLeg(rs.getString(4),rs.getInt(5),rs.getString(6),rs.getInt(7),
-                    rs.getBigDecimal(8).toPlainString(),rs.getBigDecimal(9).toPlainString(),rs.getString(10))),parameters.toArray());
+                rs.getString(4)==null?null:new SavedLeg(rs.getString(4),rs.getInt(5),rs.getLong(6),rs.getString(7),rs.getInt(8),
+                    rs.getBigDecimal(9).toPlainString(),rs.getBigDecimal(10).toPlainString(),rs.getString(11))),parameters.toArray());
         if(rows.size()>250)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket evidence unavailable.");
         var grouped=new LinkedHashMap<String,List<SavedRow>>();
         for(var row:rows)grouped.computeIfAbsent(row.id(),k->new ArrayList<>()).add(row);
@@ -86,7 +86,7 @@ public class BasketOrders {
             var legs=new ArrayList<SavedLeg>();var compact=new ArrayList<LegView>();
             for(var row:group){
                 var leg=row.leg();
-                if(leg==null||leg.ordinal()!=legs.size()||leg.quantity()<1||leg.quantity()>1000000||
+                if(leg==null||leg.ordinal()!=legs.size()||leg.stockId()<1||leg.quantity()<1||leg.quantity()>1000000||
                     leg.instrumentKey()==null||!leg.instrumentKey().matches("(NSE|BSE)_EQ\\\\|[A-Z0-9]{1,100}")||
                     !Set.of("RESERVED","FILLED","CANCELLED","EXPIRED").contains(leg.status())||
                     new BigDecimal(leg.limitPrice()).signum()<=0||

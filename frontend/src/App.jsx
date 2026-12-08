@@ -19,6 +19,7 @@ import { useVisualViewport } from "./hooks/useVisualViewport.js";
 const Admin = lazy(() => import("./pages/Admin.jsx"));
 const AgentConversation = lazy(() => import("./pages/AgentConversation.jsx"));
 const AfterMarketOrders = lazy(() => import("./pages/AfterMarketOrders.jsx"));
+const BasketOrders = lazy(() => import("./pages/BasketOrders.jsx"));
 const Reports = lazy(() => import("./pages/Reports.jsx"));
 const PriceAlerts = lazy(() => import("./pages/PriceAlerts.jsx"));
 import LegacyRedirect, { StockChartRedirect } from "./components/LegacyRedirect.jsx";
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="/reports" element={<Reports />} />
             {import.meta.env.VITE_PRICE_ALERTS_ENABLED === "true" && <Route path="/alerts/price" element={<PriceAlerts />} />}
             {import.meta.env.VITE_AMO_ENABLED === "true" && <Route path="/orders/after-market" element={<AfterMarketOrders />} />}
+            {import.meta.env.VITE_BASKETS_ENABLED === "true" && <Route path="/orders/baskets" element={<BasketOrders />} />}
             {import.meta.env.DEV && import.meta.env.VITE_AGENT_PREVIEW === "true" && <Route path="/agent" element={<AgentConversation />} />}
             <Route path="/account" element={<Account />} />
             <Route path="/admin" element={<ProtectedRoute admin><Admin /></ProtectedRoute>} />

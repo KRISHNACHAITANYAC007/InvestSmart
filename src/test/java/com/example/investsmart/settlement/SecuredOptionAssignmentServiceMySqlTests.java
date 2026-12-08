@@ -120,6 +120,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
     @Autowired TestClock testClock;
+    @Autowired SettlementFunds funds;
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;
     @Autowired SecuredOptionStatus positionStatus;
     @Autowired com.example.investsmart.investment.ListedPortfolioService savedPortfolio;
@@ -179,6 +180,35 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(120) void savedTerminalSettlementRejectsAlteredJournal(){
+        var u=user();initialize(u);long uid=u.getId();
+        // Use BSE to avoid replacing the independent NSE fixture's active calendar.
+        var days=new ArrayList<ReviewedCalendar.Day>();
+        for(int i=0;i<=4;i++)days.add(new ReviewedCalendar.Day(DATE.plusDays(i),true,true,"synthetic fixture only"));
+        calendar.activate(new ReviewedCalendar("BSE","EQUITY","https://example.invalid/terminal.csv","a".repeat(64),days),"TEST","Synthetic terminal evidence");
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.pending(locked,"terminal-credit","BSE","EQUITY",DATE,money("100.00"),true);
+        });
+        String id=db.queryForObject("SELECT id FROM settlement_obligations WHERE user_id=? AND source_key=?",String.class,uid,"terminal-credit");
+        try{
+            testClock.at(DATE.plusDays(2).atTime(19,0).atZone(SettlementCalendar.INDIA).toInstant());
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                assertTrue(funds.settle(uid,id));accounting.project(locked);assertFalse(funds.settle(uid,id));
+            });
+            var cash=savedPortfolio.readCombined(u.getEmail()).cash();
+            assertEquals("SAVED_BALANCE_PROJECTION",cash.status());assertEquals("1100.00",cash.amounts().settledCash());
+            assertEquals("0.00",cash.amounts().restrictedCredit());
+            var before=snapshot(uid);
+            var fp=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,"SETTLE:"+id);
+            assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),uid,"SETTLE:"+id));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fp,uid,"SETTLE:"+id));}
+            assertEquals(cash,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
+        }finally{testClock.at(NOW);}
+    }
+
     @Test @Timeout(120) void savedEquityLegacyPartialAndReusedAcquisitionEvent(){
         var u=user();long uid=u.getId();
         var listing=new Stock();listing.setSymbol("COSTLEGACY");listing.setInstrumentKey("NSE_EQ|COSTLEGACY");

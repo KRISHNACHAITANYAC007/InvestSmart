@@ -40,7 +40,7 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
         if(settled==null||wallet==null||credits.invalid()!=0||allocations.invalid()!=0||
             credits.reusable().signum()<0||credits.restricted().signum()<0||allocations.reserved().signum()<0||
             credits.cashCount()>10000000000L||credits.deliveryCount()>10000000000L||
-            wallet.compareTo(settled.add(credits.reusable()))!=0||!allocationsReconcile(db,uid)||!pendingCreditsReconcile(db,uid)||!SavedDeliveryEvidence.pendingReconciles(db,uid)||!SavedDeliveryEvidence.dependenciesReconcile(db,uid))return unavailable("INCOMPLETE_EVIDENCE");
+            wallet.compareTo(settled.add(credits.reusable()))!=0||!allocationsReconcile(db,uid)||!creditOriginsReconcile(db,uid)||!SavedDeliveryEvidence.pendingReconciles(db,uid)||!SavedDeliveryEvidence.dependenciesReconcile(db,uid)||!SavedTerminalSettlementEvidence.reconciles(db,uid))return unavailable("INCOMPLETE_EVIDENCE");
         BigDecimal zero=new BigDecimal("0.00");
         try{
             return new SavedCashPortfolioEvidence("SAVED_BALANCE_PROJECTION",false,new Amounts(
@@ -118,15 +118,15 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
             event.action(),event.amount(),event.kind(),event.reference(),extra).equals(event.fingerprint());
     }
     private record PendingCredit(String source,String exchange,String segment,String date,String policy,
-        BigDecimal amount,BigDecimal remaining,BigDecimal allocated,BigDecimal returned,long allocations){}
-    /** Pending cash was created by one exact journal; reusable funds may have been reserved or spent.
-     * Restricted credits must not fund reservations. Settled history and opening balances remain uncertified.
+        BigDecimal amount,BigDecimal remaining,BigDecimal allocated,BigDecimal returned,long allocations,String status){}
+    /** Verify original cash credits, pending or settled; only pending reusable balances use all release slices.
+     * Restricted credits must not fund reservations. Opening balances remain uncertified.
      */
-    private static boolean pendingCreditsReconcile(JdbcTemplate db,long uid){
+    private static boolean creditOriginsReconcile(JdbcTemplate db,long uid){
         var rows=db.query("""
             SELECT o.source_key,o.exchange_code,o.segment_code,CAST(o.trade_date AS CHAR),o.credit_policy,
                 o.amount,o.remaining_credit,COALESCE(SUM(a.amount),0),
-                COALESCE(SUM(released.amount),0),COUNT(a.id)
+                COALESCE(SUM(released.amount),0),COUNT(a.id),o.status
             FROM settlement_obligations o
             LEFT JOIN settlement_allocations a ON a.user_id=o.user_id AND a.source_key=o.id
             LEFT JOIN (
@@ -134,22 +134,22 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
                 FROM settlement_allocation_events WHERE user_id=? AND action='RELEASE'
                 GROUP BY allocation_id
             ) released ON released.allocation_id=a.id
-            WHERE o.user_id=? AND o.obligation_kind='CASH_CREDIT' AND o.status='PENDING'
-            GROUP BY o.id,o.source_key,o.exchange_code,o.segment_code,o.trade_date,o.credit_policy,o.amount,o.remaining_credit
+            WHERE o.user_id=? AND o.obligation_kind='CASH_CREDIT'
+            GROUP BY o.id,o.source_key,o.exchange_code,o.segment_code,o.trade_date,o.credit_policy,o.amount,o.remaining_credit,o.status
             ORDER BY o.id LIMIT 1001
             """,(rs,n)->new PendingCredit(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),
-                rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getBigDecimal(9),rs.getLong(10)),uid,uid);
+                rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getBigDecimal(9),rs.getLong(10),rs.getString(11)),uid,uid);
         if(rows.size()>1000)return false;
-        if(rows.isEmpty())return true;
+        if(rows.isEmpty())return db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='PENDING_CREDIT'",Long.class,uid)==0;
         var expected=new java.util.HashMap<String,BigDecimal>();
         for(var row:rows){
             if(row.source()==null||row.source().isBlank()||row.exchange()==null||row.segment()==null||row.date()==null||
                 row.amount().signum()<=0||row.allocated().signum()<0||row.returned().signum()<0||
                 row.returned().compareTo(row.allocated())>0)return false;
             if("RESTRICTED".equals(row.policy())){
-                if(row.allocations()!=0||row.remaining().compareTo(row.amount())!=0)return false;
+                if(row.allocations()!=0||("PENDING".equals(row.status())&&row.remaining().compareTo(row.amount())!=0))return false;
             }else if(!"REUSABLE".equals(row.policy())||
-                row.amount().subtract(row.allocated()).add(row.returned()).compareTo(row.remaining())!=0)return false;
+                ("PENDING".equals(row.status())&&row.amount().subtract(row.allocated()).add(row.returned()).compareTo(row.remaining())!=0))return false;
             var fp=com.example.investsmart.settlement.SettlementFunds.journalFingerprint(
                 "PENDING_CREDIT",row.amount(),null,null,row.source(),row.exchange(),row.segment(),row.date(),row.policy());
             if(expected.put(fp,row.amount())!=null)return false;
@@ -159,7 +159,7 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
         for(String fp:expected.keySet())args[i++]=fp;
         var journals=db.query("SELECT fingerprint,amount,reference_kind,reference_id FROM settlement_journal WHERE user_id=? AND action='PENDING_CREDIT' AND fingerprint IN ("+in+") LIMIT 1001",
             (rs,n)->new CreditJournal(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4)),args);
-        if(journals.size()!=expected.size())return false;
+        if(journals.size()!=expected.size()||db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='PENDING_CREDIT'",Long.class,uid)!=expected.size())return false;
         for(var journal:journals){
             var amount=expected.remove(journal.fingerprint());
             if(amount==null||journal.amount()==null||amount.compareTo(journal.amount())!=0||

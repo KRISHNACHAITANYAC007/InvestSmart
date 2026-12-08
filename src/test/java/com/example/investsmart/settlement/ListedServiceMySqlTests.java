@@ -146,12 +146,16 @@ class ListedServiceMySqlTests {
         assertTrue(settlement.summary(competing.getId()).settled().signum()>=0);
         var purchase=review(owner,"listed-mysql-purchase-01",false,ListedExecutions.Side.BUY,4,"100.00","2.00");
         var before=snapshot(owner);
+        var from=NOW.minusSeconds(1);var to=NOW.plusSeconds(1);
+        var emptyReport=combinedFinancial.read(owner.getEmail(),from,to).listed();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",emptyReport.status());assertEquals(0,emptyReport.etf().purchaseCount());
         new TransactionTemplate(transactions).executeWithoutResult(tx->{listed.apply(owner.getEmail(),purchase);tx.setRollbackOnly();});
         assertEquals(before,snapshot(owner));
         db.execute("ALTER TABLE paper_listed_executions ADD CONSTRAINT synthetic_listed_post_failure CHECK(request_id<>'listed-mysql-purchase-01')");
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->listed.apply(owner.getEmail(),purchase));}
         finally{db.execute("ALTER TABLE paper_listed_executions DROP CHECK synthetic_listed_post_failure");}
         assertEquals(before,snapshot(owner));
+        assertEquals(emptyReport,combinedFinancial.read(owner.getEmail(),from,to).listed());
         var duplicate=race(()->listed.apply(owner.getEmail(),purchase),()->listed.apply(owner.getEmail(),purchase));
         assertEquals(duplicate.getFirst(),duplicate.getLast());assertEquals(1,count(owner));cash(owner,"598.00");units(owner,4);
         assertEquals(404,attempt(()->listed.inspect(other.getEmail(),duplicate.getFirst().id())));
@@ -167,18 +171,33 @@ class ListedServiceMySqlTests {
         var winner=outcomes.getFirst()==200?first:second;
         var posted=listed.apply(owner.getEmail(),winner);
         cash(owner,"927.00");units(owner,1);assertEquals(2,count(owner));assertEquals(retained,snapshot(other));
-        var saved=snapshot(owner);byte[] dump=backup();assertTrue(dump.length>1000);
+        var saved=snapshot(owner);
+        var completedReport=combinedFinancial.read(owner.getEmail(),from,to).listed();
+        var retainedReport=combinedFinancial.read(other.getEmail(),from,to).listed();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",completedReport.status());assertEquals(n("402.00"),completedReport.etf().purchaseCash());
+        assertEquals(n("329.00"),completedReport.etf().saleProceeds());assertEquals(n("3.00"),completedReport.etf().recordedFees());
+        assertEquals(1,completedReport.etf().purchaseCount());assertEquals(1,completedReport.etf().saleCount());
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",retainedReport.status());assertEquals(n("401.00"),retainedReport.bond().purchaseCash());
+        byte[] dump=backup();assertTrue(dump.length>1000);
         source.reviews.clear();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(saved,snapshot(owner));assertEquals(posted,listed.apply(owner.getEmail(),winner));
+        assertEquals(completedReport,combinedFinancial.read(owner.getEmail(),from,to).listed());
+        assertEquals(retainedReport,combinedFinancial.read(other.getEmail(),from,to).listed());
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:LISTED:"+posted.id());
         assertEquals(503,attempt(()->listed.inspect(owner.getEmail(),posted.id())));
         assertEquals(503,attempt(()->listed.apply(owner.getEmail(),winner)));
         assertEquals(503,attempt(()->listed.holding(owner.getEmail(),ListedInvestmentPreview.Product.ETF,ETF)));
+        var missingCash=combinedFinancial.read(owner.getEmail(),from,to).listed();
+        assertEquals("INCOMPLETE_EVIDENCE",missingCash.status());assertNull(missingCash.etf());
+        assertEquals(retainedReport,combinedFinancial.read(other.getEmail(),from,to).listed());
         db.update("DELETE FROM paper_listed_executions WHERE user_id=?",owner.getId());
         assertEquals(503,attempt(()->listed.holding(owner.getEmail(),ListedInvestmentPreview.Product.ETF,ETF)));
+        assertEquals("INCOMPLETE_EVIDENCE",combinedFinancial.read(owner.getEmail(),from,to).listed().status());
         restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));units(owner,1);cash(owner,"927.00");
+        assertEquals(completedReport,combinedFinancial.read(owner.getEmail(),from,to).listed());
+        assertEquals(retainedReport,combinedFinancial.read(other.getEmail(),from,to).listed());
         assertEquals(posted,listed.apply(owner.getEmail(),winner));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();
         Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
@@ -190,8 +209,13 @@ class ListedServiceMySqlTests {
             assertEquals(0,count(owner));tx.setRollbackOnly();
         });
         assertTrue(users.existsById(owner.getId()));assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
+        assertEquals(completedReport,combinedFinancial.read(owner.getEmail(),from,to).listed());
+        assertEquals(retainedReport,combinedFinancial.read(other.getEmail(),from,to).listed());
         assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic listed deletion",deletion)>0);
         assertFalse(users.existsById(owner.getId()));assertEquals(0,count(owner));assertEquals(retained,snapshot(other));
+        assertThrows(com.example.investsmart.exception.ResourceNotFoundException.class,()->combinedFinancial.read(owner.getEmail(),from,to));
+        assertEquals(retainedReport,combinedFinancial.read(other.getEmail(),from,to).listed());
+        assertEquals(retained,snapshot(other));
     }
     @Autowired com.example.investsmart.service.StockService stockService;
     @Autowired com.example.investsmart.repository.StockRepository stocks;

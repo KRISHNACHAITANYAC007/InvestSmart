@@ -179,6 +179,32 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(120) void savedClosedAllocationReconcilesReusableCreditAndRejectsCorruption(){
+        var u=user();initialize(u);long uid=u.getId();
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.withdraw(locked,"closed-credit-withdraw",money("1000.00"));
+            accounting.pending(locked,"closed-credit-source","NSE","EQUITY",DATE,money("100.00"),false);
+            accounting.reserve(locked,"PAYMENT","closed-credit-payment",money("80.00"),true);
+            accounting.spend(locked,"PAYMENT","closed-credit-payment",money("30.00"),"PART");
+            accounting.release(locked,"PAYMENT","closed-credit-payment",money("50.00"),"REST");
+        });
+        var before=snapshot(uid);var cash=savedPortfolio.readCombined(u.getEmail()).cash();
+        assertEquals("SAVED_BALANCE_PROJECTION",cash.status());assertFalse(cash.completeFinancialHistory());
+        assertEquals("0.00",cash.amounts().settledCash());assertEquals("70.00",cash.amounts().reusableCredit());
+        assertEquals("0.00",cash.amounts().reservedCash());assertEquals("70.00",cash.amounts().purchasableCash());
+        var event="SPEND:PAYMENT:closed-credit-payment:PART";
+        assertEquals(1,db.update("UPDATE settlement_allocation_events SET amount=amount-1 WHERE user_id=? AND event_key=?",uid,event));
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+        finally{assertEquals(1,db.update("UPDATE settlement_allocation_events SET amount=amount+1 WHERE user_id=? AND event_key=?",uid,event));}
+        assertEquals(cash,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
+        var fingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,event);
+        assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),uid,event));
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+        finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fingerprint,uid,event));}
+        assertEquals(cash,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
+    }
+
     @Test @Timeout(120) void pendingDeliveryEvidenceIncludesFullyDisposedLots(){
         var u=user();initialize(u);long uid=u.getId();
         var listing=new Stock();listing.setSymbol("PENDDELIVERY");listing.setInstrumentKey("NSE_EQ|PENDDELIVERY");

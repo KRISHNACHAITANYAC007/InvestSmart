@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.Set;
+import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -36,11 +37,12 @@ public class ListedExecutionController {
     private static ResponseStatusException invalid(){return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid listed paper request.");}
     private static ResponseStatusException unavailable(){return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed listed paper operation unavailable.");}
     private ListedExecutions service(){var s=executions.getIfAvailable();if(s==null)throw unavailable();return s;}
-    private String account(Principal p,HttpServletRequest r,boolean write){
+    private String account(Principal p,HttpServletRequest r,boolean write){return account(p,r,write,Set.of());}
+    private String account(Principal p,HttpServletRequest r,boolean write,Set<String> allowed){
         if(p==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var u=accounts.user(p.getName());u.requireActive();
         events.limit(write?"LISTED_MANAGE":"LISTED_READ",u.getEmail(),r,write?10:30,100,u.getId());
-        if(!r.getParameterMap().isEmpty())throw invalid();if(write&&!writeEnabled)throw unavailable();
+        if(r.getParameterMap().entrySet().stream().anyMatch(e->!allowed.contains(e.getKey())||e.getValue().length!=1))throw invalid();if(write&&!writeEnabled)throw unavailable();
         return u.getEmail();
     }
     static ListedExecutions.Request parse(String body){
@@ -51,6 +53,16 @@ public class ListedExecutionController {
             return new ListedExecutions.Request(v.get("requestId").asText(),ListedInvestmentPreview.Product.valueOf(v.get("product").asText()),
                 v.get("instrumentKey").asText(),ListedExecutions.Side.valueOf(v.get("side").asText()),Integer.parseInt(units));
         }catch(IllegalArgumentException e){throw invalid();}
+    }
+    public record Page(List<View> rows,String next){}
+    @GetMapping public Page savedHistory(Principal p,HttpServletRequest r){
+        var email=account(p,r,false,Set.of("product","isin","after","limit"));
+        ListedInvestmentPreview.Product type;
+        try{type=ListedInvestmentPreview.Product.valueOf(r.getParameter("product"));}catch(IllegalArgumentException|NullPointerException e){throw invalid();}
+        String limit=r.getParameter("limit");if(limit==null)limit="25";
+        if(!limit.matches("[1-9][0-9]?"))throw invalid();
+        var page=service().savedHistory(email,type,r.getParameter("isin"),r.getParameter("after"),Integer.parseInt(limit));
+        return new Page(page.rows().stream().map(saved->saved.posted()!=null?posted(saved.posted()):pending(saved.pending())).toList(),page.next());
     }
     @GetMapping("/requests/{requestId}") public View inspectRequest(Principal p,HttpServletRequest r,@PathVariable String requestId){
         var email=account(p,r,false);var saved=service().inspectRequest(email,requestId);

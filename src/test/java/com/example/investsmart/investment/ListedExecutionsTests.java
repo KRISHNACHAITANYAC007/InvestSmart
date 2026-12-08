@@ -110,6 +110,10 @@ class ListedExecutionsTests {
             source.review=null;
             mvc.perform(post(LISTED_HTTP+"/apply").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
             mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+            mvc.perform(get(LISTED_HTTP).cookie(a).param("product","ETF").param("isin",ETF.substring(7)).param("limit","1")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.rows.length()").value(1)).andExpect(jsonPath("$.rows[0].status").value("POSTED"));
+            mvc.perform(get(LISTED_HTTP).cookie(b).param("product","ETF").param("isin",ETF.substring(7))).andExpect(status().isOk()).andExpect(jsonPath("$.rows.length()").value(0));
+            mvc.perform(get(LISTED_HTTP).cookie(a).param("product","ETF").param("isin",ETF.substring(7)).param("limit","51")).andExpect(status().isBadRequest());
+            mvc.perform(get(LISTED_HTTP).cookie(a).param("product","ETF").param("isin",ETF.substring(7)).param("limit","1","2")).andExpect(status().isBadRequest());
             cash(u,"598.00");cash(other,"1000.00");assertEquals(4,listed.holding(u.getEmail(),r.product(),ETF.substring(7)));
         }finally{source.review=null;source.cancellation=null;}
     }
@@ -160,6 +164,27 @@ class ListedExecutionsTests {
         assertEquals(posted.id(),saved.posted().id());assertEquals("POSTED",saved.pending().status());
         cash(u,"598.00");cash(foreign,"1000.00");
         assertEquals(400,rejected(()->listed.inspectRequest(u.getEmail(),"bad")));
+    }
+    @Test void listedHistoryPagesDeduplicatePostedReservationsAndKeepCancelledEvidence(){
+        var u=user();var other=user();var first=req("listed-history-buy-01",false,ListedExecutions.Side.BUY,2);
+        var second=req("listed-history-buy-02",false,ListedExecutions.Side.BUY,1);
+        source.review=null;source.cancellation=null;
+        try{
+            pendingReview(u,first,"history-delivered","100.00","1.00");listed.stage(u.getEmail(),first);
+            review(u,first,"history-delivered","100.00","1.00",true);listed.apply(u.getEmail(),first);
+            pendingReview(u,second,"history-cancelled","100.00","1.00");listed.stage(u.getEmail(),second);
+            source.cancellation=new ListedExecutions.Cancellation(u.getId(),second,"history-cancelled","history-cancel-version",NOW);
+            listed.cancel(u.getEmail(),second);source.review=null;source.cancellation=null;
+            var page=listed.savedHistory(u.getEmail(),first.product(),ETF.substring(7),null,1);
+            assertEquals(1,page.rows().size());assertEquals(first.requestId(),page.next());
+            assertNotNull(page.rows().getFirst().posted());assertEquals("POSTED",page.rows().getFirst().pending().status());
+            var last=listed.savedHistory(u.getEmail(),first.product(),ETF.substring(7),page.next(),1);
+            assertEquals(1,last.rows().size());assertNull(last.next());assertNull(last.rows().getFirst().posted());
+            assertEquals("CANCELLED",last.rows().getFirst().pending().status());
+            assertTrue(listed.savedHistory(other.getEmail(),first.product(),ETF.substring(7),null,1).rows().isEmpty());
+            assertEquals(400,rejected(()->listed.savedHistory(u.getEmail(),first.product(),ETF.substring(7),"bad",1)));
+            cash(u,"799.00");cash(other,"1000.00");
+        }finally{source.review=null;source.cancellation=null;}
     }
     @Test void bondDirtyPriceLotAndSettledEvidenceFailClosed(){
         var u=user();var r=req("listed-bond-buy-01",true,ListedExecutions.Side.BUY,2);source.review=null;

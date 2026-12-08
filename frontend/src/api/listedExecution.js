@@ -17,3 +17,17 @@ export function listedIdentityMatches(v,intent){
 export function listedOperationMatches(v,intent,operation){
     return listedIdentityMatches(v,intent)&&(operation==='stage'?['PENDING','POSTED','CANCELLED'].includes(v.status):operation==='apply'?v.status==='POSTED':operation==='cancel'&&v.status==='CANCELLED');
 }
+
+export function validListedHistoryFilter(v){
+    return !!v&&['ETF','BOND'].includes(v.product)&&exact(v.isin,/^IN[A-Z0-9]{10}$/);
+}
+export function validListedHistoryPage(v,filter,after=null,limit=25){
+    if(!validListedHistoryFilter(filter)||(after!==null&&!validListedRequestId(after))||!Number.isInteger(limit)||limit<1||limit>50||!v||!Array.isArray(v.rows)||v.rows.length>limit)return false;
+    let previous=after;
+    const ids=new Set();
+    for(const row of v.rows){
+        if(!validListedExecution(row)||row.product!==filter.product||row.instrumentKey.slice(7)!==filter.isin||(previous!==null&&row.requestId<=previous)||ids.has(row.id))return false;
+        ids.add(row.id);previous=row.requestId;
+    }
+    return v.next===null||(v.rows.length===limit&&validListedRequestId(v.next)&&v.next===previous);
+}

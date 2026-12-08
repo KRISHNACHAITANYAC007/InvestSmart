@@ -567,6 +567,35 @@ public class ListedExecutions {
         if(db.update("UPDATE paper_listed_sale_reservations SET status=? WHERE id=? AND user_id=? AND status='PENDING'",status,id,uid)!=1)throw unavailable();
     }
     public record SavedRequest(Posted posted,Pending pending){}
+    public record SavedPage(List<SavedRequest> rows,String next){}
+    /** Reconcile the bounded whole selected instrument history once before paging. */
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public SavedPage savedHistory(String email,ListedInvestmentPreview.Product product,String isin,String after,int limit){
+        if(product==null||isin==null||!isin.matches("IN[A-Z0-9]{10}")||limit<1||limit>50||
+            (after!=null&&!after.matches("[a-z0-9-]{16,80}")))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        long uid=owner(email,false).getId();
+        var verified=verifiedHistory(db,uid,product,isin,clock.instant(),false);
+        var rows=new TreeMap<String,SavedRequest>();
+        for(var stored:verified.posts()){
+            var p=stored.posted();
+            if(rows.putIfAbsent(p.request().requestId(),new SavedRequest(p,null))!=null)throw unavailable();
+        }
+        for(var q:verified.reservations()){
+            var review=q.review();String key=review.request().requestId();
+            var previous=rows.get(key);var p=previous==null?null:previous.posted();
+            if(previous!=null&&previous.pending()!=null)throw unavailable();
+            if("POSTED".equals(q.status())!=(p!=null))throw unavailable();
+            if(p!=null&&(!p.id().equals(q.id())||!p.request().equals(review.request())||!p.isin().equals(review.evidence().isin())))throw unavailable();
+            rows.put(key,new SavedRequest(p,q));
+        }
+        var remaining=after==null?rows:rows.tailMap(after,false);
+        var page=new ArrayList<SavedRequest>(limit);String lastKey=null,next=null;
+        for(var entry:remaining.entrySet()){
+            if(page.size()==limit){next=lastKey;break;}
+            page.add(entry.getValue());lastKey=entry.getKey();
+        }
+        return new SavedPage(List.copyOf(page),next);
+    }
     /** Source-independent owner request lookup; terminal evidence must reconcile with saved reservations. */
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public SavedRequest inspectRequest(String email,String requestId){

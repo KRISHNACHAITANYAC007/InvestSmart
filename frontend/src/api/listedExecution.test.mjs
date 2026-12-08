@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validListedIntent,validListedExecution,listedOperationMatches,listedIdentityMatches} from './listedExecution.js';
+import {validListedIntent,validListedExecution,listedOperationMatches,listedIdentityMatches,validListedHistoryPage} from './listedExecution.js';
 const intent={requestId:'listed-request-0001',product:'ETF',instrumentKey:'NSE_EQ|INE000000001',side:'BUY',units:'4'};
 const pending={...intent,id:'00000000-0000-4000-8000-000000000001',status:'PENDING',price:'100.00',gross:null,fees:'2.00',cash:'402.00',tradeDate:'2026-12-07',settlementDate:'2026-12-09',maturity:null};
 test('strict listed request identity and quantity',()=>{
@@ -19,4 +19,17 @@ test('bond sale and cancellation evidence',()=>{
     const sell={...pending,product:'BOND',side:'SELL',maturity:'2027-12-09',cash:'398.00'};
     assert.ok(validListedExecution(sell));assert.ok(listedOperationMatches({...sell,status:'CANCELLED'},sell,'cancel'));
     assert.ok(!validListedExecution({...sell,maturity:null}));assert.ok(!validListedExecution({...sell,cash:'402.00'}));
+});
+
+test('bounded history validates instrument and cursor order',()=>{
+    const filter={product:'ETF',isin:'INE000000001'};
+    const next={...pending,requestId:'listed-request-0002',id:'00000000-0000-4000-8000-000000000002'};
+    assert.ok(validListedHistoryPage({rows:[pending],next:pending.requestId},filter,null,1));
+    assert.ok(validListedHistoryPage({rows:[next],next:null},filter,pending.requestId,1));
+    assert.ok(!validListedHistoryPage({rows:[next,pending],next:null},filter,null,2));
+    assert.ok(!validListedHistoryPage({rows:[pending,pending],next:null},filter,null,2));
+    assert.ok(!validListedHistoryPage({rows:[pending,{...next,id:pending.id}],next:null},filter,null,2));
+    assert.ok(!validListedHistoryPage({rows:[pending],next:next.requestId},filter,null,1));
+    assert.ok(!validListedHistoryPage({rows:[pending],next:null},{...filter,isin:'INE000000002'}));
+    assert.ok(!validListedHistoryPage({rows:[pending],next:null},filter,pending.requestId));
 });

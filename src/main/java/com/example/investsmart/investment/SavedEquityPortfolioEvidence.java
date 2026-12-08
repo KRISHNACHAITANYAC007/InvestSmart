@@ -1,0 +1,93 @@
+package com.example.investsmart.investment;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Saved unit reconciliation only. No quotes, inferred aliases, cost basis or account valuation. */
+public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,List<Position> positions) {
+    private static final long MAX_UNITS=10000000000L;
+    public SavedEquityPortfolioEvidence {positions=List.copyOf(positions);}
+    public record Position(String instrumentKey,long ownedUnits,long settledUnits,long pendingDeliveryUnits,
+        long pendingSaleUnits,long conditionalSaleUnits,long protectedShareUnits,long unreservedUnits,
+        long unreservedSettledUnits,String acquisitionCash){}
+    private record Listing(String key,String isin,String exchange){}
+    private record Lots(long settled,long unsettled,long reviewedDelivered,long invalid){}
+    private static SavedEquityPortfolioEvidence unavailable(String status){
+        return new SavedEquityPortfolioEvidence(status,20,List.of());
+    }
+    static SavedEquityPortfolioEvidence read(JdbcTemplate db,long uid,SavedSecuredOptionPortfolioEvidence options){
+        // Never initialize legacy accounts during a read.
+        if(db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,uid)!=1)
+            return unavailable("UNINITIALIZED");
+        var ids=db.query("""
+            SELECT stock_id FROM (
+                SELECT stock_id FROM holdings WHERE user_id=? AND (quantity<>0 OR quantity IS NULL)
+                UNION SELECT stock_id FROM settlement_lots WHERE user_id=? AND remaining_units<>0
+                UNION SELECT stock_id FROM equity_pending_orders WHERE user_id=? AND side='SELL' AND status='PENDING'
+                UNION SELECT stock_id FROM paper_tickets WHERE user_id=? AND position_id IS NULL
+                    AND status IN ('PENDING','TRIGGERED','PART_FILLED') AND reserved_units<>0
+                UNION SELECT stock_id FROM paper_share_collateral s WHERE user_id=?
+                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL')
+                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL')
+                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_assignments a WHERE a.user_id=s.user_id AND a.position_id=s.reference_id AND a.share_collateral_id=s.id AND a.stock_id=s.stock_id AND a.kind='COVERED_CALL' AND a.shares_delivered=s.units)
+            ) owned ORDER BY stock_id LIMIT 21
+            """,(rs,n)->rs.getObject(1,Long.class),uid,uid,uid,uid,uid);
+        if(ids.size()>20)return unavailable("INSTRUMENT_LIMIT_EXCEEDED");
+        // A corrupt or over-limit option history cannot establish that a linked share reservation was released.
+        if(!"VERIFIED_SAVED_POSITIONS".equals(options.status())&&
+            db.queryForObject("SELECT COUNT(*) FROM paper_share_collateral WHERE user_id=?",Long.class,uid)>0)
+            return unavailable("INCOMPLETE_EVIDENCE");
+        var result=new ArrayList<Position>();var keys=new HashSet<String>();
+        for(Long id:ids){
+            if(id==null||id<1)return unavailable("INCOMPLETE_EVIDENCE");
+            var listings=db.query("SELECT instrument_key,isin,exchange FROM stocks WHERE id=?",
+                (rs,n)->new Listing(rs.getString(1),rs.getString(2),rs.getString(3)),id);
+            if(listings.size()!=1)return unavailable("INCOMPLETE_EVIDENCE");
+            var listing=listings.getFirst();String key=listing.key();
+            if(key==null||!key.matches("(NSE|BSE)_EQ\\|[A-Z0-9]{1,100}")||!keys.add(key)||
+                (listing.exchange()!=null&&!key.startsWith(listing.exchange()+"_EQ|"))||
+                (listing.isin()!=null&&(!listing.isin().matches("IN[A-Z0-9]{10}")||
+                    (key.substring(7).matches("IN[A-Z0-9]{10}")&&!listing.isin().equals(key.substring(7))))))
+                return unavailable("INCOMPLETE_EVIDENCE");
+            long owned=sum(db,"SELECT COALESCE(SUM(quantity),0) FROM holdings WHERE user_id=? AND stock_id=?",uid,id);
+            if(sum(db,"SELECT COUNT(*) FROM holdings WHERE user_id=? AND stock_id=? AND (quantity IS NULL OR quantity<0)",uid,id)>0)
+                return unavailable("INCOMPLETE_EVIDENCE");
+            var lots=db.query("""
+                SELECT COALESCE(SUM(CASE WHEN l.settled=TRUE THEN l.remaining_units ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN l.settled=FALSE THEN l.remaining_units ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN l.settled=TRUE AND l.cost_amount IS NOT NULL THEN l.remaining_units ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN l.initial_units<=0 OR l.remaining_units<0 OR l.remaining_units>l.initial_units
+                        OR (l.cost_amount IS NOT NULL AND l.cost_amount<=0)
+                        OR (l.settled=FALSE AND (o.id IS NULL OR o.obligation_kind<>'EQUITY_DELIVERY' OR o.status<>'PENDING'))
+                        OR (l.settled=TRUE AND l.obligation_id IS NOT NULL AND (o.id IS NULL OR o.obligation_kind<>'EQUITY_DELIVERY' OR o.status<>'SETTLED'))
+                        THEN 1 ELSE 0 END),0)
+                FROM settlement_lots l LEFT JOIN settlement_obligations o ON o.id=l.obligation_id AND o.user_id=l.user_id
+                WHERE l.user_id=? AND l.stock_id=?
+                """,(rs,n)->new Lots(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4)),uid,id).getFirst();
+            long pending=sum(db,"SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",uid,id);
+            long conditional=sum(db,"SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",uid,id);
+            long pledged=sum(db,"""
+                SELECT COALESCE(SUM(s.units),0) FROM paper_share_collateral s WHERE s.user_id=? AND s.stock_id=?
+                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=s.user_id AND c.position_id=s.reference_id AND c.share_collateral_id=s.id AND c.kind='COVERED_CALL')
+                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=s.user_id AND e.position_id=s.reference_id AND e.share_collateral_id=s.id AND e.kind='COVERED_CALL')
+                    AND NOT EXISTS(SELECT 1 FROM paper_secured_option_assignments a WHERE a.user_id=s.user_id AND a.position_id=s.reference_id AND a.share_collateral_id=s.id AND a.stock_id=s.stock_id AND a.kind='COVERED_CALL' AND a.shares_delivered=s.units)
+                """,uid,id);
+            if(lots.invalid()!=0||!bounded(owned)||!bounded(lots.settled())||!bounded(lots.unsettled())||
+                !bounded(pending)||!bounded(conditional)||!bounded(pledged)||owned!=lots.settled()+lots.unsettled()||
+                pledged>lots.reviewedDelivered()||pending+conditional+pledged>owned||
+                sum(db,"SELECT COUNT(*) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING' AND units<=0",uid,id)>0||
+                sum(db,"SELECT COUNT(*) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED') AND (reserved_units<0 OR (reserved_units>0 AND side<>'SELL'))",uid,id)>0)
+                return unavailable("INCOMPLETE_EVIDENCE");
+            if(owned==0)continue;
+            long reserved=pending+conditional+pledged;
+            result.add(new Position(key,owned,lots.settled(),lots.unsettled(),pending,conditional,pledged,
+                owned-reserved,Math.max(0,lots.settled()-reserved),null));
+        }
+        result.sort(java.util.Comparator.comparing(Position::instrumentKey));
+        return new SavedEquityPortfolioEvidence("RECONCILED_SAVED_UNITS",20,result);
+    }
+    private static long sum(JdbcTemplate db,String sql,long uid,long id){return db.queryForObject(sql,Long.class,uid,id);}
+    private static boolean bounded(long units){return units>=0&&units<=MAX_UNITS;}
+}

@@ -126,7 +126,9 @@ class ReportApiTests {
             .andExpect(jsonPath("$.futures.status").value("VERIFIED_SAVED_POSITIONS"))
             .andExpect(jsonPath("$.futures.positions.length()").value(0))
             .andExpect(jsonPath("$.securedOptions.status").value("VERIFIED_SAVED_POSITIONS"))
-            .andExpect(jsonPath("$.securedOptions.positions.length()").value(0));
+            .andExpect(jsonPath("$.securedOptions.positions.length()").value(0))
+            .andExpect(jsonPath("$.equity.status").value("UNINITIALIZED"))
+            .andExpect(jsonPath("$.equity.positions.length()").value(0));
         assertEquals(before,financialRows());
         for(int i=0;i<9;i++)mvc.perform(get("/portfolio/saved-listed").cookie(session)).andExpect(status().isOk());
         mvc.perform(get(route).cookie(session)).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))

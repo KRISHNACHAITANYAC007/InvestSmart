@@ -830,6 +830,13 @@ class ListedServiceMySqlTests {
         var receipts=race(()->redemptions.apply(owner.getEmail(),request),()->redemptions.apply(owner.getEmail(),request));assertEquals(receipts.getFirst(),receipts.getLast());var receipt=receipts.getFirst();
         assertEquals(n("200.00"),receipt.amount());assertEquals(1,receipt.couponCount());
         cash(owner,"1009.50");cash(foreign,"1000.00");
+        var report=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1));
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,report.redemptions().status());
+        assertEquals(1,report.redemptions().receiptCount());assertEquals(2L,report.redemptions().redeemedUnits());
+        assertEquals(n("200.00"),report.redemptions().proceeds());assertEquals(n("201.00"),report.redemptions().acquisitionCash());
+        assertEquals(n("10.50"),report.coupons().postedIncome());
+        assertEquals(n("0.00"),combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(2),NOW).redemptions().proceeds());
+        assertEquals(n("0.00"),combinedFinancial.read(foreign.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions().proceeds());
         assertEquals(0,listed.holding(owner.getEmail(),purchase.product(),isin));
         assertEquals(2,listed.bondRecordPosition(owner.getEmail(),isin,cutoff).settledUnits());
         assertEquals(0,listed.bondRecordPosition(owner.getEmail(),isin,NOW).settledUnits());
@@ -852,6 +859,9 @@ class ListedServiceMySqlTests {
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:BOND_REDEMPTION:"+receipt.id());
         assertEquals(503,attempt(()->redemptions.inspect(owner.getEmail(),request)));
         assertEquals(503,attempt(()->listed.holding(owner.getEmail(),purchase.product(),isin)));
+        var invalid=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.INCOMPLETE_EVIDENCE,invalid.status());
+        assertNull(invalid.proceeds());
         restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(foreign));
         assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);

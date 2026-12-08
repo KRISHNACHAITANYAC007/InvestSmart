@@ -59,6 +59,20 @@ class CombinedFinancialReportMapperTests {
             assertNull(mapper.map(new CombinedFinancialEvidence(period,t,f,bad,false,List.of())).coupons().amounts());
         }
     }
+    @Test void redemptionProceedsAreNotProfitAndMissingAcquisitionCostStaysUnknown(){
+        var t=trade(assignment(m("4"),m("-1")));var f=futures(m("10"),m("2"),m("8"));
+        var report=mapper.map(new CombinedFinancialEvidence(period,t,f,null,
+            new RedemptionSummary(RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,1,2L,m("200"),null),false,List.of()));
+        assertEquals("SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD",report.redemptions().scope());
+        assertEquals("200.00",report.redemptions().amounts().proceeds());
+        assertNull(report.redemptions().amounts().acquisitionCash());
+        for(var bad:List.of(new RedemptionSummary(RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,0,2L,m("200"),Z),
+            new RedemptionSummary(RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,1,0L,m("200"),Z),
+            new RedemptionSummary(RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,1,2L,m("200.001"),null),
+            new RedemptionSummary(RedemptionStatus.REDEMPTION_LIMIT_EXCEEDED,21,42L,m("200"),null))){
+            assertNull(mapper.map(new CombinedFinancialEvidence(period,t,f,null,bad,false,List.of())).redemptions().amounts());
+        }
+    }
     @Test void incompleteStatusesNeverExposeSuppliedAmounts(){
         var t=new CombinedTradeEvidence(Status.INCOMPLETE,List.of(),List.of(),assignment(m("4"),m("-1")));
         var f=new FuturesSummary(FuturesStatus.POSITION_LIMIT_EXCEEDED,11,1,m("10"),Z,m("10"),Z);

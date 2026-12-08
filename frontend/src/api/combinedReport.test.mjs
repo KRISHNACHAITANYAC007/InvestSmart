@@ -49,3 +49,19 @@ test('loaded combined download uses projected JSON and releases temporary browse
     assert.equal(JSON.parse(await calls[0].text()).assignment.amounts.netPremium,'9007199254740993.22');
     assert.ok(link.download.endsWith('-direct.json'));assert.equal(calls.at(-1),'remove');calls.find(v=>typeof v==='function')();assert.equal(calls.at(-1),'revoke');
 });
+
+test('coupon and redemption sections remain separate in screen and loaded export',()=>{
+    const r=fixture();
+    r.coupons={scope:'SAVED_COUPON_CREDITS_IN_POSTING_PERIOD',status:'VERIFIED_SAVED_PAYMENTS',amounts:{paymentCount:1,postedIncome:'10.50'}};
+    r.redemptions={scope:'SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD',status:'VERIFIED_SAVED_REDEMPTIONS',amounts:{receiptCount:1,redeemedUnits:2,proceeds:'200.00',acquisitionCash:null,privateId:'PRIVATE_MARKER'}};
+    assert.ok(validCombinedReport(r));
+    const saved=JSON.parse(prepareCombinedDownload(r,'direct').content);
+    assert.equal(saved.coupons.amounts.postedIncome,'10.50');assert.equal(saved.redemptions.amounts.proceeds,'200.00');
+    assert.equal(saved.redemptions.amounts.acquisitionCash,null);assert.equal(saved.redemptions.amounts.privateId,undefined);
+    const html=renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r}));
+    assert.ok(html.includes('Redemption proceeds (not profit)'));assert.ok(html.includes('Unavailable'));assert.ok(html.includes('₹10.50'));
+    r.redemptions.amounts.redeemedUnits=0;assert.equal(validCombinedReport(r),false);
+    r.redemptions.amounts.redeemedUnits=2;r.coupons.amounts.postedIncome='0.00';assert.equal(validCombinedReport(r),false);
+    const old=JSON.parse(prepareCombinedDownload(fixture(),'direct').content);
+    assert.equal(old.coupons.amounts,null);assert.equal(old.redemptions.amounts,null);
+});

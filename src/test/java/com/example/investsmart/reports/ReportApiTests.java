@@ -107,7 +107,9 @@ class ReportApiTests {
             .andExpect(jsonPath("$.futures.amounts.positionCount").value(0))
             .andExpect(jsonPath("$.futures.amounts.postedVariation").value("0.00"))
             .andExpect(jsonPath("$.coupons.scope").value("SAVED_COUPON_CREDITS_IN_POSTING_PERIOD"))
-            .andExpect(jsonPath("$.coupons.amounts.postedIncome").value("0.00")).andReturn().getResponse().getContentAsString();
+            .andExpect(jsonPath("$.coupons.amounts.postedIncome").value("0.00"))
+            .andExpect(jsonPath("$.redemptions.scope").value("SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD"))
+            .andExpect(jsonPath("$.redemptions.amounts.proceeds").value("0.00")).andReturn().getResponse().getContentAsString();
         var exported=mvc.perform(combinedRequest(EXPORT)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(header().string("Content-Disposition","attachment; filename=\"investsmart-combined-financial-v1.json\""))
             .andReturn().getResponse().getContentAsString();

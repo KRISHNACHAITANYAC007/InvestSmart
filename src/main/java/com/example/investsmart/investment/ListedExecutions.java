@@ -437,6 +437,16 @@ public class ListedExecutions {
     static BondRedemptions.Receipt redemptionReceipt(JdbcTemplate db,long uid,String isin,Instant now){
         return verifiedHistory(db,uid,ListedInvestmentPreview.Product.BOND,isin,now,true).redemption();
     }
+    record RedemptionReportEvidence(BondRedemptions.Receipt receipt,BigDecimal acquisitionCash){}
+    static RedemptionReportEvidence redemptionReportEvidence(JdbcTemplate db,long uid,String isin,Instant now){
+        var h=verifiedHistory(db,uid,ListedInvestmentPreview.Product.BOND,isin,now,false);
+        if(h.redemption()==null)throw unavailable();
+        // Without sales, all acquisition cash (including fees and dirty price)
+        // belongs to the redeemed units. Do not invent a cost-basis allocation after sales.
+        BigDecimal acquisition=h.posts().stream().anyMatch(p->p.posted().request().side()==Side.SELL)?null:
+            h.posts().stream().map(p->p.posted().cash()).reduce(new BigDecimal("0.00"),BigDecimal::add);
+        return new RedemptionReportEvidence(h.redemption(),acquisition);
+    }
     static RedemptionPosition prepareRedemption(JdbcTemplate db,long uid,String isin,Instant paidAt,Instant now){
         var h=verifiedHistory(db,uid,ListedInvestmentPreview.Product.BOND,isin,now,true);
         var current=h.current();

@@ -16,13 +16,14 @@ public class CombinedFinancialReportMapper {
     public CombinedFinancialReportMapper(JournalPeriodReportMapper journal){this.journal=journal;}
     public CombinedFinancialReport map(CombinedFinancialEvidence evidence){
         return new CombinedFinancialReport("investsmart-combined-financial-v1","EDUCATIONAL_PAPER_ONLY","INR",false,
-            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),List.of(
+            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),redemptions(evidence.redemptions()),List.of(
                 "Journal evidence covers the requested half-open UTC period; assignment and futures amounts are stored lifecycle evidence as of this request, NOT period totals.",
                 "Direct and grouped journal changes are alternatives. Journal and product amounts overlap; do not add them or sum collateral, notional, premiums and cash receipts.",
                 "Coupon income is verified saved virtual receipts posted in the requested UTC period, not extra cash beyond the journal or a prediction of issuer income.",
+                "Redemption proceeds are not profit; acquisition cash includes fees and dirty price, and is unavailable where prior sales require a cost-basis allocation.",
                 "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only.",
                 "Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
-                "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks, 20 saved coupon records; scan cost not certified.",
+                "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks, 20 saved coupon records and 20 redemption receipts; scan cost not certified.",
                 "Amounts are exact decimal strings. Export requests read a fresh snapshot; results can differ from earlier requests."));
     }
     private static Assignment assignment(CombinedTradeEvidence trade){
@@ -61,6 +62,20 @@ public class CombinedFinancialReportMapper {
             (c.paymentCount()==0?c.postedIncome().signum()!=0:c.postedIncome().signum()<=0))
             return new Coupons(scope,INVALID,null);
         return new Coupons(scope,c.status().name(),new CouponAmounts(c.paymentCount(),decimal(c.postedIncome())));
+    }
+    private static Redemptions redemptions(CombinedFinancialEvidence.RedemptionSummary r){
+        String scope="SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD";
+        if(r==null||r.status()==null)return new Redemptions(scope,INCOMPLETE,null);
+        if(r.status()!=CombinedFinancialEvidence.RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS)
+            return new Redemptions(scope,r.status().name(),null);
+        if(r.receiptCount()==null||r.receiptCount()<0||r.receiptCount()>20||r.redeemedUnits()==null||
+            r.redeemedUnits()<r.receiptCount()||r.redeemedUnits()>10000000000L*r.receiptCount()||
+            !magnitudes(r.proceeds())||(r.acquisitionCash()!=null&&!magnitudes(r.acquisitionCash()))||
+            (r.receiptCount()==0?(!zeros(r.proceeds(),r.acquisitionCash())):
+                (r.proceeds().signum()<=0||(r.acquisitionCash()!=null&&r.acquisitionCash().signum()<=0))))
+            return new Redemptions(scope,INVALID,null);
+        return new Redemptions(scope,r.status().name(),new RedemptionAmounts(r.receiptCount(),r.redeemedUnits(),
+            decimal(r.proceeds()),decimal(r.acquisitionCash())));
     }
     private static boolean magnitudes(BigDecimal... values){for(var v:values)if(decimal(v)==null||v.signum()<0)return false;return true;}
     private static boolean zeros(BigDecimal... values){for(var v:values)if(v==null||v.signum()!=0)return false;return true;}

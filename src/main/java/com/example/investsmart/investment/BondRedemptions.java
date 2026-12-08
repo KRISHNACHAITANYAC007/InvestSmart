@@ -165,6 +165,38 @@ public class BondRedemptions {
         if(!receipt.equals(saved))throw unavailable();
         return saved;
     }
+    /** Reconciled saved redemption receipts, not a gain or P&L calculation. */
+    public static com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionSummary readOwnedSnapshot(
+            JdbcTemplate db,User user,Instant from,Instant to,Instant now){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||
+            !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||
+            !Integer.valueOf(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ).equals(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new IllegalStateException("Read-only repeatable-read redemption report snapshot required");
+        user.requireActive();long uid=user.getId();
+        try{
+            verifyOwnerJournal(db,uid);
+            var rows=db.query("SELECT * FROM paper_bond_redemptions WHERE user_id=? ORDER BY id LIMIT 21",BondRedemptions::map,uid);
+            if(rows.size()>20)return new com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionSummary(
+                com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.REDEMPTION_LIMIT_EXCEEDED,null,null,null,null);
+            int count=0;long units=0;BigDecimal cash=new BigDecimal("0.00"),acquisition=new BigDecimal("0.00");
+            for(var row:rows){
+                var evidence=ListedExecutions.redemptionReportEvidence(db,uid,row.receipt().request().isin(),now);
+                var receipt=evidence.receipt();
+                if(!receipt.equals(row.receipt()))throw unavailable();
+                if(!receipt.postedAt().isBefore(from)&&receipt.postedAt().isBefore(to)){
+                    count++;units=Math.addExact(units,receipt.units());cash=cash.add(receipt.amount());
+                    acquisition=acquisition==null||evidence.acquisitionCash()==null?null:acquisition.add(evidence.acquisitionCash());
+                }
+            }
+            return new com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionSummary(
+                com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,count,units,cash,acquisition);
+        }catch(ResponseStatusException invalid){
+            if(invalid.getStatusCode().value()!=503&&invalid.getStatusCode().value()!=409)throw invalid;
+            return new com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionSummary(
+                com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.INCOMPLETE_EVIDENCE,null,null,null,null);
+        }
+    }
     public Receipt inspect(String email,Request request){
         var u=owner(email,request);
         var receipt=ListedExecutions.redemptionReceipt(db,u.getId(),request.isin(),clock.instant());

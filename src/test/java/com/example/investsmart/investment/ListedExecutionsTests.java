@@ -262,6 +262,13 @@ class ListedExecutionsTests {
         var receipt=redemptions.apply(owner.getEmail(),request);
         assertEquals(n("200.00"),receipt.amount());assertEquals(1,receipt.couponCount());
         cash(owner,"1009.50");cash(foreign,"1000.00");
+        var report=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1));
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.VERIFIED_SAVED_REDEMPTIONS,report.redemptions().status());
+        assertEquals(1,report.redemptions().receiptCount());assertEquals(2L,report.redemptions().redeemedUnits());
+        assertEquals(n("200.00"),report.redemptions().proceeds());assertEquals(n("201.00"),report.redemptions().acquisitionCash());
+        assertEquals(n("10.50"),report.coupons().postedIncome());
+        assertEquals(n("0.00"),combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(2),NOW).redemptions().proceeds());
+        assertEquals(n("0.00"),combinedFinancial.read(foreign.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions().proceeds());
         assertEquals(0,listed.holding(owner.getEmail(),purchase.product(),isin));
         assertEquals(2,listed.bondRecordPosition(owner.getEmail(),isin,cutoff).settledUnits());
         assertEquals(0,listed.bondRecordPosition(owner.getEmail(),isin,NOW).settledUnits());
@@ -281,6 +288,9 @@ class ListedExecutionsTests {
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:BOND_REDEMPTION:"+receipt.id());
         assertEquals(503,rejected(()->redemptions.inspect(owner.getEmail(),request)));
         assertEquals(503,rejected(()->listed.holding(owner.getEmail(),purchase.product(),isin)));
+        var invalid=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.INCOMPLETE_EVIDENCE,invalid.status());
+        assertNull(invalid.proceeds());
         
     }
 

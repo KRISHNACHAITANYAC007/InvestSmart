@@ -21,7 +21,8 @@ class CombinedTradeServiceTests {
         f.db.execute("CREATE TABLE option_orders(id VARCHAR(36) PRIMARY KEY,user_id BIGINT,instrument_key VARCHAR(100),expiry DATE,side VARCHAR(10),units INT,lot_size INT,fill_price DECIMAL(19,2),status VARCHAR(20),order_kind VARCHAR(20))");
         f.db.execute("CREATE TABLE paper_futures_positions(id VARCHAR(36) PRIMARY KEY,user_id BIGINT)");
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource(
-            "db/migrations/20261208_paper_listed_zzzzz_bond_coupons.sql")).execute(f.db.getDataSource());
+            "db/migrations/20261208_paper_listed_zzzzz_bond_coupons.sql"),new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261208_paper_listed_zzzzzz_bond_redemptions.sql")).execute(f.db.getDataSource());
     }
     @AfterEach void close(){f.close();}
     void ticket(String id,long user,boolean equity){

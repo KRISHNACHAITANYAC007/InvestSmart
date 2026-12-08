@@ -23,11 +23,27 @@ function futures(a){
         cents(a.postedVariation)-cents(a.recordedFees)===cents(a.postedVariationLessFees)&&
         (a.positionCount!==0||(a.markCount===0&&futuresFields.every(k=>a[k]==='0.00')));
 }
+const couponScope='SAVED_COUPON_CREDITS_IN_POSTING_PERIOD',redemptionScope='SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD';
+function periodSection(value,scope,verified,limit,check){
+    // Older v1 responses lack these additive sections. Missing evidence is never zero.
+    if(value===undefined)return true;
+    if(!object(value)||value.scope!==scope)return false;
+    return value.status===verified?object(value.amounts)&&check(value.amounts):[...incomplete,limit].includes(value.status)&&value.amounts===null;
+}
+function coupons(a){return count(a.paymentCount,20)&&money(a.postedIncome)&&(a.paymentCount===0?a.postedIncome==='0.00':cents(a.postedIncome)>0n);}
+function redemptions(a){
+    return count(a.receiptCount,20)&&count(a.redeemedUnits,200000000000)&&a.redeemedUnits>=a.receiptCount&&
+        a.redeemedUnits<=10000000000*a.receiptCount&&money(a.proceeds)&&(a.acquisitionCash===null||money(a.acquisitionCash))&&
+        (a.receiptCount===0?a.proceeds==='0.00'&&a.acquisitionCash==='0.00':
+            cents(a.proceeds)>0n&&(a.acquisitionCash===null||cents(a.acquisitionCash)>0n));
+}
 export function validCombinedReport(data,range){
     return object(data)&&data.format==='investsmart-combined-financial-v1'&&data.simulation==='EDUCATIONAL_PAPER_ONLY'&&data.currency==='INR'&&
         data.completeAccountFinancialHistory===false&&validReport(data.journal,range)&&
         section(data.assignment,'STORED_ASSIGNMENT_LIFECYCLES',incomplete,assignment)&&
-        section(data.futures,'STORED_FUTURES_LIFECYCLES',[...incomplete,'POSITION_LIMIT_EXCEEDED','MARK_LIMIT_EXCEEDED'],futures);
+        section(data.futures,'STORED_FUTURES_LIFECYCLES',[...incomplete,'POSITION_LIMIT_EXCEEDED','MARK_LIMIT_EXCEEDED'],futures)&&
+        periodSection(data.coupons,couponScope,'VERIFIED_SAVED_PAYMENTS','COUPON_LIMIT_EXCEEDED',coupons)&&
+        periodSection(data.redemptions,redemptionScope,'VERIFIED_SAVED_REDEMPTIONS','REDEMPTION_LIMIT_EXCEEDED',redemptions);
 }
 function project(section,fields){
     return {scope:section.scope,status:section.status,amounts:section.amounts===null?null:Object.fromEntries(fields.map(k=>[k,section.amounts[k]]))};
@@ -42,8 +58,11 @@ export function prepareCombinedDownload(report,mode){
     }
     const data={format:'investsmart-loaded-combined-financial-v1',simulation:'EDUCATIONAL_PAPER_ONLY',currency:'INR',completeAccountFinancialHistory:false,
         journal,assignment:project(report.assignment,['assignmentCount',...assignmentFields]),futures:project(report.futures,['positionCount','markCount',...futuresFields]),
+        coupons:project(report.coupons??{scope:couponScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['paymentCount','postedIncome']),
+        redemptions:project(report.redemptions??{scope:redemptionScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['receiptCount','redeemedUnits','proceeds','acquisitionCash']),
         warnings:['Journal covers only the requested UTC period. Assignment and futures figures describe stored lifecycles, NOT period totals.',
             'Journal and product measures overlap. Do not add them. Assignment net premium is not total economic P&L.',
+            'Coupon income and redemption proceeds cover the selected posting period. Redemption proceeds are not profit; acquisition cash includes fees and dirty price and may be unavailable.',
             'Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account expense total.',
             'Limits: 1000 journal rows, 1000 trade records, 100 assignments, 10 futures positions, 1000 aggregate marks. Database scan cost not certified.',
             'This file reflects the loaded response, not a new server snapshot. Amounts are exact decimal strings.']};

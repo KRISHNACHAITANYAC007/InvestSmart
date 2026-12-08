@@ -11,7 +11,8 @@ const fixture=()=>({format:'investsmart-saved-combined-portfolio-v1',completeAcc
     listed:{format:'investsmart-listed-portfolio-v1',completeAccountPortfolio:false,status:'VERIFIED_SAVED_HOLDINGS',instrumentLimit:20,
         positions:[{product:'ETF',isin:'INE000000001',ownedUnits:4,reservedUnits:1,availableUnits:3,pendingPurchaseUnits:2,pendingPurchaseCash:'201.00',acquisitionCash:'401.00'}]},
     futures:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,markLimit:1000,positions:[{contractKey:'NSE_FO|12345',side:'LONG',units:10,expiry:'2026-12-31',status:'MARGIN_DEFICIT',reservedMargin:'0.00',postedVariation:'-100.25',recordedFees:'2.00'}]},
-    securedOptions:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,positions:[{kind:'COVERED_CALL',contractKey:'NSE_FO|12345',deliverableKey:'NSE_EQ|INE000000001',units:10,expiry:'2026-12-31',strike:'50.00',outstandingCashCollateral:'25.00',outstandingShareCollateral:10,grossPremium:'20.00',openingFee:'3.00'}]}});
+    securedOptions:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,positions:[{kind:'COVERED_CALL',contractKey:'NSE_FO|12345',deliverableKey:'NSE_EQ|INE000000001',units:10,expiry:'2026-12-31',strike:'50.00',outstandingCashCollateral:'25.00',outstandingShareCollateral:10,grossPremium:'20.00',openingFee:'3.00'}]},
+    equity:{status:'RECONCILED_SAVED_UNITS',instrumentLimit:20,positions:[{instrumentKey:'NSE_EQ|INE000000002',ownedUnits:15,settledUnits:12,pendingDeliveryUnits:3,pendingSaleUnits:2,conditionalSaleUnits:1,protectedShareUnits:5,unreservedUnits:7,unreservedSettledUnits:4,acquisitionCash:null}]}});
 test('combined scope rejects malformed nested evidence and account completeness',()=>{
     assert.ok(validSavedCombinedPortfolio(fixture()));
     for(const change of [d=>d.completeAccountPortfolio=true,d=>d.funds.positions[0].ownedUnits=8.019001,
@@ -67,4 +68,18 @@ test('secured option evidence preserves separate cash and share collateral and r
     data.securedOptions.status='INCOMPLETE_EVIDENCE';data.securedOptions.positions=[];
     const partial=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
     assert.ok(partial.includes('Saved secured option records do not reconcile'));assert.ok(partial.includes('8.019001'));
+});
+
+test('saved equity reconciles quantities without treating protected shares as available',()=>{
+    const data=fixture();assert.ok(validSavedCombinedPortfolio(data));
+    const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(html.includes('Pending delivery units'));assert.ok(html.includes('Protected share units'));
+    assert.ok(html.includes('Conservative unreserved settled units'));
+    for(const mutate of [p=>p.ownedUnits=14,p=>p.unreservedUnits=8,p=>p.unreservedSettledUnits=5,p=>p.acquisitionCash='100.00',p=>p.protectedShareUnits=13]){
+        const bad=fixture();mutate(bad.equity.positions[0]);assert.equal(validSavedCombinedPortfolio(bad),false);
+    }
+    data.equity.status='UNINITIALIZED';data.equity.positions=[];
+    assert.ok(validSavedCombinedPortfolio(data));
+    const partial=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(partial.includes('Existing holdings are not zero'));assert.ok(partial.includes('8.019001'));
 });

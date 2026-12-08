@@ -228,6 +228,36 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(foreignBefore,snapshot(foreign.getId()));
     }
 
+    @Test @Timeout(120) void savedReusableSourceRejectsHistoricalOvercommit(){
+        var u=user();initialize(u);long uid=u.getId();
+        try{
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.withdraw(locked,"source-prefix-withdraw",money("1000.00"));
+                accounting.pending(locked,"source-prefix-credit","NSE","EQUITY",DATE,money("100.00"),false);
+                accounting.reserve(locked,"PAYMENT","source-prefix-first",money("80.00"),true);
+            });
+            testClock.at(NOW.plusSeconds(60));
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.release(locked,"PAYMENT","source-prefix-first",money("80.00"),"REST");
+            });
+            testClock.at(NOW.plusSeconds(120));
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.reserve(locked,"PAYMENT","source-prefix-second",money("90.00"),true);
+            });
+            var valid=savedPortfolio.readCombined(u.getEmail()).cash();var before=snapshot(uid);
+            assertEquals("SAVED_BALANCE_PROJECTION",valid.status());assertEquals("10.00",valid.amounts().reusableCredit());
+            assertEquals("90.00",valid.amounts().reservedCash());
+            String event="RESERVE:PAYMENT:source-prefix-second";
+            assertEquals(1,db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=? AND event_key=?",java.sql.Timestamp.from(NOW.plusSeconds(30)),uid,event));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=? AND event_key=?",java.sql.Timestamp.from(NOW.plusSeconds(120)),uid,event));}
+            assertEquals(before,snapshot(uid));assertEquals(valid,savedPortfolio.readCombined(u.getEmail()).cash());
+        }finally{testClock.at(NOW);}
+    }
+
     @Test @Timeout(120) void savedFundingChronologyRejectsResolutionBeforeReservation(){
         var u=user();initialize(u);long uid=u.getId();
         try{

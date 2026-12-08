@@ -172,6 +172,7 @@ api.defaults.adapter=async config=>{
         throw Error('Unexpected synthetic investment mutation: '+config.url);
     }
     if(config.method==='delete'){
+        if(f.mode==='route-cancel-delay'&&(config.url==='/orders/after-market/'+id||config.url==='/orders/baskets/'+id))await new Promise(resolve=>f.pending.push(resolve));
         let result;
         if(config.url==='/orders/after-market/'+id){amo={...amo,status:'CANCELLED',reservedCash:'0.00'};result={id,requestId,status:amo.status,reservedCash:amo.reservedCash};}
         else if(config.url==='/orders/baskets/'+id){basket={...basket,status:'CANCELLED',legs:basket.legs.map(l=>({...l,status:'CANCELLED',reservedCash:'0.00'}))};result=basket;}

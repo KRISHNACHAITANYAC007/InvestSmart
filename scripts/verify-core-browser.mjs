@@ -144,6 +144,36 @@ try {
             }
             checks.push('Actual opt-in '+name+' entry link, protected route, saved listing, four viewport widths and labelled scroll focus');
         }
+        // A committed cancellation must refresh the same account even after the source route unmounts.
+        await evaluate("window.coreFixture.routeEvents=0;window.addEventListener('investsmart-account-changed',()=>window.coreFixture.routeEvents++)");
+        for(const [name,route,refresh,selector,cancel] of [
+            ['amo','/orders/after-market','Refresh my orders','[aria-label="Saved paper orders"]','Cancel paper order'],
+            ['basket','/orders/baskets','Refresh my baskets','[aria-label^="Saved basket legs "]','Cancel remaining legs']
+        ]){
+            await navigateOptIn(route);
+            await wait('location.pathname==='+JSON.stringify(route)+"&&!!document.querySelector('.app-layout .amo-page')");
+            await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(refresh)}&&!b.disabled)`);
+            await click(refresh);
+            await wait('!!document.querySelector('+JSON.stringify(selector)+')');
+            await evaluate("window.coreFixture.routeEvents=0;window.coreFixture.mode='route-cancel-delay'");
+            await click(cancel);
+            await wait('window.coreFixture.pending.length===1');
+            await navigateOptIn('/orders');
+            await wait("location.pathname==='/orders'&&!!document.querySelector('.app-layout .orders-list .order-card')");
+            assert.equal(await evaluate('window.coreFixture.routeEvents'),0);
+            await evaluate("window.coreFixture.mode='ready';window.coreFixture.pending.shift()()");
+            await wait('window.coreFixture.routeEvents===1');
+            await navigateOptIn(route);
+            await wait('location.pathname==='+JSON.stringify(route)+"&&!!document.querySelector('.app-layout .amo-page')");
+            await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(refresh)}&&!b.disabled)`);
+            await click(refresh);
+            await wait('!!document.querySelector('+JSON.stringify(selector)+')');
+            assert.match(await evaluate('document.querySelector('+JSON.stringify(selector)+').innerText'),/cancelled/i);
+            assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(cancel)})`),false);
+            assert.equal(await evaluate(`window.coreFixture.calls.filter(c=>c.method==='delete'&&c.url.startsWith(${JSON.stringify(route+'/')})).length`),1);
+            assert.equal(await evaluate('window.coreFixture.routeEvents'),1);
+            checks.push('Actual '+name+' cancellation settles after same-session route exit; one account invalidation, one write, exact saved cancellation');
+        }
         // Exercise real Portfolio tabs using the existing synthetic read fixtures.
         await navigateOptIn('/portfolio?tab=saved-combined');
         await wait("location.pathname==='/portfolio'&&document.querySelector('.main-content').innerText.includes('fund-1')");

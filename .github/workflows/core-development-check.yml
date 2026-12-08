@@ -1,4 +1,5 @@
 name: Core development regression (isolated)
+# Strict completion: retain account invalidation for in-flight AMO and basket writes across navigation.
 # Strict completion candidate: batched protected opt-in routes and portfolio tabs; retain non-cancelling concurrency.
 # Cumulative candidate: actual application shell, terminal row screenshots and session-bound financial acknowledgements.
 # Cumulative candidate: legacy paper activity fail-closed and one-write rendered cancellation recovery.

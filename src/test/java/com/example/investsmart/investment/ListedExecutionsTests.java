@@ -299,7 +299,7 @@ class ListedExecutionsTests {
         String isin="INE000000078",key="NSE_EQ|"+isin;
         LocalDate maturity=SETTLED.minusDays(2);
         for(var u:List.of(first,second)){
-            var buy=new ListedExecutions.Request("delayed-buy-"+u.getId(),ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,u.equals(first)?4:2);
+            var buy=new ListedExecutions.Request("delayed-bond-buy-"+u.getId(),ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,u.equals(first)?4:2);
             var evidence=new ListedInvestmentPreview.Evidence(buy.product(),key,isin,true,2,100,
                 ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(5),SETTLED.minusDays(5),maturity);
             var reviewed=new ListedExecutions.Review(u.getId(),buy,"delayed-buy-"+u.getId(),evidence,n("1.00"),
@@ -307,7 +307,7 @@ class ListedExecutionsTests {
             source.review=reviewed;
             listed.apply(u.getEmail(),buy);
         }
-        var sale=new ListedExecutions.Request("delayed-sale-01",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.SELL,2);
+        var sale=new ListedExecutions.Request("delayed-bond-sale-01",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.SELL,2);
         var evidence=new ListedInvestmentPreview.Evidence(sale.product(),key,isin,true,2,100,
             ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("110.00"),TRADE.minusDays(3),SETTLED.minusDays(3),maturity);
         var reviewedSale=new ListedExecutions.Review(first.getId(),sale,"delayed-sale",evidence,n("1.00"),

@@ -398,6 +398,43 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(after.cash(),savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
     }
 
+    @Test @Timeout(120) void settledDeliveryAndBtstRetainOriginalEvidence(){
+        var u=user();initialize(u);long uid=u.getId();
+        var listing=new Stock();listing.setSymbol("TERMINALDELIVERY");listing.setInstrumentKey("BSE_EQ|TERMINALDELIVERY");
+        listing.setExchange("BSE");listing.setCurrentPrice(money("100.00"));var saved=stocks.saveAndFlush(listing);
+        var days=new ArrayList<ReviewedCalendar.Day>();
+        for(int i=0;i<=4;i++)days.add(new ReviewedCalendar.Day(DATE.plusDays(i),true,true,"synthetic fixture only"));
+        calendar.activate(new ReviewedCalendar("BSE","EQUITY","https://example.invalid/delivery-terminal.csv","c".repeat(64),days),"TEST","Synthetic delivery terminal evidence");
+        try{
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.purchase(locked,"terminal-delivery-buy",saved.getId(),4,money("400.00"),"BSE");
+                var holding=new Holding();holding.setUser(locked);holding.setStock(saved);holding.setQuantity(4);holdings.saveAndFlush(holding);
+                accounting.sell(locked,"terminal-delivery-sale",saved.getId(),4,money("100.00"),"BSE");
+                holdings.delete(holding);holdings.flush();
+            });
+            String credit=db.queryForObject("SELECT id FROM settlement_obligations WHERE user_id=? AND source_key=?",String.class,uid,"terminal-delivery-sale:BTST");
+            String delivery=db.queryForObject("SELECT delivery_obligation_id FROM settlement_dependencies WHERE user_id=?",String.class,uid);
+            testClock.at(DATE.plusDays(2).atTime(19,0).atZone(SettlementCalendar.INDIA).toInstant());
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                assertTrue(funds.settle(uid,credit));accounting.project(locked);
+                assertFalse(funds.settle(uid,credit));assertFalse(funds.settle(uid,delivery));
+            });
+            var complete=savedPortfolio.readCombined(u.getEmail()).cash();
+            assertEquals("SAVED_BALANCE_PROJECTION",complete.status());assertEquals("1400.00",complete.amounts().settledCash());
+            assertEquals(0,complete.amounts().pendingDeliveryObligations());assertEquals(0,complete.amounts().pendingCashObligations());
+            var before=snapshot(uid);
+            assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=cost_amount+0.000000000001 WHERE user_id=? AND obligation_id=?",uid,delivery));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=cost_amount-0.000000000001 WHERE user_id=? AND obligation_id=?",uid,delivery));}
+            assertEquals(1,db.update("DELETE FROM settlement_dependencies WHERE user_id=? AND credit_obligation_id=? AND delivery_obligation_id=?",uid,credit,delivery));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("INSERT INTO settlement_dependencies(user_id,credit_obligation_id,delivery_obligation_id) VALUES(?,?,?)",uid,credit,delivery));}
+            assertEquals(complete,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
+        }finally{testClock.at(NOW);}
+    }
+
     @Test @Timeout(120) void savedEquityGroupedQueryBudgetAndOwnerIsolation(){
         var owner=user();initialize(owner);var foreign=user();initialize(foreign);
         long small=0,large=0;

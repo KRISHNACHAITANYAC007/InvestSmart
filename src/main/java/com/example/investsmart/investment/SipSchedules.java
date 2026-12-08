@@ -53,13 +53,16 @@ public class SipSchedules {
     }
     private LocalDate today(){return clock.instant().atZone(com.example.investsmart.settlement.SettlementCalendar.INDIA).toLocalDate();}
     private Timestamp now(){return Timestamp.from(clock.instant().truncatedTo(ChronoUnit.MICROS));}
-    private void validate(String scheme,BigDecimal amount,LocalDate due){
-        if(scheme==null||!scheme.matches("[a-z0-9_.:-]{1,100}")||amount==null||amount.scale()<0||amount.scale()>2||amount.signum()<=0||amount.setScale(2).precision()>19||due==null||due.isBefore(today()))
+    private void validateValues(String scheme,BigDecimal amount,LocalDate due){
+        if(scheme==null||!scheme.matches("[a-z0-9_.:-]{1,100}")||amount==null||amount.scale()<0||amount.scale()>2||amount.signum()<=0||amount.setScale(2).precision()>19||due==null)
             throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP schedule.");
+    }
+    private void validate(String scheme,BigDecimal amount,LocalDate due){
+        validateValues(scheme,amount,due);if(due.isBefore(today()))throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP schedule.");
     }
     @Transactional
     public Schedule create(String email,UUID id,String scheme,BigDecimal amount,LocalDate firstDue){
-        long uid=owner(email,true);validate(scheme,amount,firstDue);
+        long uid=owner(email,true);validateValues(scheme,amount,firstDue);
         if(id==null)throw fail(HttpStatus.BAD_REQUEST,"Schedule ID required.");
         var prior=db.query("SELECT * FROM paper_sip_schedules WHERE user_id=? AND id=? FOR UPDATE",SipSchedules::map,uid,id.toString());
         if(!prior.isEmpty()){
@@ -67,7 +70,9 @@ public class SipSchedules {
             if(p.revision()!=0||!p.active()||!p.scheme().equals(scheme)||p.amount().compareTo(amount)!=0||!firstDue.equals(p.nextDue()))throw conflict();
             return p;
         }
-        var at=now();db.update("INSERT INTO paper_sip_schedules VALUES(?,?,?,?,0,TRUE,?,?,?)",id.toString(),uid,scheme,amount,firstDue,at,at);
+        if(firstDue.isBefore(today()))throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP schedule.");
+        var at=now();try{db.update("INSERT INTO paper_sip_schedules VALUES(?,?,?,?,0,TRUE,?,?,?)",id.toString(),uid,scheme,amount,firstDue,at,at);}
+        catch(org.springframework.dao.DuplicateKeyException duplicate){throw conflict();}
         return schedule(uid,id,true);
     }
     public record Candidate(UUID id,long revision,LocalDate due,boolean prepared){}

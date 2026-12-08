@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — exact cumulative verification:** CI48028244427/job147347451306 on 76c7b5f5bfe625e62b1b7c0fa47d64dda8961f23 succeeded in every stage. Raw logs: 1127 synthetic total, 121 skipped (1006 passed), 93 actual MySQL passed, 161 frontend passed, zero test failures/errors; standalone contracts, ESLint and build passed. Includes protected bond coupon/maturity API and browser, authenticated and actual MySQL receipt acceptance, integrated AMO/basket simultaneous reservation and partial fill, and three actual AMO service tests. Later concurrent coupon/SIP-ETF and listed terminal/worker candidates remain pending cumulative CI48030268863 on eeacfcfc8b14e61fbf0b575fa676284426dc2859. Rendered and trusted-data gates unchanged; no full feature promotion.
+
 **8 December 2026 — bounded AMO/basket worker source and outcome candidate:** Share one listing evidence read (including source failure) per bounded batch, never across passes; individual execution still independently verifies freshness, rules, session, ownership and accounting. Expiry remains source independent. AMO terminal replays count as terminal, not new fills. Three synthetic regressions verify outage/refresh, listing-read counts, exact cash, and concurrent terminal outcome. No local compile/test or rendered verification; cumulative CI required. All holds unchanged.
 
 **8 December 2026 — real insufficient-cash SIP/ETF acceptance candidate:** Preserve concurrent SIP/ETF coexistence test and exact coupon MySQL recovery (02ed9f84). Replace separate artificial allocation in existing SIP recovery/deletion lifecycle with actual reviewed ETF reservation of 950.00; verify insufficient cash leaves ETF reservation intact and no fund posting, combined pending portfolio, exact reviewed cancellation and later source-free inspection. Existing SIP posting/retry/restart/restore continues. No local tests or rendered verification; cumulative CI required. All holds unchanged.
@@ -406,6 +408,8 @@ The earlier three essential foundation reviews remain complete with evidence in 
 
 ## **After-market paper orders - complete feature required**
 
+- [x] CI48028244427: three actual MySQL AMO service tests and simultaneous AMO/basket reservation, partial fill, independent cancellation and exact selected report passed. Later worker source-budget improvements require cumulative verification.
+
 - [x] Save internal queued orders and keep their virtual money aside safely.
 - [x] Handle repeated requests, cancellation and expiry without duplicating money movements.
 - [x] Check concurrent money changes, database restart and restoring a backup in the tested scenarios.
@@ -444,6 +448,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Basket orders — CORE-03 (active)
 
+- [x] CI48028244427: both affordable reservations coexist, partial basket execution, separate refunds and exact 180.05 cash spend passed actual MySQL; trusted and rendered acceptance remain.
+
 - [x] Offline bounded CASH equity limit-buy basket definition and supplied-preview aggregation; 22 synthetic checks passed. No runtime or reservation.
 - [x] Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.
 - [x] Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.
@@ -461,6 +467,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Isolated actual MySQL 4/4 passed CI47822755623: managed migration replay, fresh/runtime parity, cross-product competition, duplicate fill, restart/queued and filled restore, exact selected report and fee reconciliation. No live data or retained DB acceptance.
 
 ## Price alerts — CORE-04-A (active)
+
+- [x] CI48028244427: reconciled alert history and locked acknowledgement candidate, source-free recovery and corrected frontend lint verified in synthetic/actual MySQL and frontend suites. No external notification or polling activated.
 
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
@@ -517,6 +525,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
 
 ## Additional eligible ETFs and bonds — active
+
+- [x] CI48028244427: protected saved bond coupon history and maturity receipt API, authenticated isolation/corruption checks, actual MySQL recovery assertions, browser protocol regression, lint and build passed. Later exact individual coupon recovery and listed worker changes require cumulative CI; rendered and trusted acceptance remain.
 
 - [x] Offline explicitly reviewed product/quote-basis and cash estimate; 18 assertions pass. No eligible instrument expansion or actual execution.
 

@@ -114,11 +114,16 @@ class FundServiceMySqlTests {
         funds.apply(owner.getEmail(),sell(owner,"fund-portfolio-redemption-01"));
         var remaining=snapshot(owner);var second=savedPortfolio.readFunds(owner.getEmail());
         assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","3.019000",null)),second.positions());
+        var combined=savedPortfolio.readCombined(owner.getEmail());
+        assertFalse(combined.completeAccountPortfolio());assertEquals(second,combined.funds());
+        assertEquals("VERIFIED_SAVED_HOLDINGS",combined.listed().status());assertTrue(combined.listed().positions().isEmpty());
         assertEquals(remaining,snapshot(owner));assertEquals(retained,snapshot(foreign));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"SPEND:PAYMENT:FUND:"+purchase.id()+":FULL");
         var invalid=savedPortfolio.readFunds(owner.getEmail());
         assertEquals("INCOMPLETE_EVIDENCE",invalid.status());assertTrue(invalid.positions().isEmpty());
         assertEquals(first.positions(),savedPortfolio.readFunds(foreign.getEmail()).positions());
+        assertEquals(invalid,savedPortfolio.readCombined(owner.getEmail()).funds());
+        assertEquals(first,savedPortfolio.readCombined(foreign.getEmail()).funds());
         assertEquals(retained,snapshot(foreign));
     }
     @Test @Timeout(300) void settledFundLifecycleConcurrencyRollbackRestoreAndAdminDeletion()throws Exception{

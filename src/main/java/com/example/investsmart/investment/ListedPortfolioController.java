@@ -24,6 +24,13 @@ public class ListedPortfolioController {
     public FundPortfolioEvidence readFunds(Principal principal,HttpServletRequest request){
         return service.readFunds(authorize(principal,request,"REPORT_FUND_PORTFOLIO"));
     }
+    @GetMapping("/portfolio/saved-combined")
+    public SavedCombinedPortfolioEvidence readCombined(Principal principal,HttpServletRequest request){
+        // A combined read consumes both existing product quotas, not a separate bypass quota.
+        String email=authorize(principal,request,"REPORT_FUND_PORTFOLIO");
+        authorize(principal,request,"REPORT_LISTED_PORTFOLIO");
+        return service.readCombined(email);
+    }
     private String authorize(Principal principal,HttpServletRequest request,String event){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         if(!request.getParameterMap().isEmpty())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"No query parameters are supported.");

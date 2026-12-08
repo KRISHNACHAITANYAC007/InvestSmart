@@ -111,6 +111,29 @@ class ReportApiTests {
             .andExpect(jsonPath("$.completeAccountPortfolio").value(false))
             .andExpect(jsonPath("$.positions.length()").value(0));
     }
+    @Test void savedCombinedPortfolioRequiresOwnedSessionAndBothProductQuotas()throws Exception{
+        String route="/portfolio/saved-combined";
+        mvc.perform(get(route)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(route).cookie(session).param("userId",other.getId().toString())).andExpect(status().isBadRequest());
+        var before=financialRows();
+        mvc.perform(get(route).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.format").value("investsmart-saved-combined-portfolio-v1"))
+            .andExpect(jsonPath("$.completeAccountPortfolio").value(false))
+            .andExpect(jsonPath("$.funds.status").value("VERIFIED_SAVED_HOLDINGS"))
+            .andExpect(jsonPath("$.listed.status").value("VERIFIED_SAVED_HOLDINGS"))
+            .andExpect(jsonPath("$.funds.positions.length()").value(0))
+            .andExpect(jsonPath("$.listed.positions.length()").value(0));
+        assertEquals(before,financialRows());
+        for(int i=0;i<9;i++)mvc.perform(get("/portfolio/saved-listed").cookie(session)).andExpect(status().isOk());
+        mvc.perform(get(route).cookie(session)).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
+            .andExpect(header().string("Cache-Control","no-store"));
+    }
+    @Test void savedCombinedPortfolioRejectsLockedSession()throws Exception{
+        String id=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,owner.getId());
+        db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",id,Timestamp.from(Instant.now()));
+        mvc.perform(get("/portfolio/saved-combined").cookie(session)).andExpect(status().isLocked())
+            .andExpect(header().string("Cache-Control","no-store"));
+    }
     static final String COMBINED="/reports/combined-financial",EXPORT=COMBINED+"/export";
     org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder combinedRequest(String route){return get(route).cookie(session).param("from",FROM).param("to",TO);}
     @Test void combinedAndExportHideIdentitiesPreserveScopesAndNeverMutateFinancialRows()throws Exception{

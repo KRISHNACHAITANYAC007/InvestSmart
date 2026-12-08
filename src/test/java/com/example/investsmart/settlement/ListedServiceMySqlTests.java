@@ -803,10 +803,16 @@ class ListedServiceMySqlTests {
         assertEquals("VERIFIED_SAVED_HOLDINGS",response.status());assertFalse(response.completeAccountPortfolio());
         assertEquals(List.of(new ListedPortfolioEvidence.Position("ETF",ETF,4,1,3,2,"201.00","401.00")),response.positions());
         assertEquals("BOND",listedPortfolio.read(foreign.getEmail()).positions().getFirst().product());
+        var combined=listedPortfolio.readCombined(owner.getEmail());
+        assertFalse(combined.completeAccountPortfolio());assertEquals(response,combined.listed());
+        assertEquals("VERIFIED_SAVED_HOLDINGS",combined.funds().status());assertTrue(combined.funds().positions().isEmpty());
+        assertEquals(listedPortfolio.read(foreign.getEmail()),listedPortfolio.readCombined(foreign.getEmail()).listed());
         assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(foreign));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"RESERVE:PAYMENT:LISTED:"+reserved.id());
         var invalid=listedPortfolio.read(owner.getEmail());
         assertEquals("INCOMPLETE_EVIDENCE",invalid.status());assertTrue(invalid.positions().isEmpty());
+        var incompleteCombined=listedPortfolio.readCombined(owner.getEmail());
+        assertEquals(invalid,incompleteCombined.listed());assertFalse(incompleteCombined.completeAccountPortfolio());
         assertEquals(retained,snapshot(foreign));
     }
 

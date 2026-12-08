@@ -566,7 +566,27 @@ public class ListedExecutions {
     private void resolveUnits(long uid,String id,String status){
         if(db.update("UPDATE paper_listed_sale_reservations SET status=? WHERE id=? AND user_id=? AND status='PENDING'",status,id,uid)!=1)throw unavailable();
     }
-    @Transactional(readOnly=true)
+    public record SavedRequest(Posted posted,Pending pending){}
+    /** Source-independent owner request lookup; terminal evidence must reconcile with saved reservations. */
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public SavedRequest inspectRequest(String email,String requestId){
+        if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        long uid=owner(email,false).getId();
+        var posts=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND request_id=?",(r,n)->historical(r,n).posted(),uid,requestId);
+        var pending=db.query("SELECT * FROM paper_listed_pending WHERE user_id=? AND request_id=?",ListedExecutions::pendingRow,uid,requestId);
+        if(posts.size()>1||pending.size()>1)throw unavailable();
+        if(posts.isEmpty()&&pending.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var p=posts.isEmpty()?null:posts.getFirst();var q=pending.isEmpty()?null:pending.getFirst();
+        if(q!=null){
+            var review=q.review();
+            history(uid,review.request().product(),review.evidence().isin(),false);
+            if("POSTED".equals(q.status())!=(p!=null))throw unavailable();
+            if(p!=null&&(!p.id().equals(q.id())||!p.request().equals(review.request())||!p.isin().equals(review.evidence().isin())))throw unavailable();
+        }else history(uid,p.request().product(),p.isin(),false);
+        return new SavedRequest(p,q);
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Posted inspect(String email,String id){
         var rows=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND id=?",(r,n)->historical(r,n).posted(),owner(email,false).getId(),id);
         if(rows.size()!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND);

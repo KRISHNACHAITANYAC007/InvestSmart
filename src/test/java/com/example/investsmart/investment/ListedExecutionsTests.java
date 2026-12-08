@@ -82,6 +82,22 @@ class ListedExecutionsTests {
         var excess=req("listed-etf-sell-02",false,ListedExecutions.Side.SELL,3);review(u,excess,"etf-excess","110.00","1.00",true);
         assertEquals(503,rejected(()->listed.apply(u.getEmail(),excess)));cash(u,"817.00");cash(foreign,"1000.00");
     }
+    @Test void ownerRequestLookupReconcilesPendingAndPostedWithoutAuthority(){
+        var u=user();var foreign=user();var r=req("listed-lookup-buy-01",false,ListedExecutions.Side.BUY,4);
+        review(u,r,"lookup-buy","100.00","2.00",false);
+        var v=source.review;
+        source.review=new ListedExecutions.Review(v.owner(),v.request(),v.executionId(),v.evidence(),v.fees(),v.termsVersion(),v.executionVersion(),v.calendarVersion(),v.executedAt(),null,false);
+        var staged=listed.stage(u.getEmail(),r);source.review=null;
+        var saved=listed.inspectRequest(u.getEmail(),r.requestId());
+        assertNull(saved.posted());assertEquals(staged.id(),saved.pending().id());assertEquals("PENDING",saved.pending().status());
+        assertEquals(404,rejected(()->listed.inspectRequest(foreign.getEmail(),r.requestId())));
+        review(u,r,"lookup-buy","100.00","2.00",true);
+        var posted=listed.apply(u.getEmail(),r);source.review=null;
+        saved=listed.inspectRequest(u.getEmail(),r.requestId());
+        assertEquals(posted.id(),saved.posted().id());assertEquals("POSTED",saved.pending().status());
+        cash(u,"598.00");cash(foreign,"1000.00");
+        assertEquals(400,rejected(()->listed.inspectRequest(u.getEmail(),"bad")));
+    }
     @Test void bondDirtyPriceLotAndSettledEvidenceFailClosed(){
         var u=user();var r=req("listed-bond-buy-01",true,ListedExecutions.Side.BUY,2);source.review=null;
         assertEquals(503,rejected(()->listed.apply(u.getEmail(),r)));review(u,r,"bond-buy","200.00","1.00",false);

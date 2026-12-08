@@ -65,6 +65,20 @@ public class SavedDerivativeService {
         return new FutureDetail(future(items.getFirst(),report),marks,close==null?null:new Closure(close.date(),money(close.price()),money(close.variation()),money(close.fee()),money(close.marginReleased())),false,
             "Saved posted lifecycle evidence only. Not live valuation, unrealized P&L or complete financial history.");
     }
+    public record FutureOpening(String requestId,String entryPrice,String initialMargin,String openingFee,LocalDate openedDate,FutureDetail detail){}
+    public FutureOpening futureRequest(String email,String requestId){
+        if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))throw invalid();
+        var user=owner(email);
+        var rows=db.query("SELECT id,request_id,entry_price,initial_margin,opening_fee,opened_date FROM paper_futures_positions WHERE user_id=? AND request_id=?",
+            (rs,n)->new FutureOpening(rs.getString(2),money(rs.getBigDecimal(3)),money(rs.getBigDecimal(4)),money(rs.getBigDecimal(5)),rs.getDate(6).toLocalDate(),null),user.getId(),requestId);
+        if(rows.size()!=1)throw missing();
+        var opening=rows.getFirst();
+        if(!requestId.equals(opening.requestId()))throw unavailable();
+        var ids=db.queryForList("SELECT id FROM paper_futures_positions WHERE user_id=? AND request_id=?",String.class,user.getId(),requestId);
+        if(ids.size()!=1)throw unavailable();
+        var detail=future(email,ids.getFirst());
+        return new FutureOpening(requestId,opening.entryPrice(),opening.initialMargin(),opening.openingFee(),opening.openedDate(),detail);
+    }
     private static Future future(Identity i,FuturesPositionReport.Report r){
         if(!i.id().equals(r.positionId())||i.key()==null||!contractKey(i.key())||
             !Set.of("LONG","SHORT").contains(i.side())||i.units()<1||i.units()>1000000||i.expiry()==null||

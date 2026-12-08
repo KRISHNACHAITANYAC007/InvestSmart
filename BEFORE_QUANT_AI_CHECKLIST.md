@@ -1,6 +1,6 @@
 # Before Quant and AI - active work
 
-**8 December 2026 — supplemental database acceptance verified; browser artifact review and form contrast correction candidate:** CI48105330093 exact 3db08fc6a46a14f8e6c8e4fe7792995f753d98ce SUCCESS. Raw logs: job147615396272 seven actual isolated MySQL tests (AMO queue 3, broker observations 3, expiry query 1); job147615396797 six (journal 1, index 3, reporting query cost 2); zero failures/errors/skips, strict XML assertions and all three query evidence checks passed. Downloaded and CRC-checked artifacts 16186863310 (729 bytes) and 16187532847 (182,207 bytes); independently parsed JSON, including 11,000-row AMO fixture with indexed bounded pages, MySQL 8.4.13 report cost matrices, 5,811 journal rows, 3,102 financing events, 4,103 fills and 1,004 obligations. Broader scale/threshold/production SLA remains unverified. Downloaded and CRC-checked artifact 16188245099 from ec94702f: 66 entries, actual JSON results 27 default-off checks and 1 separate opt-in closure, saved report JSON, 63 PNGs. Visually reviewed narrow screenshots in a contact sheet and inspected the alert 320px screenshot at full resolution. Found shared AMO/basket/alert input/select text on dark background (#263549 on #111827, contrast 1.43:1). Correct shared production CSS for the light application: explicit white background, dark text, readable placeholder/disabled states; calculated normal text 12.44:1, placeholder 6.24:1, disabled 5.69:1. Add rendered computed-style >=4.5:1 assertion for enabled controls at 320px on each of the three screens. New code not yet rendered or verified. CI48101505214/job147610211368 still running; CI48105898676 on bdddd51ca4ca3a5639f4d992aeb4985cbd9e95e9 pending; do not displace this pending run with a new cumulative trigger. After queue clears, explicitly trigger cumulative CI for exact latest candidate by a workflow checkpoint change. Keep all ten core sections active; no full-shell/physical-device/trusted-data/capacity acceptance implied. No flags, scheduling, deployment, financial logic or learning holds changed.
+**8 December 2026 — supplemental database acceptance verified; browser artifact review and form contrast correction candidate:** CI48105330093 exact 3db08fc6a46a14f8e6c8e4fe7792995f753d98ce SUCCESS. Raw logs: job147615396272 seven actual isolated MySQL tests (AMO queue 3, broker observations 3, expiry query 1); job147615396797 six (journal 1, index 3, reporting query cost 2); zero failures/errors/skips, strict XML assertions and all three query evidence checks passed. Downloaded and CRC-checked artifacts 16186863310 (729 bytes) and 16187532847 (182,207 bytes); independently parsed JSON, including 11,000-row AMO fixture with indexed bounded pages, MySQL 8.4.13 report cost matrices, 5,811 journal rows, 3,102 financing events, 4,103 fills and 1,004 obligations. Broader scale/threshold/production SLA remains unverified. Downloaded and CRC-checked artifact 16188245099 from ec94702f: 66 entries, actual JSON results 27 default-off checks and 1 separate opt-in closure, saved report JSON, 61 PNGs and two Chromium logs. Visually reviewed narrow screenshots in a contact sheet and inspected the alert 320px screenshot at full resolution. Found shared AMO/basket/alert input/select text on dark background (#263549 on #111827, contrast 1.43:1). Correct shared production CSS for the light application: explicit white background, dark text, readable placeholder/disabled states; calculated normal text 12.44:1, placeholder 6.24:1, disabled 5.69:1. Add rendered computed-style >=4.5:1 assertion for enabled controls at 320px on each of the three screens. New code not yet rendered or verified. CI48101505214/job147610211368 still running; CI48105898676 on bdddd51ca4ca3a5639f4d992aeb4985cbd9e95e9 pending; do not displace this pending run with a new cumulative trigger. After queue clears, explicitly trigger cumulative CI for exact latest candidate by a workflow checkpoint change. Keep all ten core sections active; no full-shell/physical-device/trusted-data/capacity acceptance implied. No flags, scheduling, deployment, financial logic or learning holds changed.
 
 **8 December 2026 — session-bound mutation authorization candidate:** While reviewing the account lifetime implementation, found an asynchronous CSRF gap: a request could wait for its token while the active session epoch changed, then continue toward the transport. Introduce a session-epoch-scoped in-flight CSRF read and reject any old request after the await before dispatch; a completed old read cannot clear a new session's pending read. Same-session callers still share the token read, and failed reads remain retryable. Add two deterministic Node regressions for delayed old/new reads, coalescing, old completion and failed-read recovery. This is client-side lifetime protection, not server authorization, cross-tab authentication proof or device acceptance. New tests and cumulative regression are pending. Supplemental workflow CI48105330093 on 3db08fc6a46a14f8e6c8e4fe7792995f753d98ce is running (jobs147615396272 AMO and147615396797 legacy/reporting); cumulative CI48101505214/job147610211368 still running. No job cancellation, production deployment, runtime switch or learning gate change. All ten core sections remain active: AMO and basket cancellation/accounting; reports exact downloads/selected values; alert history/cancellation; depth identity/freshness; futures marks and fail-unavailable liquidation; secured option receipts/closure; fund/SIP recovery; listed ETF/bond receipts; combined portfolio/account/security acceptance. The prior isolated synthetic and MySQL evidence is scoped, not trusted-data or full-app/device acceptance.
 
@@ -518,6 +518,9 @@ The earlier three essential foundation reviews remain complete with evidence in 
 
 ## **After-market paper orders - complete feature required**
 
+- [x] Supplemental CI48105330093: 7/7 isolated MySQL AMO queue, broker observation and indexed expiry tests; downloaded evidence covers 11,000 synthetic rows. Shared form readability correction pending rendered CI.
+
+
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: AMO rendered cancellation recovery, failed-refresh clearing, responsive widths and labelled scroll focus passed. Full-app/device/trusted acceptance remains separate.
 
 - [x] CI48028244427: three actual MySQL AMO service tests and simultaneous AMO/basket reservation, partial fill, independent cancellation and exact selected report passed. Later worker source-budget improvements included in successful cumulative CI48071791568.
@@ -549,6 +552,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Financial reports — CORE-05 (active)
 
+- [x] Supplemental CI48105330093: 6/6 legacy journal snapshot/restart/restore, reporting index migration/parity and query-cost tests; downloaded both query matrices. Browser artifact 16188245099 contains the saved exact JSON export. Broader scale and complete acceptance remain open.
+
+
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Combined report exact JSON browser download/read-back, allowlist, narrow layouts and delayed account-switch isolation passed. Full-app/device/trusted acceptance remains separate.
 
 - [x] Existing owned, bounded journal API, report UI and JSON export have earlier scoped verification; unsupported full-account totals remain unavailable.
@@ -562,6 +568,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Verified basket selected report -180.05 settled and 0.00 reserved without double-counting acquisition metadata; combined derivative, fund and listed scopes subsequently verified in isolated CI through CI48068893780. Final integrated acceptance remains separate.
 
 ## Basket orders — CORE-03 (active)
+
+- [x] CI48100951896: isolated rendered cancellation and stale-row clearing passed; screenshot review identified shared form contrast defect, corrected in current candidate, pending exact rendered CI.
+
 
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Basket rendered cancellation recovery, failed refresh and responsive focus checks passed. Full-app/device/trusted acceptance remains separate.
 
@@ -585,6 +594,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Price alerts — CORE-04-A (active)
 
+- [x] CI48100951896: isolated rendered alert cancellation/recovery and stale-row clearing passed. Actual narrow screenshot exposed shared form contrast defect; correction and computed-style assertion pending.
+
+
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Alert rendered cancellation recovery, stale row clearing and responsive focus checks passed. Full-app/device/trusted acceptance remains separate.
 
 - [x] CI48028244427: reconciled alert history and locked acknowledgement candidate, source-free recovery and corrected frontend lint verified in synthetic/actual MySQL and frontend suites. No external notification or polling activated.
@@ -601,6 +613,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Market depth — active
 
+- [x] CI48100951896: isolated rendered bid/ask identity, exact quantities, expiry and focus checks passed; trusted provider evidence and full-device acceptance remain separate.
+
+
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Reviewed synthetic bid/ask levels, exact quantity, listing switch, delayed/mismatched evidence, expiry and focus passed. Full-app/device/trusted acceptance remains separate.
 
 - [~] Current membership/session-scoped depth display and exclusive 60-second freshness boundary implemented in bf527961 and verified in CI48071791568; rendered review pending. No authorized data adapter.
@@ -611,6 +626,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.
 
 ## Futures practice — active
+
+- [x] CI48100951896: saved futures marks, unsupported liquidation and cross-kind stale response refusal passed isolated rendered checks; trusted arbitration and full acceptance remain open.
+
 
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Saved futures and daily marks rendered responsive/focus checks and unsupported liquidation disclosure passed. Full-app/device/trusted acceptance remains separate.
 
@@ -632,6 +650,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Secured option selling — active
 
+- [x] CI48100951896: separate opt-in isolated Chromium exact closure recovery, two account invalidations and one write verified in downloaded results; default-off rendered saved option identity also passed.
+
+
 - [x] CI48097857427 (exact ca6d86f46735ef7be6074e2a1cf2ceef3ad16413): opt-in isolated mounted Chromium uncertain closure and exact saved terminal recovery, two account invalidations, exactly one write. Locked-option synthetic HTTP acceptance included in successful cumulative backend. Trusted-data, physical devices and real authenticated full-shell acceptance remain separate.
 
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Saved option rendered immutable identity, cross-kind delayed response refusal and default-off closure passed; opt-in closure acceptance remains pending. Full-app/device/trusted acceptance remains separate.
@@ -647,6 +668,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Mutual funds and SIPs — active
 
+- [x] CI48100951896: isolated rendered uncertain fund execution and SIP cancellation remove stale evidence and recover exact saved state; independent trusted-data and full acceptance remain.
+
+
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Rendered fund history, SIP occurrence width/focus, uncertain mutation and exact read recovery passed. Full-app/device/trusted acceptance remains separate.
 
 - [x] Fund/SIP period reporting and mixed fund/listed report independence verified in cumulative CI48064906217 and CI48068893780; populated fund period six SELECTs at 0/100/1000 unrelated journal rows.
@@ -658,6 +682,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
 
 ## Additional eligible ETFs and bonds — active
+
+- [x] CI48100951896: isolated rendered listed cancellation and bond coupon/maturity receipt, identity and account isolation checks passed; downloaded narrow screenshots reviewed in contact sheet.
+
 
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Rendered listed cancellation recovery and responsive receipt passed; other distinct coupon/maturity UI acceptance is separate. Full-app/device/trusted acceptance remains separate.
 
@@ -671,6 +698,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.
 
 ## Combined core completion checks — active before Quant/AI
+
+- [~] CI48100951896: 1023 synthetic backend, 97 actual isolated MySQL and 177 frontend passes, 27 default-off plus one opt-in isolated rendered check; separate CI48105330093 adds 13 selected actual MySQL passes. These runs cover different exact commits, not one final cumulative candidate. Protected-route rendered legacy recovery and new CSRF/contrast candidates remain pending.
+
 
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Combined saved portfolio rendered six-scope separation, exact units, pagination, invalid/partial evidence, account isolation and responsive controls passed. Full-app/device/trusted acceptance remains separate.
 

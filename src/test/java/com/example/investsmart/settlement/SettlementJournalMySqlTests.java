@@ -62,6 +62,9 @@ class SettlementJournalMySqlTests {
         try(var f=new JournalReportFixture(source,true)) {
             ReportingIndexTestSupport.apply(source);
             ReportingIndexTestSupport.assertApplied(source);
+            // Combined trade evidence now checks the actual managed assignment schema, even for legacy-only accounts.
+            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                    new org.springframework.core.io.ClassPathResource("db/migrations/20261207_secured_option_assignments.sql")).execute(source);
             var executionPeriodService=f.context.getBean(ExecutionFeePeriodService.class);
             var financePeriodService=f.context.getBean(FinancePeriodService.class);
             var periodService=f.context.getBean(JournalPeriodService.class);
@@ -75,12 +78,12 @@ class SettlementJournalMySqlTests {
             f.db.update("UPDATE paper_tickets SET product='CASH',stock_id=NULL,position_id=NULL,instrument_key='OPTION',expiry=?,lot_size=50 WHERE id='option-ticket'",java.sql.Date.valueOf("2026-11-26"));
             f.db.update("UPDATE paper_fills SET legacy_order_id='100' WHERE id='fill-option-ticket'");
             var legacyService=f.context.getBean(EquityLegacyService.class);
-            f.db.execute("CREATE TABLE orders(id BIGINT PRIMARY KEY,user_id BIGINT,stock_id BIGINT,order_type VARCHAR(10),quantity INT,price DECIMAL(19,2),total_amount DECIMAL(19,2),status VARCHAR(20))");
-            f.db.update("INSERT INTO orders VALUES(100,1,1,'BUY',2,100,200,'COMPLETED')");
+            f.db.execute("CREATE TABLE orders(id BIGINT PRIMARY KEY,user_id BIGINT,stock_id BIGINT,order_type VARCHAR(10),quantity INT,price DECIMAL(19,2),total_amount DECIMAL(19,2),status VARCHAR(20),source VARCHAR(255))");
+            f.db.update("INSERT INTO orders VALUES(100,1,1,'BUY',2,100,200,'COMPLETED','PAPER')");
             intradayTicket(f,"legacy-ticket","BUY",2,"0.50");
             f.db.update("UPDATE paper_tickets SET product='CASH',position_id=NULL WHERE id='legacy-ticket'");
             f.db.update("UPDATE paper_fills SET legacy_order_id='100' WHERE id='fill-legacy-ticket'");
-            f.db.update("INSERT INTO orders VALUES(200,2,1,'BUY',2,100,200,'COMPLETED')");
+            f.db.update("INSERT INTO orders VALUES(200,2,1,'BUY',2,100,200,'COMPLETED','PAPER')");
             f.db.update("INSERT INTO paper_fills VALUES('foreign-only','missing-foreign-ticket',2,0,2,100,0,'200',?)",java.sql.Timestamp.from(JournalReportFixture.AT));
             var linkedFees=f.context.getBean(IntradayFeeService.class);
             var intradayService=f.context.getBean(IntradayEvidenceService.class);

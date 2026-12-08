@@ -2,7 +2,9 @@ name: Core database acceptance (isolated)
 on:
   push:
     branches: [work/v3-progress-20261127]
-    paths: ['.github/workflows/core-final-database-acceptance.yml']
+    paths:
+      - '.github/workflows/core-final-database-acceptance.yml'
+      - 'src/test/java/com/example/investsmart/settlement/SettlementJournalMySqlTests.java'
   workflow_dispatch:
 permissions:
   contents: read

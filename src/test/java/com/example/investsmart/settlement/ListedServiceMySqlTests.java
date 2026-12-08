@@ -86,6 +86,7 @@ class ListedServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;
     @Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;@Autowired AdminService admin;
+    @Autowired com.example.investsmart.settlement.CombinedFinancialService combinedFinancial;
     @Autowired BondCoupons coupons;@Autowired CouponSource couponSource;
     @Autowired ListedExecutions listed;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     User user(String role){
@@ -692,6 +693,11 @@ class ListedServiceMySqlTests {
         var payments=race(()->coupons.pay(owner.getEmail(),request),()->coupons.pay(owner.getEmail(),request));
         assertEquals(payments.getFirst(),payments.getLast());var paid=payments.getFirst();
         cash(owner,"809.50");cash(other,"1000.00");
+        var report=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.VERIFIED_SAVED_PAYMENTS,report.status());
+        assertEquals(1,report.paymentCount());assertEquals(n("10.50"),report.postedIncome());
+        assertEquals(n("0.00"),combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(2),NOW).coupons().postedIncome());
+        assertEquals(n("0.00"),combinedFinancial.read(other.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND event_key=?",Integer.class,owner.getId(),"CREDIT:BOND_COUPON:"+paid.id()));
         var saved=snapshot(owner);var retained=snapshot(other);byte[] dump=backup();
         couponSource.payments.remove(sourceKey);couponSource.entitlements.remove(sourceKey);
@@ -700,6 +706,7 @@ class ListedServiceMySqlTests {
         assertEquals(paid,coupons.pay(owner.getEmail(),request));assertEquals(saved,snapshot(owner));
         db.update("UPDATE paper_bond_coupons SET record_version=? WHERE id=?","corrupt",paid.id());
         assertEquals(503,attempt(()->coupons.inspect(owner.getEmail(),request)));
+        assertNull(combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
         restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
         assertEquals(paid,coupons.inspect(owner.getEmail(),request));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);

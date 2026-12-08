@@ -86,7 +86,7 @@ public class BondCoupons {
     private static Instant instant(ResultSet rs,String col)throws SQLException{
         Timestamp value=rs.getTimestamp(col);return value==null?null:value.toInstant();
     }
-    private Stored map(ResultSet rs,int n)throws SQLException{
+    private static Stored map(ResultSet rs,int n)throws SQLException{
         try{
             var c=new Coupon(rs.getString("id"),new Request(rs.getString("isin"),rs.getString("event_id")),
                 instant(rs,"record_cutoff"),rs.getDate("payment_date").toLocalDate(),rs.getDate("maturity").toLocalDate(),
@@ -98,12 +98,12 @@ public class BondCoupons {
     }
     private Optional<Stored> find(long owner,Request request){
         var rows=db.query("SELECT * FROM paper_bond_coupons WHERE user_id=? AND isin=? AND event_id=? FOR UPDATE",
-            this::map,owner,request.isin(),request.eventId());
+            BondCoupons::map,owner,request.isin(),request.eventId());
         if(rows.size()>1)throw unavailable();
         if(!rows.isEmpty()&&!request.equals(rows.getFirst().coupon().request()))throw conflict();
         return rows.stream().findFirst();
     }
-    private void verifyOwnerJournal(long owner){
+    private static void verifyOwnerJournal(JdbcTemplate db,long owner){
         if(db.queryForObject("""
             SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND j.event_key LIKE 'CREDIT:BOND!_COUPON:%' ESCAPE '!'
               AND NOT EXISTS(SELECT 1 FROM paper_bond_coupons c WHERE c.user_id=j.user_id AND c.status='PAID'
@@ -116,16 +116,19 @@ public class BondCoupons {
             """,Integer.class,owner)!=0)throw unavailable();
     }
     private Coupon verify(User u,Stored stored){
-        var c=stored.coupon();long owner=u.getId();
+        return verifyStored(db,u.getId(),stored,clock.instant(),true);
+    }
+    private static Coupon verifyStored(JdbcTemplate db,long owner,Stored stored,Instant now,boolean lock){
+        var c=stored.coupon();
         if(stored.owner()!=owner||c.id()==null||!c.id().matches("[0-9a-f-]{36}")||
             !version(c.termsVersion())||!version(c.recordVersion())||!validTime(c.recordCutoff())||!validTime(c.createdAt())||
-            c.createdAt().isBefore(c.recordCutoff())||c.createdAt().isAfter(clock.instant())||
+            c.createdAt().isBefore(c.recordCutoff())||c.createdAt().isAfter(now)||
             c.paymentDate().isBefore(day(c.recordCutoff()))||c.paymentDate().isAfter(c.maturity())||
             amount(c.eligibleUnits(),c.ratePerUnit()).compareTo(c.amount())!=0||
             !entitlementFingerprint(owner,c).equals(stored.entitlementFingerprint()))throw unavailable();
-        var position=listed.bondRecordPosition(u.getEmail(),c.request().isin(),c.recordCutoff());
+        var position=ListedExecutions.recordPosition(db,owner,c.request().isin(),c.recordCutoff(),now,lock);
         if(position.settledUnits()!=c.eligibleUnits()||!Objects.equals(position.maturity(),c.maturity()))throw unavailable();
-        verifyOwnerJournal(owner);
+        verifyOwnerJournal(db,owner);
         var cash=db.query("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
             (rs,n)->new CashEvent(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4),rs.getString(5)),
             owner,"CREDIT:BOND_COUPON:"+c.id());
@@ -135,7 +138,7 @@ public class BondCoupons {
         }else if("PAID".equals(c.status())){
             if(!version(c.paymentId())||!version(c.paymentVersion())||!validTime(c.paidAt())||!validTime(c.postedAt())||
                 c.paidAt().isBefore(c.recordCutoff())||day(c.paidAt()).isBefore(c.paymentDate())||c.postedAt().isBefore(c.paidAt())||
-                c.postedAt().isBefore(c.createdAt())||c.postedAt().isAfter(clock.instant())||
+                c.postedAt().isBefore(c.createdAt())||c.postedAt().isAfter(now)||
                 !paymentFingerprint(owner,c).equals(stored.paymentFingerprint())||cash.size()!=1)throw unavailable();
             var j=cash.getFirst();
             if(!"SETTLED_CREDIT".equals(j.action())||j.amount().compareTo(c.amount())!=0||j.kind()!=null||j.reference()!=null||
@@ -147,7 +150,7 @@ public class BondCoupons {
     public Coupon record(String email,Request request){
         var u=owner(email,request);long uid=u.getId();
         var prior=find(uid,request);if(prior.isPresent())return verify(u,prior.get());
-        verifyOwnerJournal(uid);
+        verifyOwnerJournal(db,uid);
         Instant now=clock.instant();
         var review=source.entitlement(uid,request,now).orElseThrow(BondCoupons::unavailable);
         if(review.owner()!=uid||!request.equals(review.request())||!review.complete()||
@@ -159,7 +162,7 @@ public class BondCoupons {
         if(position.maturity()==null||position.settledUnits()!=review.eligibleUnits()||review.paymentDate().isAfter(position.maturity()))throw unavailable();
         // Reject a conflicting event alias or inconsistent common terms across owners.
         var common=db.query("SELECT * FROM paper_bond_coupons WHERE isin=? AND (event_id=? OR record_cutoff=?) LIMIT 10001 FOR UPDATE",
-            this::map,request.isin(),request.eventId(),stamp(review.recordCutoff()));
+            BondCoupons::map,request.isin(),request.eventId(),stamp(review.recordCutoff()));
         if(common.size()>10000)throw unavailable();
         for(var x:common){
             var c=x.coupon();
@@ -205,9 +208,42 @@ public class BondCoupons {
             """,paid.paymentId(),paid.paymentVersion(),stamp(paid.paidAt()),stamp(paid.postedAt()),paymentFingerprint(uid,paid),c.id(),uid)!=1)throw unavailable();
         return verify(u,find(uid,request).orElseThrow(BondCoupons::unavailable));
     }
+    /** Report only saved, reconciled paper coupon receipts in the selected posting period.
+     * All selected owner's saved entitlements are checked, including orphan credit detection.
+     * Never call the source or acquire financial locks from a read-only report.
+     */
+    public static com.example.investsmart.dto.CombinedFinancialEvidence.CouponSummary readOwnedSnapshot(
+            JdbcTemplate db,User user,Instant from,Instant to,Instant now){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||
+            !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||
+            !Integer.valueOf(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ).equals(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new IllegalStateException("Read-only repeatable-read coupon report snapshot required");
+        user.requireActive();
+        long owner=user.getId();
+        try{
+            verifyOwnerJournal(db,owner);
+            var rows=db.query("SELECT * FROM paper_bond_coupons WHERE user_id=? ORDER BY id LIMIT 21",BondCoupons::map,owner);
+            if(rows.size()>20)return new com.example.investsmart.dto.CombinedFinancialEvidence.CouponSummary(
+                com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.COUPON_LIMIT_EXCEEDED,null,null);
+            int count=0;BigDecimal received=new BigDecimal("0.00");
+            for(var row:rows){
+                var c=verifyStored(db,owner,row,now,false);
+                if("PAID".equals(c.status())&&!c.postedAt().isBefore(from)&&c.postedAt().isBefore(to)){
+                    count++;received=received.add(c.amount());
+                }
+            }
+            return new com.example.investsmart.dto.CombinedFinancialEvidence.CouponSummary(
+                com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.VERIFIED_SAVED_PAYMENTS,count,received);
+        }catch(ResponseStatusException invalid){
+            if(invalid.getStatusCode().value()!=503&&invalid.getStatusCode().value()!=409)throw invalid;
+            return new com.example.investsmart.dto.CombinedFinancialEvidence.CouponSummary(
+                com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.INCOMPLETE_EVIDENCE,null,null);
+        }
+    }
     /** Owner-scoped verified inspection; neither a provider call nor a payment attempt. */
     public Coupon inspect(String email,Request request){
-        var u=owner(email,request);verifyOwnerJournal(u.getId());
+        var u=owner(email,request);verifyOwnerJournal(db,u.getId());
         return verify(u,find(u.getId(),request).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)));
     }
 }

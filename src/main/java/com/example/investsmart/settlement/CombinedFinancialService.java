@@ -25,8 +25,13 @@ public class CombinedFinancialService {
     private final JournalPeriodService journal;
     private final CombinedTradeService trades;
     private final FuturesPositionReport futures;
+    private final java.time.Clock clock;
     public CombinedFinancialService(UserRepository users,JdbcTemplate db,JournalPeriodService journal,CombinedTradeService trades){
-        this.users=users;this.db=db;this.journal=journal;this.trades=trades;
+        this(users,db,journal,trades,java.time.Clock.systemUTC());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public CombinedFinancialService(UserRepository users,JdbcTemplate db,JournalPeriodService journal,CombinedTradeService trades,java.time.Clock clock){
+        this.users=users;this.db=db;this.journal=journal;this.trades=trades;this.clock=clock;
         // Existing non-registered reader: direct use deliberately shares the enclosing snapshot.
         this.futures=new FuturesPositionReport(users,db);
     }
@@ -44,9 +49,11 @@ public class CombinedFinancialService {
         var period=journal.readOwnedSnapshot(user,from,to);
         var tradeEvidence=trades.readOwnedSnapshot(user);
         var futuresEvidence=futures(user.getId(),user.getEmail());
-        return new CombinedFinancialEvidence(period,tradeEvidence,futuresEvidence,false,List.of(
+        var coupons=com.example.investsmart.investment.BondCoupons.readOwnedSnapshot(db,user,from,to,clock.instant());
+        return new CombinedFinancialEvidence(period,tradeEvidence,futuresEvidence,coupons,false,List.of(
             "Journal evidence is restricted to the requested half-open UTC period; trade identities, assignment amounts and futures lifecycle amounts are stored evidence as of the snapshot, not period totals.",
             "Journal direct and grouped changes, assignment measures and futures variation/fees can overlap. Never add these views or treat collateral movements as P&L.",
+            "Coupon receipts are saved verified virtual credits posted within the period; they overlap with journal cash changes. No unpaid or inferred issuer income is counted.",
             "No complete financial history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
             "At most 10 futures positions and 1000 aggregate marks for a reported summary; existing per-position event caps apply. Database scan cost is not certified."));
     }

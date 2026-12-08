@@ -7,7 +7,13 @@ import java.util.List;
  * scopes are intentionally separate and cannot be summed into an account total.
  */
 public record CombinedFinancialEvidence(JournalPeriodEvidence journal,CombinedTradeEvidence trades,
-        FuturesSummary futures,boolean completeAccountFinancialHistory,List<String> limitations){
+        FuturesSummary futures,CouponSummary coupons,boolean completeAccountFinancialHistory,List<String> limitations){
+    public CombinedFinancialEvidence(JournalPeriodEvidence journal,CombinedTradeEvidence trades,FuturesSummary futures,
+            boolean completeAccountFinancialHistory,List<String> limitations){
+        this(journal,trades,futures,null,completeAccountFinancialHistory,limitations);
+    }
+    public enum CouponStatus { VERIFIED_SAVED_PAYMENTS, COUPON_LIMIT_EXCEEDED, INCOMPLETE_EVIDENCE }
+    public record CouponSummary(CouponStatus status,Integer paymentCount,BigDecimal postedIncome){}
     public enum FuturesStatus { VERIFIED_SELECTED_LIFECYCLES, POSITION_LIMIT_EXCEEDED, MARK_LIMIT_EXCEEDED, INCOMPLETE_EVIDENCE }
     public record FuturesSummary(FuturesStatus status,Integer positionCount,Integer markCount,
             BigDecimal postedVariation,BigDecimal recordedFees,BigDecimal postedVariationLessFees,BigDecimal reservedMargin){}

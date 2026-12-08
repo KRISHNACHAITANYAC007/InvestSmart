@@ -45,6 +45,20 @@ class CombinedFinancialReportMapperTests {
         assertNull(map(trade(assignment(m("4"),Z)),futures(m("10"),m("-2"),m("12"))).assignment().amounts());
         assertNull(map(trade(assignment(null,Z)),futures(null,Z,Z)).futures().amounts());
     }
+    @Test void couponIncomeIsSeparateExactAndUnavailableOnMalformedEvidence(){
+        var t=trade(assignment(m("4"),m("-1")));var f=futures(m("10"),m("2"),m("8"));
+        var report=mapper.map(new CombinedFinancialEvidence(period,t,f,
+            new CouponSummary(CouponStatus.VERIFIED_SAVED_PAYMENTS,2,m("21.00")),false,List.of()));
+        assertEquals("SAVED_COUPON_CREDITS_IN_POSTING_PERIOD",report.coupons().scope());
+        assertEquals("21.00",report.coupons().amounts().postedIncome());
+        assertEquals(2,report.coupons().amounts().paymentCount());
+        for(var bad:List.of(new CouponSummary(CouponStatus.VERIFIED_SAVED_PAYMENTS,0,m("21")),
+            new CouponSummary(CouponStatus.VERIFIED_SAVED_PAYMENTS,1,m("0")),
+            new CouponSummary(CouponStatus.VERIFIED_SAVED_PAYMENTS,1,m("1.001")),
+            new CouponSummary(CouponStatus.COUPON_LIMIT_EXCEEDED,21,m("21")))){
+            assertNull(mapper.map(new CombinedFinancialEvidence(period,t,f,bad,false,List.of())).coupons().amounts());
+        }
+    }
     @Test void incompleteStatusesNeverExposeSuppliedAmounts(){
         var t=new CombinedTradeEvidence(Status.INCOMPLETE,List.of(),List.of(),assignment(m("4"),m("-1")));
         var f=new FuturesSummary(FuturesStatus.POSITION_LIMIT_EXCEEDED,11,1,m("10"),Z,m("10"),Z);

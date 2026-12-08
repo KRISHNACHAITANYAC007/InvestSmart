@@ -77,7 +77,7 @@ public class ListedExecutions {
         if(expected.put(key,new ExpectedEvent(action,amount,kind,ref,SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,ref,extra)))!=null)throw unavailable();
     }
     // At most three bounded selects per 200 executions, instead of two or three per execution.
-    private void verifyCashBatch(long uid,List<Posted> posts){
+    private static void verifyCashBatch(JdbcTemplate db,long uid,List<Posted> posts){
         for(int offset=0;offset<posts.size();offset+=200){
             var expected=new HashMap<String,ExpectedEvent>();var refs=new ArrayList<String>();
             for(var p:posts.subList(offset,Math.min(offset+200,posts.size()))){
@@ -103,7 +103,7 @@ public class ListedExecutions {
         }
     }
 
-    private Stored historical(java.sql.ResultSet r,int n)throws java.sql.SQLException{
+    private static Stored historical(java.sql.ResultSet r,int n)throws java.sql.SQLException{
         try {
             var p=map(r,n);
             String origin=r.getString("pending_id");
@@ -149,7 +149,7 @@ public class ListedExecutions {
         if(amount.signum()<=0||amount.precision()>19)throw unavailable();
         return amount.setScale(2);
     }
-    private Pending pendingRow(java.sql.ResultSet r,int n)throws java.sql.SQLException{
+    private static Pending pendingRow(java.sql.ResultSet r,int n)throws java.sql.SQLException{
         try{
             var req=new Request(r.getString("request_id"),ListedInvestmentPreview.Product.valueOf(r.getString("product")),r.getString("instrument_key"),Side.valueOf(r.getString("side_code")),r.getInt("units"));
             var e=new ListedInvestmentPreview.Evidence(req.product(),req.key(),r.getString("isin"),true,r.getInt("lot_size"),r.getInt("max_units"),
@@ -164,7 +164,7 @@ public class ListedExecutions {
         }catch(IllegalArgumentException|ArithmeticException invalid){throw unavailable();}
     }
     private Optional<Pending> pending(long uid,Request req){
-        var rows=db.query("SELECT * FROM paper_listed_pending WHERE user_id=? AND request_id=? FOR UPDATE",this::pendingRow,uid,req.requestId());
+        var rows=db.query("SELECT * FROM paper_listed_pending WHERE user_id=? AND request_id=? FOR UPDATE",ListedExecutions::pendingRow,uid,req.requestId());
         if(rows.isEmpty())return Optional.empty();
         var p=rows.getFirst();if(!p.review().request().equals(req))throw conflict();
         verifyPending(p);return Optional.of(p);
@@ -181,9 +181,9 @@ public class ListedExecutions {
             !review.evidence().settlementDate().isAfter(day(cutoff)))throw unavailable();
     }
     private static String placeholders(int count){return String.join(",",Collections.nCopies(count,"?"));}
-    private void verifyPending(Pending p){verifyPendingBatch(p.review().owner(),List.of(p));}
+    private void verifyPending(Pending p){verifyPendingBatch(db,p.review().owner(),List.of(p));}
     /** Three SELECTs per bounded batch, including unexpected terminal events and conflicting posted identities. */
-    private void verifyPendingBatch(long uid,List<Pending> reservations){
+    private static void verifyPendingBatch(JdbcTemplate db,long uid,List<Pending> reservations){
         for(int offset=0;offset<reservations.size();offset+=100){
             var batch=reservations.subList(offset,Math.min(offset+100,reservations.size()));
             var byId=new HashMap<String,Pending>();
@@ -243,7 +243,7 @@ public class ListedExecutions {
     public Pending stage(String email,Request req){
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
-        verifyOwnerJournal(uid);
+        verifyOwnerJournal(db,uid);
         var prior=pending(uid,req);if(prior.isPresent()){
             history(uid,req.product(),prior.get().review().evidence().isin(),true);return prior.get();
         }
@@ -272,14 +272,14 @@ public class ListedExecutions {
             e.price(),r.fees(),cost,e.tradeDate(),e.settlementDate(),e.maturity(),r.termsVersion(),r.executionVersion(),r.calendarVersion(),
             stamp(r.executedAt()),stamp(checked),stamp(checked),req.side().name());
         if(req.side()==Side.SELL)db.update("INSERT INTO paper_listed_sale_reservations(id,user_id,units,status) VALUES(?,?,?,'PENDING')",id,uid,req.units());
-        verifyOwnerJournal(uid);
+        verifyOwnerJournal(db,uid);
         return pending(uid,req).orElseThrow();
     }
     public Pending cancel(String email,Request req){
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
         var p=pending(uid,req).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-        verifyOwnerJournal(uid);
+        verifyOwnerJournal(db,uid);
         history(uid,req.product(),p.review().evidence().isin(),true);
         if("CANCELLED".equals(p.status()))return p;
         if(!"PENDING".equals(p.status()))throw conflict();
@@ -292,7 +292,7 @@ public class ListedExecutions {
         if(db.update("UPDATE paper_listed_pending SET status='CANCELLED',cancel_version=?,cancelled_at=?,updated_at=? WHERE id=? AND user_id=? AND status='PENDING'",
             c.version(),stamp(c.cancelledAt()),stamp(checked),p.id(),uid)!=1)throw unavailable();
         if(req.side()==Side.SELL)resolveUnits(uid,p.id(),"CANCELLED");
-        verifyOwnerJournal(uid);
+        verifyOwnerJournal(db,uid);
         return pending(uid,req).orElseThrow();
     }
     /** Discovery only: a due date is not permission to post cash or units. */
@@ -309,7 +309,7 @@ public class ListedExecutions {
         var u=users.findByIdForUpdate(candidate.owner()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         u.requireActive();ListedIdentityBoundary.lock(db);
         var p=pending(u.getId(),candidate.request()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-        verifyOwnerJournal(u.getId());
+        verifyOwnerJournal(db,u.getId());
         if(!p.id().equals(candidate.id()))throw conflict();
         if(!"PENDING".equals(p.status())){
             history(u.getId(),candidate.request().product(),p.review().evidence().isin(),true);return p.status();
@@ -339,7 +339,7 @@ public class ListedExecutions {
         var result=List.copyOf(page.subList(0,Math.min(page.size(),limit)));
         return new RecoveryPage(result,more?result.getLast().id():null);
     }
-    private void verifyOwnerJournal(long uid){
+    private static void verifyOwnerJournal(JdbcTemplate db,long uid){
         int orphan=db.queryForObject("""
             SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND
              (j.event_key LIKE 'RESERVE:PAYMENT:LISTED:%' OR j.event_key LIKE 'SPEND:PAYMENT:LISTED:%' OR j.event_key LIKE 'CREDIT:LISTED:%' OR j.event_key LIKE 'RELEASE:PAYMENT:LISTED:%')
@@ -388,22 +388,22 @@ public class ListedExecutions {
         if(orphanUnits!=0)throw unavailable();
     }
     private Holding history(long uid,ListedInvestmentPreview.Product product,String isin,boolean lock){
-        return verifiedHistory(uid,product,isin,lock).current();
+        return verifiedHistory(db,uid,product,isin,lock).current();
     }
-    private VerifiedHistory verifiedHistory(long uid,ListedInvestmentPreview.Product product,String isin,boolean lock){
+    private static VerifiedHistory verifiedHistory(JdbcTemplate db,long uid,ListedInvestmentPreview.Product product,String isin,boolean lock){
         var rows=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND product=? AND isin=? ORDER BY settled_at,id LIMIT 10001"+(lock?" FOR UPDATE":""),
-            this::historical,uid,product.name(),isin);
+            ListedExecutions::historical,uid,product.name(),isin);
         if(rows.size()>10000||(lock&&rows.size()==10000))throw unavailable();
         // The same owner/ISIN must not be represented as two different listed products.
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND isin=? AND product<>? LIMIT 1"+(lock?" FOR UPDATE":""),String.class,uid,isin,product.name()).isEmpty())throw unavailable();
-        verifyOwnerJournal(uid);
+        verifyOwnerJournal(db,uid);
         // Exact verification of every reservation for the selected instrument, independent of the current source.
         var reservations=db.query("SELECT * FROM paper_listed_pending WHERE user_id=? AND isin=? ORDER BY id LIMIT 1001"+(lock?" FOR UPDATE":""),
-            this::pendingRow,uid,isin);
+            ListedExecutions::pendingRow,uid,isin);
         if(reservations.size()>1000)throw unavailable();
         for(var p:reservations)if(p.review().request().product()!=product)throw unavailable();
-        verifyPendingBatch(uid,reservations);
-        verifyCashBatch(uid,rows.stream().map(Stored::posted).toList());
+        verifyPendingBatch(db,uid,reservations);
+        verifyCashBatch(db,uid,rows.stream().map(Stored::posted).toList());
         long units=0;Instant latest=null;LocalDate maturity=null;
         for(var row:rows){
             var p=row.posted();
@@ -425,7 +425,14 @@ public class ListedExecutions {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid historical bond cutoff.");
         long uid=owner(email,true).getId();
         ListedIdentityBoundary.lock(db);
-        var h=verifiedHistory(uid,ListedInvestmentPreview.Product.BOND,isin,true);
+        return recordPosition(db,uid,isin,cutoff,clock.instant(),true);
+    }
+    // Package-internal: the caller owns either the financial locks or a
+    // read-only repeatable-read snapshot. No source I/O or balance writes.
+    static BondRecordPosition recordPosition(JdbcTemplate db,long uid,String isin,Instant cutoff,Instant now,boolean lock){
+        if(isin==null||!isin.matches("IN[A-Z0-9]{10}")||cutoff==null||cutoff.isAfter(now)||
+            !cutoff.equals(cutoff.truncatedTo(ChronoUnit.MICROS)))throw unavailable();
+        var h=verifiedHistory(db,uid,ListedInvestmentPreview.Product.BOND,isin,lock);
         // Without terminal evidence, an outstanding trade expected to settle by the
         // cutoff could change the reconstructed entitlement. Do not guess its outcome.
         if(h.reservations().stream().anyMatch(p->"PENDING".equals(p.status())&&
@@ -509,7 +516,7 @@ public class ListedExecutions {
         if(staged.isPresent()){
             if(db.update("UPDATE paper_listed_pending SET status='POSTED',updated_at=? WHERE id=? AND user_id=? AND status='PENDING'",stamp(checked),id,uid)!=1)throw unavailable();
             if(req.side()==Side.SELL)resolveUnits(uid,id,"POSTED");
-            verifyOwnerJournal(uid);
+            verifyOwnerJournal(db,uid);
             pending(uid,req).orElseThrow();
         }
         return replay(uid,req).orElseThrow();

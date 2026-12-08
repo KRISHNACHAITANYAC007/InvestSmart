@@ -16,12 +16,13 @@ public class CombinedFinancialReportMapper {
     public CombinedFinancialReportMapper(JournalPeriodReportMapper journal){this.journal=journal;}
     public CombinedFinancialReport map(CombinedFinancialEvidence evidence){
         return new CombinedFinancialReport("investsmart-combined-financial-v1","EDUCATIONAL_PAPER_ONLY","INR",false,
-            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),List.of(
+            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),List.of(
                 "Journal evidence covers the requested half-open UTC period; assignment and futures amounts are stored lifecycle evidence as of this request, NOT period totals.",
                 "Direct and grouped journal changes are alternatives. Journal and product amounts overlap; do not add them or sum collateral, notional, premiums and cash receipts.",
+                "Coupon income is verified saved virtual receipts posted in the requested UTC period, not extra cash beyond the journal or a prediction of issuer income.",
                 "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only.",
                 "Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
-                "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks; scan cost not certified.",
+                "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks, 20 saved coupon records; scan cost not certified.",
                 "Amounts are exact decimal strings. Export requests read a fresh snapshot; results can differ from earlier requests."));
     }
     private static Assignment assignment(CombinedTradeEvidence trade){
@@ -50,6 +51,16 @@ public class CombinedFinancialReportMapper {
             return new Futures(FUTURES,INVALID,null);
         return new Futures(FUTURES,VERIFIED,new FuturesAmounts(f.positionCount(),f.markCount(),decimal(f.postedVariation()),decimal(f.recordedFees()),
             decimal(f.postedVariationLessFees()),decimal(f.reservedMargin())));
+    }
+    private static Coupons coupons(CombinedFinancialEvidence.CouponSummary c){
+        String scope="SAVED_COUPON_CREDITS_IN_POSTING_PERIOD";
+        if(c==null||c.status()==null)return new Coupons(scope,INCOMPLETE,null);
+        if(c.status()!=CombinedFinancialEvidence.CouponStatus.VERIFIED_SAVED_PAYMENTS)
+            return new Coupons(scope,c.status().name(),null);
+        if(c.paymentCount()==null||c.paymentCount()<0||c.paymentCount()>20||!magnitudes(c.postedIncome())||
+            (c.paymentCount()==0?c.postedIncome().signum()!=0:c.postedIncome().signum()<=0))
+            return new Coupons(scope,INVALID,null);
+        return new Coupons(scope,c.status().name(),new CouponAmounts(c.paymentCount(),decimal(c.postedIncome())));
     }
     private static boolean magnitudes(BigDecimal... values){for(var v:values)if(decimal(v)==null||v.signum()<0)return false;return true;}
     private static boolean zeros(BigDecimal... values){for(var v:values)if(v==null||v.signum()!=0)return false;return true;}

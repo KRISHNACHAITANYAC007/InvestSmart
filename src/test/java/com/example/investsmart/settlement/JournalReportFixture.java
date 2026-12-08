@@ -97,6 +97,7 @@ final class JournalReportFixture implements AutoCloseable {
         context.register(Transactions.class);
         context.registerBean(DataSource.class, () -> source);
         context.registerBean(JdbcTemplate.class, () -> db);
+        context.registerBean(java.time.Clock.class,java.time.Clock::systemUTC);
         context.registerBean(UserRepository.class, () -> users);
         context.registerBean(PlatformTransactionManager.class, () -> new DataSourceTransactionManager(source));
         context.registerBean(SettlementJournalRepository.class, () -> repository);

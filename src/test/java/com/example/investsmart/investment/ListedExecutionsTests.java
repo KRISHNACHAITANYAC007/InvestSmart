@@ -45,6 +45,7 @@ class ListedExecutionsTests {
         @Bean @Primary Clock listedClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
         @Bean ListedExecutions listed(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){return new ListedExecutions(users,db,a,s,c,source);}
     }
+    @Autowired com.example.investsmart.settlement.CombinedFinancialService combinedFinancial;
     @Autowired BondCoupons coupons;@Autowired CouponSource couponSource;
     @Autowired ListedExecutions listed;@Autowired Source source;@Autowired UserRepository users;@Autowired JdbcTemplate db;
     @Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;
@@ -140,11 +141,19 @@ class ListedExecutionsTests {
         new TransactionTemplate(transactions).executeWithoutResult(t->{coupons.pay(u.getEmail(),request);t.setRollbackOnly();});
         assertEquals(recorded,coupons.inspect(u.getEmail(),request));cash(u,"799.00");
         var paid=coupons.pay(u.getEmail(),request);assertEquals("PAID",paid.status());cash(u,"809.50");
+        var report=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.VERIFIED_SAVED_PAYMENTS,report.status());
+        assertEquals(1,report.paymentCount());assertEquals(n("10.50"),report.postedIncome());
+        assertEquals(n("0.00"),combinedFinancial.read(u.getEmail(),NOW.minusSeconds(2),NOW).coupons().postedIncome());
+        assertEquals(n("0.00"),combinedFinancial.read(foreign.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
         couponSource.payment=null;couponSource.entitlement=null;
         assertEquals(paid,coupons.pay(u.getEmail(),request));assertEquals(paid,coupons.record(u.getEmail(),request));cash(u,"809.50");
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"CREDIT:BOND_COUPON:"+paid.id());
         assertEquals(503,rejected(()->coupons.inspect(u.getEmail(),request)));
         assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));cash(foreign,"1000.00");
+        var invalid=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.INCOMPLETE_EVIDENCE,invalid.status());
+        assertNull(invalid.postedIncome());
     }
     @Test void couponCommonTermsAndPaymentIdentityAcrossOwners(){
         var first=user();var second=user();

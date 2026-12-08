@@ -43,6 +43,25 @@ public class PriceAlerts {
         return new View(rs.getString("request_id"),rs.getLong("stock_id"),new PriceAlertTransition.Snapshot(definition,rs.getLong("revision"),
                 PriceAlertTransition.State.valueOf(rs.getString("state")),last==null?null:last.toInstant()));
     }
+    private static final String VERIFIED_READ="SELECT a.*,h.alert_id AS receipt_id,h.trigger_revision,h.quote_price,h.observed_at,h.triggered_at FROM paper_price_alerts a LEFT JOIN paper_price_alert_history h ON h.alert_id=a.id AND h.user_id=a.user_id";
+    private record Verified(View view,History history){}
+    private static Verified verified(ResultSet rs,int index)throws SQLException{
+        try{
+            var view=map(rs,index);var s=view.snapshot();var d=s.definition();
+            String receipt=rs.getString("receipt_id");
+            if(!view.requestId().matches("[a-z0-9-]{16,80}")||view.stockId()<1||
+                (s.state()==PriceAlertTransition.State.TRIGGERED)!=(receipt!=null))
+                throw new IllegalArgumentException("Missing or unexpected trigger receipt.");
+            if(receipt==null)return new Verified(view,null);
+            long revision=rs.getLong("trigger_revision");
+            var price=rs.getBigDecimal("quote_price");
+            var observed=rs.getTimestamp("observed_at").toInstant();var triggered=rs.getTimestamp("triggered_at").toInstant();
+            if(!d.id().toString().equals(receipt)||revision!=s.revision()||revision<1||!observed.equals(s.lastAccepted())||
+                PriceAlertPolicy.evaluate(d,true,null,new PriceAlertPolicy.Observation(d.instrumentKey(),price,observed),triggered)!=PriceAlertPolicy.Decision.TRIGGER_CANDIDATE)
+                throw new IllegalArgumentException("Inconsistent trigger receipt.");
+            return new Verified(view,new History(d.id(),revision,price,observed,triggered));
+        }catch(IllegalArgumentException|NullPointerException invalid){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved alert evidence unavailable.");}
+    }
     private View row(long uid,UUID id,boolean lock){
         if(id==null)throw missing();
         var rows=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND id=?"+(lock?" FOR UPDATE":""),PriceAlerts::map,uid,id.toString());
@@ -74,36 +93,43 @@ public class PriceAlerts {
         return row(uid,definition.id(),true);
     }
     @Transactional(readOnly=true)
-    public View inspect(String email,UUID id){return row(owner(email,false).getId(),id,false);}
+    public View inspect(String email,UUID id){
+        if(id==null)throw missing();
+        var rows=db.query(VERIFIED_READ+" WHERE a.user_id=? AND a.id=?",PriceAlerts::verified,owner(email,false).getId(),id.toString());
+        if(rows.size()!=1)throw missing();return rows.getFirst().view();
+    }
     /** Exact owner-scoped recovery, independent of the current listing or quote source. */
     @Transactional(readOnly=true)
     public View inspectRequest(String email,String requestId){
         long uid=owner(email,false).getId();
         if(requestId==null||!requestId.matches("[A-Za-z0-9-]{16,80}"))
             throw fail(HttpStatus.BAD_REQUEST,"Invalid price alert request ID.");
-        var rows=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND request_id=?",PriceAlerts::map,uid,requestId.toLowerCase(Locale.ROOT));
+        var rows=db.query(VERIFIED_READ+" WHERE a.user_id=? AND a.request_id=?",PriceAlerts::verified,uid,requestId.toLowerCase(Locale.ROOT));
         if(rows.size()!=1)throw missing();
-        return rows.getFirst();
+        return rows.getFirst().view();
     }
     private static void bounds(int limit,int offset){if(limit<1||limit>100||offset<0||offset>100000)throw fail(HttpStatus.BAD_REQUEST,"Invalid alert page.");}
     @Transactional(readOnly=true)
     public List<View> list(String email,int limit,int offset){
         bounds(limit,offset);
-        return List.copyOf(db.query("SELECT * FROM paper_price_alerts WHERE user_id=? ORDER BY created_at DESC,id LIMIT ? OFFSET ?",PriceAlerts::map,owner(email,false).getId(),limit,offset));
+        return db.query(VERIFIED_READ+" WHERE a.user_id=? ORDER BY a.created_at DESC,a.id LIMIT ? OFFSET ?",PriceAlerts::verified,owner(email,false).getId(),limit,offset).stream().map(Verified::view).toList();
     }
     @Transactional(readOnly=true)
     public List<History> history(String email,int limit,int offset){
         bounds(limit,offset);
-        return List.copyOf(db.query("SELECT * FROM paper_price_alert_history WHERE user_id=? ORDER BY triggered_at DESC,alert_id LIMIT ? OFFSET ?",
-                (rs,n)->new History(UUID.fromString(rs.getString("alert_id")),rs.getLong("trigger_revision"),rs.getBigDecimal("quote_price"),rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("triggered_at").toInstant()),
-                owner(email,false).getId(),limit,offset));
+        return triggerPage(owner(email,false).getId(),limit,offset).stream().map(Verified::history).toList();
     }
-    /** One owned notification row per triggered alert, joined on both owner and alert identity. */
+    private List<Verified> triggerPage(long uid,int limit,int offset){
+        return db.query(VERIFIED_READ+" WHERE a.user_id=? AND (a.state='TRIGGERED' OR h.alert_id IS NOT NULL) ORDER BY h.triggered_at DESC,a.id LIMIT ? OFFSET ?",PriceAlerts::verified,uid,limit,offset);
+    }
+    /** One reconciled owned notification per triggered alert. */
     @Transactional(readOnly=true)
     public List<Notification> notifications(String email,int limit,int offset){
         bounds(limit,offset);
-        return List.copyOf(db.query("SELECT h.alert_id,a.instrument_key,a.condition_code,a.threshold,h.quote_price,h.observed_at,h.triggered_at FROM paper_price_alert_history h JOIN paper_price_alerts a ON a.id=h.alert_id AND a.user_id=h.user_id WHERE h.user_id=? ORDER BY h.triggered_at DESC,h.alert_id LIMIT ? OFFSET ?",
-            (rs,n)->new Notification(UUID.fromString(rs.getString("alert_id")),rs.getString("instrument_key"),PriceAlertPolicy.Condition.valueOf(rs.getString("condition_code")),rs.getBigDecimal("threshold"),rs.getBigDecimal("quote_price"),rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("triggered_at").toInstant()),owner(email,false).getId(),limit,offset));
+        return triggerPage(owner(email,false).getId(),limit,offset).stream().map(v->{
+            var d=v.view().snapshot().definition();var h=v.history();
+            return new Notification(d.id(),d.instrumentKey(),d.condition(),d.threshold(),h.price(),h.observedAt(),h.triggeredAt());
+        }).toList();
     }
     public View cancel(String email,UUID id){
         long uid=owner(email,true).getId();var current=row(uid,id,true);var now=now();

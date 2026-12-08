@@ -57,6 +57,22 @@ class PriceAlertApiTests {
         mvc.perform(delete(ROUTE+"/"+id).cookie(session).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("TRIGGERED"));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,owner.getId()));
     }
+    @Test void contradictoryTriggerReceiptsCannotBeDisplayedOrRecovered()throws Exception{
+        String key=UUID.randomUUID().toString();
+        var initial=alerts.create(owner.getEmail(),key,stock.getId(),PriceAlertPolicy.Condition.AT_OR_ABOVE,new BigDecimal("100.05"),clock.instant().plusSeconds(600));
+        var id=initial.snapshot().definition().id();
+        alerts.evaluate(owner.getId(),id,new PriceAlertPolicy.Observation(stock.getInstrumentKey(),new BigDecimal("101.00"),clock.instant()));
+        assertEquals(PriceAlertTransition.State.TRIGGERED,alerts.inspect(owner.getEmail(),id).snapshot().state());
+        db.update("UPDATE paper_price_alert_history SET quote_price=? WHERE alert_id=?",new BigDecimal("99.00"),id.toString());
+        for(String path:List.of(ROUTE,ROUTE+"/"+id,ROUTE+"/requests/"+key,ROUTE+"/notifications"))
+            mvc.perform(get(path).cookie(session)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(ROUTE+"/notifications").cookie(foreign)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        db.update("UPDATE paper_price_alert_history SET quote_price=? WHERE alert_id=?",new BigDecimal("101.00"),id.toString());
+        mvc.perform(get(ROUTE+"/notifications").cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        db.update("DELETE FROM paper_price_alert_history WHERE alert_id=?",id.toString());
+        mvc.perform(get(ROUTE+"/requests/"+key).cookie(session)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(ROUTE+"/notifications").cookie(session)).andExpect(status().isServiceUnavailable());
+    }
     @Test void exactRequestLookupIsOwnedAndSurvivesTerminalState()throws Exception{
         String key=UUID.randomUUID().toString();String body=body(key,clock.instant().plusSeconds(600).truncatedTo(ChronoUnit.SECONDS));
         String path=ROUTE+"/requests/"+key;

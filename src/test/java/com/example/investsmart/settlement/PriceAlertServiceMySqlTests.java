@@ -53,6 +53,7 @@ class PriceAlertServiceMySqlTests {
         var initial=alerts.create(owner.getEmail(),request,stock.getId(),PriceAlertPolicy.Condition.AT_OR_ABOVE,new BigDecimal("100.05"),NOW.plusSeconds(600));
         var foreign=alerts.create(other.getEmail(),request,stock.getId(),PriceAlertPolicy.Condition.AT_OR_ABOVE,new BigDecimal("200.00"),NOW.plusSeconds(600));
         UUID id=initial.snapshot().definition().id();assertEquals(NOW,initial.snapshot().definition().createdAt());
+        assertEquals(initial,alerts.inspectRequest(owner.getEmail(),request));assertEquals(foreign,alerts.inspectRequest(other.getEmail(),request));
         byte[] active=backup();time.value=NOW.plusSeconds(1);
         var quote=new PriceAlertPolicy.Observation(key,new BigDecimal("101.00"),time.value);
         var pool=Executors.newFixedThreadPool(2);var barrier=new CyclicBarrier(2);
@@ -66,9 +67,10 @@ class PriceAlertServiceMySqlTests {
         assertTrue(alerts.notifications(other.getEmail(),25,0).isEmpty());assertEquals(foreign,alerts.inspect(other.getEmail(),foreign.snapshot().definition().id()));byte[] finished=backup();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
         assertEquals(triggered,alerts.inspect(owner.getEmail(),id));assertEquals(triggered,alerts.evaluate(uid,id,quote));assertEquals(notices,alerts.notifications(owner.getEmail(),25,0));
-        restore(active);assertEquals(initial,alerts.inspect(owner.getEmail(),id));assertTrue(alerts.notifications(owner.getEmail(),25,0).isEmpty());
+        assertEquals(triggered,alerts.inspectRequest(owner.getEmail(),request));
+        restore(active);assertEquals(initial,alerts.inspectRequest(owner.getEmail(),request));assertEquals(initial,alerts.inspect(owner.getEmail(),id));assertTrue(alerts.notifications(owner.getEmail(),25,0).isEmpty());
         var worker=new PriceAlertWorker(db,alerts,(stockId,instrument)->quote,clock);var batch=worker.run(10,null);assertEquals(1,batch.triggered());assertEquals(1,batch.waiting());assertEquals(notices,alerts.notifications(owner.getEmail(),25,0));
-        restore(finished);assertEquals(triggered,alerts.inspect(owner.getEmail(),id));assertEquals(foreign,alerts.inspect(other.getEmail(),foreign.snapshot().definition().id()));
+        restore(finished);assertEquals(triggered,alerts.inspectRequest(owner.getEmail(),request));assertEquals(triggered,alerts.inspect(owner.getEmail(),id));assertEquals(foreign,alerts.inspect(other.getEmail(),foreign.snapshot().definition().id()));
         assertEquals(notices,alerts.notifications(owner.getEmail(),25,0));assertEquals(1,count("paper_price_alert_history",uid));
         time.value=NOW.plusSeconds(600);var expiryWorker=new PriceAlertWorker(db,alerts,(stockId,instrument)->{fail("Expired alert must not request provider data");return null;},clock);
         assertEquals(1,expiryWorker.run(10,null).expired());assertEquals(0,count("paper_price_alert_history",other.getId()));

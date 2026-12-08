@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — reconciled price-alert read and notification candidate:** Shared bounded joined projection checks trigger receipt presence, revision, identity, accepted observation, threshold and trigger timing before list/inspect/request/history/notification display. Missing or contradictory evidence fails unavailable, not a false notification. Add authenticated corruption regression and exact request recovery across actual MySQL restores. No local compile/test or rendered acceptance; cumulative verification required. All holds unchanged.
+
 **8 December 2026 — cumulative AMO and basket real MySQL request recovery candidate:** Extend existing isolated restart/dump restore tests to compare exact queued and terminal request projections; basket corruption and foreign read refusal included. Explicitly include existing AMO service MySQL suite in cumulative CI (three methods, no synthetic authority activation). No local or rendered tests; cumulative verification required. All holds unchanged.
 
 **8 December 2026 — AMO unified saved request fingerprint candidate:** Reuse immutable payload validation in list, inspect-by-ID, inspect-by-request and both replay paths; corrupted saved economics cannot confirm a retry through page history or compact mutation acknowledgement. Expand existing authenticated HTTP corruption regression across all read/replay entry points. No local compilation or rendered test; cumulative CI required. CI48023972963 synthetic passed, MySQL running at inspection. All holds unchanged.

@@ -20,9 +20,10 @@ public class IpoApplicationTransactions {
     private final OrderRepository orders;
     private final Clock clock;
     private final com.example.investsmart.settlement.SettlementAccounting accounting;
+    private final ListedIdentityBoundary identity;
     private final SecureRandom random=new SecureRandom();
     public IpoApplicationTransactions(IpoApplicationRepository applications,UserRepository users,StockRepository stocks,
-            HoldingRepository holdings,OrderRepository orders,Clock clock,com.example.investsmart.settlement.SettlementAccounting accounting){this.accounting=accounting;this.applications=applications;this.users=users;this.stocks=stocks;this.holdings=holdings;this.orders=orders;this.clock=clock;}
+            HoldingRepository holdings,OrderRepository orders,Clock clock,com.example.investsmart.settlement.SettlementAccounting accounting,ListedIdentityBoundary identity){this.identity=identity;this.accounting=accounting;this.applications=applications;this.users=users;this.stocks=stocks;this.holdings=holdings;this.orders=orders;this.clock=clock;}
 
     @Transactional public IpoApplicationView apply(String email,IpoMarketService.Ipo ipo,int lots){
         User user=users.findByEmailForUpdate(email).orElseThrow(()->new ResourceNotFoundException("User not found"));user.requireActive();accounting.prepare(user);
@@ -64,6 +65,7 @@ public class IpoApplicationTransactions {
     @Transactional public void settle(Long id,Long userId,IpoMarketService.Ipo ipo){
         User user=users.findByIdForUpdate(userId).orElseThrow(()->new ResourceNotFoundException("User not found"));
         var a=applications.findById(id).orElseThrow();if(!a.getUserId().equals(userId)||!a.getIpoId().equals(ipo.id())||!pending(a))return;
+        if(a.getIsin()!=null&&ipo.isin()!=null&&!a.getIsin().equals(ipo.isin()))throw new BadRequestException("IPO allotment identity does not match.");
         a.setAllotmentDate(ipo.allotmentDate());a.setListingDate(ipo.listingDate());a.setSourceUpdatedAt(ipo.updatedAt());
         if(ipo.isin()!=null)a.setIsin(ipo.isin());if(ipo.exchange()!=null)a.setExchange(ipo.exchange());
         var now=ZonedDateTime.now(clock).withZoneSameInstant(INDIA);
@@ -89,8 +91,9 @@ public class IpoApplicationTransactions {
         if(!a.getUserId().equals(userId)||!"ALLOTTED".equals(a.getStatus())||a.getListingOrderId()!=null)return;
         if(ipo.stale()||!a.getIpoId().equals(ipo.id())||!"listed".equals(ipo.status())||ipo.listingDate()==null
                 ||LocalDate.now(clock.withZone(INDIA)).isBefore(ipo.listingDate()))throw new BadRequestException("A fresh, listed IPO is required before transferring shares.");
+        if(ipo.isin()==null||(a.getIsin()!=null&&!a.getIsin().equals(ipo.isin())))throw new BadRequestException("IPO listing identity does not match.");
+        identity.requireIpoDelivery(stockId,ipo.isin());
         var stock=stocks.findById(stockId).orElseThrow();
-        if(ipo.isin()==null||!ipo.isin().equals(stock.getIsin())||(a.getIsin()!=null&&!a.getIsin().equals(ipo.isin())))throw new BadRequestException("IPO listing identity does not match.");
         a.setIsin(ipo.isin());a.setListingDate(ipo.listingDate());a.setSourceUpdatedAt(ipo.updatedAt());
         accounting.prepare(user);accounting.deliver(user,"IPO:"+id,stockId,a.getAllottedQuantity(),a.getAllocatedCost());
         var holding=holdings.findByUserIdAndStockId(userId,stockId).orElseGet(Holding::new);

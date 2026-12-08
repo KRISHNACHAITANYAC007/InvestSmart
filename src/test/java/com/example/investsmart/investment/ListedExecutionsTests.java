@@ -124,9 +124,13 @@ class ListedExecutionsTests {
             accounting.requireLegacyAcquisition(locked,sid);
         }));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_lots WHERE user_id=? AND stock_id=?",Integer.class,u.getId(),sid));
-        // Preserve valid historical read/replay and other accounts' existing legacy rights.
+        // Preserve valid historical read/replay, but prohibit NEW acquisitions by any account.
         source.review=null;assertEquals(posted,listed.apply(u.getEmail(),r));assertEquals(posted,listed.inspect(u.getEmail(),posted.id()));
-        tx.executeWithoutResult(status->accounting.requireLegacyAcquisition(users.findByIdForUpdate(other.getId()).orElseThrow(),sid));
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->
+            accounting.requireLegacyAcquisition(users.findByIdForUpdate(other.getId()).orElseThrow(),sid)));
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->
+            accounting.deliver(users.findByIdForUpdate(other.getId()).orElseThrow(),"foreign-overlap-delivery",sid,1,n("100.00"))));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_lots WHERE user_id=? AND stock_id=?",Integer.class,other.getId(),sid));
         cash(u,"799.00");cash(other,"1000.00");
     }
     @Autowired com.example.investsmart.service.StockService stockService;

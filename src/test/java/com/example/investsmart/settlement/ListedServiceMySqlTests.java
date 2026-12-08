@@ -616,6 +616,21 @@ class ListedServiceMySqlTests {
         cash(owner,"799.00");
     }
 
+    @Test @Timeout(120) void ipoDeliveryUsesCurrentPersistedIdentity(){
+        String isin="INE000000085",key="NSE_EQ|"+isin;
+        var stock=new com.example.investsmart.entity.Stock();stock.setSymbol("IPO-IDENTITY85");
+        stock.setInstrumentKey(key);stock.setIsin(isin);stock.setExchange("NSE");
+        long sid=stocks.saveAndFlush(stock).getId();
+        var tx=new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status->identityBoundary.requireIpoDelivery(sid,isin));
+        db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000084",sid);
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->identityBoundary.requireIpoDelivery(sid,isin)));
+        db.update("UPDATE stocks SET isin=?,exchange=? WHERE id=?",isin,"BSE",sid);
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->identityBoundary.requireIpoDelivery(sid,isin)));
+        db.update("UPDATE stocks SET exchange=? WHERE id=?","NSE",sid);
+        tx.executeWithoutResult(status->identityBoundary.requireIpoDelivery(sid,isin));
+    }
+
     @Autowired ListedIdentityBoundary identityBoundary;
     @Test @Timeout(120) void catalogQuoteSnapshotReadsScaleByBatch(){
         var rows=new ArrayList<com.example.investsmart.entity.Stock>();

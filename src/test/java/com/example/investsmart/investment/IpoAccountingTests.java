@@ -59,6 +59,20 @@ class IpoAccountingTests {
             var p=portfolio.getPortfolio(user.getId());assertTrue(p.isPerformanceAvailable());assertTrue(p.isValuationAvailable());assertEquals(0,p.getInvestedAmount().compareTo(new BigDecimal("1000")));assertEquals(0,p.getUnrealizedPnl().compareTo(new BigDecimal("200")));assertEquals(0,p.getTotalValue().compareTo(new BigDecimal("10200")));
         }finally{orders.deleteAll(orders.findByUserId(user.getId()));holdings.deleteAll(holdings.findByUserId(user.getId()));stocks.deleteById(stock.getId());}
     }
+    @Test void conflictingListingLeavesAllotmentAndCashUntouched(){
+        var a=apply(1);due();tx.settle(a.getId(),user.getId(),ipo("closed","1",null,false));cash("9000");
+        var stock=new Stock();stock.setSymbol("IPO-CONFLICT");stock.setCompanyName("Test");stock.setInstrumentKey("NSE_EQ|INE000000086");stock.setIsin("INE009A01021");stock.setCurrentPrice(new BigDecimal("120"));
+        final long sid=stocks.saveAndFlush(stock).getId();
+        clock.now=Instant.parse("2026-11-08T05:00:00Z");
+        try{
+            assertThrows(BadRequestException.class,()->tx.promote(a.getId(),user.getId(),sid,ipo("listed","1",null,false)));
+            cash("9000");
+            var saved=apps.findById(a.getId()).orElseThrow();
+            assertEquals("ALLOTTED",saved.getStatus());assertNull(saved.getListingOrderId());
+            assertEquals(10,saved.getAllottedQuantity());assertTrue(holdings.findByUserIdAndStockId(user.getId(),sid).isEmpty());
+            assertTrue(orders.findByUserId(user.getId()).isEmpty());
+        }finally{stocks.deleteById(sid);}
+    }
     @Test void anotherUserCannotCancelOrSeeAnApplication(){var a=apply(1);var other=new User();other.setEmail(UUID.randomUUID()+"@example.invalid");other.setVirtualBalance(BigDecimal.ZERO);other=users.save(other);String email=other.getEmail();try{assertThrows(ResourceNotFoundException.class,()->tx.cancel(email,a.getId()));assertTrue(accounts.applications(email).isEmpty());cash("9000");}finally{users.deleteById(other.getId());}}
     @Test void staleOrClosedOrInvalidLotsNeverReserveCash(){assertThrows(BadRequestException.class,()->tx.apply(user.getEmail(),ipo("closed","1",null,false),1));assertThrows(BadRequestException.class,()->tx.apply(user.getEmail(),ipo("open","1",null,true),1));assertThrows(BadRequestException.class,()->tx.apply(user.getEmail(),ipo("open","1",null,false),0));cash("10000");}
     @Test void ipoReservationAndWithdrawalCannotSpendTheSameFunds() throws Exception {

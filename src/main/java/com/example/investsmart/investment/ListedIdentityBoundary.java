@@ -63,6 +63,24 @@ public final class ListedIdentityBoundary {
             ||!db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? LIMIT 1 FOR UPDATE",String.class,isin).isEmpty())
             throw new BadRequestException("Listed investment history conflicts with legacy equity acquisition.");
     }
+    /** IPO delivery must match the reviewed ISIN against the current persisted listing,
+     * not an earlier ORM snapshot. The caller already holds the owner lock. */
+    public void requireIpoDelivery(long stockId,String expectedIsin){
+        lock(db);
+        record Listing(String key,String exchange,String isin){}
+        var rows=db.query("SELECT instrument_key,exchange,isin FROM stocks WHERE id=? FOR UPDATE",
+            (rs,n)->new Listing(rs.getString(1),rs.getString(2),rs.getString(3)),stockId);
+        String expected=canonical(expectedIsin);
+        if(expected==null||rows.size()!=1)throw new BadRequestException("IPO listing identity does not match.");
+        var row=rows.getFirst();
+        String key=row.key(),embedded=keyIsin(key),explicit=canonical(row.isin());
+        if(key==null||!(key.startsWith("NSE_EQ|")||key.startsWith("BSE_EQ|"))||
+            (row.exchange()!=null&&!key.startsWith(row.exchange()+"_EQ|"))||
+            (row.isin()!=null&&!expected.equals(explicit))||
+            (embedded!=null&&!expected.equals(embedded))||
+            (embedded==null&&!expected.equals(explicit)))
+            throw new BadRequestException("IPO listing identity does not match.");
+    }
     public void lockCatalog(){lock(db);}
     /** Compare the managed snapshot to current database values before writing provider prices.
      * Caller takes the catalog mutex before any stock row locks. No provider I/O follows this check.

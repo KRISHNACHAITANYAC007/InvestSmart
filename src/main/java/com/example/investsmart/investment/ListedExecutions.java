@@ -169,6 +169,17 @@ public class ListedExecutions {
         var p=rows.getFirst();if(!p.review().request().equals(req))throw conflict();
         verifyPending(p);return Optional.of(p);
     }
+    /** Coupon entitlement seals the reviewed historical cutoff. No later admission
+     * may retroactively change the settled record-date position. */
+    private void requireAfterCouponCutoff(long owner,Request request,Review review){
+        if(request.product()!=ListedInvestmentPreview.Product.BOND)return;
+        var rows=db.query("SELECT record_cutoff FROM paper_bond_coupons WHERE user_id=? AND isin=? ORDER BY record_cutoff DESC LIMIT 1 FOR UPDATE",
+            (rs,n)->rs.getTimestamp(1).toInstant(),owner,review.evidence().isin());
+        if(rows.isEmpty())return;
+        Instant cutoff=rows.getFirst();
+        if(review.cashAndUnitsPosted()? !review.settledAt().isAfter(cutoff) :
+            !review.evidence().settlementDate().isAfter(day(cutoff)))throw unavailable();
+    }
     private static String placeholders(int count){return String.join(",",Collections.nCopies(count,"?"));}
     private void verifyPending(Pending p){verifyPendingBatch(p.review().owner(),List.of(p));}
     /** Three SELECTs per bounded batch, including unexpected terminal events and conflicting posted identities. */
@@ -239,6 +250,7 @@ public class ListedExecutions {
         if(replay(uid,req).isPresent())throw conflict();
         Instant now=clock.instant();var r=source.current(uid,req,now).orElseThrow(ListedExecutions::unavailable);
         var cost=cash(req,estimate(uid,req,r,now,false));var e=r.evidence();
+        requireAfterCouponCutoff(uid,req,r);
         if(!ListedIdentityBoundary.availableForListed(db,e.isin(),req.product().name()))throw unavailable();
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,r.executionId()).isEmpty()||
             !db.queryForList("SELECT id FROM paper_listed_pending WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,r.executionId()).isEmpty())throw conflict();
@@ -466,6 +478,7 @@ public class ListedExecutions {
             review.executedAt().isAfter(review.settledAt())||review.settledAt().isAfter(now))throw unavailable();
         var e=review.evidence();
         var estimate=estimate(uid,req,review,now,true);
+        requireAfterCouponCutoff(uid,req,review);
         if(staged.isPresent()&&!sameTerms(staged.get().review(),review))throw unavailable();
         if(staged.isEmpty()&&!db.queryForList("SELECT id FROM paper_listed_pending WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,review.executionId()).isEmpty())throw conflict();
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,review.executionId()).isEmpty())throw conflict();

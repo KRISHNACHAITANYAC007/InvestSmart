@@ -31,11 +31,21 @@ class ListedExecutionsTests {
         public Optional<ListedExecutions.Cancellation> cancellation(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(cancellation);}
         public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(review);}
     }
+    static class CouponSource implements BondCoupons.Source{
+        BondCoupons.EntitlementReview entitlement;BondCoupons.PaymentReview payment;
+        public Optional<BondCoupons.EntitlementReview> entitlement(long owner,BondCoupons.Request r,Instant now){return Optional.ofNullable(entitlement);}
+        public Optional<BondCoupons.PaymentReview> payment(long owner,BondCoupons.Request r,Instant now){return Optional.ofNullable(payment);}
+    }
     @TestConfiguration static class Config{
+        @Bean CouponSource couponSource(){return new CouponSource();}
+        @Bean BondCoupons coupons(UserRepository u,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,ListedExecutions listed,Clock clock,CouponSource source){
+            return new BondCoupons(u,db,a,s,listed,clock,source);
+        }
         @Bean Source listedSource(){return new Source();}
         @Bean @Primary Clock listedClock(){return Clock.fixed(NOW,ZoneOffset.UTC);}
         @Bean ListedExecutions listed(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,Source source){return new ListedExecutions(users,db,a,s,c,source);}
     }
+    @Autowired BondCoupons coupons;@Autowired CouponSource couponSource;
     @Autowired ListedExecutions listed;@Autowired Source source;@Autowired UserRepository users;@Autowired JdbcTemplate db;
     @Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(n("1000.00"));u=users.saveAndFlush(u);
@@ -102,6 +112,39 @@ class ListedExecutionsTests {
         assertEquals(400,rejected(()->listed.bondRecordPosition(u.getEmail(),BOND.substring(7),NOW.plusSeconds(1))));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+posted.id()+":FULL");
         assertEquals(503,rejected(()->listed.bondRecordPosition(u.getEmail(),BOND.substring(7),cutoff)));
+    }
+    @Test void reviewedCouponEntitlementAndPaymentAreSeparateAndIdempotent(){
+        var u=user();var foreign=user();
+        var purchase=req("coupon-synthetic-buy-01",true,ListedExecutions.Side.BUY,2);
+        review(u,purchase,"coupon-buy","100.00","1.00",true);listed.apply(u.getEmail(),purchase);cash(u,"799.00");
+        var request=new BondCoupons.Request(BOND.substring(7),"coupon-synthetic-event");
+        couponSource.entitlement=null;couponSource.payment=null;
+        assertEquals(503,rejected(()->coupons.record(u.getEmail(),request)));
+        couponSource.entitlement=new BondCoupons.EntitlementReview(u.getId(),request,NOW,SETTLED,2,n("5.25"),"terms","record",false);
+        assertEquals(503,rejected(()->coupons.record(u.getEmail(),request)));
+        couponSource.entitlement=new BondCoupons.EntitlementReview(u.getId(),request,NOW,SETTLED,4,n("5.25"),"terms","record",true);
+        assertEquals(503,rejected(()->coupons.record(u.getEmail(),request)));
+        couponSource.entitlement=new BondCoupons.EntitlementReview(u.getId(),request,NOW,SETTLED,2,n("5.251"),"terms","record",true);
+        assertEquals(503,rejected(()->coupons.record(u.getEmail(),request)));
+        couponSource.entitlement=new BondCoupons.EntitlementReview(u.getId(),request,NOW,SETTLED,2,n("5.25"),"terms","record",true);
+        var recorded=coupons.record(u.getEmail(),request);assertEquals("ENTITLED",recorded.status());assertEquals(n("10.50"),recorded.amount());cash(u,"799.00");
+        assertEquals(404,rejected(()->coupons.inspect(foreign.getEmail(),request)));
+        assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));cash(u,"799.00");
+        // Once entitlement is recorded, reject a new backdated settlement.
+        var backdated=req("coupon-synthetic-late-01",true,ListedExecutions.Side.BUY,2);
+        review(u,backdated,"coupon-late","100.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),backdated)));
+        couponSource.payment=new BondCoupons.PaymentReview(u.getId(),request,"coupon-payment","payment",NOW,n("10.49"),true);
+        assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));
+        couponSource.payment=new BondCoupons.PaymentReview(u.getId(),request,"coupon-payment","payment",NOW,n("10.50"),true);
+        new TransactionTemplate(transactions).executeWithoutResult(t->{coupons.pay(u.getEmail(),request);t.setRollbackOnly();});
+        assertEquals(recorded,coupons.inspect(u.getEmail(),request));cash(u,"799.00");
+        var paid=coupons.pay(u.getEmail(),request);assertEquals("PAID",paid.status());cash(u,"809.50");
+        couponSource.payment=null;couponSource.entitlement=null;
+        assertEquals(paid,coupons.pay(u.getEmail(),request));assertEquals(paid,coupons.record(u.getEmail(),request));cash(u,"809.50");
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"CREDIT:BOND_COUPON:"+paid.id());
+        assertEquals(503,rejected(()->coupons.inspect(u.getEmail(),request)));
+        assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));cash(foreign,"1000.00");
     }
     @Test void historicalJournalAndReviewedTermsCorruptionFailsClosed(){
         var u=user();var foreign=user();var buy=req("listed-corrupt-buy-01",false,ListedExecutions.Side.BUY,4);

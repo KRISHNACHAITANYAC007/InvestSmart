@@ -24,10 +24,20 @@ class ListedSchemaMySqlTests {
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zz_pending.sql","--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzz_pending_origin.sql","--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzzz_pending_sales.sql","--backup-confirmed","--writes-stopped"});
+            MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzzzz_bond_coupons.sql","--backup-confirmed","--writes-stopped"});
         }
     }
     void verify(JdbcTemplate db){
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_listed_identity_mutex WHERE id=1",Integer.class));
+        db.update("""
+            INSERT INTO paper_bond_coupons(id,user_id,isin,event_id,record_cutoff,payment_date,maturity,units,rate_per_unit,amount,
+                terms_version,record_version,entitlement_fingerprint,created_at,status)
+            VALUES('coupon-a',1,'INE000000001','coupon-event','2026-12-08 05:00:00','2026-12-09','2028-12-07',2,5.25,10.50,
+                'terms','record','synthetic','2026-12-08 05:00:00','ENTITLED')
+            """);
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_bond_coupons SET amount=10 WHERE id='coupon-a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_bond_coupons SET status='PAID' WHERE id='coupon-a'"));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_bond_coupons WHERE user_id=1",Integer.class));
         db.update("""
             INSERT INTO paper_listed_pending(id,user_id,request_id,execution_id,product,instrument_key,isin,units,lot_size,max_units,basis,price,fees,cash,
                 trade_date,settlement_date,terms_version,execution_version,calendar_version,executed_at,created_at,updated_at,status)

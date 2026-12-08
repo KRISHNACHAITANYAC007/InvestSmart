@@ -53,7 +53,17 @@ class ListedServiceMySqlTests {
                 n("2.00"),n("0.05"),n("100.00"),n("1.00"),"contract","session","collateral",req.requestId(),calendar,true,NOW,NOW.minusSeconds(600),NOW.plusSeconds(600)));
         }
     }
+    static class CouponSource implements BondCoupons.Source{
+        final Map<String,BondCoupons.EntitlementReview> entitlements=new ConcurrentHashMap<>();
+        final Map<String,BondCoupons.PaymentReview> payments=new ConcurrentHashMap<>();
+        public Optional<BondCoupons.EntitlementReview> entitlement(long owner,BondCoupons.Request r,Instant now){return Optional.ofNullable(entitlements.get(owner+":"+r.eventId()));}
+        public Optional<BondCoupons.PaymentReview> payment(long owner,BondCoupons.Request r,Instant now){return Optional.ofNullable(payments.get(owner+":"+r.eventId()));}
+    }
     @TestConfiguration static class Config{
+        @Bean CouponSource couponSource(){return new CouponSource();}
+        @Bean BondCoupons coupons(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,ListedExecutions listed,Clock c,CouponSource source){
+            return new BondCoupons(u,d,a,s,listed,c,source);
+        }
         @Bean PutSource putSource(){return new PutSource();}
         @Bean com.example.investsmart.trading.SecuredPutPositions listedCompetingPut(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar cal,Clock c,PutSource source){
             return new com.example.investsmart.trading.SecuredPutPositions(u,d,a,s,cal,c,source);
@@ -76,6 +86,7 @@ class ListedServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;
     @Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;@Autowired AdminService admin;
+    @Autowired BondCoupons coupons;@Autowired CouponSource couponSource;
     @Autowired ListedExecutions listed;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     User user(String role){
         var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole(role);u.setEmailVerified(true);u.setVirtualBalance(n("1000.00"));return users.saveAndFlush(u);
@@ -96,7 +107,7 @@ class ListedServiceMySqlTests {
     int count(User u){return db.queryForObject("SELECT COUNT(*) FROM paper_listed_executions WHERE user_id=?",Integer.class,u.getId());}
     Map<String,Object> snapshot(User u){
         var rows=new LinkedHashMap<String,Object>();
-        for(String t:List.of("paper_listed_sale_reservations","paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+        for(String t:List.of("paper_bond_coupons","paper_listed_sale_reservations","paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
             rows.put(t,db.queryForList("SELECT * FROM "+t+" WHERE user_id=? ORDER BY 1,2,3",u.getId()));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,u.getId()));return rows;
     }
@@ -657,6 +668,52 @@ class ListedServiceMySqlTests {
         cash(u,"817.00");cash(other,"1000.00");
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+posted.id()+":FULL");
         assertEquals(503,attempt(()->listed.bondRecordPosition(u.getEmail(),BOND,cutoff)));
+    }
+
+    @Test @Timeout(300) void reviewedCouponPaymentConcurrentRollbackRestartRestoreAndDeletion()throws Exception{
+        var owner=user("USER");initialize(owner);var other=user("USER");initialize(other);
+        var purchase=review(owner,"mysql-coupon-buy-0001",true,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        listed.apply(owner.getEmail(),purchase);cash(owner,"799.00");
+        var request=new BondCoupons.Request(BOND,"mysql-coupon-event-01");
+        String sourceKey=owner.getId()+":"+request.eventId();
+        var review=new BondCoupons.EntitlementReview(owner.getId(),request,NOW,SETTLED,2,n("5.25"),"terms","record",true);
+        couponSource.entitlements.put(sourceKey,review);
+        var records=race(()->coupons.record(owner.getEmail(),request),()->coupons.record(owner.getEmail(),request));
+        assertEquals(records.getFirst(),records.getLast());var entitled=records.getFirst();
+        assertEquals("ENTITLED",entitled.status());cash(owner,"799.00");
+        assertEquals(503,attempt(()->coupons.pay(owner.getEmail(),request)));
+        assertEquals(404,attempt(()->coupons.inspect(other.getEmail(),request)));
+        var late=review(owner,"mysql-coupon-backdated",true,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        assertEquals(503,attempt(()->listed.apply(owner.getEmail(),late)));
+        var before=snapshot(owner);
+        couponSource.payments.put(sourceKey,new BondCoupons.PaymentReview(owner.getId(),request,"mysql-coupon-payment","payment",NOW,n("10.50"),true));
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{coupons.pay(owner.getEmail(),request);tx.setRollbackOnly();});
+        assertEquals(before,snapshot(owner));assertEquals(entitled,coupons.inspect(owner.getEmail(),request));
+        var payments=race(()->coupons.pay(owner.getEmail(),request),()->coupons.pay(owner.getEmail(),request));
+        assertEquals(payments.getFirst(),payments.getLast());var paid=payments.getFirst();
+        cash(owner,"809.50");cash(other,"1000.00");
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND event_key=?",Integer.class,owner.getId(),"CREDIT:BOND_COUPON:"+paid.id()));
+        var saved=snapshot(owner);var retained=snapshot(other);byte[] dump=backup();
+        couponSource.payments.remove(sourceKey);couponSource.entitlements.remove(sourceKey);
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(paid,coupons.pay(owner.getEmail(),request));assertEquals(saved,snapshot(owner));
+        db.update("UPDATE paper_bond_coupons SET record_version=? WHERE id=?","corrupt",paid.id());
+        assertEquals(503,attempt(()->coupons.inspect(owner.getEmail(),request)));
+        restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
+        assertEquals(paid,coupons.inspect(owner.getEmail(),request));
+        var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+owner.getId());deletion.setAttribute("sessionId",session);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic coupon rollback",deletion)>0);
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_bond_coupons WHERE user_id=?",Integer.class,owner.getId()));tx.setRollbackOnly();
+        });
+        assertEquals(saved,snapshot(owner));
+        assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic coupon deletion",deletion)>0);
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_bond_coupons WHERE user_id=?",Integer.class,owner.getId()));
+        assertEquals(retained,snapshot(other));
     }
 
     @Autowired ListedIdentityBoundary identityBoundary;

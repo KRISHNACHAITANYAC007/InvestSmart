@@ -1,5 +1,7 @@
 # Approved work queue and resume checkpoint
 
+**8 December 2026 — actual MySQL missing option terminal receipt acceptance candidate:** On disposable mixed-product closure and expiry fixtures, remove both saved terminal receipts while preserving journals; require unavailable option totals (not zero), unchanged futures and retained owner, restore exact receipt rows and original reports/snapshots. Use literal payment prefixes in the report query. Not locally executed, cumulative CI required; all holds unchanged.
+
 **8 December 2026 — missing option terminal receipts in combined reports:** Extend the existing bounded terminal identity query to recognize owned orphan closure/expiry reservation and payment journal evidence. Withhold selected option terminal amounts rather than report zero; foreign journals remain excluded. Add H2 report regression preserving unrelated report sections. Query count unchanged by construction, scan cost not measured; candidate not executed. Cumulative CI required.
 
 **8 December 2026 — browser alert recovery integrity candidate:** Match immutable saved alert fields on cancellation, require monotonic revisions and observations, reject contradictory lifecycle revision states and compare UTC timestamps at supplied fractional precision rather than milliseconds. Add Node protocol regressions. No rendered acceptance claimed; cumulative CI triggered with this candidate.

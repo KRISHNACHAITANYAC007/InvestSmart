@@ -178,6 +178,19 @@ class SecuredOptionExpiryServiceMySqlTests {
         assertEquals(money("40.00"),summary.grossPremium());assertEquals(money("6.00"),summary.openingFees());
         assertEquals(money("4.00"),summary.terminalFees());assertEquals(money("0.00"),summary.buybackCost());
         assertEquals(money("30.00"),summary.netOptionPnl());
+        var beforeReceiptLoss=snapshot(uid);
+        var lost=db.queryForList("SELECT * FROM paper_secured_option_expiries WHERE user_id=? ORDER BY position_id",uid);
+        assertEquals(2,lost.size());
+        assertEquals(2,db.update("DELETE FROM paper_secured_option_expiries WHERE user_id=?",uid));
+        try{
+            var missingSummary=combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400)).optionTerminals();
+            assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.OptionTerminalStatus.INCOMPLETE_EVIDENCE,missingSummary.status());
+            assertNull(missingSummary.expiryCount());assertNull(missingSummary.netOptionPnl());
+        }finally{
+            for(var row:lost)assertEquals(1,db.update("INSERT INTO paper_secured_option_expiries("+String.join(",",row.keySet())+") VALUES("+String.join(",",java.util.Collections.nCopies(row.size(),"?"))+")",row.values().toArray()));
+        }
+        assertEquals(beforeReceiptLoss,snapshot(uid));
+        assertEquals(summary,combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400)).optionTerminals());
         var other=user();assertEquals(404,attempt(()->expiries.expire(other.getEmail(),k,call.id())));
         // Separate account: competing reviewed terminal outcomes may never both apply.
         var competing=user();delivered(competing,15);var position=calls.open(competing.getEmail(),req("competing-terminal-01"));

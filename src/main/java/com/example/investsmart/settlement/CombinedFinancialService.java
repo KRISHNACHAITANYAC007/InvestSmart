@@ -84,10 +84,10 @@ public class CombinedFinancialService {
                      AND (j.event_key LIKE '%:EXPIRY:FEE' OR j.event_key LIKE '%:EXPIRY:FINAL')
                      AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e
                          WHERE e.user_id=j.user_id AND e.position_id=j.reference_id AND e.kind=j.reference_kind))
-                    OR (j.reference_kind='PAYMENT' AND j.reference_id LIKE 'SECURED_CLOSE:%'
+                    OR (j.reference_kind='PAYMENT' AND LEFT(j.reference_id,14)='SECURED_CLOSE:'
                      AND NOT EXISTS(SELECT 1 FROM paper_secured_option_closures c
                          WHERE c.user_id=j.user_id AND c.position_id=SUBSTRING(j.reference_id,15)))
-                    OR (j.reference_kind='PAYMENT' AND j.reference_id LIKE 'SECURED_EXPIRY:%'
+                    OR (j.reference_kind='PAYMENT' AND LEFT(j.reference_id,15)='SECURED_EXPIRY:'
                      AND NOT EXISTS(SELECT 1 FROM paper_secured_option_expiries e
                          WHERE e.user_id=j.user_id AND e.position_id=SUBSTRING(j.reference_id,16)))
                 )

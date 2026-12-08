@@ -245,6 +245,19 @@ class SecuredOptionClosureServiceMySqlTests {
         assertEquals(money("4.00"),optionReport.terminalFees());assertEquals(money("80.00"),optionReport.buybackCost());
         assertEquals(money("-50.00"),optionReport.netOptionPnl());
         var mixedTerminal=snapshot(mid);
+        // Receipt loss must not turn posted option cash movements into a zero/partial report.
+        var lost=db.queryForList("SELECT * FROM paper_secured_option_closures WHERE user_id=? ORDER BY position_id",mid);
+        assertEquals(2,lost.size());
+        assertEquals(2,db.update("DELETE FROM paper_secured_option_closures WHERE user_id=?",mid));
+        try{
+            var missingReport=combinedFinancial.read(me,NOW.minusSeconds(1),NOW.plusSeconds(86400));
+            assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.OptionTerminalStatus.INCOMPLETE_EVIDENCE,missingReport.optionTerminals().status());
+            assertNull(missingReport.optionTerminals().netOptionPnl());
+            assertEquals(report.futures(),missingReport.futures());assertEquals(retained,snapshot(uid));
+        }finally{
+            for(var row:lost)assertEquals(1,db.update("INSERT INTO paper_secured_option_closures("+String.join(",",row.keySet())+") VALUES("+String.join(",",java.util.Collections.nCopies(row.size(),"?"))+")",row.values().toArray()));
+        }
+        assertEquals(mixedTerminal,snapshot(mid));assertEquals(optionReport,combinedFinancial.read(me,NOW.minusSeconds(1),NOW.plusSeconds(86400)).optionTerminals());
         integratedFutureSource.closureUnavailable=true;integratedFutureSource.unavailable=true;closeSource.unavailable=true;
         assertEquals(money("-100.00"),integratedFutureClosure.close(me,mf.id()).variation());
         assertEquals("CLOSED",integratedFutures.open(me,fr).status());

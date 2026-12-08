@@ -18,6 +18,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import com.example.investsmart.security.SecurityAccounts;
 import jakarta.servlet.http.Cookie;
 import org.springframework.boot.webmvc.test.autoconfigure.*;
@@ -26,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:futures-positions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true"})
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:futures-positions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true","investsmart.paper.derivatives.closure-api-enabled=true"})
 @AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(FuturesPositionsTests.Config.class)
 class FuturesPositionsTests {
@@ -233,6 +234,28 @@ class FuturesPositionsTests {
         markEvidence(version,DATE,"110.00","600.00","0.00",false);
         assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE position_id=?",Integer.class,p.id()));
+    }
+    @Test void guardedFutureClosureHttpRejectsClientEvidenceAndReplaysTerminalWithoutSource()throws Exception{
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-http-close-01",10));
+        String route="/portfolio/saved-derivatives/futures/"+p.id()+"/close";
+        var session=cookie(owner);var foreign=cookie(other);
+        var cash=settlement.summary(owner.getId());
+        mvc.perform(post(route).with(csrf().asHeader())).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(route).cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(post(route).cookie(foreign).with(csrf().asHeader())).andExpect(status().isNotFound());
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader()).contentType("application/json").content("{\"price\":100}")).andExpect(status().isBadRequest());
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader()).param("units","10")).andExpect(status().isBadRequest());
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader())).andExpect(status().isServiceUnavailable());
+        assertEquals(cash,settlement.summary(owner.getId()));
+        closureEvidence(version,p.id(),DATE,"110.00","3.00",10);
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.position.state").value("CLOSED")).andExpect(jsonPath("$.position.postedVariationLessFees").value("95.00"))
+            .andExpect(jsonPath("$.position.reservedMargin").value("0.00"));
+        int journal=db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=?",Integer.class,owner.getId());
+        source.closure=null;
+        mvc.perform(post(route).cookie(session).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.position.state").value("CLOSED"));
+        assertEquals(journal,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=?",Integer.class,owner.getId()));
+        assertEquals(money("1095.00"),settlement.summary(owner.getId()).settled());
     }
     @Test void earlyClosureAfterDeficitRetainsExistingMarksAndReleasesOnlyRemainingMargin(){
         String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-close-0002",10));

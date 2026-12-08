@@ -35,9 +35,16 @@ public class BondReceiptController {
         String amount,int couponCount,Instant paidAt,Instant postedAt){}
     @GetMapping("/coupons")
     public List<CouponView> coupons(Principal p,HttpServletRequest r,@PathVariable String isin){
-        return portfolio.readCoupons(account(p,r,isin),isin).stream().map(c->new CouponView(c.id(),c.request().eventId(),
-            c.request().isin(),c.status(),c.recordCutoff(),c.paymentDate(),c.maturity(),c.eligibleUnits(),
-            c.ratePerUnit().toPlainString(),c.amount().toPlainString(),c.paidAt(),c.postedAt())).toList();
+        return portfolio.readCoupons(account(p,r,isin),isin).stream().map(BondReceiptController::couponView).toList();
+    }
+    private static CouponView couponView(BondCoupons.Coupon c){
+        return new CouponView(c.id(),c.request().eventId(),c.request().isin(),c.status(),c.recordCutoff(),
+            c.paymentDate(),c.maturity(),c.eligibleUnits(),c.ratePerUnit().toPlainString(),c.amount().toPlainString(),
+            c.paidAt(),c.postedAt());
+    }
+    @GetMapping("/coupons/{eventId}")
+    public CouponView coupon(Principal p,HttpServletRequest r,@PathVariable String isin,@PathVariable String eventId){
+        return couponView(portfolio.readCoupon(account(p,r,isin),isin,eventId));
     }
     @GetMapping("/redemption")
     public RedemptionView redemption(Principal p,HttpServletRequest r,@PathVariable String isin){

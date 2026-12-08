@@ -76,3 +76,5 @@ jobs:
           find src -name '*.test.mjs' -print0 | xargs -0 -r node --test
           npm run lint
           npm run build
+
+# Cumulative candidate: exact owner-scoped saved bond coupon receipt recovery.

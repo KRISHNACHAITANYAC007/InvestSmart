@@ -295,6 +295,17 @@ public class BondCoupons {
         }
         return List.copyOf(result);
     }
+    /** Exact saved receipt lookup within the caller's read-only snapshot. */
+    static Coupon savedCoupon(JdbcTemplate db,User user,Request request,Instant now){
+        user.requireActive();long owner=user.getId();
+        var rows=db.query("SELECT * FROM paper_bond_coupons WHERE user_id=? AND isin=? AND event_id=? LIMIT 2",
+            BondCoupons::map,owner,request.isin(),request.eventId());
+        if(rows.size()>1)throw unavailable();
+        if(rows.isEmpty()||!request.equals(rows.getFirst().coupon().request()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        verifyOwnerJournal(db,owner);
+        return verifyStored(db,owner,rows.getFirst(),now,false);
+    }
     /** Owner-scoped verified inspection; neither a provider call nor a payment attempt. */
     public Coupon inspect(String email,Request request){
         var u=owner(email,request);verifyOwnerJournal(db,u.getId());

@@ -43,6 +43,14 @@ public class ListedPortfolioService {
         requireBondIsin(isin);
         return BondRedemptions.savedReceipt(db,owner(email),isin,clock.instant());
     }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
+    public BondCoupons.Coupon readCoupon(String email,String isin,String eventId){
+        requireBondIsin(isin);
+        final BondCoupons.Request request;
+        try{request=new BondCoupons.Request(isin,eventId);}
+        catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid coupon identity.");}
+        return BondCoupons.savedCoupon(db,owner(email),request,clock.instant());
+    }
     static void requireBondIsin(String isin){
         if(isin==null||!isin.matches("IN[A-Z0-9]{10}"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid bond ISIN.");
     }

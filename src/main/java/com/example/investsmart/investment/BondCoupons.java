@@ -163,6 +163,8 @@ public class BondCoupons {
         if(common.size()>10000)throw unavailable();
         for(var x:common){
             var c=x.coupon();
+            // Do not trust common terms from a corrupted foreign entitlement.
+            if(!entitlementFingerprint(x.owner(),c).equals(x.entitlementFingerprint()))throw unavailable();
             if(!request.equals(c.request())||!review.recordCutoff().equals(c.recordCutoff())||
                 !review.paymentDate().equals(c.paymentDate())||!position.maturity().equals(c.maturity())||
                 r.compareTo(c.ratePerUnit())!=0||!review.termsVersion().equals(c.termsVersion()))throw conflict();

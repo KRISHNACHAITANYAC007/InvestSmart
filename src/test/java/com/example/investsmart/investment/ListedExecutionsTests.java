@@ -146,6 +146,47 @@ class ListedExecutionsTests {
         assertEquals(503,rejected(()->coupons.inspect(u.getEmail(),request)));
         assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));cash(foreign,"1000.00");
     }
+    @Test void couponCommonTermsAndPaymentIdentityAcrossOwners(){
+        var first=user();var second=user();
+        String isin="INE000000082",key="NSE_EQ|"+isin;
+        for(var u:List.of(first,second)){
+            var purchase=new ListedExecutions.Request("coupon-common-purchase-"+u.getId(),ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
+            var evidence=new ListedInvestmentPreview.Evidence(purchase.product(),key,isin,true,2,100,
+                ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(3),SETTLED.minusDays(3),TRADE.plusYears(2));
+            var reviewed=new ListedExecutions.Review(u.getId(),purchase,"common-buy-"+u.getId(),evidence,n("1.00"),
+                "terms","execution","calendar",NOW.minusSeconds(5*86400),NOW.minusSeconds(3*86400),true);
+            source.review=reviewed;
+            listed.apply(u.getEmail(),purchase);
+        }
+        Instant cutoff=NOW.minusSeconds(2*86400),later=NOW.minusSeconds(86400);
+        var request=new BondCoupons.Request(isin,"common-coupon");
+        var alias=new BondCoupons.Request(isin,"common-coupon-alias");
+        couponSource.entitlement=new BondCoupons.EntitlementReview(first.getId(),request,cutoff,SETTLED,2,n("5.25"),"terms","record",true);
+        var a=coupons.record(first.getEmail(),request);
+        couponSource.entitlement=new BondCoupons.EntitlementReview(second.getId(),request,cutoff,SETTLED,2,n("6.25"),"terms","record",true);
+        assertEquals(409,rejected(()->coupons.record(second.getEmail(),request)));
+        couponSource.entitlement=new BondCoupons.EntitlementReview(second.getId(),alias,cutoff,SETTLED,2,n("5.25"),"terms","record",true);
+        assertEquals(409,rejected(()->coupons.record(second.getEmail(),alias)));
+        couponSource.entitlement=new BondCoupons.EntitlementReview(second.getId(),request,cutoff,SETTLED,2,n("5.25"),"terms","record",true);
+        db.update("UPDATE paper_bond_coupons SET record_version='corrupt' WHERE id=?",a.id());
+        assertEquals(503,rejected(()->coupons.record(second.getEmail(),request)));
+        db.update("UPDATE paper_bond_coupons SET record_version='record' WHERE id=?",a.id());
+        var b=coupons.record(second.getEmail(),request);
+        assertNotEquals(a.id(),b.id());assertEquals(a.amount(),b.amount());
+        cash(first,"799.00");cash(second,"799.00");
+        couponSource.payment=new BondCoupons.PaymentReview(first.getId(),request,"coupon-reused-payment","payment",NOW,n("10.50"),true);
+        var paid=coupons.pay(first.getEmail(),request);cash(first,"809.50");cash(second,"799.00");
+        var next=new BondCoupons.Request(isin,"common-next-coupon");
+        couponSource.entitlement=new BondCoupons.EntitlementReview(first.getId(),next,later,SETTLED,2,n("5.25"),"terms","record",true);
+        var pending=coupons.record(first.getEmail(),next);
+        couponSource.payment=new BondCoupons.PaymentReview(first.getId(),next,"coupon-reused-payment","payment",NOW,n("10.50"),true);
+        assertEquals(409,rejected(()->coupons.pay(first.getEmail(),next)));
+        assertEquals(pending,coupons.inspect(first.getEmail(),next));assertEquals(paid,coupons.inspect(first.getEmail(),request));
+        couponSource.payment=new BondCoupons.PaymentReview(second.getId(),request,"coupon-reused-payment","payment",NOW,n("10.50"),true);
+        assertEquals("PAID",coupons.pay(second.getEmail(),request).status());
+        cash(first,"809.50");cash(second,"809.50");
+    }
+
     @Test void historicalJournalAndReviewedTermsCorruptionFailsClosed(){
         var u=user();var foreign=user();var buy=req("listed-corrupt-buy-01",false,ListedExecutions.Side.BUY,4);
         review(u,buy,"corrupt-buy","100.00","2.00",true);

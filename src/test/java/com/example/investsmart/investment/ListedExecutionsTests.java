@@ -294,6 +294,61 @@ class ListedExecutionsTests {
         
     }
 
+    @Test void delayedRedemptionAndCommonTermsPreserveOwnerHistory(){
+        var first=user();var second=user();
+        String isin="INE000000078",key="NSE_EQ|"+isin;
+        LocalDate maturity=SETTLED.minusDays(2);
+        for(var u:List.of(first,second)){
+            var buy=new ListedExecutions.Request("delayed-buy-"+u.getId(),ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,u.equals(first)?4:2);
+            var evidence=new ListedInvestmentPreview.Evidence(buy.product(),key,isin,true,2,100,
+                ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(5),SETTLED.minusDays(5),maturity);
+            var reviewed=new ListedExecutions.Review(u.getId(),buy,"delayed-buy-"+u.getId(),evidence,n("1.00"),
+                "terms","execution","calendar",NOW.minusSeconds(7*86400),NOW.minusSeconds(5*86400),true);
+            source.review=reviewed;
+            listed.apply(u.getEmail(),buy);
+        }
+        var sale=new ListedExecutions.Request("delayed-sale-01",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.SELL,2);
+        var evidence=new ListedInvestmentPreview.Evidence(sale.product(),key,isin,true,2,100,
+            ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("110.00"),TRADE.minusDays(3),SETTLED.minusDays(3),maturity);
+        var reviewedSale=new ListedExecutions.Review(first.getId(),sale,"delayed-sale",evidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(5*86400),NOW.minusSeconds(3*86400),true);
+        source.review=reviewedSale;
+        listed.apply(first.getEmail(),sale);
+        cash(first,"818.00");cash(second,"799.00");
+        var request=new BondRedemptions.Request(isin,"delayed-maturity");
+        var alias=new BondRedemptions.Request(isin,"alternate-maturity");
+        var premature=new BondRedemptions.Review(first.getId(),request,maturity,2,n("100"),n("200.00"),"terms","review","delayed-payment",
+            NOW.minusSeconds(3*86400),true,true,List.of());
+        redemptionSource.review=premature;
+        assertEquals(503,rejected(()->redemptions.apply(first.getEmail(),request)));
+        Instant between=NOW.minusSeconds(86400);
+        assertEquals(503,rejected(()->listed.bondRecordPosition(first.getEmail(),isin,between)));
+        var approved=new BondRedemptions.Review(first.getId(),request,maturity,2,n("100"),n("200.00"),"terms","review","delayed-payment",NOW,true,true,List.of());
+        redemptionSource.review=approved;
+        var a=redemptions.apply(first.getEmail(),request);
+        cash(first,"1018.00");cash(second,"799.00");
+        assertEquals(2,listed.bondRecordPosition(first.getEmail(),isin,between).settledUnits());
+        assertEquals(0,listed.bondRecordPosition(first.getEmail(),isin,NOW).settledUnits());
+        var different=new BondRedemptions.Review(second.getId(),request,maturity,2,n("101"),n("202.00"),"terms","review","delayed-payment",NOW,true,true,List.of());
+        redemptionSource.review=different;
+        assertEquals(409,rejected(()->redemptions.apply(second.getEmail(),request)));
+        var wrongAlias=new BondRedemptions.Review(second.getId(),alias,maturity,2,n("100"),n("200.00"),"terms","review","delayed-payment",NOW,true,true,List.of());
+        redemptionSource.review=wrongAlias;
+        assertEquals(409,rejected(()->redemptions.apply(second.getEmail(),alias)));
+        var valid=new BondRedemptions.Review(second.getId(),request,maturity,2,n("100"),n("200.00"),"terms","review","delayed-payment",NOW,true,true,List.of());
+        redemptionSource.review=valid;
+        db.update("UPDATE paper_bond_redemptions SET review_version='corrupt' WHERE id=?",a.id());
+        assertEquals(503,rejected(()->redemptions.apply(second.getEmail(),request)));
+        db.update("UPDATE paper_bond_redemptions SET review_version='review' WHERE id=?",a.id());
+        var b=redemptions.apply(second.getEmail(),request);
+        assertNotEquals(a.id(),b.id());cash(second,"999.00");
+        assertEquals(0,listed.holding(second.getEmail(),ListedInvestmentPreview.Product.BOND,isin));
+        var one=combinedFinancial.read(first.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions();
+        var two=combinedFinancial.read(second.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions();
+        assertEquals(n("200.00"),one.proceeds());assertNull(one.acquisitionCash());
+        assertEquals(n("200.00"),two.proceeds());assertEquals(n("201.00"),two.acquisitionCash());
+    }
+
     @Test void historicalJournalAndReviewedTermsCorruptionFailsClosed(){
         var u=user();var foreign=user();var buy=req("listed-corrupt-buy-01",false,ListedExecutions.Side.BUY,4);
         review(u,buy,"corrupt-buy","100.00","2.00",true);

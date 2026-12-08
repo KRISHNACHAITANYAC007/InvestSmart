@@ -488,7 +488,7 @@ public class ListedExecutions {
         }
         if(h.redemption()!=null&&!h.redemption().paidAt().isAfter(cutoff)){
             units=Math.subtractExact(units,h.redemption().units());
-        }else if(maturity!=null&&day(cutoff).isAfter(maturity))throw unavailable();
+        }else if(h.redemption()==null&&maturity!=null&&day(cutoff).isAfter(maturity))throw unavailable();
         if(units<0||units>10000000000L)throw unavailable();
         return new BondRecordPosition(isin,cutoff,units,maturity);
     }

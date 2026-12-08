@@ -26,10 +26,10 @@ public class ListedPortfolioService {
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
     public SavedCombinedPortfolioEvidence readCombined(String email){
-        long uid=owner(email).getId();
+        var user=owner(email);long uid=user.getId();
         var now=clock.instant();
         return SavedCombinedPortfolioEvidence.of(FundExecutions.readPortfolio(db,uid),
-            ListedExecutions.readPortfolio(db,uid,now));
+            ListedExecutions.readPortfolio(db,uid,now),SavedFuturesPortfolioEvidence.read(db,users,uid,user.getEmail()));
     }
     private com.example.investsmart.entity.User owner(String email){
         if(email==null||email.isBlank())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

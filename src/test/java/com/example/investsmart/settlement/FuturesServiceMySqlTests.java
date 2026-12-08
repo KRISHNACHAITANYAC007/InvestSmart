@@ -89,6 +89,7 @@ class FuturesServiceMySqlTests {
     @MockitoBean com.example.investsmart.options.OptionMarket options;
     @Autowired UserRepository users;@Autowired StockRepository stocks;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
     @Autowired CombinedFinancialService combinedFinancial;
+    @Autowired com.example.investsmart.investment.ListedPortfolioService savedPortfolio;
     @Autowired com.example.investsmart.security.AdminService admin;
     @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;@Autowired BasketOrders baskets;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
@@ -156,6 +157,12 @@ class FuturesServiceMySqlTests {
         assertEquals(marks.getFirst(),marks.getLast());assertEquals(money("100.00"),marks.getFirst().variation());
         assertEquals(1,count("paper_futures_marks",uid));cash(uid,"498.00","600.00");
         var openReport=futuresReport.read(email,id);assertEquals(money("98.00"),openReport.postedVariationLessFees());
+        var savedFutures=savedPortfolio.readCombined(email).futures();
+        assertEquals("VERIFIED_SAVED_POSITIONS",savedFutures.status());
+        assertEquals(1,savedFutures.positions().size());
+        assertEquals("600.00",savedFutures.positions().getFirst().reservedMargin());
+        assertEquals("100.00",savedFutures.positions().getFirst().postedVariation());
+        assertEquals("2.00",savedFutures.positions().getFirst().recordedFees());
         var openSnapshot=snapshot(uid);byte[] openDump=backup();assertTrue(openDump.length>1000);
         markEvidence(version,DATE.plusDays(2),"1.00","600.00","20.00",false);
         var loss=marking.apply(uid,id,DATE.plusDays(2));assertEquals(money("-1090.00"),loss.variation());assertEquals("MARGIN_DEFICIT",loss.status());
@@ -168,6 +175,8 @@ class FuturesServiceMySqlTests {
         var finalReport=futuresReport.read(email,id);assertEquals(money("-500.00"),finalReport.postedVariation());
         assertEquals(money("24.00"),finalReport.recordedFees());assertEquals(money("-524.00"),finalReport.postedVariationLessFees());
         assertFalse(finalReport.completeFinancialHistory());assertEquals(money("0.00"),finalReport.reservedMargin());
+        var terminalPortfolio=savedPortfolio.readCombined(email).futures();
+        assertEquals("VERIFIED_SAVED_POSITIONS",terminalPortfolio.status());assertTrue(terminalPortfolio.positions().isEmpty());
         var combined=combinedFinancial.read(email,NOW.minusSeconds(1),NOW.plusSeconds(86400L*30));
         assertEquals(1,combined.futures().positionCount());assertEquals(3,combined.futures().markCount());
         assertEquals(money("-500.00"),combined.futures().postedVariation());assertEquals(money("24.00"),combined.futures().recordedFees());

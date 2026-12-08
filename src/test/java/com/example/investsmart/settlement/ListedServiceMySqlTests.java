@@ -787,10 +787,13 @@ class ListedServiceMySqlTests {
         var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
         var buy=review(owner,"portfolio-owned-purchase-01",false,ListedExecutions.Side.BUY,4,"100.00","1.00");
         // The settled acquisition must predate the reviewed pending sale execution.
+        Instant acquiredAt=NOW.minusSeconds(7*86400),deliveredAt=NOW.minusSeconds(5*86400);
         var acquisition=new ListedInvestmentPreview.Evidence(buy.product(),buy.key(),ETF,true,1,100,
-            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("100.00"),TRADE.minusDays(5),TRADE.minusDays(3),null);
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n("100.00"),acquiredAt.atZone(SettlementCalendar.INDIA).toLocalDate(),
+            deliveredAt.atZone(SettlementCalendar.INDIA).toLocalDate(),null);
+        assertTrue(deliveredAt.isBefore(NOW.minusSeconds(172800)));
         source.reviews.put(buy.requestId(),new ListedExecutions.Review(owner.getId(),buy,"posted-"+buy.requestId(),
-            acquisition,n("1.00"),"terms","execution","calendar",NOW.minusSeconds(7*86400),NOW.minusSeconds(3*86400),true));
+            acquisition,n("1.00"),"terms","execution","calendar",acquiredAt,deliveredAt,true));
         listed.apply(owner.getEmail(),buy);
         var sale=review(owner,"portfolio-pending-sale-01",false,ListedExecutions.Side.SELL,1,"100.00","1.00");
         stageForRecovery(owner,sale);listed.stage(owner.getEmail(),sale);

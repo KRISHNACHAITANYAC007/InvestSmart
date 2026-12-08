@@ -23,6 +23,21 @@ public class SettlementLots {
         this.db = db; this.funds = funds; this.calendar = calendar; this.clock = clock;
     }
 
+    /** Shared user-lock boundary for new legacy acquisitions/reservations. Existing dispositions are not migrated.
+     * Explicit catalog identities only; unresolved historical aliases require separate review.
+     */
+    public void requireLegacyAcquisition(long owner,long stock){
+        funds.lock(owner);
+        var matches=db.queryForList("""
+            SELECT e.id FROM paper_listed_executions e JOIN stocks s ON s.id=?
+            WHERE e.user_id=? AND (e.isin=UPPER(s.isin) OR
+                UPPER(s.instrument_key)=CONCAT('NSE_EQ|',e.isin) OR
+                UPPER(s.instrument_key)=CONCAT('BSE_EQ|',e.isin))
+            LIMIT 1 FOR UPDATE
+            """,String.class,stock,owner);
+        if(!matches.isEmpty())throw new IllegalArgumentException("Listed investment history conflicts with legacy equity acquisition.");
+    }
+
     /** Invoke before changing aggregate holdings, so capture cannot treat the new units as opening stock. */
     public String purchase(long userId, String event, String source, long stockId, int units, BigDecimal cost,
                            String exchange, LocalDate tradeDate) {

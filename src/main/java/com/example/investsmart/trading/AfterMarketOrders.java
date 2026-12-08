@@ -86,6 +86,7 @@ public class AfterMarketOrders {
         var stock=stocks.findById(request.stockId()).orElseThrow(()->fail(HttpStatus.BAD_REQUEST,"Listing unavailable."));
         if(!request.instrumentKey().equals(stock.getInstrumentKey())||!("NSE".equals(stock.getExchange())||"BSE".equals(stock.getExchange()))
                 ||!request.instrumentKey().startsWith(stock.getExchange()+"_EQ|"))throw fail(HttpStatus.BAD_REQUEST,"Listing identity is inconsistent.");
+        accounting.requireLegacyAcquisition(user,stock.getId());
         var session=windows.next(stock.getExchange()).orElseThrow(()->fail(HttpStatus.SERVICE_UNAVAILABLE,"Reviewed next session unavailable."));
         var now=clock.instant();
         if(!stock.getExchange().equals(session.exchange())||session.version()==null||!session.version().matches("[A-Za-z0-9_.:-]{1,120}")

@@ -29,6 +29,7 @@ public class ConditionalOrders {
         var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();accounting.prepare(user);var existing=db.queryForList("SELECT * FROM equity_pending_orders WHERE user_id=? AND request_id=?",user.getId(),ticket.requestId());if(!existing.isEmpty())return view(existing.getFirst());
         var stock=stocks.findById(ticket.stockId()).orElseThrow(()->bad("Listing unavailable."));
         if(stock.getInstrumentKey()==null||!stock.getInstrumentKey().matches("(NSE|BSE)_EQ\\|.+"))throw bad("Select a supported equity listing.");
+        if("BUY".equals(ticket.side()))accounting.requireLegacyAcquisition(user,stock.getId());
         String id=UUID.randomUUID().toString();
         BigDecimal reserved=BigDecimal.ZERO;
         if(ticket.side().equals("BUY")){

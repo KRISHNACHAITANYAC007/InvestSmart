@@ -123,6 +123,8 @@ public class ListedExecutions {
         var rows=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND product=? AND isin=? ORDER BY settled_at,id LIMIT 10001"+(lock?" FOR UPDATE":""),
             this::historical,uid,product.name(),isin);
         if(rows.size()>10000||(lock&&rows.size()==10000))throw unavailable();
+        // The same owner/ISIN must not be represented as two different listed products.
+        if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND isin=? AND product<>? LIMIT 1"+(lock?" FOR UPDATE":""),String.class,uid,isin,product.name()).isEmpty())throw unavailable();
         verifyOwnerJournal(uid);
         verifyCashBatch(uid,rows.stream().map(Stored::posted).toList());
         long units=0;Instant latest=null;LocalDate maturity=null;
@@ -164,6 +166,10 @@ public class ListedExecutions {
         var estimate=ListedInvestmentPreview.preview(req.product(),req.key(),req.units(),review.fees(),day(review.executedAt()),e,true);
         if(estimate==null||!day(review.settledAt()).equals(e.settlementDate()))throw unavailable();
         if(!db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? AND execution_id=? FOR UPDATE",String.class,uid,review.executionId()).isEmpty())throw conflict();
+        // Quarantine any explicit legacy catalog collision, including the opposite exchange.
+        // A catalog row alone is sufficient to prevent new listed mutations; do not convert existing lots.
+        if(db.queryForObject("SELECT COUNT(*) FROM stocks WHERE UPPER(isin)=? OR UPPER(instrument_key) IN (?,?)",
+                Long.class,e.isin(),"NSE_EQ|"+e.isin(),"BSE_EQ|"+e.isin())!=0)throw unavailable();
         var h=history(uid,req.product(),e.isin(),true);
         if(h.latest()!=null&&(!Objects.equals(h.maturity(),e.maturity())||stamp(review.settledAt()).toInstant().isBefore(h.latest())))throw unavailable();
         if(req.side()==Side.SELL&&req.units()>h.units())throw unavailable();

@@ -92,4 +92,39 @@ class ListedExecutionsTests {
         assertEquals(503,rejected(()->listed.holding(u.getEmail(),buy.product(),ETF.substring(7))));
         cash(foreign,"1000.00");
     }
+    @Autowired com.example.investsmart.repository.StockRepository stocks;
+    @Test void explicitLegacyCatalogAndCrossProductHistoryPreventNewMutations(){
+        var u=user();var other=user();
+        String overlapKey="NSE_EQ|INE000000099";
+        var r=new ListedExecutions.Request("listed-overlap-buy-01",ListedInvestmentPreview.Product.ETF,overlapKey,ListedExecutions.Side.BUY,2);
+        review(u,r,"overlap-buy","100.00","1.00",true);
+        // Same ISIN cannot be assigned to two product ledgers even with different reviewed terms.
+        var posted=listed.apply(u.getEmail(),r);cash(u,"799.00");
+        var bond=new ListedExecutions.Request("listed-overlap-bond-1",ListedInvestmentPreview.Product.BOND,overlapKey,ListedExecutions.Side.BUY,2);
+        review(u,bond,"overlap-bond","100.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),bond)));cash(u,"799.00");
+        // A later legacy import with the opposite exchange key is also quarantined.
+        var stock=new com.example.investsmart.entity.Stock();stock.setSymbol("SYNTHETIC");stock.setInstrumentKey("BSE_EQ|"+overlapKey.substring(7));stock.setExchange("BSE");
+        long sid=stocks.saveAndFlush(stock).getId();
+        var newRequest=new ListedExecutions.Request("listed-overlap-buy-02",ListedInvestmentPreview.Product.ETF,overlapKey,ListedExecutions.Side.BUY,1);
+        review(u,newRequest,"overlap-new","100.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(u.getEmail(),newRequest)));
+        var foreign=new ListedExecutions.Request("listed-overlap-buy-03",ListedInvestmentPreview.Product.ETF,overlapKey,ListedExecutions.Side.BUY,1);
+        review(other,foreign,"overlap-other","100.00","1.00",true);
+        assertEquals(503,rejected(()->listed.apply(other.getEmail(),foreign)));
+        var tx=new TransactionTemplate(transactions);
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->{
+            var locked=users.findByIdForUpdate(u.getId()).orElseThrow();
+            accounting.deliver(locked,"legacy-overlap-delivery",sid,1,n("100.00"));
+        }));
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->tx.executeWithoutResult(status->{
+            var locked=users.findByIdForUpdate(u.getId()).orElseThrow();
+            accounting.requireLegacyAcquisition(locked,sid);
+        }));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_lots WHERE user_id=? AND stock_id=?",Integer.class,u.getId(),sid));
+        // Preserve valid historical read/replay and other accounts' existing legacy rights.
+        source.review=null;assertEquals(posted,listed.apply(u.getEmail(),r));assertEquals(posted,listed.inspect(u.getEmail(),posted.id()));
+        tx.executeWithoutResult(status->accounting.requireLegacyAcquisition(users.findByIdForUpdate(other.getId()).orElseThrow(),sid));
+        cash(u,"799.00");cash(other,"1000.00");
+    }
 }

@@ -83,6 +83,7 @@ public class BasketOrders {
         var prepared=new ArrayList<Prepared>();BigDecimal total=new BigDecimal("0.00");
         for(var leg:request.legs()){
             var stock=stocks.findById(leg.stockId()).orElseThrow(()->fail(HttpStatus.BAD_REQUEST,"Listing unavailable."));
+            accounting.requireLegacyAcquisition(user,stock.getId());
             String exchange=stock.getExchange();
             if(exchange==null||!Set.of("NSE","BSE").contains(exchange)||leg.instrumentKey().length()>100||!leg.instrumentKey().equals(stock.getInstrumentKey())||!leg.instrumentKey().startsWith(exchange+"_EQ|"))
                 throw fail(HttpStatus.BAD_REQUEST,"Listing identity mismatch.");

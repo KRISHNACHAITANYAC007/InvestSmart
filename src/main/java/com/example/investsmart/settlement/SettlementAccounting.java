@@ -67,7 +67,12 @@ public class SettlementAccounting {
     public long protectedShareUnits(User user,long stock) {
         return lots.protectedUnits(user.getId(),stock);
     }
+    public void requireLegacyAcquisition(User user,long stock) {
+        try { lots.requireLegacyAcquisition(user.getId(),stock); }
+        catch(IllegalArgumentException rejected) { throw new BadRequestException(rejected.getMessage()); }
+    }
     public void purchase(User user,String id,long stock,int quantity,BigDecimal cost,String exchange) {
+        requireLegacyAcquisition(user,stock);
         apply(user,()->lots.purchase(user.getId(),"BUY_LOT:"+id,id,stock,quantity,cost,exchange,tradeDate()));
     }
     public void sell(User user,String id,long stock,int quantity,BigDecimal price,String exchange) {
@@ -86,6 +91,7 @@ public class SettlementAccounting {
         });
     }
     public void deliver(User user,String id,long stock,int quantity,BigDecimal cost) {
+        requireLegacyAcquisition(user,stock);
         apply(user,()->lots.deliverSettled(user.getId(),"DELIVER:"+id,id,stock,quantity,cost));
     }
     public LocalDate tradeDate(){return clock.instant().atZone(SettlementCalendar.INDIA).toLocalDate();}

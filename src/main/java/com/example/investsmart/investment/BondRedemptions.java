@@ -32,7 +32,7 @@ public class BondRedemptions {
     public record Receipt(String id,Request request,LocalDate maturity,long units,BigDecimal ratePerUnit,BigDecimal amount,
         String termsVersion,String reviewVersion,String paymentId,int couponCount,String couponFingerprint,Instant paidAt,Instant postedAt){}
     private record Stored(long owner,Receipt receipt,String fingerprint){}
-    private record Cash(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
+    private record Cash(String eventKey,String action,BigDecimal amount,String kind,String reference,String fingerprint){}
     private final UserRepository users;private final JdbcTemplate db;private final SettlementAccounting accounting;
     private final SettlementStatus settlement;private final Clock clock;private final Source source;
     public BondRedemptions(UserRepository users,JdbcTemplate db,SettlementAccounting accounting,SettlementStatus settlement,Clock clock,Source source){
@@ -115,11 +115,13 @@ public class BondRedemptions {
             latest==null||latest.isAfter(c.paidAt()))throw unavailable();
         var coverage=BondCoupons.redemptionCoverage(db,owner,isin,maturity,c.paidAt(),now,lock,historicalUnits);
         if(coverage.events().size()!=c.couponCount()||!coverage.fingerprint().equals(c.couponFingerprint()))throw unavailable();
-        var cash=db.query("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
-            (rs,n)->new Cash(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4),rs.getString(5)),owner,"CREDIT:BOND_REDEMPTION:"+c.id());
+        String eventKey="CREDIT:BOND_REDEMPTION:"+c.id();
+        var cash=db.query("SELECT event_key,action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
+            (rs,n)->new Cash(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getString(4),rs.getString(5),rs.getString(6)),owner,eventKey);
         if(cash.size()!=1)throw unavailable();
         var j=cash.getFirst();
-        if(!"SETTLED_CREDIT".equals(j.action())||j.amount().compareTo(c.amount())!=0||j.kind()!=null||j.reference()!=null||
+        // Require the exact saved journal identity even on insensitive database collations.
+        if(!eventKey.equals(j.eventKey())||!"SETTLED_CREDIT".equals(j.action())||j.amount().compareTo(c.amount())!=0||j.kind()!=null||j.reference()!=null||
             !SettlementFunds.journalFingerprint("SETTLED_CREDIT",c.amount(),null,null).equals(j.fingerprint()))throw unavailable();
         if(!db.queryForList("SELECT id FROM paper_bond_coupons WHERE user_id=? AND payment_id=?",String.class,owner,c.paymentId()).isEmpty())throw unavailable();
         return c;

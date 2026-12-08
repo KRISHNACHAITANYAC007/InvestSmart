@@ -718,6 +718,15 @@ class ListedServiceMySqlTests {
         assertNull(combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
         restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));
         assertEquals(paid,coupons.inspect(owner.getEmail(),request));
+        String couponKey="CREDIT:BOND_COUPON:"+paid.id(),couponAlias="credit:BOND_COUPON:"+paid.id();
+        assertEquals(1,db.update("UPDATE settlement_journal SET event_key=? WHERE user_id=? AND event_key=?",couponAlias,owner.getId(),couponKey));
+        assertEquals(503,attempt(()->coupons.inspect(owner.getEmail(),request)));
+        assertEquals(503,attempt(()->coupons.pay(owner.getEmail(),request)));
+        var aliasReport=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.INCOMPLETE_EVIDENCE,aliasReport.status());
+        assertNull(aliasReport.postedIncome());cash(owner,"809.50");
+        assertEquals(1,db.update("UPDATE settlement_journal SET event_key=? WHERE user_id=? AND event_key=?",couponKey,owner.getId(),couponAlias));
+        assertEquals(saved,snapshot(owner));assertEquals(paid,coupons.inspect(owner.getEmail(),request));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
             session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
@@ -938,6 +947,16 @@ class ListedServiceMySqlTests {
         assertNull(invalid.proceeds());
         restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(foreign));
         assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));
+        String redemptionKey="CREDIT:BOND_REDEMPTION:"+receipt.id(),redemptionAlias="credit:BOND_REDEMPTION:"+receipt.id();
+        assertEquals(1,db.update("UPDATE settlement_journal SET event_key=? WHERE user_id=? AND event_key=?",redemptionAlias,owner.getId(),redemptionKey));
+        assertEquals(503,attempt(()->redemptions.inspect(owner.getEmail(),request)));
+        assertEquals(503,attempt(()->redemptions.apply(owner.getEmail(),request)));
+        assertEquals(503,attempt(()->listed.holding(owner.getEmail(),purchase.product(),isin)));
+        var aliasReport=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions();
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.INCOMPLETE_EVIDENCE,aliasReport.status());
+        assertNull(aliasReport.proceeds());cash(owner,"1009.50");
+        assertEquals(1,db.update("UPDATE settlement_journal SET event_key=? WHERE user_id=? AND event_key=?",redemptionKey,owner.getId(),redemptionAlias));
+        assertEquals(saved,snapshot(owner));assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
             session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);

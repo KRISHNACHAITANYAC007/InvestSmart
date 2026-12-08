@@ -36,7 +36,7 @@ public class BondCoupons {
         long eligibleUnits,BigDecimal ratePerUnit,BigDecimal amount,String termsVersion,String recordVersion,
         Instant createdAt,String status,String paymentId,String paymentVersion,Instant paidAt,Instant postedAt){}
     private record Stored(long owner,Coupon coupon,String entitlementFingerprint,String paymentFingerprint){}
-    private record CashEvent(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
+    private record CashEvent(String eventKey,String action,BigDecimal amount,String kind,String reference,String fingerprint){}
     private final UserRepository users;
     private final JdbcTemplate db;
     private final SettlementAccounting accounting;
@@ -133,9 +133,10 @@ public class BondCoupons {
             amount(c.eligibleUnits(),c.ratePerUnit()).compareTo(c.amount())!=0||
             !entitlementFingerprint(owner,c).equals(stored.entitlementFingerprint()))throw unavailable();
         // Callers verify the owner journal once before processing the bounded receipt set.
-        var cash=db.query("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
-            (rs,n)->new CashEvent(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4),rs.getString(5)),
-            owner,"CREDIT:BOND_COUPON:"+c.id());
+        String eventKey="CREDIT:BOND_COUPON:"+c.id();
+        var cash=db.query("SELECT event_key,action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
+            (rs,n)->new CashEvent(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getString(4),rs.getString(5),rs.getString(6)),
+            owner,eventKey);
         if("ENTITLED".equals(c.status())){
             if(!cash.isEmpty()||c.paymentId()!=null||c.paymentVersion()!=null||c.paidAt()!=null||c.postedAt()!=null||stored.paymentFingerprint()!=null)
                 throw unavailable();
@@ -145,7 +146,8 @@ public class BondCoupons {
                 c.postedAt().isBefore(c.createdAt())||c.postedAt().isAfter(now)||
                 !paymentFingerprint(owner,c).equals(stored.paymentFingerprint())||cash.size()!=1)throw unavailable();
             var j=cash.getFirst();
-            if(!"SETTLED_CREDIT".equals(j.action())||j.amount().compareTo(c.amount())!=0||j.kind()!=null||j.reference()!=null||
+            // A case/accent-insensitive SQL match is not an exact durable event identity.
+            if(!eventKey.equals(j.eventKey())||!"SETTLED_CREDIT".equals(j.action())||j.amount().compareTo(c.amount())!=0||j.kind()!=null||j.reference()!=null||
                 !SettlementFunds.journalFingerprint("SETTLED_CREDIT",c.amount(),null,null).equals(j.fingerprint()))throw unavailable();
         }else throw unavailable();
         return c;

@@ -180,6 +180,30 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(120) void savedFundingChronologyRejectsResolutionBeforeReservation(){
+        var u=user();initialize(u);long uid=u.getId();
+        try{
+            testClock.at(NOW.plusSeconds(60));
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.reserve(locked,"PAYMENT","chronology-payment",money("100.00"),false);
+            });
+            testClock.at(NOW.plusSeconds(120));
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.spend(locked,"PAYMENT","chronology-payment",money("30.00"),"PART");
+                accounting.release(locked,"PAYMENT","chronology-payment",money("70.00"),"REST");
+            });
+            var before=snapshot(uid);var valid=savedPortfolio.readCombined(u.getEmail()).cash();
+            assertEquals("SAVED_BALANCE_PROJECTION",valid.status());assertEquals("970.00",valid.amounts().settledCash());
+            String event="SPEND:PAYMENT:chronology-payment:PART";
+            assertEquals(1,db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=? AND event_key=?",java.sql.Timestamp.from(NOW.plusSeconds(30)),uid,event));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=? AND event_key=?",java.sql.Timestamp.from(NOW.plusSeconds(120)),uid,event));}
+            assertEquals(before,snapshot(uid));assertEquals(valid,savedPortfolio.readCombined(u.getEmail()).cash());
+        }finally{testClock.at(NOW);}
+    }
+
     @Test @Timeout(120) void savedCashConservationRejectsPairedBalanceTamperingAndPreservesDebt(){
         var u=user();initialize(u);long uid=u.getId();
         new TransactionTemplate(transactions).executeWithoutResult(t->{

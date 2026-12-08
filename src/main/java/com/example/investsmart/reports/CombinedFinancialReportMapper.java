@@ -35,6 +35,10 @@ public class CombinedFinancialReportMapper {
                 !magnitudes(a.grossPremium(),a.openingFees(),a.assignmentFees(),a.equityPurchaseNotional(),a.equitySaleNotional(),a.originalCashCollateral(),
                     a.collateralSpent(),a.collateralReleased(),a.additionalCashPaid(),a.assignmentCashReceived())||
                 decimal(a.netPremium())==null||a.grossPremium().subtract(a.openingFees()).subtract(a.assignmentFees()).compareTo(a.netPremium())!=0||
+                a.originalCashCollateral().compareTo(a.collateralSpent().add(a.collateralReleased()))!=0||
+                a.collateralSpent().add(a.additionalCashPaid()).compareTo(a.equityPurchaseNotional().add(a.assignmentFees()))!=0||
+                a.assignmentCashReceived().compareTo(a.equitySaleNotional())!=0||
+                (a.assignments()>0&&a.equityPurchaseNotional().add(a.equitySaleNotional()).signum()<=0)||
                 (a.assignments()==0&&!zeros(a.grossPremium(),a.openingFees(),a.assignmentFees(),a.netPremium(),a.equityPurchaseNotional(),a.equitySaleNotional(),
                     a.originalCashCollateral(),a.collateralSpent(),a.collateralReleased(),a.additionalCashPaid(),a.assignmentCashReceived())))
             return new Assignment(ASSIGNMENT,INVALID,null);

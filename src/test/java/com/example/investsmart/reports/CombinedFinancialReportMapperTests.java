@@ -45,6 +45,20 @@ class CombinedFinancialReportMapperTests {
         assertNull(map(trade(assignment(m("4"),Z)),futures(m("10"),m("-2"),m("12"))).assignment().amounts());
         assertNull(map(trade(assignment(null,Z)),futures(null,Z,Z)).futures().amounts());
     }
+    @Test void assignmentCashConservationIsRequiredForPublicReport(){
+        var valid=assignment(m("4"),m("-1"));
+        var f=futures(Z,Z,Z);
+        assertEquals("VERIFIED_SELECTED_LIFECYCLES",map(trade(valid),f).assignment().status());
+        for(var bad:List.of(
+            new AssignmentFinancialSummary(1,m("4"),m("3"),m("2"),m("-1"),m("500"),Z,m("526"),m("502"),m("23"),Z,Z),
+            new AssignmentFinancialSummary(1,m("4"),m("3"),m("2"),m("-1"),m("501"),Z,m("525"),m("502"),m("23"),Z,Z),
+            new AssignmentFinancialSummary(1,m("4"),m("3"),m("2"),m("-1"),m("500"),m("1"),m("525"),m("502"),m("23"),Z,Z),
+            new AssignmentFinancialSummary(1,m("4"),m("3"),m("2"),m("-1"),Z,Z,m("2"),m("2"),Z,Z,Z))){
+            var report=map(trade(bad),f);
+            assertEquals("INVALID_EVIDENCE",report.assignment().status());assertNull(report.assignment().amounts());
+            assertEquals("VERIFIED_SELECTED_LIFECYCLES",report.futures().status());
+        }
+    }
     @Test void couponIncomeIsSeparateExactAndUnavailableOnMalformedEvidence(){
         var t=trade(assignment(m("4"),m("-1")));var f=futures(m("10"),m("2"),m("8"));
         var report=mapper.map(new CombinedFinancialEvidence(period,t,f,

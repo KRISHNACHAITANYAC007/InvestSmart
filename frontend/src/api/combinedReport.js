@@ -16,6 +16,10 @@ function section(value,scope,statuses,check){
 function assignment(a){
     return count(a.assignmentCount,100)&&assignmentFields.every(k=>money(a[k],k==='netPremium'))&&
         cents(a.grossPremium)-cents(a.openingFees)-cents(a.assignmentFees)===cents(a.netPremium)&&
+        cents(a.originalCashCollateral)===cents(a.collateralSpent)+cents(a.collateralReleased)&&
+        cents(a.collateralSpent)+cents(a.additionalCashPaid)===cents(a.equityPurchaseNotional)+cents(a.assignmentFees)&&
+        cents(a.assignmentCashReceived)===cents(a.equitySaleNotional)&&
+        (a.assignmentCount===0||cents(a.equityPurchaseNotional)+cents(a.equitySaleNotional)>0n)&&
         (a.assignmentCount!==0||assignmentFields.every(k=>a[k]==='0.00'));
 }
 function futures(a){

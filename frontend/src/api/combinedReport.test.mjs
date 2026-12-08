@@ -9,7 +9,7 @@ function fixture(){
     const bucket=scope=>({scope,status:'VERIFIED_SUPPLIED_CHANGE',change:'0.00',reasonCodes:['SUPPLIED_JOURNAL_ONLY']});
     const journal={fromInclusive:'2026-11-25T05:00:00Z',toExclusive:'2026-11-25T06:00:00Z',coverage:{initialized:true,initializedAt:'2026-11-25T05:00:00Z',startsBeforeInitialization:false,completeFinancialHistory:false},limits:{selectedRowLimit:1000,rowsTruncated:false,fundingEvidenceTruncated:false},rows:[{ordinal:1,occurredAt:'2026-11-25T05:00:00Z',action:'SETTLED_CREDIT',amount:'9007199254740993.25',interpretationStatus:'SETTLED_CREDIT',reasonCodes:[]}],directChanges:['SELECTED_JOURNAL_SETTLED_CHANGE','SELECTED_JOURNAL_RESERVED_CHANGE'].map(bucket),groupedChanges:['SELECTED_GROUPED_SETTLED_CHANGE','SELECTED_GROUPED_RESERVED_CHANGE'].map(bucket),unavailableScopes:['COMPLETE_ACCOUNT_EXPENSES','ACCOUNT_PROFIT_LOSS','HISTORICAL_BALANCES'].map(scope=>({scope,status:'UNAVAILABLE',reasonCodes:['HISTORY_NOT_CERTIFIED']}))};
     return {format:'investsmart-combined-financial-v1',simulation:'EDUCATIONAL_PAPER_ONLY',currency:'INR',completeAccountFinancialHistory:false,journal,
-        assignment:{scope:'STORED_ASSIGNMENT_LIFECYCLES',status:'VERIFIED_SELECTED_LIFECYCLES',amounts:{assignmentCount:1,...Object.fromEntries(assignmentFields.map(k=>[k,'0.00'])),grossPremium:'9007199254740993.25',openingFees:'0.01',assignmentFees:'0.02',netPremium:'9007199254740993.22'}},
+        assignment:{scope:'STORED_ASSIGNMENT_LIFECYCLES',status:'VERIFIED_SELECTED_LIFECYCLES',amounts:{assignmentCount:1,...Object.fromEntries(assignmentFields.map(k=>[k,'0.00'])),grossPremium:'9007199254740993.25',openingFees:'0.01',assignmentFees:'0.02',netPremium:'9007199254740993.22',equityPurchaseNotional:'500.00',originalCashCollateral:'500.02',collateralSpent:'500.02'}},
         futures:{scope:'STORED_FUTURES_LIFECYCLES',status:'VERIFIED_SELECTED_LIFECYCLES',amounts:{positionCount:1,markCount:2,postedVariation:'-100.00',recordedFees:'2.00',postedVariationLessFees:'-102.00',reservedMargin:'0.00'}}};
 }
 test('combined contract rejects contradictory scopes, decimal arithmetic and limits',()=>{
@@ -18,6 +18,18 @@ test('combined contract rejects contradictory scopes, decimal arithmetic and lim
         const bad=fixture();alter(bad);assert.equal(validCombinedReport(bad),false);assert.throws(()=>prepareCombinedDownload(bad,'direct'));
     }
     assert.equal(validCombinedReport(r,{from:r.journal.fromInclusive,to:'2026-11-26T00:00:00Z'}),false);
+});
+test('assignment display and export require exact collateral and transfer conservation',()=>{
+    for(const alter of [
+        a=>a.originalCashCollateral='500.03',
+        a=>a.additionalCashPaid='0.01',
+        a=>a.equitySaleNotional='1.00',
+        a=>{a.equityPurchaseNotional='0.00';a.collateralSpent='0.02';a.originalCashCollateral='0.02';}
+    ]){
+        const r=fixture();alter(r.assignment.amounts);
+        assert.equal(validCombinedReport(r),false);assert.throws(()=>prepareCombinedDownload(r,'direct'));
+        assert.ok(renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r})).includes('Combined evidence is unavailable'));
+    }
 });
 test('unavailable never becomes zero and contradictory values fail closed',()=>{
     const r=fixture();r.futures.status='MARK_LIMIT_EXCEEDED';assert.equal(validCombinedReport(r),false);r.futures.amounts=null;

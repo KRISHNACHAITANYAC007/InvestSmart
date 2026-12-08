@@ -1,6 +1,14 @@
 package com.example.investsmart.investment;
 
 import com.example.investsmart.entity.User;
+import com.example.investsmart.security.SecurityAccounts;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.mock.web.*;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import com.example.investsmart.repository.UserRepository;
 import com.example.investsmart.settlement.*;
 import java.math.*;
@@ -18,7 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:listed-executions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:listed-executions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.listed.api-enabled=true","investsmart.paper.listed.write-enabled=true"})
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(ListedExecutionsTests.Config.class)
 class ListedExecutionsTests {
     static final LocalDate TRADE=LocalDate.of(2026,12,7),SETTLED=TRADE.plusDays(2);
@@ -71,6 +80,60 @@ class ListedExecutionsTests {
     }
     void cash(User u,String amount){assertEquals(n(amount),settlement.summary(u.getId()).settled());}
     int rejected(Runnable action){return assertThrows(ResponseStatusException.class,action::run).getStatusCode().value();}
+    @Autowired MockMvc mvc;@Autowired SecurityAccounts security;
+    private static final String LISTED_HTTP="/investments/listed-executions";
+    private Cookie listedCookie(User u){return new Cookie(SecurityAccounts.COOKIE,security.issue(u,new MockHttpServletRequest(),new MockHttpServletResponse()));}
+    private String listedBody(ListedExecutions.Request r){
+        return String.format("{\"requestId\":\"%s\",\"product\":\"%s\",\"instrumentKey\":\"%s\",\"side\":\"%s\",\"units\":\"%d\"}",r.requestId(),r.product(),r.key(),r.side(),r.units());
+    }
+    private void pendingReview(User u,ListedExecutions.Request r,String execution,String price,String fees){
+        review(u,r,execution,price,fees,false);var v=source.review;
+        source.review=new ListedExecutions.Review(v.owner(),v.request(),v.executionId(),v.evidence(),v.fees(),v.termsVersion(),v.executionVersion(),v.calendarVersion(),v.executedAt(),null,false);
+    }
+    @Test void listedHttpReviewedReservationDeliveryAndExactSourceFreeRecovery()throws Exception{
+        var u=user();var other=user();var a=listedCookie(u);var b=listedCookie(other);
+        var r=req("listed-http-buy-001",false,ListedExecutions.Side.BUY,4);String body=listedBody(r);
+        source.review=null;source.cancellation=null;
+        try{
+            mvc.perform(post(LISTED_HTTP+"/stage").cookie(a).contentType("application/json").content(body)).andExpect(status().isForbidden());
+            mvc.perform(post(LISTED_HTTP+"/stage").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store"));
+            cash(u,"1000.00");
+            pendingReview(u,r,"http-etf-buy","100.00","2.00");
+            mvc.perform(post(LISTED_HTTP+"/stage").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING")).andExpect(jsonPath("$.cash").value("402.00")).andExpect(jsonPath("$.units").value("4"));
+            cash(u,"598.00");assertEquals(0,listed.holding(u.getEmail(),r.product(),ETF.substring(7)));
+            source.review=null;
+            mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()).cookie(a)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.status").value("PENDING"));
+            mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()).cookie(b)).andExpect(status().isNotFound());
+            mvc.perform(post(LISTED_HTTP+"/apply").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
+            review(u,r,"http-etf-buy","100.00","2.00",true);
+            mvc.perform(post(LISTED_HTTP+"/apply").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED")).andExpect(jsonPath("$.gross").value("400.00"));
+            source.review=null;
+            mvc.perform(post(LISTED_HTTP+"/apply").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+            mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+            cash(u,"598.00");cash(other,"1000.00");assertEquals(4,listed.holding(u.getEmail(),r.product(),ETF.substring(7)));
+        }finally{source.review=null;source.cancellation=null;}
+    }
+    @Test void listedHttpBondCancellationAndClientAuthorityRejection()throws Exception{
+        var u=user();var other=user();var a=listedCookie(u);var b=listedCookie(other);
+        var r=req("listed-http-bond-01",true,ListedExecutions.Side.BUY,2);String body=listedBody(r);
+        source.review=null;source.cancellation=null;
+        try{
+            mvc.perform(post(LISTED_HTTP+"/stage").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body.replace("}",",\"price\":\"1.00\"}"))).andExpect(status().isBadRequest());
+            mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()+"?owner=1").cookie(a)).andExpect(status().isBadRequest());
+            pendingReview(u,r,"http-bond-buy","200.00","1.00");
+            mvc.perform(post(LISTED_HTTP+"/stage").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.product").value("BOND")).andExpect(jsonPath("$.status").value("PENDING"));
+            cash(u,"599.00");source.review=null;
+            mvc.perform(post(LISTED_HTTP+"/cancel").cookie(b).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isNotFound());
+            mvc.perform(post(LISTED_HTTP+"/cancel").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
+            cash(u,"599.00");
+            source.cancellation=new ListedExecutions.Cancellation(u.getId(),r,"http-bond-buy","http-cancel-reviewed",NOW);
+            mvc.perform(post(LISTED_HTTP+"/cancel").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+            source.cancellation=null;
+            mvc.perform(post(LISTED_HTTP+"/cancel").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+            mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+            cash(u,"1000.00");cash(other,"1000.00");assertEquals(0,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
+        }finally{source.review=null;source.cancellation=null;}
+    }
     @Test void etfBuySellReplayAndOwnership(){
         var u=user();var foreign=user();var buy=req("listed-etf-buy-001",false,ListedExecutions.Side.BUY,4);review(u,buy,"etf-buy","100.00","2.00",true);
         var p=listed.apply(u.getEmail(),buy);cash(u,"598.00");assertEquals(4,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));

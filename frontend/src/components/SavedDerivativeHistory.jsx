@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
-import {validSavedDerivativePage,validSavedFutureDetail,validSavedOption,savedDerivativeDetailPath,savedDerivativePageSize} from '../api/savedDerivativeContract.js';
+import {validSavedDerivativePage,validSavedFutureDetail,validSavedOption,savedDerivativeDetailPath,savedDerivativePageSize,sameSavedDerivativeIdentity} from '../api/savedDerivativeContract.js';
 import {reportMoney} from '../api/reportPresentation.js';
 import './SavedDerivativeHistory.css';
 import FuturesOpeningForm from './FuturesOpeningForm.jsx';
@@ -9,7 +9,6 @@ const root='/portfolio/saved-derivatives';
 const openingEnabled=import.meta.env.VITE_FUTURES_OPENING_ENABLED==='true';
 const optionOpeningEnabled=import.meta.env.VITE_OPTION_OPENING_ENABLED==='true';
 const closureEnabled=import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED==='true';
-const sameIdentity=(a,b)=>a.id===b.id&&a.kind===b.kind&&a.contractKey===b.contractKey&&a.units===b.units&&a.expiry===b.expiry&&a.side===b.side&&a.deliverableKey===b.deliverableKey;
 const money=v=>v===null?'Not applicable':reportMoney(v);
 const message=e=>e.response?.status===429?'Too many requests. Try again later.':e.response?.status===423?'Unlock your session before continuing.':'Saved derivative evidence is unavailable.';
 function Amounts({items}){
@@ -24,7 +23,7 @@ function FuturesDetail({detail}){
         <Amounts items={ [['Reserved margin',detail.position.reservedMargin],['Posted variation',detail.position.postedVariation],['Recorded fees',detail.position.recordedFees],['Posted variation less fees',detail.position.postedVariationLessFees]] }/>
         <h4>Saved daily marks</h4>
         {!detail.marks.length?<p>No saved daily marks.</p>:<>
-            <div className="saved-derivative-scroll"><table><caption>Recorded daily settlement evidence</caption><thead><tr>{['Date','Price','Variation','Fee','Margin after','State'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
+            <div className="saved-derivative-scroll" tabIndex={0} role="region" aria-label="Saved daily marks"><table><caption>Recorded daily settlement evidence</caption><thead><tr>{['Date','Price','Variation','Fee','Margin after','State'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
                 {detail.marks.slice(markPage*size,(markPage+1)*size).map(m=><tr key={m.date}><th scope="row">{m.date}</th><td>{money(m.price)}</td><td>{money(m.variation)}</td><td>{money(m.fee)}</td><td>{money(m.marginAfter)}</td><td>{m.state}</td></tr>)}
             </tbody></table></div>
             <nav aria-label="Daily marks pages"><button type="button" disabled={!markPage} onClick={()=>setMarkPage(p=>p-1)}>Previous marks</button><span>Page {markPage+1} of {Math.ceil(detail.marks.length/size)}</span><button type="button" disabled={(markPage+1)*size>=detail.marks.length} onClick={()=>setMarkPage(p=>p+1)}>Next marks</button></nav>
@@ -63,8 +62,8 @@ export default function SavedDerivativeHistory({kind}){
         setRows(null);setBusy(true);setError('');setOffset(page);setRevision(v=>v+1);
     }
     function validDetail(data,row){
-        if(futures)return validSavedFutureDetail(data,row.id)&&sameIdentity(data.position,row);
-        return validSavedOption(data)&&sameIdentity(data,row);
+        if(futures)return validSavedFutureDetail(data,row.id)&&sameSavedDerivativeIdentity(data.position,row);
+        return validSavedOption(data)&&sameSavedDerivativeIdentity(data,row);
     }
     async function inspect(row){
         if(closeRequest.current)return;
@@ -91,11 +90,11 @@ export default function SavedDerivativeHistory({kind}){
             if(controller.signal.aborted)return;
             const terminal=futures?data?.position:data;
             if(!validDetail(data,selected)||terminal.state!==(futures?'CLOSED':'BOUGHT_BACK'))throw Error('Closure outcome not reconciled');
-            setDetail(data);setRows(old=>old?.map(row=>sameIdentity(row,selected)?terminal:row)??null);
+            setDetail(data);setRows(old=>old?.map(row=>sameSavedDerivativeIdentity(row,selected)?terminal:row)??null);
             setNotice('Saved terminal evidence confirmed. Reload your portfolio to review any other balances.');
             window.dispatchEvent(new Event('investsmart-account-changed'));
         }catch{
-            if(!controller.signal.aborted){setDetail(null);setDetailError('Closure was not confirmed. Reload saved evidence before any further request; no automatic retry was sent.');}
+            if(!controller.signal.aborted){setDetail(null);setRows(null);setDetailError('Closure was not confirmed. Reload saved evidence before any further request; no automatic retry was sent.');}
         }finally{if(closeRequest.current===controller)closeRequest.current=null;if(!controller.signal.aborted)setClosing(false);}
     }
     return <section className="saved-derivative-history" aria-labelledby="saved-derivative-title">
@@ -107,7 +106,7 @@ export default function SavedDerivativeHistory({kind}){
         {busy&&<p role="status">Reading saved positions…</p>}
         {error&&<p role="alert">{error}</p>}
         {rows&&rows.length===0&&<p>No saved positions on this page.</p>}
-        {rows&&rows.length>0&&<div className="saved-derivative-scroll"><table><caption>Saved positions</caption><thead><tr>{['Contract','Side or kind','Units','Expiry','State','Reserved cash','Action'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
+        {rows&&rows.length>0&&<div className="saved-derivative-scroll" tabIndex={0} role="region" aria-label="Saved positions"><table><caption>Saved positions</caption><thead><tr>{['Contract','Side or kind','Units','Expiry','State','Reserved cash','Action'].map(t=><th key={t} scope="col">{t}</th>)}</tr></thead><tbody>
             {rows.map(row=><tr key={row.kind?row.kind+':'+row.id:row.id}><th scope="row">{row.contractKey}</th><td>{row.side??row.kind}</td><td>{row.units}</td><td>{row.expiry}</td><td>{row.state}</td><td>{money(futures?row.reservedMargin:row.outstandingCashCollateral)}</td><td><button type="button" disabled={closing} aria-label={'Inspect '+row.contractKey+' '+row.id} onClick={()=>inspect(row)}>Inspect</button></td></tr>)}
         </tbody></table></div>}
         <nav aria-label="Saved derivative pages"><button type="button" disabled={busy||closing||offset===0} onClick={()=>refresh(offset-savedDerivativePageSize)}>Previous</button><span>Page {Math.floor(offset/savedDerivativePageSize)+1}</span><button type="button" disabled={busy||closing||!rows||rows.length<savedDerivativePageSize||offset>=10000} onClick={()=>refresh(offset+savedDerivativePageSize)}>Next</button></nav>

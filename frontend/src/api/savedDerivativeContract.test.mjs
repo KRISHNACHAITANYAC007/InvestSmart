@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validSavedFuture,validSavedFutureDetail,validSavedOption,validSavedDerivativePage,savedDerivativeDetailPath} from './savedDerivativeContract.js';
+import {validSavedFuture,validSavedFutureDetail,validSavedOption,validSavedDerivativePage,savedDerivativeDetailPath,sameSavedDerivativeIdentity} from './savedDerivativeContract.js';
 const id='00000000-0000-0000-0000-000000000001';
 const future={id,contractKey:'NSE_FO|123',side:'LONG',units:10,expiry:'2026-12-18',state:'OPEN',reservedMargin:'600.00',postedVariation:'100.00',recordedFees:'2.00',postedVariationLessFees:'98.00'};
 const mark={date:'2026-12-07',price:'110.00',variation:'100.00',fee:'0.00',marginAfter:'600.00',state:'OPEN'};
@@ -45,4 +45,17 @@ test('terminal dates respect contract expiry without inferring a terminal outcom
     assert.ok(validSavedOption(expiry));assert.equal(validSavedOption({...expiry,terminalDate:'2026-12-19'}),false);
     const close={...expiry,state:'BOUGHT_BACK',terminalDate:'2026-12-17',buybackCost:'10.00',collateralSpent:'12.00',collateralReleased:'988.00',netOptionPnl:'6.00'};
     assert.ok(validSavedOption(close));assert.equal(validSavedOption({...close,terminalDate:option.expiry}),false);
+});
+
+test('saved derivative acknowledgement cannot change immutable economic terms',()=>{
+    assert.ok(sameSavedDerivativeIdentity(future,{...future,reservedMargin:'700.00'}));
+    assert.equal(sameSavedDerivativeIdentity(future,{...future,side:'SHORT'}),false);
+    assert.ok(sameSavedDerivativeIdentity(option,option));
+    for(const changed of [{...option,strike:'99.00'},{...option,grossPremium:'21.00'},{...option,openingFee:'3.00'},
+        {...option,originalCashCollateral:'1100.00',outstandingCashCollateral:'1100.00'},{...option,deliverableKey:'NSE_EQ|XYZ'}]){
+        assert.ok(validSavedOption(changed));
+        assert.equal(sameSavedDerivativeIdentity(option,changed),false);
+    }
+    const expiry={...option,state:'EXPIRED_UNASSIGNED',terminalDate:option.expiry,outstandingCashCollateral:'0.00',terminalFee:'2.00',collateralSpent:'2.00',collateralReleased:'998.00',additionalPaid:'0.00',netOptionPnl:'16.00'};
+    assert.ok(sameSavedDerivativeIdentity(option,expiry));
 });

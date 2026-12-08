@@ -76,3 +76,10 @@ export function savedDerivativeDetailPath(kind,row){
     if(kind==='options'&&validSavedOption(row))return '/portfolio/saved-derivatives/options/'+encodeURIComponent(row.kind)+'/'+encodeURIComponent(row.id);
     throw Error('Invalid saved derivative identity.');
 }
+
+// A saved position may change lifecycle state, but its economic identity must not change.
+export function sameSavedDerivativeIdentity(a,b){
+    if(!a||!b||a.id!==b.id||a.contractKey!==b.contractKey||a.units!==b.units||a.expiry!==b.expiry||a.kind!==b.kind||a.side!==b.side)return false;
+    if(a.kind!==undefined)return validSavedOption(a)&&validSavedOption(b)&&['deliverableKey','strike','grossPremium','openingFee','originalCashCollateral'].every(k=>a[k]===b[k]);
+    return validSavedFuture(a)&&validSavedFuture(b);
+}

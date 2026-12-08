@@ -29,3 +29,11 @@ test('contradictory revisions and sub-millisecond timestamps never confirm recov
     const accepted={...alert,revision:1,lastAccepted:'2026-12-07T05:01:00.000002Z'};
     assert.equal(cancelAcknowledged({...accepted,state:'CANCELLED',revision:2,lastAccepted:'2026-12-07T05:01:00.000001Z'},accepted),false);
 });
+
+ test('normalized impossible UTC dates never confirm saved alerts or notices',()=>{
+    for(const value of ['2026-02-30T05:00:00Z','2026-12-07T24:00:00Z','2026-04-31T05:00:00Z']){
+        assert.equal(validAlertRows([{...alert,createdAt:value}]),false);
+        assert.equal(validNotices([{...notice,observedAt:value}]),false);
+    }
+    assert.ok(validAlertRows([alert]));
+});

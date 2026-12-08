@@ -92,6 +92,27 @@ class PriceAlertApiTests {
         assertEquals(1,alerts.list(owner.getEmail(),25,0).size());
         assertTrue(alerts.list(other.getEmail(),25,0).isEmpty());
     }
+    @Test void lockedCookieCannotReadOrMutateSavedAlerts()throws Exception{
+        String key=UUID.randomUUID().toString();
+        Instant expiry=clock.instant().plusSeconds(600).truncatedTo(ChronoUnit.SECONDS);
+        var v=alerts.create(owner.getEmail(),key,stock.getId(),PriceAlertPolicy.Condition.AT_OR_ABOVE,new BigDecimal("100.05"),expiry);
+        var id=v.snapshot().definition().id();
+        long uid=owner.getId();
+        String sid=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,uid);
+        db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",sid,java.sql.Timestamp.from(clock.instant()));
+        for(String path:List.of(ROUTE,ROUTE+"/notifications",ROUTE+"/"+id,ROUTE+"/requests/"+key))
+            mvc.perform(get(path).cookie(session)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(ROUTE).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body(UUID.randomUUID().toString(),expiry))).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(delete(ROUTE+"/"+id).cookie(session).with(csrf().asHeader())).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        assertEquals(v.snapshot(),alerts.inspect(owner.getEmail(),id).snapshot());
+        assertEquals(1,alerts.list(owner.getEmail(),25,0).size());
+        assertTrue(alerts.notifications(owner.getEmail(),25,0).isEmpty());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,uid));
+        var fresh=cookie(owner);
+        mvc.perform(delete(ROUTE+"/"+id).cookie(fresh).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("CANCELLED"));
+        mvc.perform(get(ROUTE+"/requests/"+key).cookie(fresh)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("CANCELLED"));
+        mvc.perform(get(ROUTE+"/requests/"+key).cookie(foreign)).andExpect(status().isNotFound());
+    }
     @Test void disallowClientQuoteOwnerAndDuplicateFields()throws Exception{
         String body=body(UUID.randomUUID().toString(),clock.instant().plusSeconds(600).truncatedTo(ChronoUnit.SECONDS));
         for(String invalid:List.of(body.replace("}",",\"price\":101}"),body.replace("}",",\"ownerId\":1}"),body.replace("}",",\"threshold\":101}"),body+" {}",body.replace("100.05","\"100.05\"")))

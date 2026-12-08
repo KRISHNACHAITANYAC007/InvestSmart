@@ -2,7 +2,7 @@ const key=v=>typeof v==='string'&&/^(NSE|BSE)_EQ\|[A-Z0-9]{1,100}$/.test(v);
 const id=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const requestId=v=>typeof v==='string'&&/^[a-z0-9-]{16,80}$/.test(v);
 const money=v=>typeof v==='string'&&/^(0|[1-9]\d{0,7})\.\d{2}$/.test(v)&&Number(v)>0&&Number(v)<=10000000;
-const timestamp=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(v)&&Number.isFinite(Date.parse(v));
+const timestamp=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString().slice(0,19)===v.slice(0,19);
 const condition=v=>['AT_OR_ABOVE','AT_OR_BELOW'].includes(v);
 const state=v=>['ACTIVE','TRIGGERED','CANCELLED','EXPIRED'].includes(v);
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);

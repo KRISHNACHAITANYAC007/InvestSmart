@@ -23,7 +23,7 @@ function SessionAlerts(){
         try{await action(controller);}catch(failure){if(mounted.current&&!controller.signal.aborted)setError(alertError(failure.response?.status));}
         finally{if(mounted.current)setBusy(false);if(active.current===controller)active.current=null;}
     }
-    function refresh(p=page,n=noticePage){void run(async controller=>{setRows(null);setNotices(null);await load(controller,p,n);});}
+    function refresh(p=page,n=noticePage){void run(async controller=>{setSaved(null);setRows(null);setNotices(null);await load(controller,p,n);});}
     function submit(event){event.preventDefault();if(active.current)return;let ticket=pending;try{ticket??=priceAlertRequest(stocks.find(s=>String(s.id)===stock),rule,price,hours,crypto.randomUUID());}catch(failure){setError(failure.message);return;}
         setPending(ticket);setLookup(ticket.requestId);setSaved(null);void run(async controller=>{const response=await api.post(route,ticket,{signal:controller.signal,timeout:20000});
             if(!mounted.current||controller.signal.aborted)return;if(!alertAcknowledged(response.data,ticket))throw Error('Uncertain request');
@@ -39,8 +39,8 @@ function SessionAlerts(){
             setSaved(data);setPending(null);setMessage('Exact saved alert confirmed: '+data.state+'.');
         });
     }
-    function cancel(row){void run(async controller=>{setRows(null);setNotices(null);const {data}=await api.delete(route+'/'+encodeURIComponent(row.id),{signal:controller.signal,timeout:20000});if(!mounted.current||controller.signal.aborted)return;if(!cancelAcknowledged(data,row))throw Error('Uncertain cancellation');
-        setMessage('Alert state: '+data.state+'.');setRows(null);setNotices(null);await load(controller);});}
+    function cancel(row){void run(async controller=>{setSaved(null);setRows(null);setNotices(null);const {data}=await api.delete(route+'/'+encodeURIComponent(row.id),{signal:controller.signal,timeout:20000});if(!mounted.current||controller.signal.aborted)return;if(!cancelAcknowledged(data,row))throw Error('Uncertain cancellation');
+        setSaved(data);setLookup(data.requestId);setMessage('Alert state: '+data.state+'.');setRows(null);setNotices(null);await load(controller);});}
     return <section className="amo-page" aria-labelledby="alert-title"><h1 id="alert-title">Price alerts and notifications</h1>
         <p>Educational price alerts only. A verified fresh trade may trigger one saved in-app notification. Missing, stale or unauthorized data cannot trigger an alert. No real order, email, SMS or push delivery is created.</p>
         <form onSubmit={submit}><label>Equity listing<select required disabled={busy||pending!==null} value={stock} onChange={e=>setStock(e.target.value)}><option value="">Choose a saved listing</option>{stocks.map(s=><option key={s.id} value={s.id}>{s.symbol} ({s.instrumentKey})</option>)}</select></label>

@@ -52,7 +52,24 @@ class SecuredOptionClosureServiceMySqlTests {
             return Optional.of(new SecuredOptionEarlyClosure.Evidence(uid,id,kind,key,"contract",10,DATE,money("4.00"),money("2.00"),"fee",calendar,execution,true,NOW.minusSeconds(600),NOW.plusSeconds(600),NOW,NOW));
         }
     }
+    static class IntegratedFutureSource extends FuturesServiceMySqlTests.Source {
+        volatile boolean closureUnavailable;
+        volatile String calendar;
+        Optional<FuturesEarlyClosure.Evidence> closing(String id,Instant now){
+            if(closureUnavailable)return Optional.empty();
+            return Optional.of(new FuturesEarlyClosure.Evidence(id,"NSE_FO|12347","synthetic-contract",
+                FuturesMarkPolicy.Side.SHORT,10,DATE,money("90.00"),money("3.00"),calendar,
+                "integrated-future-close",true,NOW.minusSeconds(600),NOW.plusSeconds(600),NOW,NOW));
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean IntegratedFutureSource integratedFutureSource(){return new IntegratedFutureSource();}
+        @Bean FuturesPositions integratedFutures(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,Clock clock,IntegratedFutureSource source){
+            return new FuturesPositions(u,d,a,s,clock,source);
+        }
+        @Bean FuturesEarlyClosure integratedFutureClosure(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,Clock clock,IntegratedFutureSource source){
+            return new FuturesEarlyClosure(u,d,a,s,clock,source::closing,source::review);
+        }
         @Bean CloseSource closeSource(){return new CloseSource();}
         @Bean SecuredOptionEarlyClosure closures(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar c,Clock clock,CloseSource source){
             return new SecuredOptionEarlyClosure(u,d,a,s,c,clock,source);
@@ -82,6 +99,8 @@ class SecuredOptionClosureServiceMySqlTests {
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;@Autowired SettlementStatus settlement;
     @Autowired SettlementCalendar calendar;@Autowired PlatformTransactionManager transactions;@Autowired CoveredCallPositions calls;@Autowired SecuredPutPositions puts;
     @Autowired SecuredOptionEarlyClosure closures;@Autowired CloseSource closeSource;
+    @Autowired FuturesPositions integratedFutures;@Autowired FuturesEarlyClosure integratedFutureClosure;
+    @Autowired IntegratedFutureSource integratedFutureSource;@Autowired CombinedFinancialService combinedFinancial;
     @Autowired Source source;@Autowired javax.sql.DataSource pooledSource;@Autowired StockRepository stocks;@Autowired HoldingRepository holdings;
     @Autowired SettlementLots lots;@Autowired com.example.investsmart.service.OrderService orders;
     static BigDecimal money(String value){return new BigDecimal(value);}
@@ -123,7 +142,7 @@ class SecuredOptionClosureServiceMySqlTests {
     }
     Map<String,Object> snapshot(long uid){
         var rows=new LinkedHashMap<String,Object>();
-        for(String table:List.of("paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","orders"))
+        for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions","paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","orders"))
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
@@ -164,5 +183,48 @@ class SecuredOptionClosureServiceMySqlTests {
         restore(dump);assertEquals(saved,snapshot(uid));assertEquals(closed,closures.inspect(email,k,call.id()));assertEquals(pc,closures.inspect(email,pk,put.id()));
         cash(uid,"910.00","0.00","40.00");assertEquals(0L,pledged(uid));
         assertEquals(15,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());
+
+        // Three independently funded products share one real MySQL account.
+        var retained=snapshot(uid);
+        var mixed=user();mixed.setVirtualBalance(money("2000.00"));mixed=users.saveAndFlush(mixed);
+        delivered(mixed,15);long mid=mixed.getId();String me=mixed.getEmail();
+        integratedFutureSource.calendar=source.calendar;
+        source.execution="integrated-call-open";
+        var mc=calls.open(me,req("integrated-call-open-01"));
+        source.execution="integrated-put-open";
+        var mp=puts.open(me,putReq("integrated-put-open-01"));
+        var fr=new FuturesPositions.Request("integrated-futures-open-01","NSE_FO|12347",FuturesMarkPolicy.Side.LONG,10);
+        var mf=integratedFutures.open(me,fr);
+        cash(mid,"867.00","1125.00","40.00");assertEquals(10L,pledged(mid));
+        var beforeMixed=snapshot(mid);
+        integratedFutureSource.closureUnavailable=true;
+        assertEquals(503,attempt(()->integratedFutureClosure.close(me,mf.id())));
+        assertEquals(beforeMixed,snapshot(mid));
+        integratedFutureSource.closureUnavailable=false;closeSource.unavailable=false;
+        closeSource.execution="integrated-call-close";
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            integratedFutureClosure.close(me,mf.id());closures.close(me,k,mc.id());
+            cash(mid,"1347.00","500.00","40.00");assertEquals(0L,pledged(mid));
+            tx.setRollbackOnly();
+        });
+        assertEquals(beforeMixed,snapshot(mid));assertEquals(10L,pledged(mid));
+        assertEquals(List.of(200,200),race(()->attempt(()->integratedFutureClosure.close(me,mf.id())),
+            ()->attempt(()->closures.close(me,k,mc.id()))));
+        cash(mid,"1347.00","500.00","40.00");assertEquals(0L,pledged(mid));
+        assertEquals(1,count("paper_futures_closures",mid));assertEquals(1,count("paper_secured_option_closures",mid));
+        assertEquals(15,holdings.findByUserIdAndStockId(mid,stock.getId()).orElseThrow().getQuantity());
+        closeSource.execution="integrated-put-close";
+        var putClosed=closures.close(me,pk,mp.id());assertEquals(money("458.00"),putClosed.released());
+        cash(mid,"1805.00","0.00","40.00");assertEquals(2,count("paper_secured_option_closures",mid));
+        var report=combinedFinancial.read(me,NOW.minusSeconds(1),NOW.plusSeconds(86400));
+        assertEquals(1,report.futures().positionCount());assertEquals(money("-100.00"),report.futures().postedVariation());
+        assertEquals(money("5.00"),report.futures().recordedFees());assertEquals(money("-105.00"),report.futures().postedVariationLessFees());
+        assertEquals(money("0.00"),report.futures().reservedMargin());
+        var mixedTerminal=snapshot(mid);
+        integratedFutureSource.closureUnavailable=true;integratedFutureSource.unavailable=true;closeSource.unavailable=true;
+        assertEquals(money("-100.00"),integratedFutureClosure.close(me,mf.id()).variation());
+        assertEquals("CLOSED",integratedFutures.open(me,fr).status());
+        assertEquals(putClosed,closures.close(me,pk,mp.id()));
+        assertEquals(mixedTerminal,snapshot(mid));assertEquals(retained,snapshot(uid));
     }
 }

@@ -149,6 +149,22 @@ class ListedExecutionsTests {
         var excess=req("listed-etf-sell-02",false,ListedExecutions.Side.SELL,3);review(u,excess,"etf-excess","110.00","1.00",true);
         assertEquals(503,rejected(()->listed.apply(u.getEmail(),excess)));cash(u,"817.00");cash(foreign,"1000.00");
     }
+    @Test void stageAcknowledgementRollsBackWithReservationAndReplaysTerminalEvidence(){
+        var u=user();var other=user();var r=req("listed-atomic-ack-01",false,ListedExecutions.Side.BUY,4);
+        try{
+            pendingReview(u,r,"atomic-ack","100.00","2.00");
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var saved=listed.stageSaved(u.getEmail(),r);assertNull(saved.posted());assertEquals("PENDING",saved.pending().status());
+                t.setRollbackOnly();
+            });
+            cash(u,"1000.00");assertEquals(404,rejected(()->listed.inspectRequest(u.getEmail(),r.requestId())));
+            var pending=listed.stageSaved(u.getEmail(),r).pending();
+            review(u,r,"atomic-ack","100.00","2.00",true);
+            assertEquals(pending.id(),listed.apply(u.getEmail(),r).id());source.review=null;
+            assertEquals(pending.id(),listed.stageSaved(u.getEmail(),r).posted().id());
+            cash(u,"598.00");cash(other,"1000.00");assertEquals(4,listed.holding(u.getEmail(),r.product(),ETF.substring(7)));
+        }finally{source.review=null;source.cancellation=null;}
+    }
     @Test void ownerRequestLookupReconcilesPendingAndPostedWithoutAuthority(){
         var u=user();var foreign=user();var r=req("listed-lookup-buy-01",false,ListedExecutions.Side.BUY,4);
         review(u,r,"lookup-buy","100.00","2.00",false);

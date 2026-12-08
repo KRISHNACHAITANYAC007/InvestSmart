@@ -241,6 +241,11 @@ public class ListedExecutions {
         }
     }
     /** Unregistered reviewed reservation; no cash proceeds or new holdings are delivered by staging. */
+    public SavedRequest stageSaved(String email,Request req){
+        stage(email,req);
+        // Keep acknowledgement reconciliation inside the same owner-locked write transaction.
+        return inspectRequest(email,req.requestId());
+    }
     public Pending stage(String email,Request req){
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);

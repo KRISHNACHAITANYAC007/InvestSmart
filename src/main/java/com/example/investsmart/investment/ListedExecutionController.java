@@ -72,8 +72,7 @@ public class ListedExecutionController {
         var email=account(p,r,false);return posted(service().inspect(email,SipScheduleController.id(id).toString()));
     }
     @PostMapping(value="/stage",consumes="application/json") public View stage(Principal p,HttpServletRequest r,@RequestBody String body){
-        var email=account(p,r,true);var req=parse(body);var s=service();s.stage(email,req);
-        var saved=s.inspectRequest(email,req.requestId());return saved.posted()!=null?posted(saved.posted()):pending(saved.pending());
+        var email=account(p,r,true);var req=parse(body);var saved=service().stageSaved(email,req);return saved.posted()!=null?posted(saved.posted()):pending(saved.pending());
     }
     @PostMapping(value="/apply",consumes="application/json") public View apply(Principal p,HttpServletRequest r,@RequestBody String body){
         var email=account(p,r,true);return posted(service().apply(email,parse(body)));

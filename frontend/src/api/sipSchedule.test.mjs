@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validSipView,validSipPage,validSipAmount,validSipDate,validSipRevision,sipMutationMatches} from './sipSchedule.js';
+const id='00000000-0000-4000-8000-000000000001';
+const row={id,scheme:'fund.demo',amount:'9007199254740993.01',revision:'0',active:true,nextDue:'2027-02-28'};
+test('SIP exact decimals, calendar dates and revisions reject unsafe or invalid evidence',()=>{
+    assert.ok(validSipView(row));assert.ok(validSipAmount('0.01'));assert.ok(validSipDate('2028-02-29'));
+    for(const v of ['0','0.00','1e2','01','1.001','1\n',1])assert.equal(validSipAmount(v),false);
+    for(const v of ['2027-02-29','2027-04-31','2027-01-01\n'])assert.equal(validSipDate(v),false);
+    assert.equal(validSipRevision('9223372036854775808'),false);
+    assert.equal(validSipView({...row,active:false}),false);
+});
+test('SIP page refuses duplicate, unordered and inconsistent cursors',()=>{
+    assert.ok(validSipPage({schedules:[row],nextCursor:null}));
+    assert.equal(validSipPage({schedules:[row,row],nextCursor:null}),false);
+    assert.equal(validSipPage({schedules:[row],nextCursor:id}),false);
+    assert.equal(validSipPage({schedules:[row],nextCursor:null},id),false);
+});
+test('SIP mutation acknowledgement must match exact intended identity and revision',()=>{
+    const req={id,scheme:row.scheme,amount:row.amount,firstDue:row.nextDue};
+    assert.ok(sipMutationMatches(row,'create',req));
+    assert.equal(sipMutationMatches({...row,amount:'9007199254740993.02'},'create',req),false);
+    assert.ok(sipMutationMatches({...row,revision:'1',active:false,nextDue:null},'cancel',{revision:'0'},row));
+    assert.equal(sipMutationMatches({...row,revision:'2',active:false,nextDue:null},'cancel',{revision:'0'},row),false);
+    assert.ok(sipMutationMatches({...row,revision:'1',amount:'12.00'},'revise',{revision:'0',amount:'12',nextDue:row.nextDue},row));
+});

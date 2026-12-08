@@ -106,11 +106,41 @@ public class SipSchedules {
     }
     @Transactional(readOnly=true)
     public Schedule inspect(String email,UUID id){return schedule(owner(email,false),id,false);}
-    @Transactional(readOnly=true)
+    public record OccurrencePage(List<Occurrence> occurrences,LocalDate nextCursor){public OccurrencePage{occurrences=List.copyOf(occurrences);}}
+    /** A bounded, owner-scoped saved history; no reviewed source is invoked. */
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public OccurrencePage occurrences(String email,UUID id,LocalDate before,int limit){
+        if(limit<1||limit>25)throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP occurrence page limit.");
+        long uid=owner(email,false);var p=schedule(uid,id,false);
+        String sql="SELECT * FROM paper_sip_occurrences WHERE user_id=? AND schedule_id=?";
+        var rows=before==null?db.query(sql+" ORDER BY due_date DESC LIMIT ?",SipSchedules::occurrence,uid,id.toString(),limit+1):
+            db.query(sql+" AND due_date<? ORDER BY due_date DESC LIMIT ?",SipSchedules::occurrence,uid,id.toString(),before,limit+1);
+        var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        for(var o:page)verifyOccurrence(email,p,o);
+        return new OccurrencePage(page,rows.size()>limit?page.getLast().due():null);
+    }
+    private void verifyOccurrence(String email,Schedule p,Occurrence o){
+        if(o.owner()!=p.owner()||!p.id().equals(o.scheduleId())||o.due()==null||o.revision()<0||o.revision()>p.revision()||
+            !p.scheme().equals(o.scheme())||o.amount()==null||o.amount().signum()<=0||
+            !("sip-"+p.id()+"-"+o.due()).equals(o.requestId())||o.navDate()==null||o.navDate().isBefore(o.due())||
+            (o.nextDue()!=null&&!o.nextDue().isAfter(o.due()))||o.reviewVersion()==null||!o.reviewVersion().matches("[A-Za-z0-9_.:-]{1,120}")||
+            !Set.of("PENDING","POSTED","CANCELLED").contains(o.status())||
+            (o.lastFailure()!=null&&!Set.of(400,409,503).contains(o.lastFailure())))throw unavailable();
+        if("POSTED".equals(o.status())){
+            if(o.fundId()==null||o.lastFailure()!=null)throw unavailable();
+            try{verifyPosted(email,o);}catch(ResponseStatusException e){
+                if(e.getStatusCode().value()==404)throw unavailable();throw e;
+            }
+        }else{
+            if(o.fundId()!=null||db.queryForObject("SELECT COUNT(*) FROM paper_fund_executions WHERE user_id=? AND request_id=?",Integer.class,o.owner(),o.requestId())!=0)throw unavailable();
+            if("PENDING".equals(o.status())&&(!p.active()||p.revision()!=o.revision()||!o.due().equals(p.nextDue())||p.amount().compareTo(o.amount())!=0))throw unavailable();
+        }
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Occurrence inspectOccurrence(String email,UUID id,LocalDate due){
-        long uid=owner(email,false);schedule(uid,id,false);
+        long uid=owner(email,false);var p=schedule(uid,id,false);
         var o=find(uid,id,due,false).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"SIP occurrence not found."));
-        if("POSTED".equals(o.status()))verifyPosted(email,o);return o;
+        verifyOccurrence(email,p,o);return o;
     }
     @Transactional
     public Schedule revise(String email,UUID id,long expected,BigDecimal amount,LocalDate due){

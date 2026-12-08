@@ -56,6 +56,22 @@ public class SipScheduleController {
         return new Page(page.schedules().stream().map(SipScheduleController::view).toList(),page.nextCursor());
     }
     @GetMapping("/{id}") public View inspect(Principal p,HttpServletRequest r,@PathVariable String id){return view(service().inspect(account(p,r,false,Set.of()),id(id)));}
+    public record OccurrenceView(UUID scheduleId,LocalDate due,String revision,String scheme,String amount,String requestId,
+        LocalDate navDate,LocalDate nextDue,String status,String fundId,Integer lastFailure){}
+    public record OccurrencePage(List<OccurrenceView> occurrences,LocalDate nextCursor){}
+    private static OccurrenceView view(SipSchedules.Occurrence o){
+        return new OccurrenceView(o.scheduleId(),o.due(),Long.toString(o.revision()),o.scheme(),o.amount().toPlainString(),o.requestId(),
+            o.navDate(),o.nextDue(),o.status(),o.fundId(),o.lastFailure());
+    }
+    @GetMapping("/{id}/occurrences") public OccurrencePage occurrences(Principal p,HttpServletRequest r,@PathVariable String id){
+        var email=account(p,r,false,Set.of("before","limit"));String before=r.getParameter("before"),limit=r.getParameter("limit");
+        if(limit!=null&&!limit.matches("[1-9][0-9]?"))throw invalid();
+        var page=service().occurrences(email,id(id),before==null?null:date(before),limit==null?25:Integer.parseInt(limit));
+        return new OccurrencePage(page.occurrences().stream().map(SipScheduleController::view).toList(),page.nextCursor());
+    }
+    @GetMapping("/{id}/occurrences/{due}") public OccurrenceView occurrence(Principal p,HttpServletRequest r,@PathVariable String id,@PathVariable String due){
+        return view(service().inspectOccurrence(account(p,r,false,Set.of()),id(id),date(due)));
+    }
     @PostMapping(consumes="application/json") public View create(Principal p,HttpServletRequest r,@RequestBody String body){
         var email=account(p,r,true,Set.of());var v=input(body,Set.of("id","scheme","amount","firstDue"));
         return view(service().create(email,id(v.get("id").asText()),v.get("scheme").asText(),amount(v.get("amount").asText()),date(v.get("firstDue").asText())));

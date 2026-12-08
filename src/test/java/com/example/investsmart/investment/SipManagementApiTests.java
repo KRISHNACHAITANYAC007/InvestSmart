@@ -80,6 +80,29 @@ class SipManagementApiTests {
         assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM paper_fund_executions WHERE user_id IN (?,?)",Long.class,owner.getId(),other.getId()));
         assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM paper_sip_occurrences WHERE user_id IN (?,?)",Long.class,owner.getId(),other.getId()));
     }
+    @Test void occurrenceHistoryIsOwnedBoundedAndRefusesCorruptIdentity()throws Exception{
+        var id=UUID.randomUUID();var a=cookie(owner);var b=cookie(other);String due="2026-12-08",path=ROOT+"/"+id+"/occurrences";
+        mvc.perform(post(ROOT).cookie(a).with(csrf().asHeader()).contentType("application/json").content(create(id,due))).andExpect(status().isOk());
+        var at=java.sql.Timestamp.from(NOW);
+        db.update("INSERT INTO paper_sip_occurrences(schedule_id,user_id,due_date,revision,scheme,amount,request_id,nav_date,next_due,review_version,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'PENDING',?,?)",
+            id.toString(),owner.getId(),LocalDate.parse(due),0,"synthetic-1",new BigDecimal("100.01"),"sip-"+id+"-"+due,LocalDate.parse(due),LocalDate.parse(due).plusDays(30),"synthetic-review",at,at);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(path).cookie(b)).andExpect(status().isNotFound());
+        mvc.perform(get(path).cookie(a).param("limit","26")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).cookie(a).param("before","2026-02-30")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).cookie(a).param("limit","1","2")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.occurrences[0].requestId").value("sip-"+id+"-"+due))
+            .andExpect(jsonPath("$.occurrences[0].amount").value("100.01")).andExpect(jsonPath("$.occurrences[0].status").value("PENDING"))
+            .andExpect(jsonPath("$.occurrences[0].owner").doesNotExist());
+        mvc.perform(get(path+"/"+due).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+        mvc.perform(get(path).cookie(a).param("before",due)).andExpect(status().isOk()).andExpect(jsonPath("$.occurrences.length()").value(0));
+        db.update("UPDATE paper_sip_occurrences SET request_id='corrupted-identity' WHERE schedule_id=?",id.toString());
+        try{mvc.perform(get(path).cookie(a)).andExpect(status().isServiceUnavailable());}
+        finally{db.update("UPDATE paper_sip_occurrences SET request_id=? WHERE schedule_id=?","sip-"+id+"-"+due,id.toString());}
+        mvc.perform(post(ROOT+"/"+id+"/cancel").cookie(a).with(csrf().asHeader()).contentType("application/json").content("{\"revision\":\"0\"}")).andExpect(status().isOk());
+        mvc.perform(get(path+"/"+due).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM paper_fund_executions WHERE user_id=?",Long.class,owner.getId()));
+    }
     @Test void exactCreationReplayAfterDueDateDoesNotCreateNewOverdueSchedule()throws Exception{
         var id=UUID.randomUUID();var a=cookie(owner);var body=create(id,"2026-12-08");
         mvc.perform(post(ROOT).cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk());

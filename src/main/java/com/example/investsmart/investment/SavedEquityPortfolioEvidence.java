@@ -107,14 +107,15 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
     }
     private record Acquisition(long stock,String lot,String source,int initial,int remaining,BigDecimal cost,
         String obligation,String exchange,String date,String event,String action,Integer units,Boolean settledAtEvent,
-        String journalAction,BigDecimal amount,String kind,String reference,String fingerprint,boolean disposed){}
+        String journalAction,BigDecimal amount,String kind,String reference,String fingerprint,boolean disposed,boolean sharedEvent){}
     // One owner-scoped bounded read. Unknown or partial lots never receive a prorated or inferred basis.
     private static Map<Long,String> acquisitionCosts(JdbcTemplate db,long uid){
         var rows=db.query("""
             SELECT l.stock_id,l.id,l.source_key,l.initial_units,l.remaining_units,l.cost_amount,
                    l.obligation_id,o.exchange_code,CAST(o.trade_date AS CHAR),
                    e.event_key,e.action,e.units,e.settled_at_event,j.action,j.amount,j.reference_kind,j.reference_id,j.fingerprint,
-                   EXISTS(SELECT 1 FROM settlement_lot_events d WHERE d.user_id=l.user_id AND d.lot_id=l.id AND d.action='DISPOSE')
+                   EXISTS(SELECT 1 FROM settlement_lot_events d WHERE d.user_id=l.user_id AND d.lot_id=l.id AND d.action='DISPOSE'),
+                   EXISTS(SELECT 1 FROM settlement_lot_events other WHERE other.user_id=e.user_id AND other.event_key=e.event_key AND other.lot_id<>e.lot_id)
             FROM settlement_lots l
             LEFT JOIN settlement_obligations o ON o.user_id=l.user_id AND o.id=l.obligation_id
             LEFT JOIN settlement_lot_events e ON e.user_id=l.user_id AND e.lot_id=l.id AND e.action='ACQUIRE'
@@ -124,7 +125,7 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
             """,(rs,n)->new Acquisition(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getInt(4),rs.getInt(5),
                 rs.getBigDecimal(6),rs.getString(7),rs.getString(8),rs.getString(9),rs.getString(10),rs.getString(11),
                 rs.getObject(12,Integer.class),rs.getObject(13,Boolean.class),rs.getString(14),rs.getBigDecimal(15),
-                rs.getString(16),rs.getString(17),rs.getString(18),rs.getBoolean(19)),uid);
+                rs.getString(16),rs.getString(17),rs.getString(18),rs.getBoolean(19),rs.getBoolean(20)),uid);
         if(rows.size()>1000)return Map.of();
         var totals=new HashMap<Long,BigDecimal>();var invalid=new HashSet<Long>();var seen=new HashSet<String>();
         for(var row:rows){
@@ -139,7 +140,7 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
     }
     private static boolean verifiedAcquisition(Acquisition row){
         if(row.cost()==null||row.cost().signum()<=0||row.initial()<=0||row.initial()!=row.remaining()||
-            row.disposed()||row.source()==null||row.event()==null||!"ACQUIRE".equals(row.action())||
+            row.disposed()||row.sharedEvent()||row.source()==null||row.event()==null||!"ACQUIRE".equals(row.action())||
             row.units()==null||row.units()!=row.initial()||row.settledAtEvent()==null||
             row.amount()==null||row.amount().compareTo(row.cost())!=0||!"STOCK".equals(row.kind())||
             !Long.toString(row.stock()).equals(row.reference()))return false;

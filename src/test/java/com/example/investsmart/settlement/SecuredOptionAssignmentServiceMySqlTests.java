@@ -179,6 +179,41 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(120) void savedEquityLegacyPartialAndReusedAcquisitionEvent(){
+        var u=user();long uid=u.getId();
+        var listing=new Stock();listing.setSymbol("COSTLEGACY");listing.setInstrumentKey("NSE_EQ|COSTLEGACY");
+        listing.setExchange("NSE");listing.setCurrentPrice(money("100.00"));var saved=stocks.saveAndFlush(listing);
+        var opening=new Holding();opening.setUser(u);opening.setStock(saved);opening.setQuantity(3);holdings.saveAndFlush(opening);
+        initialize(u);
+        var legacy=savedPortfolio.readCombined(u.getEmail()).equity();
+        assertEquals("RECONCILED_SAVED_UNITS",legacy.status());
+        assertEquals(3,legacy.positions().getFirst().ownedUnits());assertNull(legacy.positions().getFirst().acquisitionCash());
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.sell(locked,"legacy-cost-sale",saved.getId(),3,money("100.00"),"NSE");
+            var holding=holdings.findByUserIdAndStockId(uid,saved.getId()).orElseThrow();
+            holdings.delete(holding);holdings.flush();
+            accounting.deliver(locked,"legacy-cost-delivery",saved.getId(),4,money("400.00"));
+            var replacement=new Holding();replacement.setUser(locked);replacement.setStock(saved);replacement.setQuantity(4);holdings.saveAndFlush(replacement);
+        });
+        var intact=savedPortfolio.readCombined(u.getEmail()).equity();
+        assertEquals("400.00",intact.positions().getFirst().acquisitionCash());
+        var closedLot=db.queryForObject("SELECT id FROM settlement_lots WHERE user_id=? AND remaining_units=0",String.class,uid);
+        String event="DELIVER:legacy-cost-delivery";var before=snapshot(uid);
+        assertEquals(1,db.update("INSERT INTO settlement_lot_events(user_id,event_key,lot_id,action,units,settled_at_event) VALUES(?,?,?,?,?,TRUE)",uid,event,closedLot,"ACQUIRE",4));
+        try{assertNull(savedPortfolio.readCombined(u.getEmail()).equity().positions().getFirst().acquisitionCash());}
+        finally{assertEquals(1,db.update("DELETE FROM settlement_lot_events WHERE user_id=? AND event_key=? AND lot_id=?",uid,event,closedLot));}
+        assertEquals(intact,savedPortfolio.readCombined(u.getEmail()).equity());assertEquals(before,snapshot(uid));
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.sell(locked,"partial-cost-sale",saved.getId(),1,money("100.00"),"NSE");
+            var holding=holdings.findByUserIdAndStockId(uid,saved.getId()).orElseThrow();holding.setQuantity(3);holdings.saveAndFlush(holding);
+        });
+        var partial=savedPortfolio.readCombined(u.getEmail()).equity();
+        assertEquals("RECONCILED_SAVED_UNITS",partial.status());assertEquals(3,partial.positions().getFirst().ownedUnits());
+        assertNull(partial.positions().getFirst().acquisitionCash());
+    }
+
     @Test @Timeout(120) void savedClosedAllocationReconcilesReusableCreditAndRejectsCorruption(){
         var u=user();initialize(u);long uid=u.getId();
         new TransactionTemplate(transactions).executeWithoutResult(t->{

@@ -81,7 +81,7 @@ class ListedServiceMySqlTests {
     int count(User u){return db.queryForObject("SELECT COUNT(*) FROM paper_listed_executions WHERE user_id=?",Integer.class,u.getId());}
     Map<String,Object> snapshot(User u){
         var rows=new LinkedHashMap<String,Object>();
-        for(String t:List.of("paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+        for(String t:List.of("paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
             rows.put(t,db.queryForList("SELECT * FROM "+t+" WHERE user_id=? ORDER BY 1,2,3",u.getId()));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,u.getId()));return rows;
     }
@@ -211,5 +211,67 @@ class ListedServiceMySqlTests {
         else{cash(u,"1000.00");units(u,0);assertEquals(0,count(u));}
         assertEquals(0,settlement.summary(u.getId()).reserved().signum());
         assertFalse(listed.due(100).stream().anyMatch(d->d.owner()==u.getId()));
+    }
+    ListedExecutions.Review stageForRecovery(User u,ListedExecutions.Request request){
+        var finalReview=source.reviews.get(request.requestId());
+        source.reviews.put(request.requestId(),new ListedExecutions.Review(finalReview.owner(),request,finalReview.executionId(),
+            finalReview.evidence(),finalReview.fees(),finalReview.termsVersion(),finalReview.executionVersion(),
+            finalReview.calendarVersion(),finalReview.executedAt(),null,false));
+        return finalReview;
+    }
+    @Test @Timeout(300) void pendingWorkerRestartRestoreAndOwnerDeletion()throws Exception{
+        var u=user("USER");initialize(u);var other=user("USER");initialize(other);
+        var buy=review(u,"listed-mysql-recovery-001",false,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        var delivery=stageForRecovery(u,buy);var p=listed.stage(u.getEmail(),buy);
+        var later=review(u,"listed-mysql-recovery-002",false,ListedExecutions.Side.BUY,1,"100.00","1.00");
+        stageForRecovery(u,later);var open=listed.stage(u.getEmail(),later);
+        var foreign=review(other,"listed-mysql-recovery-003",true,ListedExecutions.Side.BUY,2,"200.00","1.00");
+        stageForRecovery(other,foreign);listed.stage(other.getEmail(),foreign);
+        cash(u,"698.00");units(u,0);cash(other,"599.00");
+        var pendingSnapshot=snapshot(u);var retained=snapshot(other);
+        source.reviews.remove(buy.requestId());
+        source.reviews.remove(later.requestId());
+        var candidate=new ListedExecutions.RecoveryCandidate(p.id(),u.getId(),buy);
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(pendingSnapshot,snapshot(u));assertEquals(retained,snapshot(other));
+        assertEquals(503,attempt(()->listed.recover(candidate)));
+        source.reviews.put(buy.requestId(),delivery);
+        var worker=new ListedRecoveryWorker(listed);
+        String cursor=null;boolean found=false;int pages=0;
+        do{
+            var batch=worker.recover(cursor,1);assertTrue(batch.outcomes().size()<=1);
+            found|=batch.outcomes().stream().anyMatch(o->o.id().equals(p.id())&&"POSTED".equals(o.status()));
+            cursor=batch.nextCursor();assertTrue(++pages<=100);
+        }while(cursor!=null);
+        assertTrue(found);assertEquals("POSTED",listed.recover(candidate));
+        assertEquals("PENDING",listed.stage(u.getEmail(),later).status());
+        cash(u,"698.00");units(u,2);assertEquals(n("101.00"),settlement.summary(u.getId()).reserved());
+        assertEquals(p.id(),db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id=?",String.class,p.id()));
+        assertEquals(retained,snapshot(other));
+        var saved=snapshot(u);byte[] dump=backup();assertTrue(dump.length>1000);
+        db.update("DELETE FROM paper_listed_pending WHERE id=?",p.id());
+        assertEquals(503,attempt(()->listed.inspect(u.getEmail(),p.id())));
+        assertEquals(503,attempt(()->listed.apply(u.getEmail(),buy)));
+        restore(dump);assertEquals(saved,snapshot(u));assertEquals(retained,snapshot(other));
+        source.reviews.remove(buy.requestId());assertEquals("POSTED",listed.recover(candidate));
+        var actor=user("ADMIN");String session=UUID.randomUUID().toString();
+        Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+u.getId());deletion.setAttribute("sessionId",session);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actor.getEmail(),u.getId(),u.getEmail(),"synthetic pending rollback",deletion)>0);
+            assertEquals(0,count(u));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_listed_pending WHERE user_id=?",Integer.class,u.getId()));
+            tx.setRollbackOnly();
+        });
+        assertEquals(saved,snapshot(u));assertEquals(retained,snapshot(other));
+        assertTrue(admin.deleteUser(actor.getEmail(),u.getId(),u.getEmail(),"synthetic pending deletion",deletion)>0);
+        assertFalse(users.existsById(u.getId()));
+        for(String table:List.of("paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations"))
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,u.getId()));
+        assertEquals(404,attempt(()->listed.recover(new ListedExecutions.RecoveryCandidate(open.id(),u.getId(),later))));
+        assertEquals(retained,snapshot(other));cash(other,"599.00");
     }
 }

@@ -69,4 +69,41 @@ class ListedSchemaMySqlTests {
         new ResourceDatabasePopulator(new FileSystemResource("deploy/mysql-init/001-app-schema.sql"),new ClassPathResource("db/security-schema.sql")).execute(source);
         verify(new JdbcTemplate(source));
     }
+    @Test @Timeout(180) void pendingOriginUpgradeBackfillsOnlyExactPostedIdentity()throws Exception{
+        var source=SettlementJournalMySqlTests.readySource();
+        try(var f=new JournalReportFixture(source,true)){
+            try(var c=source.getConnection()){
+                for(String file:new String[]{FILE,"20261208_paper_listed_z_identity_mutex.sql","20261208_paper_listed_zz_pending.sql"})
+                    MigrationLedger.run(c,new String[]{"--apply",file,"--backup-confirmed","--writes-stopped"});
+            }
+            String pending="""
+                INSERT INTO paper_listed_pending(id,user_id,request_id,execution_id,product,instrument_key,isin,units,lot_size,max_units,basis,price,fees,cash,
+                    trade_date,settlement_date,terms_version,execution_version,calendar_version,executed_at,created_at,updated_at,status)
+                VALUES(?,?,?,?,'ETF','NSE_EQ|INE000000003','INE000000003',2,1,100,'INR_PER_UNIT',100,1,201,
+                    '2026-12-07','2026-12-09','terms','execution','calendar','2026-12-07 05:00:00','2026-12-07 05:00:00','2026-12-09 05:00:00',?)
+                """;
+            String executed="""
+                INSERT INTO paper_listed_executions(id,user_id,request_id,execution_id,product,instrument_key,isin,side_code,units,lot_size,max_units,basis,
+                    price,gross,fees,cash,trade_date,settlement_date,terms_version,execution_version,calendar_version,executed_at,settled_at,applied_at)
+                VALUES(?,?,?,?,'ETF','NSE_EQ|INE000000003','INE000000003','BUY',2,1,100,'INR_PER_UNIT',100,200,1,201,
+                    '2026-12-07','2026-12-09','terms','execution','calendar','2026-12-07 05:00:00','2026-12-09 05:00:00','2026-12-09 05:00:00')
+                """;
+            f.db.update(pending,"matched",1,"request-a","execution-a","POSTED");
+            f.db.update(pending,"open",1,"request-b","execution-b","PENDING");
+            f.db.update(pending,"foreign",2,"request-c","execution-c","POSTED");
+            f.db.update(executed,"matched",1,"request-a","execution-a");
+            f.db.update(executed,"direct",1,"request-d","execution-d");
+            f.db.update(executed,"foreign",1,"request-c","execution-c");
+            var before=f.db.queryForList("SELECT * FROM paper_listed_pending ORDER BY id");
+            var financial=ReportingIndexTestSupport.rows(f.db);
+            apply(source);
+            assertEquals("matched",f.db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id='matched'",String.class));
+            assertNull(f.db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id='direct'",String.class));
+            assertNull(f.db.queryForObject("SELECT pending_id FROM paper_listed_executions WHERE id='foreign'",String.class));
+            assertEquals(before,f.db.queryForList("SELECT * FROM paper_listed_pending ORDER BY id"));
+            assertEquals(financial,ReportingIndexTestSupport.rows(f.db));
+            var after=f.db.queryForList("SELECT * FROM paper_listed_executions ORDER BY id");
+            apply(source);assertEquals(after,f.db.queryForList("SELECT * FROM paper_listed_executions ORDER BY id"));
+        }
+    }
 }

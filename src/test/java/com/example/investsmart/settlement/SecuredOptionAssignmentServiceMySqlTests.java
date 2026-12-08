@@ -179,6 +179,36 @@ class SecuredOptionAssignmentServiceMySqlTests {
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
+    @Test @Timeout(120) void pendingDeliveryEvidenceIncludesFullyDisposedLots(){
+        var u=user();initialize(u);long uid=u.getId();
+        var listing=new Stock();listing.setSymbol("PENDDELIVERY");listing.setInstrumentKey("NSE_EQ|PENDDELIVERY");
+        listing.setExchange("NSE");listing.setCurrentPrice(money("100.00"));var saved=stocks.saveAndFlush(listing);
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.purchase(locked,"pending-evidence-buy",saved.getId(),4,money("400.00"),"NSE");
+            var holding=new Holding();holding.setUser(locked);holding.setStock(saved);holding.setQuantity(4);holdings.saveAndFlush(holding);
+        });
+        var initial=savedPortfolio.readCombined(u.getEmail());
+        assertEquals("SAVED_BALANCE_PROJECTION",initial.cash().status());
+        assertEquals(1,initial.cash().amounts().pendingDeliveryObligations());
+        assertEquals(4,initial.equity().positions().getFirst().pendingDeliveryUnits());
+        new TransactionTemplate(transactions).executeWithoutResult(t->{
+            var locked=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.sell(locked,"pending-evidence-sell",saved.getId(),4,money("100.00"),"NSE");
+            var holding=holdings.findByUserIdAndStockId(uid,saved.getId()).orElseThrow();
+            holdings.delete(holding);holdings.flush();
+        });
+        var before=snapshot(uid);var after=savedPortfolio.readCombined(u.getEmail());
+        assertEquals("SAVED_BALANCE_PROJECTION",after.cash().status());
+        assertEquals("400.00",after.cash().amounts().restrictedCredit());
+        assertEquals(1,after.cash().amounts().pendingDeliveryObligations());
+        assertTrue(after.equity().positions().isEmpty());
+        assertEquals(1,db.update("UPDATE settlement_lot_events SET units=3 WHERE user_id=? AND event_key=?",uid,"SELL_LOTS:pending-evidence-sell"));
+        try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+        finally{assertEquals(1,db.update("UPDATE settlement_lot_events SET units=4 WHERE user_id=? AND event_key=?",uid,"SELL_LOTS:pending-evidence-sell"));}
+        assertEquals(after.cash(),savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(before,snapshot(uid));
+    }
+
     @Test @Timeout(120) void savedEquityGroupedQueryBudgetAndOwnerIsolation(){
         var owner=user();initialize(owner);var foreign=user();initialize(foreign);
         long small=0,large=0;

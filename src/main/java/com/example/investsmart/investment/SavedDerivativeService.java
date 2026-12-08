@@ -66,7 +66,7 @@ public class SavedDerivativeService {
             "Saved posted lifecycle evidence only. Not live valuation, unrealized P&L or complete financial history.");
     }
     private static Future future(Identity i,FuturesPositionReport.Report r){
-        if(!i.id().equals(r.positionId())||i.key()==null||!i.key().matches("(NSE|BSE)_FO\\\\|[0-9]{1,30}")||
+        if(!i.id().equals(r.positionId())||i.key()==null||!contractKey(i.key())||
             !Set.of("LONG","SHORT").contains(i.side())||i.units()<1||i.units()>1000000||i.expiry()==null||
             !Set.of("OPEN","MARGIN_DEFICIT","CLOSED","SETTLED").contains(r.status()))throw unavailable();
         return new Future(i.id(),i.key(),i.side(),i.units(),i.expiry(),r.status(),money(r.reservedMargin()),money(r.postedVariation()),money(r.recordedFees()),money(r.postedVariationLessFees()));
@@ -87,14 +87,16 @@ public class SavedDerivativeService {
         return option(new SecuredOptionStatus(users,db).inspect(user.getEmail(),kind,positionId));
     }
     private static Option option(SecuredOptionStatus.View v){
-        if(v.contractKey()==null||!v.contractKey().matches("(NSE|BSE)_FO\\\\|[0-9]{1,30}")||
-            v.deliverableKey()==null||!v.deliverableKey().matches("(NSE|BSE)_EQ\\\\|[A-Z0-9]{1,100}")||
+        if(v.contractKey()==null||!contractKey(v.contractKey())||
+            v.deliverableKey()==null||!deliverableKey(v.deliverableKey())||
             !v.contractKey().substring(0,3).equals(v.deliverableKey().substring(0,3))||v.units()<1||v.units()>1000000||v.expiry()==null)throw unavailable();
         return new Option(v.positionId(),v.kind().name(),v.state().name(),v.contractKey(),v.deliverableKey(),v.units(),v.expiry(),
             money(v.strike()),money(v.grossPremium()),money(v.openingFee()),money(v.originalCashCollateral()),money(v.outstandingCashCollateral()),v.outstandingShareCollateral(),
             v.terminalDate(),money(v.terminalFee()),money(v.buybackCost()),money(v.collateralSpent()),money(v.collateralReleased()),money(v.additionalPaid()),
             money(v.assignmentNotional()),money(v.assignmentCashReceived()),v.sharesReleased(),v.sharesDelivered(),v.sharesReceived(),money(v.netOptionPnl()),money(v.assignmentNetPremium()));
     }
+    static boolean contractKey(String key){return key!=null&&key.matches("(NSE|BSE)_FO[|][0-9]{1,30}");}
+    static boolean deliverableKey(String key){return key!=null&&key.matches("(NSE|BSE)_EQ[|][A-Z0-9]{1,100}");}
     private static String money(BigDecimal value){
         if(value==null)return null;
         try{var exact=value.setScale(2,RoundingMode.UNNECESSARY);if(exact.precision()>27)throw unavailable();return exact.toPlainString();}

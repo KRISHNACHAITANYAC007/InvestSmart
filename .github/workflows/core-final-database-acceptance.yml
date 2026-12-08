@@ -1,0 +1,97 @@
+name: Core database acceptance (isolated)
+on:
+  push:
+    branches: [work/v3-progress-20261127]
+    paths: ['.github/workflows/core-final-database-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: investsmart-core-final-database-acceptance
+  cancel-in-progress: false
+jobs:
+  database-acceptance:
+    if: github.ref == 'refs/heads/work/v3-progress-20261127'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: legacy-journal-reporting
+            tests: SettlementJournalMySqlTests,ReportingIndexMySqlTests,ReportingQueryCostMySqlTests
+            expected: '1,3,2'
+          - scope: amo-queue-observations-expiry
+            tests: AfterMarketQueueMySqlTests,BrokerListingObservationMySqlTests,AfterMarketExpiryQueryMySqlTests
+            expected: '3,3,1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reject protected local configuration paths
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, subprocess
+          paths = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
+          forbidden = re.compile(r'(?:^|/)(?:test\.http|production\.env|\.env(?:\..*)?|application-local\.(?:properties|ya?ml))$')
+          if any(forbidden.search(p) and not p.endswith('.example') for p in paths):
+              raise SystemExit('Protected local configuration detected; no file contents printed.')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run exact isolated MySQL suites
+        env:
+          V3_JOURNAL_MYSQL: 'true'
+          V3_REPORT_COST: 'true'
+          V3_AMO_MYSQL: 'true'
+          ACCEPTANCE_TESTS: ${{ matrix.tests }}
+        run: |
+          docker pull mysql:8.4
+          mvn -B -ntp -Dspring.profiles.active=test "-Dtest=$ACCEPTANCE_TESTS" test
+      - name: Require all selected tests to execute without skips
+        env:
+          ACCEPTANCE_TESTS: ${{ matrix.tests }}
+          EXPECTED_COUNTS: ${{ matrix.expected }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          root = pathlib.Path('target/surefire-reports')
+          suites = os.environ['ACCEPTANCE_TESTS'].split(',')
+          counts = [int(v) for v in os.environ['EXPECTED_COUNTS'].split(',')]
+          assert len(suites) == len(counts)
+          for name, expected in zip(suites, counts):
+              matches = list(root.glob('TEST-*.' + name + '.xml'))
+              assert len(matches) == 1, (name, len(matches))
+              suite = ET.parse(matches[0]).getroot()
+              actual = {key: int(suite.attrib[key]) for key in ('tests', 'failures', 'errors', 'skipped')}
+              assert actual == dict(tests=expected, failures=0, errors=0, skipped=0), (name, actual)
+              print(name, actual)
+          PY
+      - name: Require scoped query evidence files
+        env:
+          ACCEPTANCE_SCOPE: ${{ matrix.scope }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          names = (['core05bg06-indexed-matrix-cost.json', 'core05bg06-prepared-match-cost.json']
+                   if os.environ['ACCEPTANCE_SCOPE'] == 'legacy-journal-reporting'
+                   else ['amo-expiry-query-evidence.json'])
+          for name in names:
+              file = pathlib.Path('target', name)
+              assert file.is_file() and file.stat().st_size > 0, name
+              assert isinstance(json.loads(file.read_text()), dict), name
+              print('Synthetic query evidence:', name, file.stat().st_size, 'bytes')
+          PY
+      - name: Preserve synthetic query evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-database-${{ matrix.scope }}
+          path: |
+            target/core05bg06-indexed-matrix-cost.json
+            target/core05bg06-prepared-match-cost.json
+            target/amo-expiry-query-evidence.json
+          if-no-files-found: ignore

@@ -18,8 +18,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import com.example.investsmart.security.SecurityAccounts;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.mock.web.*;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:covered-call;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:covered-call;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true","investsmart.paper.derivatives.option-opening-api-enabled=true"})
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(CoveredCallPositionsTests.Config.class)
 class CoveredCallPositionsTests {
     static final Instant NOW=Instant.parse("2026-12-07T05:00:00Z");
@@ -88,6 +97,11 @@ class CoveredCallPositionsTests {
         @Bean CoveredCallPositions callPositions(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar c,Clock clock,Source source,StockRepository stocks,SettlementLots lots){
             return new CoveredCallPositions(u,d,a,s,c,clock,source,stocks,lots);
         }
+        @Bean SecuredPutPositions.EvidenceSource reviewedPutOpening(Source source){
+            return (uid,r,now)->source.missing?Optional.empty():Optional.of(new SecuredPutPositions.Evidence(uid,r.requestId(),
+                new SecuredOptionCoverage.Contract(r.contractKey(),source.key,SecuredOptionCoverage.Type.CASH_SECURED_PUT,5,100,money("50.00"),DAY.plusDays(10),true),r.units(),DAY,
+                money("2.00"),money("0.05"),money("500.00"),money("3.00"),"contract","session","cash-policy",source.execution,source.calendar,true,NOW,NOW.minusSeconds(600),NOW.plusSeconds(600)));
+        }
         @Bean SecuredPutPositions putPositions(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,SettlementCalendar c,Clock clock,Source source){
             return new SecuredPutPositions(u,d,a,s,c,clock,(uid,r,now)->Optional.of(new SecuredPutPositions.Evidence(uid,r.requestId(),
                 new SecuredOptionCoverage.Contract(r.contractKey(),source.key,SecuredOptionCoverage.Type.CASH_SECURED_PUT,5,100,money("50.00"),DAY.plusDays(10),true),r.units(),DAY,
@@ -102,6 +116,8 @@ class CoveredCallPositionsTests {
     @Autowired SecuredOptionStatus positionStatus;
     @Autowired CombinedTradeService combinedTrades;
     @Autowired AssignmentSource assignmentSource;@Autowired SecuredOptionAssignment assignments;
+    @Autowired MockMvc mvc;@Autowired SecurityAccounts security;
+    private Cookie cookie(User user){return new Cookie(SecurityAccounts.COOKIE,security.issue(user,new MockHttpServletRequest(),new MockHttpServletResponse()));}
     User owner,other;Stock stock;
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     @BeforeEach void setup(){
@@ -120,11 +136,45 @@ class CoveredCallPositionsTests {
     }
     @AfterEach void cleanup(){for(var u:List.of(owner,other)){
         db.update("DELETE FROM paper_covered_call_openings WHERE user_id=?",u.getId());db.update("DELETE FROM paper_secured_put_openings WHERE user_id=?",u.getId());
+        db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",u.getId());
+        db.update("DELETE FROM auth_sessions WHERE user_id=?",u.getId());db.update("DELETE FROM security_events WHERE user_id=?",u.getId());
         SettlementTestCleanup.account(db,u.getId());db.update("DELETE FROM orders WHERE user_id=?",u.getId());db.update("DELETE FROM holdings WHERE user_id=?",u.getId());users.deleteById(u.getId());
     }stocks.deleteById(stock.getId());}
     CoveredCallPositions.Request req(String id,int units){return new CoveredCallPositions.Request(id,"NSE_FO|12345",units);}
     int count(){return db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE user_id=?",Integer.class,owner.getId());}
     long pledged(){return new TransactionTemplate(transactions).execute(s->lots.protectedUnits(owner.getId(),stock.getId()));}
+    @Test void reviewedOptionOpeningsHttpPreservesCashSharesAndSourceFreeRecovery()throws Exception{
+        String path="/portfolio/saved-derivatives/options/openings",callKey="covered-http-open-01",putKey="secured-http-open-01";
+        String callBody="{\"requestId\":\""+callKey+"\",\"contractKey\":\"NSE_FO|12345\",\"kind\":\"COVERED_CALL\",\"units\":\"10\"}";
+        String putBody=callBody.replace(callKey,putKey).replace("COVERED_CALL","SECURED_PUT");
+        var session=cookie(owner);var foreign=cookie(other);
+        mvc.perform(get(path+"/COVERED_CALL/"+callKey)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(path).cookie(session).contentType("application/json").content(callBody)).andExpect(status().isForbidden());
+        source.missing=true;
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody)).andExpect(status().isServiceUnavailable());
+        assertEquals(0,count());assertEquals(0L,pledged());
+        source.missing=false;
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.requestId").value(callKey)).andExpect(jsonPath("$.position.kind").value("COVERED_CALL"))
+            .andExpect(jsonPath("$.position.originalCashCollateral").value("25.00")).andExpect(jsonPath("$.position.outstandingShareCollateral").value(10));
+        source.execution="new-put-http-execution";
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(putBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.position.kind").value("SECURED_PUT"))
+            .andExpect(jsonPath("$.position.originalCashCollateral").value("500.00")).andExpect(jsonPath("$.position.outstandingShareCollateral").value(0));
+        var balance=settlement.summary(owner.getId());assertEquals(money("469.00"),balance.settled());assertEquals(money("525.00"),balance.reserved());
+        assertEquals(money("40.00"),balance.restricted());assertEquals(10L,pledged());
+        source.missing=true;
+        mvc.perform(get(path+"/COVERED_CALL/"+callKey).cookie(foreign)).andExpect(status().isNotFound());
+        mvc.perform(get(path+"/SECURED_PUT/"+putKey).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.position.grossPremium").value("20.00"));
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody)).andExpect(status().isOk());
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(putBody)).andExpect(status().isOk());
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(callBody.replace("COVERED_CALL","SECURED_PUT"))).andExpect(status().isConflict());
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(putBody.replace("\"10\"","\"15\""))).andExpect(status().isConflict());
+        assertEquals(balance,settlement.summary(owner.getId()));assertEquals(10L,pledged());assertEquals(1,count());
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=?",Integer.class,owner.getId()));
+        assertFalse(settlement.summary(other.getId()).initialized());
+    }
     @Test void openingReservesSharesAndReviewedCashAndRestrictsPremium(){
         var r=req("covered-call-request-01",10);var p=calls.open(owner.getEmail(),r);var b=settlement.summary(owner.getId());
         assertEquals(10L,pledged());assertEquals(stock.getId(),p.stockId());assertEquals(10,p.collateralUnits());

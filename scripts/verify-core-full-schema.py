@@ -34,7 +34,7 @@ def docker(*args, **kwargs):
 
 def sql(query, db=None):
     command = ["exec", "-i", NAME, "sh", "-c",
-               'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --batch --skip-column-names "$@"', "sh"]
+               'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 --batch --skip-column-names "$@"', "sh"]
     if db:
         if db not in {DB, RUNTIME, RESTORE, MIGRATED}:
             raise ValueError("Unexpected database")
@@ -79,7 +79,7 @@ def dump(db, data_only=False):
     if data_only:
         options += ["--no-create-info", "--skip-triggers", "--skip-extended-insert", "--order-by-primary"]
     return docker("exec", NAME, "sh", "-c",
-                  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot "$@"', "sh", *options, db)
+                  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --default-character-set=utf8mb4 "$@"', "sh", *options, db)
 
 def data_fingerprint(db, selected=None):
     # Sort single-row INSERT statements to avoid storage-order differences for tables without PKs.
@@ -167,6 +167,10 @@ def main():
                "-e", "MYSQL_ROOT_PASSWORD", "-e", "MYSQL_PASSWORD", "-e", "MYSQL_USER",
                "-e", "MYSQL_DATABASE", "mysql:8.4", env=env, timeout=300)
         ready()
+        # MySQL stores literal introducers in CHECK metadata using the DDL session encoding.
+        # Match the JDBC migration client without rewriting or normalizing any CHECK clause.
+        if sql("SELECT @@character_set_client, @@character_set_connection;").strip() != b"utf8mb4\tutf8mb4":
+            raise RuntimeError("Isolated SQL client must use utf8mb4")
         sql((ROOT / "deploy/mysql-init/001-app-schema.sql").read_bytes(), DB)
         sql((ROOT / "deploy/mysql-init/002-security-schema.sql").read_bytes(), DB)
         initialize(RUNTIME, "src/main/resources/db/security-schema.sql")

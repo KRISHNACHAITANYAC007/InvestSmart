@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Verify funding chronology, mixed-source recovery, legacy opening and exact assignment report conservation.
+      # Verify cumulative basket API, React workflow, saved-definition integrity and HTTP regression alongside financial acceptance.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Internal service only. Source preparation must happen outside this transaction; no runtime bean or HTTP route. */
+/** Owned basket lifecycle. Source preparation stays outside submission transactions. */
 @Transactional
 public class BasketOrders {
     private static final String KIND="PAPER_BASKET";
@@ -45,18 +45,18 @@ public class BasketOrders {
     }
     public record SavedLeg(String id,int ordinal,long stockId,String instrumentKey,int quantity,String limitPrice,String reservedCash,String status){}
     public record SavedBasket(String id,String requestId,String status,List<SavedLeg> legs){}
-    private record SavedRow(String id,String requestId,int count,SavedLeg leg){}
+    private record SavedRow(String id,String requestId,int count,String fingerprint,SavedLeg leg){}
     /** Read-only owner snapshot. Page parents first, then join at most ten legs per parent. */
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
     public List<SavedBasket> list(String email,int limit,int offset){
         if(limit<1||limit>25||offset<0||offset>10000)throw fail(HttpStatus.BAD_REQUEST,"Invalid basket page.");
         long uid=readOwner(email);
-        return saved(uid,"SELECT id,request_id,leg_count,created_at FROM paper_baskets WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",uid,limit,offset);
+        return saved(uid,"SELECT id,request_id,leg_count,created_at,payload_sha256 FROM paper_baskets WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",uid,limit,offset);
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
     public SavedBasket inspect(String email,String id){
         long uid=readOwner(email);
-        var rows=saved(uid,"SELECT id,request_id,leg_count,created_at FROM paper_baskets WHERE user_id=? AND id=?",uid,id);
+        var rows=saved(uid,"SELECT id,request_id,leg_count,created_at,payload_sha256 FROM paper_baskets WHERE user_id=? AND id=?",uid,id);
         if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Basket not found.");
         return rows.getFirst();
     }
@@ -68,12 +68,12 @@ public class BasketOrders {
     private List<SavedBasket> saved(long uid,String selection,Object... args){
         var parameters=new ArrayList<Object>(Arrays.asList(args));parameters.add(uid);
         var rows=db.query("""
-            SELECT b.id,b.request_id,b.leg_count,l.id,l.leg_number,l.stock_id,l.instrument_key,l.quantity,l.limit_price,l.reserved_cash,l.status
+            SELECT b.id,b.request_id,b.leg_count,l.id,l.leg_number,l.stock_id,l.instrument_key,l.quantity,l.limit_price,l.reserved_cash,l.status,b.payload_sha256
             FROM (
             """+selection+"""
             ) b LEFT JOIN paper_basket_legs l ON l.basket_id=b.id AND l.user_id=?
             ORDER BY b.created_at DESC,b.id DESC,l.leg_number LIMIT 251
-            """,(rs,n)->new SavedRow(rs.getString(1),rs.getString(2),rs.getInt(3),
+            """,(rs,n)->new SavedRow(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getString(12),
                 rs.getString(4)==null?null:new SavedLeg(rs.getString(4),rs.getInt(5),rs.getLong(6),rs.getString(7),rs.getInt(8),
                     rs.getBigDecimal(9).toPlainString(),rs.getBigDecimal(10).toPlainString(),rs.getString(11))),parameters.toArray());
         if(rows.size()>250)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket evidence unavailable.");
@@ -93,6 +93,14 @@ public class BasketOrders {
                     ("RESERVED".equals(leg.status())?new BigDecimal(leg.reservedCash()).signum()<=0:new BigDecimal(leg.reservedCash()).signum()!=0))
                     throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Inconsistent basket evidence.");
                 legs.add(leg);compact.add(new LegView(leg.id(),leg.ordinal(),leg.status(),new BigDecimal(leg.reservedCash())));
+            }
+            try {
+                var definition=new BasketSubmission(first.requestId(),legs.stream().map(leg->
+                    new PaperBasketPreview.Leg(leg.stockId(),leg.instrumentKey(),leg.quantity(),new BigDecimal(leg.limitPrice()))).toList());
+                if(!definition.requestId().equals(first.requestId())||!definition.payloadSha256().equals(first.fingerprint()))
+                    throw new IllegalArgumentException("Saved definition differs.");
+            } catch(IllegalArgumentException invalid) {
+                throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Inconsistent basket definition evidence.");
             }
             result.add(new SavedBasket(first.id(),first.requestId(),new View(first.id(),first.requestId(),compact).status(),List.copyOf(legs)));
         }

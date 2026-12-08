@@ -160,6 +160,26 @@ class BasketOrdersTests {
             mvc.perform(get(route+"?"+query).cookie(session)).andExpect(status().isBadRequest());
         assertEquals(0,count("paper_baskets",owner.getId()));
     }
+    @Test void savedDefinitionRejectsChangedPriceAndRequestFingerprint(){
+        var submitted=orders.submit(owner.getEmail(),request("basket-definition-0001",1));
+        var original=orders.inspect(owner.getEmail(),submitted.id());
+        var leg=original.legs().getFirst();
+        db.update("UPDATE paper_basket_legs SET limit_price=limit_price+1 WHERE id=?",leg.id());
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),submitted.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.list(owner.getEmail(),25,0)).getStatusCode().value());
+        }finally{db.update("UPDATE paper_basket_legs SET limit_price=limit_price-1 WHERE id=?",leg.id());}
+        String fingerprint=db.queryForObject("SELECT payload_sha256 FROM paper_baskets WHERE id=?",String.class,submitted.id());
+        db.update("UPDATE paper_baskets SET payload_sha256=? WHERE id=?","0".repeat(64),submitted.id());
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),submitted.id())).getStatusCode().value());}
+        finally{db.update("UPDATE paper_baskets SET payload_sha256=? WHERE id=?",fingerprint,submitted.id());}
+        assertEquals(original,orders.inspect(owner.getEmail(),submitted.id()));
+    }
+    @Test void basketHttpRejectsNonJsonMediaType()throws Exception{
+        mvc.perform(post("/orders/baskets").cookie(cookie(owner)).with(csrf().asHeader()).contentType("text/plain")
+            .content(body("basket-media-type-0001",1))).andExpect(status().isUnsupportedMediaType());
+        assertEquals(0,count("paper_baskets",owner.getId()));
+    }
     @Test void savedBasketPageIsOwnerScopedAndCancellationRejectsCorruptReservation(){
         var firstBasket=orders.submit(owner.getEmail(),request("basket-page-first-01",1));
         var secondBasket=orders.submit(owner.getEmail(),request("basket-page-second-01",1));

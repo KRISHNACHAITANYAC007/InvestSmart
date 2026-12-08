@@ -46,7 +46,7 @@ public class BasketOrderController {
     @GetMapping("/{id}") public BasketOrders.SavedBasket inspect(Principal principal,HttpServletRequest request,@PathVariable String id){
         var email=account(principal,request,"BASKET_READ",60);params(request,Set.of());return service().inspect(email,id(id));
     }
-    @PostMapping public BasketOrders.SavedBasket submit(Principal principal,HttpServletRequest request,@RequestBody String body){
+    @PostMapping(consumes="application/json") public BasketOrders.SavedBasket submit(Principal principal,HttpServletRequest request,@RequestBody String body){
         var email=account(principal,request,"BASKET_SUBMIT",30);params(request,Set.of());var input=submission(body);
         var service=service();var prior=service.replay(email,input);if(prior.isPresent())return service.inspect(email,prior.get().id());
         var source=gateway.getIfAvailable();if(source==null)throw unavailable();

@@ -112,6 +112,26 @@ class BasketOrdersTests {
         assertEquals(cancelled,orders.submit(owner.getEmail(),request));
         assertEquals(journal,count("settlement_journal",owner.getId()));
     }
+    @Test void savedBasketPageIsOwnerScopedAndCancellationRejectsCorruptReservation(){
+        var firstBasket=orders.submit(owner.getEmail(),request("basket-page-first-01",1));
+        var secondBasket=orders.submit(owner.getEmail(),request("basket-page-second-01",1));
+        var page=orders.list(owner.getEmail(),1,0);
+        assertEquals(1,page.size());assertEquals(1,orders.list(owner.getEmail(),1,1).size());
+        assertNotEquals(page.getFirst().id(),orders.list(owner.getEmail(),1,1).getFirst().id());
+        assertTrue(orders.list(other.getEmail(),25,0).isEmpty());
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->orders.inspect(other.getEmail(),firstBasket.id())).getStatusCode().value());
+        var detail=orders.inspect(owner.getEmail(),firstBasket.id());
+        assertEquals("RESERVED",detail.status());assertEquals("100.00",detail.legs().getFirst().limitPrice());
+        assertEquals(first.getInstrumentKey(),detail.legs().getFirst().instrumentKey());
+        var balance=settlement.summary(owner.getId());var leg=secondBasket.legs().getFirst();
+        db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash-1 WHERE id=?",leg.id());
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.cancel(owner.getEmail(),secondBasket.id())).getStatusCode().value());
+            assertEquals(balance,settlement.summary(owner.getId()));}
+        finally{db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash+1 WHERE id=?",leg.id());}
+        source.unavailable=true;orders.cancel(owner.getEmail(),secondBasket.id());
+        assertEquals("CANCELLED",orders.inspect(owner.getEmail(),secondBasket.id()).status());
+        assertEquals(detail,orders.inspect(owner.getEmail(),firstBasket.id()));
+    }
     @Test void insufficientCashAndUnavailableSourceDoNotCreateOrdersOrJournal(){
         int before=count("settlement_journal",owner.getId());
         assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),request("basket-request-0002",10)));

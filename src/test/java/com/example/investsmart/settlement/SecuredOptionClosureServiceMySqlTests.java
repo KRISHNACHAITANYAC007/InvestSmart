@@ -245,6 +245,14 @@ class SecuredOptionClosureServiceMySqlTests {
         assertEquals(money("4.00"),optionReport.terminalFees());assertEquals(money("80.00"),optionReport.buybackCost());
         assertEquals(money("-50.00"),optionReport.netOptionPnl());
         var mixedTerminal=snapshot(mid);
+        // The saved receipt must be consistent with the opening contract's expiry date.
+        var originalCloseDate=db.queryForObject("SELECT close_date FROM paper_secured_option_closures WHERE user_id=? AND position_id=?",java.sql.Date.class,mid,mp.id());
+        db.update("UPDATE paper_secured_option_closures SET close_date=(SELECT expiry_date FROM paper_secured_put_openings WHERE id=? AND user_id=?) WHERE user_id=? AND position_id=?",mp.id(),mid,mid,mp.id());
+        try{
+            assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.OptionTerminalStatus.INCOMPLETE_EVIDENCE,
+                combinedFinancial.read(me,NOW.minusSeconds(1),NOW.plusSeconds(86400)).optionTerminals().status());
+        }finally{db.update("UPDATE paper_secured_option_closures SET close_date=? WHERE user_id=? AND position_id=?",originalCloseDate,mid,mp.id());}
+        assertEquals(mixedTerminal,snapshot(mid));
         // Receipt loss must not turn posted option cash movements into a zero/partial report.
         var lost=db.queryForList("SELECT * FROM paper_secured_option_closures WHERE user_id=? ORDER BY position_id",mid);
         assertEquals(2,lost.size());

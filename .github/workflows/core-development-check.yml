@@ -1,4 +1,5 @@
 name: Core development regression (isolated)
+# Cumulative candidate: option reporting receipt loss and derivative date acceptance.
 # Cumulative candidate: backend and browser alert lifecycle integrity.
 # Cumulative candidate: correct duplicate mixed-terminal report local.
 on:

@@ -20,6 +20,7 @@ function FuturesDetail({detail}){
     const size=20;
     return <>
         <p>{detail.limitation}</p>
+        {detail.position.state==='MARGIN_DEFICIT'&&<p role="status">Saved margin deficit. Automatic liquidation is unsupported; this position remains subject to reviewed posted settlement or authorized full paper closure. No liquidation price or date is inferred.</p>}
         <Amounts items={ [['Reserved margin',detail.position.reservedMargin],['Posted variation',detail.position.postedVariation],['Recorded fees',detail.position.recordedFees],['Posted variation less fees',detail.position.postedVariationLessFees]] }/>
         <h4>Saved daily marks</h4>
         {!detail.marks.length?<p>No saved daily marks.</p>:<>

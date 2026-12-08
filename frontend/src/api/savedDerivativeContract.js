@@ -54,12 +54,13 @@ export function validSavedOption(p){
     const fee=cents(p.terminalFee),paid=cents(p.collateralSpent)+cents(p.additionalPaid),
         premium=cents(p.grossPremium)-cents(p.openingFee)-fee;
     if(p.state==='ASSIGNED'){
-        return absent(p,['buybackCost','netOptionPnl'])&&money(p.assignmentNotional)&&money(p.assignmentCashReceived)&&signed(p.assignmentNetPremium)&&
+        return p.terminalDate>=p.expiry&&absent(p,['buybackCost','netOptionPnl'])&&money(p.assignmentNotional)&&money(p.assignmentCashReceived)&&signed(p.assignmentNetPremium)&&
             cents(p.assignmentNotional)===strike*n&&cents(p.assignmentCashReceived)===(call?strike*n:0n)&&
             paid===fee+(call?0n:strike*n)&&cents(p.assignmentNetPremium)===premium&&p.sharesReleased===0&&
             p.sharesDelivered===(call?p.units:0)&&p.sharesReceived===(call?0:p.units);
     }
     const closed=p.state==='BOUGHT_BACK';
+    if(closed?p.terminalDate>=p.expiry:p.terminalDate!==p.expiry)return false;
     if(closed?!money(p.buybackCost):p.buybackCost!==null)return false;
     const cost=closed?cents(p.buybackCost):0n;
     return absent(p,['assignmentNotional','assignmentCashReceived','assignmentNetPremium'])&&signed(p.netOptionPnl)&&

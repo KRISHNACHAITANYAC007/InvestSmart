@@ -274,6 +274,15 @@ public class SecuredOptionStatus {
         int terminals=(closed?1:0)+(expired?1:0)+(assigned?1:0);
         if(terminals>1||rs.getInt("cash_journal_matches")!=1||rs.getInt("cash_allocations_match")!=1||rs.getInt("assignment_lots_match")!=1)throw inconsistent();
         State state=closed?State.BOUGHT_BACK:expired?State.EXPIRED_UNASSIGNED:assigned?State.ASSIGNED:State.OPEN;
+        var expiry=rs.getDate("expiry_date").toLocalDate();
+        var opened=rs.getDate("opened_date").toLocalDate();
+        var terminalDate=rs.getDate("terminal_date");
+        if(!opened.isBefore(expiry)||terminals==0&&terminalDate!=null||terminals!=0&&terminalDate==null)throw inconsistent();
+        if(terminalDate!=null){
+            var terminal=terminalDate.toLocalDate();
+            if(closed&&(terminal.isBefore(opened)||!terminal.isBefore(expiry))||
+                expired&&!terminal.equals(expiry)||assigned&&terminal.isBefore(expiry))throw inconsistent();
+        }
         int units=rs.getInt("units");
         // Reservation rows persist after terminal outcomes; validate the exact original link in all states.
         if(units<=0||rs.getInt("linked_shares")!=(call?1:0))throw inconsistent();

@@ -36,3 +36,13 @@ test('secured option opening and terminal evidence conserve cash and shares',()=
     assert.equal(validSavedDerivativePage([option,option],'options'),false);
     assert.equal(savedDerivativeDetailPath('options',option),'/portfolio/saved-derivatives/options/SECURED_PUT/'+id);
 });
+
+test('terminal dates respect contract expiry without inferring a terminal outcome',()=>{
+    const assigned={...option,state:'ASSIGNED',outstandingCashCollateral:'0.00',terminalDate:'2026-12-21',terminalFee:'2.00',collateralSpent:'1000.00',collateralReleased:'0.00',additionalPaid:'2.00',assignmentNotional:'1000.00',assignmentCashReceived:'0.00',sharesReceived:10,assignmentNetPremium:'16.00'};
+    assert.ok(validSavedOption(assigned));
+    assert.equal(validSavedOption({...assigned,terminalDate:'2026-12-17'}),false);
+    const expiry={...option,state:'EXPIRED_UNASSIGNED',outstandingCashCollateral:'0.00',terminalDate:option.expiry,terminalFee:'2.00',collateralSpent:'2.00',collateralReleased:'998.00',additionalPaid:'0.00',netOptionPnl:'16.00'};
+    assert.ok(validSavedOption(expiry));assert.equal(validSavedOption({...expiry,terminalDate:'2026-12-19'}),false);
+    const close={...expiry,state:'BOUGHT_BACK',terminalDate:'2026-12-17',buybackCost:'10.00',collateralSpent:'12.00',collateralReleased:'988.00',netOptionPnl:'6.00'};
+    assert.ok(validSavedOption(close));assert.equal(validSavedOption({...close,terminalDate:option.expiry}),false);
+});

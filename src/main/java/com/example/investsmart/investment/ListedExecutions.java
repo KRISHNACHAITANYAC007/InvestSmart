@@ -231,7 +231,9 @@ public class ListedExecutions {
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
         verifyOwnerJournal(uid);
-        var prior=pending(uid,req);if(prior.isPresent())return prior.get();
+        var prior=pending(uid,req);if(prior.isPresent()){
+            history(uid,req.product(),prior.get().review().evidence().isin(),true);return prior.get();
+        }
         if(replay(uid,req).isPresent())throw conflict();
         Instant now=clock.instant();var r=source.current(uid,req,now).orElseThrow(ListedExecutions::unavailable);
         var cost=cash(req,estimate(uid,req,r,now,false));var e=r.evidence();
@@ -264,6 +266,7 @@ public class ListedExecutions {
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
         var p=pending(uid,req).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         verifyOwnerJournal(uid);
+        history(uid,req.product(),p.review().evidence().isin(),true);
         if("CANCELLED".equals(p.status()))return p;
         if(!"PENDING".equals(p.status()))throw conflict();
         Instant now=clock.instant();var c=source.cancellation(uid,req,now).orElseThrow(ListedExecutions::unavailable);
@@ -294,7 +297,9 @@ public class ListedExecutions {
         var p=pending(u.getId(),candidate.request()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         verifyOwnerJournal(u.getId());
         if(!p.id().equals(candidate.id()))throw conflict();
-        if(!"PENDING".equals(p.status()))return p.status();
+        if(!"PENDING".equals(p.status())){
+            history(u.getId(),candidate.request().product(),p.review().evidence().isin(),true);return p.status();
+        }
         Instant now=clock.instant();
         if(p.review().evidence().settlementDate().isAfter(day(now)))throw unavailable();
         var delivery=source.current(u.getId(),candidate.request(),now);

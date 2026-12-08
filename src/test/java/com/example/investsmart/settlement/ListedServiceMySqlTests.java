@@ -345,4 +345,69 @@ class ListedServiceMySqlTests {
         assertEquals(503,attempt(()->listed.holding(u.getEmail(),loser.product(),ETF)));
         assertEquals(retained,snapshot(other));cash(other,"1000.00");
     }
+
+    @Test @Timeout(300) void pendingBondSaleAndPurchaseRestartRestoreAndDeletion()throws Exception{
+        var u=user("USER");initialize(u);var other=user("USER");initialize(other);
+        var seed=review(u,"listed-mysql-bond-seed-01",true,ListedExecutions.Side.BUY,4,"100.00","2.00");
+        var e=new ListedInvestmentPreview.Evidence(seed.product(),seed.key(),BOND,true,2,100,
+            ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(5),TRADE.minusDays(3),TRADE.plusYears(2));
+        source.reviews.put(seed.requestId(),new ListedExecutions.Review(u.getId(),seed,"bond-seed-01",e,n("2.00"),
+            "terms","execution","calendar",NOW.minusSeconds(7*86400),NOW.minusSeconds(5*86400),true));
+        var original=listed.apply(u.getEmail(),seed);cash(u,"598.00");
+        var odd=review(u,"listed-mysql-bond-odd-001",true,ListedExecutions.Side.SELL,1,"110.00","1.00");
+        stageForRecovery(u,odd);var unchanged=snapshot(u);
+        assertEquals(503,attempt(()->listed.stage(u.getEmail(),odd)));assertEquals(unchanged,snapshot(u));
+        var sell=review(u,"listed-mysql-bond-sale-01",true,ListedExecutions.Side.SELL,2,"110.00","1.00");
+        var delivery=stageForRecovery(u,sell);var sale=listed.stage(u.getEmail(),sell);
+        var buy=review(u,"listed-mysql-bond-buy-001",true,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        stageForRecovery(u,buy);var purchase=listed.stage(u.getEmail(),buy);
+        var foreign=review(other,"listed-mysql-bond-foreign",true,ListedExecutions.Side.BUY,2,"100.00","1.00");
+        stageForRecovery(other,foreign);listed.stage(other.getEmail(),foreign);
+        var product=ListedInvestmentPreview.Product.BOND;
+        cash(u,"397.00");assertEquals(4,listed.holding(u.getEmail(),product,BOND));
+        assertEquals(2,listed.availableUnits(u.getEmail(),product,BOND));assertEquals(n("201.00"),settlement.summary(u.getId()).reserved());
+        var open=snapshot(u);var retained=snapshot(other);
+        source.reviews.remove(sell.requestId());source.reviews.remove(buy.requestId());
+        var candidate=new ListedExecutions.RecoveryCandidate(sale.id(),u.getId(),sell);
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(open,snapshot(u));assertEquals(retained,snapshot(other));
+        assertEquals(503,attempt(()->listed.recover(candidate)));assertEquals(open,snapshot(u));
+        byte[] openDump=backup();
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+original.id()+":FULL");
+        assertEquals(503,attempt(()->listed.stage(u.getEmail(),sell)));
+        source.cancellations.put(sell.requestId(),new ListedExecutions.Cancellation(u.getId(),sell,delivery.executionId(),"reviewed-cancel",NOW));
+        assertEquals(503,attempt(()->listed.cancel(u.getEmail(),sell)));
+        source.cancellations.remove(sell.requestId());
+        restore(openDump);assertEquals(open,snapshot(u));assertEquals(retained,snapshot(other));
+        source.reviews.put(sell.requestId(),delivery);
+        assertEquals("POSTED",listed.recover(candidate));
+        cash(u,"616.00");assertEquals(2,listed.holding(u.getEmail(),product,BOND));
+        assertEquals(2,listed.availableUnits(u.getEmail(),product,BOND));assertEquals(n("201.00"),settlement.summary(u.getId()).reserved());
+        assertEquals("PENDING",listed.stage(u.getEmail(),buy).status());
+        assertEquals("POSTED",listed.stage(u.getEmail(),sell).status());
+        var saved=snapshot(u);byte[] dump=backup();source.reviews.remove(sell.requestId());
+        assertEquals("POSTED",listed.recover(candidate));assertEquals(saved,snapshot(u));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+original.id()+":FULL");
+        assertEquals(503,attempt(()->listed.recover(candidate)));
+        restore(dump);assertEquals(saved,snapshot(u));assertEquals(retained,snapshot(other));
+        var actor=user("ADMIN");String session=UUID.randomUUID().toString();
+        Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+u.getId());deletion.setAttribute("sessionId",session);
+        var tables=List.of("paper_listed_sale_reservations","paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations");
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actor.getEmail(),u.getId(),u.getEmail(),"synthetic bond rollback",deletion)>0);
+            for(String table:tables)assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,u.getId()));
+            tx.setRollbackOnly();
+        });
+        assertEquals(saved,snapshot(u));assertEquals(retained,snapshot(other));
+        assertTrue(admin.deleteUser(actor.getEmail(),u.getId(),u.getEmail(),"synthetic bond deletion",deletion)>0);
+        assertFalse(users.existsById(u.getId()));
+        for(String table:tables)assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,u.getId()));
+        assertEquals(404,attempt(()->listed.recover(candidate)));
+        assertEquals(404,attempt(()->listed.recover(new ListedExecutions.RecoveryCandidate(purchase.id(),u.getId(),buy))));
+        assertEquals(retained,snapshot(other));cash(other,"799.00");
+    }
 }

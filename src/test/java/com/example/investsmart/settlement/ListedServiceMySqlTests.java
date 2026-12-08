@@ -562,4 +562,31 @@ class ListedServiceMySqlTests {
         assertEquals("INE000000091",stocks.findById(sid).orElseThrow().getIsin());
         assertEquals(key,stocks.findById(sid).orElseThrow().getInstrumentKey());
     }
+
+    @Autowired ListedIdentityBoundary identityBoundary;
+    @Test @Timeout(120) void catalogQuoteSnapshotReadsScaleByBatch(){
+        var rows=new ArrayList<com.example.investsmart.entity.Stock>();
+        for(int i=0;i<7;i++){
+            var stock=new com.example.investsmart.entity.Stock();stock.setSymbol("QUOTE-COST-"+i);
+            stock.setInstrumentKey("NSE_EQ|INE"+String.format(java.util.Locale.ROOT,"%09d",1000+i));stock.setCurrentPrice(n("100.00"));
+            rows.add(stocks.saveAndFlush(stock));
+        }
+        var tx=new TransactionTemplate(transactions);
+        java.util.function.Function<List<com.example.investsmart.entity.Stock>,Long> observe=selected->tx.execute(status->{
+            identityBoundary.lockCatalog();
+            long start=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst();
+            long began=System.nanoTime();
+            assertTrue(identityBoundary.changedQuoteSnapshots(selected).isEmpty());
+            long end=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst();
+            System.out.printf("Catalog quote snapshot reconciliation: rows=%d selects=%d elapsed_ms=%.3f%n",selected.size(),end-start,(System.nanoTime()-began)/1e6);
+            return end-start;
+        });
+        long small=observe.apply(rows.subList(0,1)),large=observe.apply(rows);
+        assertEquals(1L,small);assertEquals(small,large);
+        db.update("UPDATE stocks SET current_price=? WHERE id=?",n("101.00"),rows.get(3).getId());
+        tx.executeWithoutResult(status->{
+            identityBoundary.lockCatalog();
+            assertEquals(Set.of(rows.get(3).getId()),identityBoundary.changedQuoteSnapshots(rows));
+        });
+    }
 }

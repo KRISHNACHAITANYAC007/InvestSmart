@@ -81,7 +81,15 @@ public class StockQuoteRefreshService {
             }
         }
         int updated = 0;
-        if (!candidates.isEmpty()) identity.lockCatalog();
+        List<Candidate> writable = candidates.stream().filter(candidate -> {
+            MarketQuote quote = fetched.get(candidate);
+            return candidate.attach() || (quote != null && quote.getCurrentPrice() != null && quote.getCurrentPrice().signum() > 0);
+        }).toList();
+        Set<Long> changed = Set.of();
+        if (!writable.isEmpty()) {
+            identity.lockCatalog();
+            changed = identity.changedQuoteSnapshots(writable.stream().map(Candidate::stock).toList());
+        }
         for (Candidate candidate : candidates) {
             Stock stock = candidate.stock();
             MarketInstrument instrument = candidate.instrument();
@@ -89,8 +97,10 @@ public class StockQuoteRefreshService {
             if (!candidate.attach() && (quote == null || quote.getCurrentPrice() == null || quote.getCurrentPrice().signum() <= 0)) {
                 stale.add(stock.getSymbol()); continue;
             }
+            if (stock.getId() != null && changed.contains(stock.getId())) {
+                stale.add(stock.getSymbol()); continue;
+            }
             try {
-                identity.requireQuoteUpdate(stock);
                 if (candidate.attach()) identity.requireAliasAttachment(stock.getId(), stock.getSymbol(), stock.getInstrumentKey(), stock.getIsin(),
                         instrument.getInstrumentKey(), instrument.getIsin());
             } catch (com.example.investsmart.exception.BadRequestException rejected) {

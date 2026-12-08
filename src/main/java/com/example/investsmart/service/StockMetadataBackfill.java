@@ -10,11 +10,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class StockMetadataBackfill {
     private final StockRepository stocks;
-    public StockMetadataBackfill(StockRepository stocks) { this.stocks = stocks; }
+    private final com.example.investsmart.investment.ListedIdentityBoundary identity;
+    public StockMetadataBackfill(StockRepository stocks,com.example.investsmart.investment.ListedIdentityBoundary identity) {
+        this.stocks = stocks; this.identity = identity;
+    }
 
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void backfill() {
+        identity.lockCatalog();
         stocks.findAll().forEach(stock -> {
             String key = stock.getInstrumentKey();
             if (key != null && key.startsWith("NSE_EQ|")) {

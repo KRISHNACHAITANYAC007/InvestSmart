@@ -270,6 +270,23 @@ class FundExecutionsTests {
         mvc.perform(get(root+"?scheme=synthetic-1&limit=51").cookie(a)).andExpect(status().isBadRequest());
 
     }
+    @Test void lockedFundSessionCannotReadOrApplyEvenWithReviewedEvidence()throws Exception{
+        String root="/investments/fund-executions",key="fund-http-locked-0001";
+        var a=fundCookie(owner);var b=fundCookie(other);
+        review(owner,buy(key,"100.00"),"locked-posted-buy","8.019","99.00","1.00");
+        long uid=owner.getId();String sid=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,uid);
+        db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",sid,java.sql.Timestamp.from(POSTED));
+        for(String endpoint:List.of(root+"?scheme=synthetic-1",root+"/requests/"+key))
+            mvc.perform(get(endpoint).cookie(a)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(root).cookie(a).with(csrf().asHeader()).contentType("application/json").content(fundBody(key,"PURCHASE","100.00"))).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        cash(owner,"1000.00");cash(other,"1000.00");assertEquals(0,count(owner));assertEquals(0,count(other));
+        var fresh=fundCookie(owner);
+        mvc.perform(post(root).cookie(fresh).with(csrf().asHeader()).contentType("application/json").content(fundBody(key,"PURCHASE","100.00"))).andExpect(status().isOk()).andExpect(jsonPath("$.cash").value("100.00"));
+        source.value=null;
+        mvc.perform(get(root+"/requests/"+key).cookie(fresh)).andExpect(status().isOk()).andExpect(jsonPath("$.requestId").value(key));
+        mvc.perform(get(root+"/requests/"+key).cookie(b)).andExpect(status().isNotFound());
+        cash(owner,"900.00");assertEquals(1,count(owner));
+    }
     @Test void directFundHttpParserRefusesAuthorityAndReservedSipIdentity()throws Exception{
         String root="/investments/fund-executions",body=fundBody("fund-http-invalid-01","PURCHASE","100.00");var a=fundCookie(owner);
         for(String invalid:List.of(body.replace("\"100.00\"","100.00"),body.replace("100.00","100.001"),body.replace("fund-http-invalid-01","sip-invalid-request-01"),

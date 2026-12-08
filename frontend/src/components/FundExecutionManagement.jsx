@@ -14,14 +14,16 @@ export default function FundExecutionManagement(){
     useEffect(()=>()=>inFlight.current?.abort(),[]);
     async function apply(intent){
         if(inFlight.current||!validDirectFundRequest(intent))return;
-        const controller=new AbortController();inFlight.current=controller;setBusy(true);setError('');setNotice('');setPosted(null);
+        const controller=new AbortController();inFlight.current=controller;setBusy(true);setError('');setNotice('');setPosted(null);setHistoryRevision(n=>n+1);
         try{
             const {data}=await api.post(root,intent,{signal:controller.signal});
             if(controller.signal.aborted)return;
             if(!directFundMatches(data,intent))throw Error('Invalid saved acknowledgement');
             setPosted(data);setRequest(null);setForm(initial);setHistoryScheme(data.scheme);setHistoryRevision(n=>n+1);setNotice('Reviewed, settled paper execution confirmed. No broker order or real payment was submitted.');
+            window.dispatchEvent(new Event('investsmart-account-changed'));
         }catch(e){
             if(!controller.signal.aborted){
+                window.dispatchEvent(new Event('investsmart-account-changed'));
                 const status=e.response?.status;
                 setError(status===503?'Reviewed settlement evidence is unavailable or the outcome is unconfirmed. No new request ID has been generated.':
                     status===409?'The request conflicts with existing evidence. Inspect its saved outcome before proceeding.':
@@ -46,7 +48,8 @@ export default function FundExecutionManagement(){
             const {data}=await api.get(root+'/requests/'+key,{signal:controller.signal});
             if(controller.signal.aborted)return;
             if(!validDirectFundExecution(data)||data.requestId!==key||(request&&!directFundMatches(data,request)))throw Error('Invalid saved evidence');
-            setPosted(data);setRequest(null);setForm(initial);setNotice('Saved settled execution verified.');
+            setPosted(data);setRequest(null);setForm(initial);setHistoryScheme(data.scheme);setHistoryRevision(n=>n+1);setNotice('Saved settled execution verified.');
+            if(request)window.dispatchEvent(new Event('investsmart-account-changed'));
         }catch(e){
             if(!controller.signal.aborted)setError(e.response?.status===404?'No matching owned saved execution is visible. This does not establish that an in-flight request failed.':'Saved evidence is unavailable or inconsistent.');
         }finally{if(!controller.signal.aborted){inFlight.current=null;setBusy(false);}}
@@ -73,7 +76,7 @@ export default function FundExecutionManagement(){
         </section>
         {busy&&<p role="status">Checking saved settlement evidence…</p>}
         {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-        <SavedFundExecutionHistory key={historyRevision} initialScheme={historyScheme}/>
+        {!request&&!busy&&<SavedFundExecutionHistory key={historyRevision} initialScheme={historyScheme}/>}
         {posted&&<section aria-label="Confirmed saved execution"><h3>Confirmed saved execution</h3>
             <dl>{[['Execution ID',posted.id],['Request ID',posted.requestId],['Scheme',posted.scheme],['Action',posted.action],['Requested',posted.requested],['Units',posted.units],['Gross INR',posted.gross],['Fees INR',posted.fees],['Settled cash '+(posted.action==='PURCHASE'?'paid':'received')+' INR',posted.cash],['Unused budget INR',posted.unusedBudget],['NAV date',posted.navDate],['Settlement date',posted.settlementDate]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         </section>}

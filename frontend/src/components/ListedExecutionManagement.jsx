@@ -29,8 +29,8 @@ export default function ListedExecutionManagement(){
             const {data}=await api.post(root+'/'+operation,intent,{signal:controller.signal});
             if(controller.signal.aborted)return;
             if(!listedOperationMatches(data,intent,operation))throw Error('Invalid acknowledgement');
-            setResult(data);setNotice('Saved request state confirmed.');
-        }catch{if(!controller.signal.aborted){setUncertain({intent,operation});setError('Outcome unconfirmed. Inspect the original request ID before further operations. No automatic retry.');}}
+            setResult(data);setNotice('Saved request state confirmed.');window.dispatchEvent(new Event('investsmart-account-changed'));
+        }catch{if(!controller.signal.aborted){setUncertain({intent,operation});window.dispatchEvent(new Event('investsmart-account-changed'));setError('Outcome unconfirmed. Inspect the original request ID before further operations. No automatic retry.');}}
         finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
     }
     async function inspect(){
@@ -43,7 +43,7 @@ export default function ListedExecutionManagement(){
             if(!validListedExecution(data)||data.requestId!==id||(uncertain&&!listedIdentityMatches(data,uncertain.intent)))throw Error('Invalid evidence');
             setResult(data);
             if(uncertain&&!listedOperationMatches(data,uncertain.intent,uncertain.operation)){setError('Saved state does not confirm the requested operation. Further writes remain blocked in this view.');return;}
-            setUncertain(null);setForm({requestId:data.requestId,product:data.product,instrumentKey:data.instrumentKey,side:data.side,units:data.units});setNotice('Exact saved state confirmed.');
+            setUncertain(null);setForm({requestId:data.requestId,product:data.product,instrumentKey:data.instrumentKey,side:data.side,units:data.units});setNotice('Exact saved state confirmed.');if(uncertain)window.dispatchEvent(new Event('investsmart-account-changed'));
         }catch{if(!controller.signal.aborted)setError('Unable to confirm the saved request. This does not prove no operation occurred.');}
         finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
     }
@@ -57,7 +57,7 @@ export default function ListedExecutionManagement(){
             const {data}=await api.post(root+'/'+request.operation,request.intent,{signal:controller.signal});
             if(controller.signal.aborted)return;
             if(!listedOperationMatches(data,request.intent,request.operation))throw Error('Invalid retry acknowledgement');
-            setResult(data);setUncertain(null);setNotice('Identical request state confirmed.');
+            setResult(data);setUncertain(null);setNotice('Identical request state confirmed.');window.dispatchEvent(new Event('investsmart-account-changed'));
         }catch{if(!controller.signal.aborted)setError('Retry did not confirm the outcome. Inspect the original request ID; further changes remain blocked.');}
         finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
     }
@@ -85,7 +85,7 @@ export default function ListedExecutionManagement(){
         {historyPage&&<div aria-label="Saved request history">{historyPage.rows.length===0?<p>No saved requests on this page.</p>:<ul>{historyPage.rows.map(row=><li key={row.id}><button type="button" disabled={locked} onClick={()=>{setLookup(row.requestId);setResult(null);setNotice('Request ID selected. Inspect the exact saved outcome before acting.');}}>{row.requestId} — {row.side} {row.units} — {row.status}</button></li>)}</ul>}
             {historyPage.next!==null&&<button type="button" disabled={locked} onClick={()=>readHistory(historyPage.next)}>Next history page</button>}
         </div>}
-        <BondReceiptHistory/>
+        {!working&&!uncertain&&<BondReceiptHistory/>}
         {enabled&&<form onSubmit={e=>e.preventDefault()}><h3>Reviewed request intent</h3>
             <label>Request ID<input required maxLength={80} value={form.requestId} disabled={locked} onChange={e=>edit({requestId:e.target.value})}/></label>
             <button type="button" disabled={locked} onClick={()=>{const id=globalThis.crypto?.randomUUID?.();if(validListedRequestId(id))edit({requestId:id});else setError('Secure request ID unavailable.');}}>Generate request ID</button>

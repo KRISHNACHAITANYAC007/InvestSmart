@@ -143,6 +143,28 @@ class ListedExecutionsTests {
             cash(u,"1000.00");cash(other,"1000.00");assertEquals(0,listed.holding(u.getEmail(),r.product(),BOND.substring(7)));
         }finally{source.review=null;source.cancellation=null;}
     }
+    @Test void lockedListedSessionCannotReadOrReleasePendingCash()throws Exception{
+        var u=user();var other=user();var a=listedCookie(u);var b=listedCookie(other);
+        var r=req("listed-http-locked-01",false,ListedExecutions.Side.BUY,4);String body=listedBody(r);long uid=u.getId();
+        try{
+            pendingReview(u,r,"locked-etf-buy","100.00","2.00");
+            mvc.perform(post(LISTED_HTTP+"/stage").cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk());
+            String sid=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,uid);
+            db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",sid,java.sql.Timestamp.from(NOW));
+            source.cancellation=new ListedExecutions.Cancellation(uid,r,"locked-etf-buy","locked-cancel-reviewed",NOW);
+            for(String endpoint:List.of(LISTED_HTTP+"?product=ETF&isin="+ETF.substring(7),LISTED_HTTP+"/requests/"+r.requestId()))
+                mvc.perform(get(endpoint).cookie(a)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+            for(String operation:List.of("stage","apply","cancel"))
+                mvc.perform(post(LISTED_HTTP+"/"+operation).cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+            cash(u,"598.00");cash(other,"1000.00");assertEquals(n("402.00"),settlement.summary(uid).reserved());
+            assertEquals(0,listed.holding(u.getEmail(),r.product(),ETF.substring(7)));
+            var fresh=listedCookie(u);
+            mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()).cookie(fresh)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+            mvc.perform(post(LISTED_HTTP+"/cancel").cookie(fresh).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+            mvc.perform(get(LISTED_HTTP+"/requests/"+r.requestId()).cookie(b)).andExpect(status().isNotFound());
+            cash(u,"1000.00");assertEquals(n("0.00"),settlement.summary(uid).reserved());
+        }finally{source.review=null;source.cancellation=null;}
+    }
     @Test void etfBuySellReplayAndOwnership(){
         var u=user();var foreign=user();var buy=req("listed-etf-buy-001",false,ListedExecutions.Side.BUY,4);review(u,buy,"etf-buy","100.00","2.00",true);
         var p=listed.apply(u.getEmail(),buy);cash(u,"598.00");assertEquals(4,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));

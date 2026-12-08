@@ -48,7 +48,7 @@ function DerivativeHistory({kind}){
     const [offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[rows,setRows]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState('');
     const [selected,setSelected]=useState(null),[detail,setDetail]=useState(null),[detailBusy,setDetailBusy]=useState(false),[detailError,setDetailError]=useState('');
     const [closing,setClosing]=useState(false),[notice,setNotice]=useState('');
-    const detailRequest=useRef(null),closeRequest=useRef(null);
+    const detailRequest=useRef(null),closeRequest=useRef(null),uncertainClosure=useRef(null);
     useEffect(()=>{
         const controller=new AbortController();
         api.get(root+'/'+kind,{params:{limit:savedDerivativePageSize,offset},signal:controller.signal}).then(({data})=>{
@@ -78,6 +78,11 @@ function DerivativeHistory({kind}){
             if(controller.signal.aborted)return;
             if(!validDetail(data,row))throw Error('Invalid selected derivative');
             setDetail(data);
+            const inspected=futures?data.position:data;
+            if(uncertainClosure.current&&sameSavedDerivativeIdentity(inspected,uncertainClosure.current)&&inspected.state===(futures?'CLOSED':'BOUGHT_BACK')){
+                uncertainClosure.current=null;
+                window.dispatchEvent(new Event('investsmart-account-changed'));
+            }
         }catch(e){if(!controller.signal.aborted)setDetailError(message(e));}
         finally{if(!controller.signal.aborted)setDetailBusy(false);if(detailRequest.current===controller)detailRequest.current=null;}
     }
@@ -93,18 +98,22 @@ function DerivativeHistory({kind}){
             if(controller.signal.aborted)return;
             const terminal=futures?data?.position:data;
             if(!validDetail(data,selected)||terminal.state!==(futures?'CLOSED':'BOUGHT_BACK'))throw Error('Closure outcome not reconciled');
-            setDetail(data);setRows(old=>old?.map(row=>sameSavedDerivativeIdentity(row,selected)?terminal:row)??null);
+            uncertainClosure.current=null;setDetail(data);setRows(old=>old?.map(row=>sameSavedDerivativeIdentity(row,selected)?terminal:row)??null);
             setNotice('Saved terminal evidence confirmed. Reload your portfolio to review any other balances.');
             window.dispatchEvent(new Event('investsmart-account-changed'));
         }catch{
-            if(!controller.signal.aborted){setDetail(null);setRows(null);setDetailError('Closure was not confirmed. Reload saved evidence before any further request; no automatic retry was sent.');}
+            if(!controller.signal.aborted){
+                uncertainClosure.current=selected;setDetail(null);setRows(null);
+                setDetailError('Closure was not confirmed. Reload saved evidence before any further request; no automatic retry was sent.');
+                window.dispatchEvent(new Event('investsmart-account-changed'));
+            }
         }finally{if(closeRequest.current===controller)closeRequest.current=null;if(!controller.signal.aborted)setClosing(false);}
     }
     return <section className="saved-derivative-history" aria-labelledby="saved-derivative-title">
         <h2 id="saved-derivative-title">{futures?'Saved futures positions':'Saved secured options'}</h2>
         <p>Paper-money lifecycle evidence only. No live quote, current valuation or unsupported profit is inferred.</p>
-        {futures&&openingEnabled&&<FuturesOpeningForm key="futures" disabled={closing} onConfirmed={()=>refresh(0)}/>}
-        {!futures&&optionOpeningEnabled&&<FuturesOpeningForm key="options" options disabled={closing} onConfirmed={()=>refresh(0)}/>}
+        {futures&&openingEnabled&&<FuturesOpeningForm key="futures" disabled={closing} onConfirmed={()=>refresh(0)} onUnconfirmed={()=>refresh(0)}/>}
+        {!futures&&optionOpeningEnabled&&<FuturesOpeningForm key="options" options disabled={closing} onConfirmed={()=>refresh(0)} onUnconfirmed={()=>refresh(0)}/>}
         <button type="button" disabled={busy||closing} onClick={()=>refresh(0)}>Reload saved history</button>
         {busy&&<p role="status">Reading saved positions…</p>}
         {error&&<p role="alert">{error}</p>}

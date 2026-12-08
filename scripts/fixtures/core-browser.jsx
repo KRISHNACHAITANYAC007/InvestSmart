@@ -52,7 +52,7 @@ const portfolioFixture=()=>({format:'investsmart-saved-combined-portfolio-v1',co
     cash:{status:'SAVED_BALANCE_PROJECTION',completeFinancialHistory:false,amounts:{settledCash:'-12.00',reusableCredit:'0.00',restrictedCredit:'40.00',reservedCash:'525.00',cashDebt:'12.00',purchasableCash:'0.00',withdrawableCash:'0.00',pendingCashObligations:2,pendingDeliveryObligations:0}}});
 const future={id,contractKey:'NSE_FO|123',side:'LONG',units:10,expiry:'2026-12-18',state:'MARGIN_DEFICIT',reservedMargin:'600.00',postedVariation:'-100.00',recordedFees:'2.00',postedVariationLessFees:'-102.00'};
 const futureDetail={position:future,marks:[{date:'2026-12-07',price:'110.00',variation:'-100.00',fee:'0.00',marginAfter:'600.00',state:'MARGIN_DEFICIT'}],closure:null,completeFinancialHistory:false,limitation:'Saved evidence only.'};
-const option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',deliverableKey:'NSE_EQ|ABC',units:10,expiry:'2026-12-18',strike:'100.00',grossPremium:'20.00',openingFee:'2.00',originalCashCollateral:'1000.00',outstandingCashCollateral:'1000.00',outstandingShareCollateral:0,terminalDate:null,terminalFee:null,buybackCost:null,collateralSpent:null,collateralReleased:null,additionalPaid:null,assignmentNotional:null,assignmentCashReceived:null,sharesReleased:0,sharesDelivered:0,sharesReceived:0,netOptionPnl:null,assignmentNetPremium:null};
+let option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',deliverableKey:'NSE_EQ|ABC',units:10,expiry:'2026-12-18',strike:'100.00',grossPremium:'20.00',openingFee:'2.00',originalCashCollateral:'1000.00',outstandingCashCollateral:'1000.00',outstandingShareCollateral:0,terminalDate:null,terminalFee:null,buybackCost:null,collateralSpent:null,collateralReleased:null,additionalPaid:null,assignmentNotional:null,assignmentCashReceived:null,sharesReleased:0,sharesDelivered:0,sharesReceived:0,netOptionPnl:null,assignmentNetPremium:null};
 window.coreFixture={mode:'ready',calls:[],pending:[],fundKey,listedKey,sipId};
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
@@ -75,6 +75,11 @@ api.defaults.adapter=async config=>{
     if(config.url===derivativeRoot+'/futures/'+id){
         if(f.mode==='derivative-delay')await new Promise(resolve=>f.pending.push(resolve));
         return ok(futureDetail);
+    }
+    if(config.method==='post'&&config.url===derivativeRoot+'/options/SECURED_PUT/'+id+'/close'){
+        if(f.mode!=='derivative-lost-close')throw Error('Unexpected synthetic closure');
+        option={...option,state:'BOUGHT_BACK',outstandingCashCollateral:'0.00',terminalDate:'2026-12-17',terminalFee:'2.00',buybackCost:'10.00',collateralSpent:'12.00',collateralReleased:'988.00',additionalPaid:'0.00',netOptionPnl:'6.00'};
+        throw {response:{status:503},config};
     }
     if(config.url===derivativeRoot+'/options/SECURED_PUT/'+id)return ok(f.mode==='derivative-wrong'?{...option,strike:'99.00'}:option);
     if(config.url.startsWith('/market/depth/')){

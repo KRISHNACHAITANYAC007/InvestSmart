@@ -12,14 +12,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(root, 'frontend/package.json'));
 const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
 const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')).href);
-const output = path.join(root, 'target/core-browser');
+const closureOnly=process.argv.includes('--derivative-closure');
+const output = path.join(root, 'target/core-browser', ...(closureOnly?['derivative-closure']:[]));
 await fs.mkdir(output, { recursive: true });
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'investsmart-core-browser-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let browser, server, socket;
 const checks = [], errors = [];
 try {
-    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true')}, plugins: [react(), {
+    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
         name: 'isolated-core-fixture', configureServer(vite) {
             vite.middlewares.use('/__core-check', async (_req, res) => {
                 const entry = '/@fs/' + path.join(root, 'scripts/fixtures/core-browser.jsx').replaceAll('\\', '/');
@@ -48,7 +49,7 @@ try {
     socket.onmessage = event => {
         const data = JSON.parse(event.data);
         if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.text);
-        if(data.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:data.params.type==='confirm'&&(/^(Cancel remaining reserved legs\?|Apply this paper execution only if independently reviewed|Cancel this paper SIP schedule\?|Cancel reviewed reservation\?)/.test(data.params.message))}).catch(e=>errors.push(e.message));
+        if(data.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:data.params.type==='confirm'&&(/^(Cancel remaining reserved legs\?|Apply this paper execution only if independently reviewed|Cancel this paper SIP schedule\?|Cancel reviewed reservation\?|Request a full paper position closure\?)/.test(data.params.message))}).catch(e=>errors.push(e.message));
         if (data.id) { const item = pending.get(data.id); if (item) { clearTimeout(item.timer); pending.delete(data.id); data.error ? item.reject(Error(JSON.stringify(data.error))) : item.resolve(data.result); } }
     };
     const send = (method, params = {}) => new Promise((resolve, reject) => {
@@ -74,6 +75,32 @@ try {
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:origin+'/__core-check'});
     await wait("!!document.querySelector('.reports-page')");
+    if(closureOnly){
+        await click('Fixture derivatives');
+        await wait("!!document.querySelector('[aria-label=\"Saved positions\"]')");
+        await click('Fixture change derivative kind');
+        await wait("document.querySelector('main h2').textContent==='Saved secured options'&&!!document.querySelector('[aria-label=\"Saved positions\"]')");
+        await click('Inspect');
+        await wait("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Request full paper closure'&&!b.disabled)");
+        await evaluate("window.coreFixture.accountEvents=0;window.addEventListener('investsmart-account-changed',()=>window.coreFixture.accountEvents++);window.coreFixture.mode='derivative-lost-close'");
+        await click('Request full paper closure');
+        await wait("document.querySelector('main').innerText.includes('Closure was not confirmed')");
+        assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Saved positions\"]')"),false);
+        assert.equal(await evaluate("!!document.querySelector('.saved-derivative-amounts')"),false);
+        assert.equal(await evaluate('window.coreFixture.accountEvents'),1);
+        await evaluate("window.coreFixture.mode='ready'");await click('Reload saved history');
+        await wait("!!document.querySelector('[aria-label=\"Saved positions\"]')");
+        await click('Inspect');await wait("document.querySelector('main').innerText.includes('Recorded terminal evidence')");
+        assert.match(await evaluate("document.querySelector('.saved-derivative-detail').innerText"),/BOUGHT_BACK/);
+        assert.equal(await evaluate('window.coreFixture.accountEvents'),2);
+        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='post'&&c.url.endsWith('/close')).length"),1);
+        assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Request full paper closure')"),false);
+        assert.deepEqual(errors,[]);
+        await screenshot('recovered-option-closure');
+        checks.push('Uncertain closure invalidates account and saved evidence; exact terminal read invalidates again without repeating write');
+        await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Isolated mounted React synthetic closure only; no production flag or provider enabled.'},null,2));
+        console.log(JSON.stringify({status:'PASS',checks}));
+    }else{
     const setDates=()=>evaluate(`(()=>{const values=['2026-11-25T05:00','2026-11-25T06:00'];document.querySelectorAll('input[type=datetime-local]').forEach((el,i)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,values[i]);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});})()`);
     const visible=selector=>evaluate('!!document.querySelector('+JSON.stringify(selector)+')');
     const widths=async(name,selector)=>{
@@ -248,6 +275,7 @@ try {
     assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));
+    }
 } finally {
     socket?.close();browser?.kill();await server?.close();
     await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});

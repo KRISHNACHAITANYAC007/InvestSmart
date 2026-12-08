@@ -4,7 +4,7 @@ import {futuresOpeningPath,validOpeningKey,validFuturesOpeningIntent,validFuture
 import {optionOpeningPath,validOptionKind,validOptionOpeningIntent,validOptionOpening} from '../api/optionOpeningContract.js';
 import {reportMoney} from '../api/reportPresentation.js';
 
-export default function FuturesOpeningForm({onConfirmed,disabled=false,options=false}){
+export default function FuturesOpeningForm({onConfirmed,onUnconfirmed,disabled=false,options=false}){
     const [key,setKey]=useState(''),[contractKey,setContractKey]=useState(''),[side,setSide]=useState('LONG'),[optionKind,setOptionKind]=useState('SECURED_PUT'),[units,setUnits]=useState('');
     const [pending,setPending]=useState(null),[result,setResult]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
     const active=useRef(null);
@@ -35,6 +35,7 @@ export default function FuturesOpeningForm({onConfirmed,disabled=false,options=f
             if(write||pending)window.dispatchEvent(new Event('investsmart-account-changed'));
         }catch(e){
             if(controller.signal.aborted)return;
+            if(write){onUnconfirmed?.();window.dispatchEvent(new Event('investsmart-account-changed'));}
             setMessage(!write&&e.response?.status===404?'No saved opening was found for this request. This does not prove that an earlier request cannot still finish.':
                 'Opening outcome is unavailable or unconfirmed. Keep the same request ID; inspect or explicitly retry identical intent. No automatic retry was sent.');
         }finally{

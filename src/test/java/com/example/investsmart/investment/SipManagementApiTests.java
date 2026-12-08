@@ -103,6 +103,25 @@ class SipManagementApiTests {
         mvc.perform(get(path+"/"+due).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM paper_fund_executions WHERE user_id=?",Long.class,owner.getId()));
     }
+    @Test void lockedCookieCannotReadOrChangeScheduleOrOccurrenceHistory()throws Exception{
+        var id=UUID.randomUUID();var a=cookie(owner);var foreign=cookie(other);String due="2026-12-08",path=ROOT+"/"+id;
+        mvc.perform(post(ROOT).cookie(a).with(csrf().asHeader()).contentType("application/json").content(create(id,due))).andExpect(status().isOk());
+        long uid=owner.getId();String sid=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,uid);
+        db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",sid,java.sql.Timestamp.from(NOW));
+        for(String endpoint:List.of(ROOT,path,path+"/occurrences",path+"/occurrences/"+due))
+            mvc.perform(get(endpoint).cookie(a)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(ROOT).cookie(a).with(csrf().asHeader()).contentType("application/json").content(create(UUID.randomUUID(),due))).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(path+"/revise").cookie(a).with(csrf().asHeader()).contentType("application/json").content("{\"revision\":\"0\",\"amount\":\"200.02\",\"nextDue\":\"2026-12-09\"}")).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(path+"/cancel").cookie(a).with(csrf().asHeader()).contentType("application/json").content("{\"revision\":\"0\"}")).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        assertEquals(1L,db.queryForObject("SELECT COUNT(*) FROM paper_sip_schedules WHERE user_id=?",Long.class,uid));
+        assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM paper_sip_occurrences WHERE user_id=?",Long.class,uid));
+        assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM paper_fund_executions WHERE user_id=?",Long.class,uid));
+        assertEquals(0,users.findById(uid).orElseThrow().getVirtualBalance().compareTo(new BigDecimal("1000.00")));
+        var fresh=cookie(owner);
+        mvc.perform(get(path).cookie(fresh)).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value("0")).andExpect(jsonPath("$.amount").value("100.01")).andExpect(jsonPath("$.active").value(true));
+        mvc.perform(post(path+"/cancel").cookie(fresh).with(csrf().asHeader()).contentType("application/json").content("{\"revision\":\"0\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mvc.perform(get(path).cookie(foreign)).andExpect(status().isNotFound());
+    }
     @Test void exactCreationReplayAfterDueDateDoesNotCreateNewOverdueSchedule()throws Exception{
         var id=UUID.randomUUID();var a=cookie(owner);var body=create(id,"2026-12-08");
         mvc.perform(post(ROOT).cookie(a).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk());

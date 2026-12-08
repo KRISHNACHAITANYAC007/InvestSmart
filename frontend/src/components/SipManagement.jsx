@@ -52,7 +52,7 @@ export default function SipManagement(){
                 if([400,401,403,404,409,415,423,429].includes(e.response?.status)){
                     setError('Schedule request rejected. Refresh saved schedules before making another change.');setPage(null);setSelected(null);setForm(empty);setBusy(true);setRefresh(n=>n+1);
                 }else{
-                    setUncertain({id,operation,body,prior});setError('The outcome is uncertain. Inspect the exact schedule before taking further action. Do not submit a duplicate.');
+                    setUncertain({id,operation,body,prior});setPage(null);setSelected(null);setForm(empty);setError('The outcome is uncertain. Inspect the exact schedule before taking further action. Do not submit a duplicate.');
                 }
             }
         }finally{if(!controller.signal.aborted){mutation.current=null;setWorking(false);}}

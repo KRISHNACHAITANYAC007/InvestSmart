@@ -42,6 +42,33 @@ public final class ListedIdentityBoundary {
             ||!db.queryForList("SELECT id FROM paper_listed_pending WHERE isin=? LIMIT 1 FOR UPDATE",String.class,id).isEmpty())
             throw new BadRequestException("Listing conflicts with existing ETF or bond history.");
     }
+    public void lockCatalog(){lock(db);}
+    /** Compare the managed snapshot to current database values before writing provider prices.
+     * Caller takes the catalog mutex before any stock row locks. No provider I/O follows this check.
+     */
+    public void requireQuoteUpdate(com.example.investsmart.entity.Stock stock){
+        record QuoteRow(String symbol,String key,String exchange,String isin,java.math.BigDecimal price,
+            java.math.BigDecimal previous,java.math.BigDecimal high,java.math.BigDecimal low,java.time.LocalDateTime updated){}
+        var rows=db.query("SELECT symbol,instrument_key,exchange,isin,current_price,previous_close,day_high,day_low,market_data_updated_at FROM stocks WHERE id=? FOR UPDATE",
+            (rs,n)->{
+                String key=rs.getString(2),exchange=rs.getString(3),isin=rs.getString(4);
+                if(exchange==null)exchange=key!=null&&key.startsWith("BSE_")?"BSE":"NSE";
+                if(isin==null&&key!=null&&key.startsWith("NSE_EQ|"))isin=key.substring(7);
+                return new QuoteRow(rs.getString(1),key,exchange,isin,rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8),
+                    rs.getObject(9,java.time.LocalDateTime.class));
+            },stock.getId());
+        if(rows.size()!=1)throw new BadRequestException("Stock changed during quote lookup.");
+        var row=rows.getFirst();
+        if(!Objects.equals(row.symbol(),stock.getSymbol())||!Objects.equals(row.key(),stock.getInstrumentKey())||
+            !Objects.equals(row.exchange(),stock.getExchange())||!Objects.equals(row.isin(),stock.getIsin())||
+            !samePrice(row.price(),stock.getCurrentPrice())||!samePrice(row.previous(),stock.getPreviousClose())||
+            !samePrice(row.high(),stock.getDayHigh())||!samePrice(row.low(),stock.getDayLow())||
+            !Objects.equals(row.updated(),stock.getMarketDataUpdatedAt()))
+            throw new BadRequestException("Stock changed during quote lookup.");
+    }
+    private static boolean samePrice(java.math.BigDecimal a,java.math.BigDecimal b){
+        return a==null?b==null:b!=null&&a.compareTo(b)==0;
+    }
     /** Recheck the exact persisted legacy identity after all provider I/O, using a current locking read. */
     public void requireAliasAttachment(Long stockId,String symbol,String oldKey,String oldIsin,String key,String isin){
         requireCatalogWrite(key,isin);

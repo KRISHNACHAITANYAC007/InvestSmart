@@ -122,6 +122,15 @@ class StockServiceTests {
         verify(stockRepository, never()).save(org.mockito.ArgumentMatchers.any(Stock.class));
     }
 
+    @Test
+    void directServiceCreateCannotOverwriteExistingStockId() {
+        Stock supplied = new Stock();
+        supplied.setId(7L);
+        supplied.setInstrumentKey(INSTRUMENT_KEY);
+        assertThrows(BadRequestException.class, () -> stockService.createStock(supplied));
+        org.mockito.Mockito.verifyNoInteractions(stockRepository, identity);
+    }
+
     private static MarketInstrument instrument() {
         return new MarketInstrument(
                 INSTRUMENT_KEY,

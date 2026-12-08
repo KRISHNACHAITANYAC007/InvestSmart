@@ -18,8 +18,14 @@ public class StockMetadataBackfill {
         stocks.findAll().forEach(stock -> {
             String key = stock.getInstrumentKey();
             if (key != null && key.startsWith("NSE_EQ|")) {
-                stock.setExchange("NSE"); stock.setIsin(key.substring(7));
-            } else if (key != null && key.startsWith("BSE_EQ|")) {
+                // Never silently normalize a contradictory explicit identity.
+                // A legacy numeric key is not evidence of an ISIN.
+                if ("NSE".equals(stock.getExchange()) &&
+                    key.matches("NSE_EQ\\|IN[A-Z0-9]{10}") &&
+                    key.substring(7).equals(stock.getIsin())) {
+                    stock.setExchange("NSE"); stock.setIsin(key.substring(7));
+                }
+            } else if (key != null && key.startsWith("BSE_EQ|") && "BSE".equals(stock.getExchange())) {
                 stock.setExchange("BSE");
             }
         });

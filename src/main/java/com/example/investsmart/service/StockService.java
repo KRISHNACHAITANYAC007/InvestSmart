@@ -42,6 +42,8 @@ public class StockService {
      @Transactional
      public Stock createStock(Stock stock)
      {
+         if(stock.getId()!=null)throw new BadRequestException("New stocks cannot supply an existing ID.");
+         identity.lockCatalog();
          identity.requireCatalogWrite(stock.getInstrumentKey(),stock.getIsin());
          return stockRepository.save(stock);
      }
@@ -89,8 +91,10 @@ public class StockService {
                         )
                 );
     }
+     @Transactional
      public Stock updateStock(Long id, Stock stock)
      {
+         identity.lockCatalog();
          Stock existingStock =
                  stockRepository.findById(id)
                          .orElseThrow(() ->
@@ -109,7 +113,9 @@ public class StockService {
          return stockRepository.save(existingStock);
      }
 
+    @Transactional
     public void deleteStock(Long id) {
+        identity.lockCatalog();
         stockRepository.deleteById(id);
     }
 }

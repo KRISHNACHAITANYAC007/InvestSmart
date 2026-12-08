@@ -81,21 +81,26 @@ public class StockQuoteRefreshService {
             }
         }
         int updated = 0;
+        if (!candidates.isEmpty()) identity.lockCatalog();
         for (Candidate candidate : candidates) {
             Stock stock = candidate.stock();
             MarketInstrument instrument = candidate.instrument();
+            MarketQuote quote = fetched.get(candidate);
+            if (!candidate.attach() && (quote == null || quote.getCurrentPrice() == null || quote.getCurrentPrice().signum() <= 0)) {
+                stale.add(stock.getSymbol()); continue;
+            }
+            try {
+                identity.requireQuoteUpdate(stock);
+                if (candidate.attach()) identity.requireAliasAttachment(stock.getId(), stock.getSymbol(), stock.getInstrumentKey(), stock.getIsin(),
+                        instrument.getInstrumentKey(), instrument.getIsin());
+            } catch (com.example.investsmart.exception.BadRequestException rejected) {
+                stale.add(stock.getSymbol()); continue;
+            }
             if (candidate.attach()) {
-                try {
-                    identity.requireAliasAttachment(stock.getId(), stock.getSymbol(), stock.getInstrumentKey(), stock.getIsin(),
-                            instrument.getInstrumentKey(), instrument.getIsin());
-                } catch (com.example.investsmart.exception.BadRequestException rejected) {
-                    stale.add(stock.getSymbol()); continue;
-                }
                 stock.setInstrumentKey(instrument.getInstrumentKey());
                 stock.setExchange(instrument.getExchange());
                 stock.setIsin(instrument.getIsin());
             }
-            MarketQuote quote = fetched.get(candidate);
             if (quote == null || quote.getCurrentPrice() == null || quote.getCurrentPrice().signum() <= 0) {
                 stale.add(stock.getSymbol()); continue;
             }

@@ -530,4 +530,36 @@ class ListedServiceMySqlTests {
             catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
         }
     }
+
+    @Autowired com.example.investsmart.service.StockMetadataBackfill metadataBackfill;
+    @Test @Timeout(120) void concurrentCatalogEditAndBackfillPreserveExplicitMetadata()throws Exception{
+        String isin="INE000000092",key="NSE_EQ|"+isin,symbol="SYNTHETIC92";
+        var stock=new com.example.investsmart.entity.Stock();stock.setSymbol(symbol);stock.setInstrumentKey(key);stock.setIsin(isin);
+        stock.setCurrentPrice(n("100.00"));long sid=stocks.saveAndFlush(stock).getId();
+        var forged=new com.example.investsmart.entity.Stock();forged.setId(sid);forged.setInstrumentKey("NSE_EQ|INE000000091");
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->stockService.createStock(forged));
+        assertEquals(key,stocks.findById(sid).orElseThrow().getInstrumentKey());
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        org.mockito.Mockito.when(market.getQuotes(org.mockito.ArgumentMatchers.anyList())).thenAnswer(invocation->{
+            entered.countDown();
+            if(!release.await(30,TimeUnit.SECONDS))throw new AssertionError("Quote release timed out");
+            return List.of(new com.example.investsmart.market.MarketQuote(symbol,n("101.00"),null,NOW.atZone(SettlementCalendar.INDIA).toLocalDateTime())
+                .withInstrument(new com.example.investsmart.market.MarketInstrument(key,symbol,symbol,"NSE",isin)));
+        });
+        var pool=Executors.newSingleThreadExecutor();
+        try{
+            var refresh=pool.submit(()->quoteRefresh.refreshAll(true));
+            assertTrue(entered.await(10,TimeUnit.SECONDS));
+            var edit=new com.example.investsmart.entity.Stock();edit.setSymbol(symbol);edit.setCompanyName("Concurrent admin edit");
+            edit.setCurrentPrice(n("150.00"));stockService.updateStock(sid,edit);
+            release.countDown();assertTrue(refresh.get(30,TimeUnit.SECONDS).getStaleSymbols().contains(symbol));
+            var saved=stocks.findById(sid).orElseThrow();
+            assertEquals("Concurrent admin edit",saved.getCompanyName());assertEquals(0,n("150.00").compareTo(saved.getCurrentPrice()));
+            assertEquals(key,saved.getInstrumentKey());
+        }finally{release.countDown();pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
+        assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000091",sid));
+        metadataBackfill.backfill();
+        assertEquals("INE000000091",stocks.findById(sid).orElseThrow().getIsin());
+        assertEquals(key,stocks.findById(sid).orElseThrow().getInstrumentKey());
+    }
 }

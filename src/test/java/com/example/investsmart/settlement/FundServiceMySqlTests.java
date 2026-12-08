@@ -44,7 +44,17 @@ class FundServiceMySqlTests {
         final Map<UUID,SipSchedules.Review> reviews=new ConcurrentHashMap<>();
         public Optional<SipSchedules.Review> current(SipSchedules.Schedule schedule,Instant now){return Optional.ofNullable(reviews.get(schedule.id()));}
     }
+    static class ListedSource implements ListedExecutions.Source{
+        final Map<String,ListedExecutions.Review> reviews=new ConcurrentHashMap<>();
+        public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){
+            return Optional.ofNullable(reviews.get(request.requestId()));
+        }
+    }
     @TestConfiguration static class Config{
+        @Bean ListedSource mixedListedSource(){return new ListedSource();}
+        @Bean ListedExecutions mixedListed(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock c,ListedSource source){
+            return new ListedExecutions(users,db,a,s,c,source);
+        }
         @Bean SipSource sipSource(){return new SipSource();}
         @Bean SipSchedules sipSchedules(UserRepository users,JdbcTemplate db,FundExecutions funds,Clock c,SipSource source,PlatformTransactionManager tx){
             return new SipSchedules(users,db,funds,c,source,tx);
@@ -102,6 +112,63 @@ class FundServiceMySqlTests {
     byte[] backup()throws Exception{return SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),null,"exec","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysqldump","--user=journal_test","--single-transaction","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF",SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);}
     void restore(byte[] dump)throws Exception{SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),dump,"exec","--interactive","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysql","--user=journal_test",SettlementJournalMySqlTests.DATABASE);}
     @Autowired ListedPortfolioService savedPortfolio;
+    @Autowired ListedExecutions mixedListed;@Autowired ListedSource mixedListedSource;
+    ListedExecutions.Request etf(User owner,String id,String isin,int quantity,String price){
+        var req=new ListedExecutions.Request(id,ListedInvestmentPreview.Product.ETF,"NSE_EQ|"+isin,ListedExecutions.Side.BUY,quantity);
+        var evidence=new ListedInvestmentPreview.Evidence(req.product(),req.key(),isin,true,1,100,
+            ListedInvestmentPreview.Basis.INR_PER_UNIT,n(price),NAV,SETTLED,null);
+        mixedListedSource.reviews.put(id,new ListedExecutions.Review(owner.getId(),req,"posted-"+id,evidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(172800),NOW,true));
+        return req;
+    }
+    Map<String,Object> mixedSnapshot(User owner){
+        var result=snapshot(owner);
+        for(String table:List.of("paper_listed_executions","paper_listed_pending","paper_listed_sale_reservations"))
+            result.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2",owner.getId()));
+        return result;
+    }
+    @Test @Timeout(120) void combinedPortfolioKeepsBothProductScopesAndCorruptionSeparate(){
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        var fund=funds.apply(owner.getEmail(),buy(owner,"mixed-fund-owner-01"));
+        var listed=mixedListed.apply(owner.getEmail(),etf(owner,"mixed-etf-owner-01","INE000000071",2,"100.00"));
+        mixedListed.apply(foreign.getEmail(),etf(foreign,"mixed-etf-foreign-01","INE000000072",1,"50.00"));
+        cash(owner,"699.00");cash(foreign,"949.00");
+        var before=mixedSnapshot(owner);var retained=mixedSnapshot(foreign);
+        var result=savedPortfolio.readCombined(owner.getEmail());
+        assertFalse(result.completeAccountPortfolio());
+        assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","8.019000","100.00")),result.funds().positions());
+        assertEquals(List.of(new ListedPortfolioEvidence.Position("ETF","INE000000071",2,0,2,0,"0.00","201.00")),result.listed().positions());
+        assertEquals(before,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        var foreignEvidence=savedPortfolio.readCombined(foreign.getEmail());
+        assertTrue(foreignEvidence.funds().positions().isEmpty());
+        assertEquals("INE000000072",foreignEvidence.listed().positions().getFirst().isin());
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"SPEND:PAYMENT:FUND:"+fund.id()+":FULL");
+        var corrupted=mixedSnapshot(owner);var partial=savedPortfolio.readCombined(owner.getEmail());
+        assertEquals("INCOMPLETE_EVIDENCE",partial.funds().status());assertTrue(partial.funds().positions().isEmpty());
+        assertEquals(result.listed(),partial.listed());
+        assertEquals(corrupted,mixedSnapshot(owner));assertEquals(retained,mixedSnapshot(foreign));
+        assertEquals(listed.isin(),partial.listed().positions().getFirst().isin());
+    }
+    @Test @Timeout(120) void concurrentFundAndEtfPurchasesCannotDoubleSpendSharedSettledCash()throws Exception{
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        funds.apply(owner.getEmail(),buy(owner,"mixed-race-seed-01"));
+        var fund=buy(owner,"mixed-race-fund-01");
+        var etf=etf(owner,"mixed-race-etf-01","INE000000073",2,"425.00");
+        var retained=mixedSnapshot(foreign);
+        var outcomes=race(()->attempt(()->funds.apply(owner.getEmail(),fund)),()->attempt(()->mixedListed.apply(owner.getEmail(),etf)));
+        assertEquals(List.of(200,400),outcomes.stream().sorted().toList());
+        var result=savedPortfolio.readCombined(owner.getEmail());
+        assertEquals("VERIFIED_SAVED_HOLDINGS",result.funds().status());
+        assertEquals("VERIFIED_SAVED_HOLDINGS",result.listed().status());
+        if(outcomes.getFirst()==200){
+            cash(owner,"800.00");assertEquals("16.038000",result.funds().positions().getFirst().ownedUnits());
+            assertTrue(result.listed().positions().isEmpty());
+        }else{
+            cash(owner,"49.00");assertEquals("8.019000",result.funds().positions().getFirst().ownedUnits());
+            assertEquals("851.00",result.listed().positions().getFirst().acquisitionCash());
+        }
+        assertEquals(retained,mixedSnapshot(foreign));
+    }
     @Test @Timeout(120) void savedFundPortfolioReconcilesFractionalUnitsAndWithholdsUnsupportedCost(){
         var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
         var purchase=funds.apply(owner.getEmail(),buy(owner,"fund-portfolio-purchase-01"));

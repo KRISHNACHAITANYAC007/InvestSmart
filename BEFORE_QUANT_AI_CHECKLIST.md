@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — cumulative internal core and rendered acceptance PASSED:** Exact candidate 20f54d569c334308e3e6fc80c73360721729db6b, CI48095659148/job147584522693, workflow and job SUCCESS. Raw logs: 1147 synthetic backend discovered, 1022 passed, 125 skipped, zero failures/errors; 97 actual isolated MySQL passed, 173 frontend passed, standalone contracts, ESLint and build passed. Chromium emitted PASS with 26 checks: combined JSON save/read-back, 1280/768/400/320 widths, focus, account-switch isolation, AMO/basket/alert cancellation and failed-refresh recovery, fund/SIP/listed uncertain mutation recovery, depth listing/expiry isolation, saved futures/options and combined portfolio. Browser artifact 16184456963 (3,435,739 bytes, not expired); metadata confirmed, image contents not inspected. This supersedes earlier report/SIP overflow and browser startup failures for the exact isolated candidate only. Latest fully successful cumulative implementation is now 20f54d569c334308e3e6fc80c73360721729db6b. Subsequent locked-option HTTP/derivative mutation/Chromium diagnostic candidate CI48097857427/job147591672340 running; legacy account invalidation CI48098809309 pending. No real-auth full-shell, physical-device, authorized data, liquidation, retained production data or learning gate inferred. Keep all feature sections active until full acceptance; next verify subsequent candidates and remaining distinct integrated acceptance.
+
 **8 December 2026 — account-wide financial evidence invalidation candidate:** Add explicit account mutation invalidation to the existing account data loader. Abort outstanding reads, remove old portfolio and order evidence immediately, and leave balances unavailable if the subsequent read fails; ordinary price refresh behavior remains unchanged. Wire the account-changed event to the invalidating path while watchlist refresh remains separate. Add a standalone frontend regression covering old response, failed recovery, and exact later recovery. Candidate not locally executed. CI48095659148/job147584522693 synthetic step passed and MySQL running at inspection; raw logs BlobNotFound. CI48096874159 and CI48097469627 cancelled; CI48097857427 pending. Latest fully successful cumulative implementation remains 942a04c51492dc8d41a45d9f2df530f4db1f1224. Next: verify exact cumulative browser and financial evidence, reconcile checklist, retain all trusted-data, learning and deployment holds.
 
 **8 December 2026 — browser startup and failure evidence candidate:** Preserve the normal Chromium sandbox and disposable synthetic profile. Capture bounded stderr with local debugger URLs removed, early process-exit details, bounded 30-second port discovery, page target readiness and failure JSON with checks completed before failure. Log browser version in the isolated CI step. No assertion weakened or browser security bypass introduced. CI48094201344 failed at startup before SIP/UI interaction; exact internal counts were 1022 backend passed/125 skipped, 97 MySQL and 173 frontend, zero failures/errors, standalone/lint/build passed. CI48095659148/job147584522693 running synthetic backend at last inspection; CI48096874159 cancelled; CI48097469627 on 194bacd138fa43da22eef7c17fd64b3ef3554e54 pending. New startup diagnostic candidate and isolated closure mode not locally executed. Latest fully successful cumulative implementation remains 942a04c51492dc8d41a45d9f2df530f4db1f1224. Next: inspect exact raw logs and browser failure artifacts, correct real regressions, complete integrated core checklist. Trusted data, physical devices, real authentication, deployment and Quant/AI learning holds remain open.
@@ -502,6 +504,8 @@ The earlier three essential foundation reviews remain complete with evidence in 
 
 ## **After-market paper orders - complete feature required**
 
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: AMO rendered cancellation recovery, failed-refresh clearing, responsive widths and labelled scroll focus passed. Full-app/device/trusted acceptance remains separate.
+
 - [x] CI48028244427: three actual MySQL AMO service tests and simultaneous AMO/basket reservation, partial fill, independent cancellation and exact selected report passed. Later worker source-budget improvements included in successful cumulative CI48071791568.
 
 - [x] Save internal queued orders and keep their virtual money aside safely.
@@ -531,6 +535,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Financial reports — CORE-05 (active)
 
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Combined report exact JSON browser download/read-back, allowlist, narrow layouts and delayed account-switch isolation passed. Full-app/device/trusted acceptance remains separate.
+
 - [x] Existing owned, bounded journal API, report UI and JSON export have earlier scoped verification; unsupported full-account totals remain unavailable.
 - [x] Reject contradictory coverage flags at exact initialization instant, including nanosecond boundaries. Two new tests reproduced the defect; all 11 focused presentation tests pass after repair.
 - [x] Verified two additional export compatibility tests for inconsistent coverage, unavailable summaries, exact money and separate alternatives.
@@ -542,6 +548,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Verified basket selected report -180.05 settled and 0.00 reserved without double-counting acquisition metadata; combined derivative, fund and listed scopes subsequently verified in isolated CI through CI48068893780. Final integrated acceptance remains separate.
 
 ## Basket orders — CORE-03 (active)
+
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Basket rendered cancellation recovery, failed refresh and responsive focus checks passed. Full-app/device/trusted acceptance remains separate.
 
 - [x] CI48028244427: both affordable reservations coexist, partial basket execution, separate refunds and exact 180.05 cash spend passed actual MySQL; trusted and rendered acceptance remain.
 
@@ -563,6 +571,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Price alerts — CORE-04-A (active)
 
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Alert rendered cancellation recovery, stale row clearing and responsive focus checks passed. Full-app/device/trusted acceptance remains separate.
+
 - [x] CI48028244427: reconciled alert history and locked acknowledgement candidate, source-free recovery and corrected frontend lint verified in synthetic/actual MySQL and frontend suites. No external notification or polling activated.
 
 - [x] Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.
@@ -577,6 +587,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Market depth — active
 
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Reviewed synthetic bid/ask levels, exact quantity, listing switch, delayed/mismatched evidence, expiry and focus passed. Full-app/device/trusted acceptance remains separate.
+
 - [~] Current membership/session-scoped depth display and exclusive 60-second freshness boundary implemented in bf527961 and verified in CI48071791568; rendered review pending. No authorized data adapter.
 
 - [x] Offline display-only equity depth snapshot validator; 25 synthetic assertions pass. No provider integration or permission established.
@@ -585,6 +597,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.
 
 ## Futures practice — active
+
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Saved futures and daily marks rendered responsive/focus checks and unsupported liquidation disclosure passed. Full-app/device/trusted acceptance remains separate.
 
 - [x] Unregistered bounded reviewed-date recovery, short closure/debt/rollback, next-mark deficit recovery, actual MySQL mark-versus-close race and account deletion closure checks passed exact CI47833752700.
 - [~] Authoritative mark/closure arbitration, reviewed liquidation policy (if supported), trusted-data and guarded runtime/UI acceptance remain open; do not guess rules.
@@ -604,6 +618,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Secured option selling — active
 
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Saved option rendered immutable identity, cross-kind delayed response refusal and default-off closure passed; opt-in closure acceptance remains pending. Full-app/device/trusted acceptance remains separate.
+
 - [x] Disposable secured-put MySQL migration/fresh/runtime, actual futures cash competition, rollback, duplicate identity, restricted premium and restart/backup restore passed exact CI47836857354 (4 secured-put actual tests).
 
 - [x] Offline covered-call/cash-secured-put coverage preview; 22 assertions pass. Not full margin or collateral reservation.
@@ -615,6 +631,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 ## Mutual funds and SIPs — active
 
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Rendered fund history, SIP occurrence width/focus, uncertain mutation and exact read recovery passed. Full-app/device/trusted acceptance remains separate.
+
 - [x] Fund/SIP period reporting and mixed fund/listed report independence verified in cumulative CI48064906217 and CI48068893780; populated fund period six SELECTs at 0/100/1000 unrelated journal rows.
 
 - [x] Offline NAV subscription preview and SIP occurrence identity; 9 + 9 assertions pass. No actual NAV/source, schedule or purchase integration.
@@ -624,6 +642,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
 
 ## Additional eligible ETFs and bonds — active
+
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Rendered listed cancellation recovery and responsive receipt passed; other distinct coupon/maturity UI acceptance is separate. Full-app/device/trusted acceptance remains separate.
 
 - [x] CI48068893780: completed purchase/sale financial reporting with exact allocations, separate cash and embedded fees, source removal, pending exclusion, mixed fund isolation and populated 13-SELECT actual MySQL acceptance; standalone/frontend also passed. Report-specific restart/deletion acceptance passed CI48071791568.
 
@@ -635,6 +655,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [ ] Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.
 
 ## Combined core completion checks — active before Quant/AI
+
+- [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Combined saved portfolio rendered six-scope separation, exact units, pagination, invalid/partial evidence, account isolation and responsive controls passed. Full-app/device/trusted acceptance remains separate.
 
 - [~] CI48068893780 passed cumulative synthetic, isolated MySQL and frontend suites for the verified internal core candidate. CI48071791568 covers additional listed report recovery, shared AMO/basket HTTP security, UI and depth changes. CI48083295013 passed 1022 synthetic, 97 actual MySQL and 172 frontend tests, including four-product cash and fund/listed locked sessions; rendered report failed at 320px. Full integrated/rendered/trusted acceptance remains open.
 

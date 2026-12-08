@@ -164,17 +164,19 @@ class AfterMarketServiceMySqlTests {
         var day=LocalDate.of(2026,11,30);calendar.activate(new ReviewedCalendar("NSE","EQUITY","https://example.invalid/amo-opening.csv","d".repeat(64),List.of(new ReviewedCalendar.Day(day,true,true,"synthetic"),new ReviewedCalendar.Day(day.plusDays(1),true,true,"synthetic"))),"TEST_OPERATOR","Synthetic opening-fill recovery dates");
         var request=new AfterMarketSubmission(UUID.randomUUID().toString(),stock.getId(),stock.getInstrumentKey(),2,new BigDecimal("100"));var queued=service.submit(email,request);time.at=NOW.plusSeconds(86400);
         var quote=new AfterMarketExecution.Evidence("NSE",stock.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,time.at,new BigDecimal("90.00"),time.at);
+        var savedQueued=service.inspectRequest(email,request.requestId());assertEquals("QUEUED",savedQueued.status());assertEquals(savedQueued,service.inspect(email,queued.id()));
         var original=executionSnapshot(owner);byte[] queuedBackup=backup();
         db.execute("ALTER TABLE paper_fills ADD CONSTRAINT amo_mysql_fill_failure CHECK(quantity<>2)");
         try{var violation=assertThrows(org.springframework.dao.DataAccessException.class,()->openingExecution.execute(owner,queued.id(),quote));var sql=assertInstanceOf(java.sql.SQLException.class,violation.getMostSpecificCause());assertEquals(3819,sql.getErrorCode());assertEquals(original,executionSnapshot(owner));assertEquals(new BigDecimal("9799.94"),cash(owner));}
         finally{db.execute("ALTER TABLE paper_fills DROP CHECK amo_mysql_fill_failure");}
         assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());assertEquals(new BigDecimal("9819.95"),cash(owner));assertEquals(new BigDecimal("0.00"),balances(owner).reserved());
+        var savedFilled=service.inspectRequest(email,request.requestId());assertEquals("FILLED",savedFilled.status());
         var filled=executionSnapshot(owner);byte[] filledBackup=backup();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);awaitRestart();
-        assertEquals(filled,executionSnapshot(owner));assertOpeningProjection(email,queued.id());assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals("FILLED",service.cancel(email,queued.id()).status());assertEquals(filled,executionSnapshot(owner));
-        restore(queuedBackup);assertEquals(original,executionSnapshot(owner));assertEquals(queued,service.submit(email,request));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());
+        assertEquals(filled,executionSnapshot(owner));assertOpeningProjection(email,queued.id());assertEquals(savedFilled,service.inspectRequest(email,request.requestId()));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals("FILLED",service.cancel(email,queued.id()).status());assertEquals(filled,executionSnapshot(owner));
+        restore(queuedBackup);assertEquals(original,executionSnapshot(owner));assertEquals(savedQueued,service.inspectRequest(email,request.requestId()));assertEquals(queued,service.submit(email,request));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),quote).status());
         assertEquals(new BigDecimal("9819.95"),cash(owner));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id=?",Integer.class,owner));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE user_id=?",Integer.class,owner));
-        restore(filledBackup);assertEquals(filled,executionSnapshot(owner));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals(filled,executionSnapshot(owner));assertEquals(new BigDecimal("9819.95"),cash(owner));
+        restore(filledBackup);assertEquals(filled,executionSnapshot(owner));assertEquals(savedFilled,service.inspectRequest(email,request.requestId()));assertEquals("FILLED",openingExecution.execute(owner,queued.id(),null).status());assertEquals(filled,executionSnapshot(owner));assertEquals(new BigDecimal("9819.95"),cash(owner));
     }
     void assertOpeningProjection(String email,String queue){
         var view=service.inspect(email,queue);assertEquals("FILLED",view.status());assertEquals(new BigDecimal("90.00"),view.fillPrice());assertEquals(new BigDecimal("0.05"),view.fillFee());assertEquals(new BigDecimal("0.00"),view.reservedCash());assertEquals(view,service.list(email,25,0).getFirst());

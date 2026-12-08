@@ -148,6 +148,13 @@ class BasketServiceMySqlTests {
         assertEquals("100.00",savedQueued.legs().getFirst().limitPrice());assertEquals(2,savedQueued.legs().getFirst().quantity());
         assertTrue(baskets.list(email,25,0).contains(savedQueued));assertTrue(baskets.list(other.getEmail(),25,0).isEmpty());
         assertEquals(404,attempt(()->baskets.inspect(other.getEmail(),basket.id())));
+        assertEquals(savedQueued,baskets.inspectRequest(email,request.requestId()));
+        assertEquals(404,attempt(()->baskets.inspectRequest(other.getEmail(),request.requestId())));
+        String fingerprint=db.queryForObject("SELECT payload_sha256 FROM paper_baskets WHERE id=?",String.class,basket.id());
+        db.update("UPDATE paper_baskets SET payload_sha256=? WHERE id=?","0".repeat(64),basket.id());
+        try{assertEquals(503,attempt(()->baskets.inspectRequest(email,request.requestId())));
+            assertEquals(503,attempt(()->baskets.list(email,25,0)));}
+        finally{db.update("UPDATE paper_baskets SET payload_sha256=? WHERE id=?",fingerprint,basket.id());}
         assertEquals(original,snapshot(id));byte[] queued=backup();assertTrue(queued.length>1000);
         var quote=new AfterMarketExecution.Evidence("NSE",first.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,NOW,new BigDecimal("90.00"),NOW);
         var fills=race(()->execution.execute(id,basket.id(),leg,quote),()->execution.execute(id,basket.id(),leg,quote));
@@ -160,15 +167,15 @@ class BasketServiceMySqlTests {
         exactReport(email,other.getEmail());var selected=report(email);var finished=snapshot(id);byte[] filled=backup();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(finished,snapshot(id));assertEquals(completed,baskets.submit(email,request));
+        assertEquals(finished,snapshot(id));assertEquals(savedFinished,baskets.inspectRequest(email,request.requestId()));assertEquals(completed,baskets.submit(email,request));
         assertEquals("TERMINAL",execution.execute(id,basket.id(),leg,null).reason());assertEquals(finished,snapshot(id));
         assertEquals(selected,report(email));exactReport(email,other.getEmail());
-        restore(queued);assertEquals(original,snapshot(id));assertEquals(savedQueued,baskets.inspect(email,basket.id()));assertEquals(basket,baskets.submit(email,request));cash(id,"599.88","400.12");
+        restore(queued);assertEquals(original,snapshot(id));assertEquals(savedQueued,baskets.inspect(email,basket.id()));assertEquals(savedQueued,baskets.inspectRequest(email,request.requestId()));assertEquals(basket,baskets.submit(email,request));cash(id,"599.88","400.12");
         assertEquals("EXECUTED",execution.execute(id,basket.id(),leg,quote).reason());
         assertEquals(completed,baskets.cancel(email,basket.id()));cash(id,"819.95","0.00");
         assertEquals(1,count("orders",id));assertEquals(1,count("paper_tickets",id));assertEquals(1,count("paper_fills",id));assertEquals(1,count("settlement_lots",id));
         exactReport(email,other.getEmail());
-        restore(filled);assertEquals(finished,snapshot(id));assertEquals(savedFinished,baskets.inspect(email,basket.id()));assertEquals(completed,baskets.cancel(email,basket.id()));
+        restore(filled);assertEquals(finished,snapshot(id));assertEquals(savedFinished,baskets.inspect(email,basket.id()));assertEquals(savedFinished,baskets.inspectRequest(email,request.requestId()));assertEquals(404,attempt(()->baskets.inspectRequest(other.getEmail(),request.requestId())));assertEquals(completed,baskets.cancel(email,basket.id()));
         assertEquals("TERMINAL",execution.execute(id,basket.id(),leg,null).reason());assertEquals(finished,snapshot(id));assertEquals(selected,report(email));
         exactReport(email,other.getEmail());
     }

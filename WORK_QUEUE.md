@@ -1,5 +1,7 @@
 # Approved work queue and resume checkpoint
 
+**8 December 2026 — cumulative AMO and basket real MySQL request recovery candidate:** Extend existing isolated restart/dump restore tests to compare exact queued and terminal request projections; basket corruption and foreign read refusal included. Explicitly include existing AMO service MySQL suite in cumulative CI (three methods, no synthetic authority activation). No local or rendered tests; cumulative verification required. All holds unchanged.
+
 **8 December 2026 — AMO unified saved request fingerprint candidate:** Reuse immutable payload validation in list, inspect-by-ID, inspect-by-request and both replay paths; corrupted saved economics cannot confirm a retry through page history or compact mutation acknowledgement. Expand existing authenticated HTTP corruption regression across all read/replay entry points. No local compilation or rendered test; cumulative CI required. CI48023972963 synthetic passed, MySQL running at inspection. All holds unchanged.
 
 **8 December 2026 — protected AMO exact browser recovery candidate:** Add request-ID lookup, exact saved intent match, explicit confirmation before queue/retry, preserve uncertainty on rejected retries, and show recovered saved details without submission. One Node contract regression. Trigger cumulative CI including listed atomic acknowledgement, basket and AMO exact HTTP/browser recovery, and concurrent alert changes. No local compile/test or rendered verification. All holds unchanged; next exact CI and integrated acceptance.

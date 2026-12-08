@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Verify cumulative saved portfolios, fractional fund frontend and explicit no-store coverage.
+      # Verify cumulative saved portfolios with chronologically valid settled ETF acquisition fixture.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

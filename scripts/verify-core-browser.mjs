@@ -161,6 +161,21 @@ try {
         await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent===${JSON.stringify(refresh)}&&!b.disabled)`);
         await click(refresh);await wait('!!document.querySelector('+JSON.stringify(selector)+')');
         await widths(screen,selector);
+        const contrast=await evaluate(`(()=>{
+            const luminance=value=>{
+                const rgb=value.match(/[\\d.]+/g).slice(0,3).map(n=>Number(n)/255);
+                const linear=rgb.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+                return .2126*linear[0]+.7152*linear[1]+.0722*linear[2];
+            };
+            return Array.from(document.querySelectorAll('.amo-page input:not(:disabled),.amo-page select:not(:disabled)')).map(el=>{
+                const style=getComputedStyle(el);
+                const fg=luminance(style.color),bg=luminance(style.backgroundColor);
+                return {tag:el.tagName,fg:style.color,bg:style.backgroundColor,ratio:(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)};
+            });
+        })()`);
+        assert.ok(contrast.length>=2,screen+' enabled form controls missing');
+        assert.ok(contrast.every(c=>c.ratio>=4.5),screen+' form text contrast at 320px: '+JSON.stringify(contrast));
+        checks.push(screen+' enabled form controls meet 4.5:1 text contrast at narrow viewport');
         await evaluate("window.coreFixture.mode='failure'");await click(refresh);
         await wait("!!document.querySelector('main [role=alert]')");
         assert.equal(await visible(selector),false);

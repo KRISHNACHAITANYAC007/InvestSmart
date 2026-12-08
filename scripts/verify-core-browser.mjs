@@ -182,6 +182,23 @@ try {
     }
     checks.push('Listed exact cancellation recovery and responsive receipt; no automatic write retry');
     assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='post'&&c.url.startsWith('/investments/')).length"),3);
+    await click('Fixture depth');await enabled('Check market depth');await click('Check market depth');
+    await wait("!!document.querySelector('[aria-label=\\\"Bid levels\\\"]')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/9223372036854775807/);
+    await widths('depth-bids','[aria-label="Bid levels"]');
+    await widths('depth-asks','[aria-label="Ask levels"]');
+    await click('Fixture change listing');assert.equal(await visible('[aria-label="Bid levels"]'),false);
+    await evaluate("window.coreFixture.mode='depth-wrong'");await click('Check market depth');
+    await wait("!!document.querySelector('main [role=alert]')");assert.equal(await visible('[aria-label="Ask levels"]'),false);
+    await evaluate("window.coreFixture.mode='depth-delay'");await click('Check market depth');
+    await wait('window.coreFixture.pending.length===1');await click('Fixture change listing');
+    await evaluate('window.coreFixture.pending.shift()()');await sleep(200);
+    assert.equal(await visible('[aria-label="Bid levels"]'),false);
+    await evaluate("window.coreFixture.mode='depth-expiring'");await click('Check market depth');
+    await wait("!!document.querySelector('[aria-label=\\\"Bid levels\\\"]')");
+    await wait("document.querySelector('main').innerText.includes('Snapshot expired')");
+    assert.equal(await visible('[aria-label="Bid levels"]'),false);assert.equal(await visible('[aria-label="Ask levels"]'),false);
+    checks.push('Depth exact quantities, viewport/focus, listing changes, delayed response, mismatched identity and expiry');
     assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));

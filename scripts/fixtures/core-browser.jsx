@@ -10,6 +10,7 @@ import PriceAlerts from '../../frontend/src/pages/PriceAlerts.jsx';
 import FundExecutionManagement from '../../frontend/src/components/FundExecutionManagement.jsx';
 import SipManagement from '../../frontend/src/components/SipManagement.jsx';
 import ListedExecutionManagement from '../../frontend/src/components/ListedExecutionManagement.jsx';
+import OwnedEquityDepth from '../../frontend/src/components/OwnedEquityDepth.jsx';
 import '../../frontend/src/index.css';
 import '../../frontend/src/styles/ui.css';
 
@@ -45,6 +46,13 @@ api.defaults.adapter=async config=>{
     const ok=data=>({data:structuredClone(data),status:200,config});
     if(config.url==='/auth/csrf')return ok({token:'synthetic'});
     if(config.url==='/stocks')return ok([stock]);
+    if(config.url.startsWith('/market/depth/')){
+        const key=config.url.endsWith('/2')?'BSE_EQ|INE000000001':'NSE_EQ|INE000000001';
+        const view={instrumentKey:key,status:'AVAILABLE',observedAt:new Date(Date.now()-(f.mode==='depth-expiring'?59000:0)).toISOString(),bids:[{price:'100.10',quantity:'9223372036854775807'}],asks:[{price:'100.20',quantity:'1'}]};
+        if(f.mode==='depth-wrong')view.instrumentKey='BSE_EQ|500209';
+        if(f.mode==='depth-delay')await new Promise(resolve=>f.pending.push(resolve));
+        return ok(view);
+    }
     if(f.mode==='delay'&&config.url.startsWith('/reports/'))await new Promise(resolve=>f.pending.push(resolve));
     if(f.mode==='failure')throw {response:{status:503},config};
     if(config.method==='post'){
@@ -94,11 +102,15 @@ api.defaults.adapter=async config=>{
     if(config.url==='/alerts/price/notifications')return ok([]);
     throw Error('Unexpected synthetic request: '+config.url);
 };
+function DepthFixture(){
+    const [second,setSecond]=useState(false);
+    return <><button onClick={()=>setSecond(v=>!v)}>Fixture change listing</button><OwnedEquityDepth stockId={second?2:1} instrumentKey={second?'BSE_EQ|INE000000001':'NSE_EQ|INE000000001'}/></>;
+}
 function Fixture(){
     const [screen,setScreen]=useState('report'),[user,setUser]=useState({id:'synthetic-a'});
-    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement}[screen];
+    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement,depth:DepthFixture}[screen];
     return <AuthContext.Provider value={{user}}><nav aria-label="Fixture controls" style={{display:'flex',flexWrap:'wrap',gap:8}}>
-        {['report','amo','basket','alert','fund','sip','listed'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
+        {['report','amo','basket','alert','fund','sip','listed','depth'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
         <button onClick={()=>setUser({id:'synthetic-b'})}>Fixture switch account</button>
     </nav><main><View key={screen+':'+user.id}/></main></AuthContext.Provider>;
 }

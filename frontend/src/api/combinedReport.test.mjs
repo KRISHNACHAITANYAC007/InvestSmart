@@ -114,3 +114,23 @@ test('fund and SIP cash scope remains separate and exact in display and export',
     assert.ok(validCombinedReport(r));assert.equal(JSON.parse(prepareCombinedDownload(r,'direct').content).funds.amounts,null);
     assert.equal(JSON.parse(prepareCombinedDownload(fixture(),'direct').content).funds.amounts,null);
 });
+
+test('listed ETF and bond executions preserve exact separate cash and refuse invalid evidence',()=>{
+    const r=fixture();
+    r.listed={scope:'SAVED_LISTED_EXECUTIONS_IN_APPLICATION_PERIOD',status:'VERIFIED_SAVED_EXECUTIONS',amounts:{
+        etf:{purchaseCount:1,saleCount:1,purchaseCash:'402.00',saleProceeds:'329.00',recordedFees:'3.00',privateId:'PRIVATE_MARKER'},
+        bond:{purchaseCount:1,saleCount:0,purchaseCash:'9007199254740993.25',saleProceeds:'0.00',recordedFees:'1.00'}}};
+    assert.ok(validCombinedReport(r));
+    const saved=JSON.parse(prepareCombinedDownload(r,'direct').content);
+    assert.equal(saved.listed.amounts.etf.saleProceeds,'329.00');
+    assert.equal(saved.listed.amounts.bond.purchaseCash,'9007199254740993.25');
+    assert.equal(saved.listed.amounts.etf.privateId,undefined);
+    const html=renderToStaticMarkup(React.createElement(CombinedReportResults,{report:r}));
+    assert.ok(html.includes('ETF purchases and sales'));assert.ok(html.includes('Bond purchases and sales'));
+    assert.ok(html.includes('Net sale proceeds (not profit)'));assert.ok(html.includes('₹329.00'));
+    const bad=structuredClone(r);bad.listed.amounts.etf.saleCount=0;assert.equal(validCombinedReport(bad),false);
+    bad.listed.amounts.etf.saleCount=1000;assert.equal(validCombinedReport(bad),false);
+    r.listed.status='LISTED_HISTORY_LIMIT_EXCEEDED';r.listed.amounts=null;
+    assert.ok(validCombinedReport(r));assert.equal(JSON.parse(prepareCombinedDownload(r,'direct').content).listed.amounts,null);
+    assert.equal(JSON.parse(prepareCombinedDownload(fixture(),'direct').content).listed.amounts,null);
+});

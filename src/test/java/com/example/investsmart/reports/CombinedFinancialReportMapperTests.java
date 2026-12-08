@@ -45,6 +45,18 @@ class CombinedFinancialReportMapperTests {
         assertNull(map(trade(assignment(m("4"),Z)),futures(m("10"),m("-2"),m("12"))).assignment().amounts());
         assertNull(map(trade(assignment(null,Z)),futures(null,Z,Z)).futures().amounts());
     }
+    @Test void listedCashIsSeparateAndInvalidEvidenceWithholdsAmounts(){
+        var etf=new ListedAmounts(1,1,m("402.00"),m("329.00"),m("3.00"));
+        var empty=new ListedAmounts(0,0,Z,Z,Z);
+        var valid=new ListedSummary("VERIFIED_SAVED_EXECUTIONS",etf,empty);
+        var report=mapper.map(new CombinedFinancialEvidence(period,null,null,null,null,null,null,valid,false,List.of()));
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",report.listed().status());
+        assertEquals("402.00",report.listed().amounts().etf().purchaseCash());
+        assertEquals("329.00",report.listed().amounts().etf().saleProceeds());
+        assertEquals("0.00",report.listed().amounts().bond().recordedFees());
+        var invalid=new ListedSummary("VERIFIED_SAVED_EXECUTIONS",new ListedAmounts(0,0,Z,Z,m("1.00")),empty);
+        assertNull(mapper.map(new CombinedFinancialEvidence(period,null,null,null,null,null,null,invalid,false,List.of())).listed().amounts());
+    }
     @Test void assignmentCashConservationIsRequiredForPublicReport(){
         var valid=assignment(m("4"),m("-1"));
         var f=futures(Z,Z,Z);

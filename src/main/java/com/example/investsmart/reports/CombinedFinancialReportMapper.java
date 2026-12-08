@@ -16,17 +16,33 @@ public class CombinedFinancialReportMapper {
     public CombinedFinancialReportMapper(JournalPeriodReportMapper journal){this.journal=journal;}
     public CombinedFinancialReport map(CombinedFinancialEvidence evidence){
         return new CombinedFinancialReport("investsmart-combined-financial-v1","EDUCATIONAL_PAPER_ONLY","INR",false,
-            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),redemptions(evidence.redemptions()),optionTerminals(evidence.optionTerminals()),funds(evidence.funds()),List.of(
+            journal.map(evidence.journal()),assignment(evidence.trades()),futures(evidence.futures()),coupons(evidence.coupons()),redemptions(evidence.redemptions()),optionTerminals(evidence.optionTerminals()),funds(evidence.funds()),listed(evidence.listed()),List.of(
                 "Journal evidence covers the requested half-open UTC period; assignment and futures amounts are stored lifecycle evidence as of this request, NOT period totals.",
                 "Direct and grouped journal changes are alternatives. Journal and product amounts overlap; do not add them or sum collateral, notional, premiums and cash receipts.",
                 "Coupon income is verified saved virtual receipts posted in the requested UTC period, not extra cash beyond the journal or a prediction of issuer income.",
                 "Redemption proceeds are not profit; acquisition cash includes fees and dirty price, and is unavailable where prior sales require a cost-basis allocation.",
                 "Buybacks and unassigned expiries are selected stored option lifecycle results; not period totals, and exclude assignments and open positions.",
                 "Fund cash and embedded fees are selected saved execution amounts by local application time; not cost basis or profit. Do not subtract fees a second time.",
+                "ETF and bond execution cash excludes pending reservations, coupons and maturity receipts. Purchase cash and net sale proceeds already include fees; no cost basis or profit is inferred.",
                 "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only.",
                 "Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
                 "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks, 20 saved coupon records and 20 redemption receipts; scan cost not certified.",
                 "Amounts are exact decimal strings. Export requests read a fresh snapshot; results can differ from earlier requests."));
+    }
+    private static Listed listed(CombinedFinancialEvidence.ListedSummary value){
+        String scope="SAVED_LISTED_EXECUTIONS_IN_APPLICATION_PERIOD";
+        if(value==null||value.status()==null)return new Listed(scope,INCOMPLETE,null);
+        if(!"VERIFIED_SAVED_EXECUTIONS".equals(value.status()))
+            return new Listed(scope,"LISTED_HISTORY_LIMIT_EXCEEDED".equals(value.status())?value.status():INCOMPLETE,null);
+        var etf=listedProduct(value.etf());var bond=listedProduct(value.bond());
+        if(etf==null||bond==null||etf.purchaseCount()+etf.saleCount()+bond.purchaseCount()+bond.saleCount()>1000)
+            return new Listed(scope,INVALID,null);
+        return new Listed(scope,value.status(),new ListedAmounts(etf,bond));
+    }
+    private static ListedProductAmounts listedProduct(CombinedFinancialEvidence.ListedAmounts v){
+        if(v==null||!countCash(v.purchaseCount(),v.purchaseCash())||!countCash(v.saleCount(),v.saleProceeds())||
+            !magnitudes(v.recordedFees())||(v.purchaseCount()+v.saleCount()==0&&v.recordedFees().signum()!=0))return null;
+        return new ListedProductAmounts(v.purchaseCount(),v.saleCount(),decimal(v.purchaseCash()),decimal(v.saleProceeds()),decimal(v.recordedFees()));
     }
     private static Funds funds(CombinedFinancialEvidence.FundSummary f){
         String scope="SAVED_FUND_EXECUTIONS_IN_APPLICATION_PERIOD";

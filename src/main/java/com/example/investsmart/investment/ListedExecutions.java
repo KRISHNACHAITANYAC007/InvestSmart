@@ -68,7 +68,7 @@ public class ListedExecutions {
         var p=rows.getFirst();if(!p.request().equals(req))throw conflict();return Optional.of(p);
     }
     private record Holding(long units,long reserved,Instant latest,LocalDate maturity){long available(){return units-reserved;}}
-    private record Stored(Posted posted,Instant settled){}
+    private record Stored(Posted posted,Instant settled,Instant applied){}
     private record VerifiedHistory(Holding current,List<Stored> posts,List<Pending> reservations,BondRedemptions.Receipt redemption){}
     public record BondRecordPosition(String isin,Instant cutoff,long settledUnits,LocalDate maturity){}
     private record ExpectedEvent(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
@@ -120,7 +120,7 @@ public class ListedExecutions {
                 estimate.consideration().compareTo(p.gross())!=0||estimate.fees().compareTo(p.fees())!=0)throw unavailable();
             var expected=p.request().side()==Side.BUY?estimate.requiredCash():estimate.consideration().subtract(estimate.fees());
             if(expected.signum()<=0||expected.compareTo(p.cash())!=0)throw unavailable();
-            return new Stored(p,settled);
+            return new Stored(p,settled,applied);
         }catch(IllegalArgumentException|ArithmeticException invalid){throw unavailable();}
     }
     private static boolean sameEvidence(ListedInvestmentPreview.Evidence a,ListedInvestmentPreview.Evidence b){
@@ -516,6 +516,61 @@ public class ListedExecutions {
         if(units<0||units>10000000000L)throw unavailable();
         return new BondRecordPosition(isin,cutoff,units,maturity);
     }
+    /** Saved listed purchases and sales by local application time. Pending reservations and bond receipts are not trades. */
+    public static com.example.investsmart.dto.CombinedFinancialEvidence.ListedSummary readPeriod(
+            JdbcTemplate db,com.example.investsmart.entity.User user,Instant from,Instant to,Instant now){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||
+            !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||
+            !Integer.valueOf(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ).equals(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new IllegalStateException("Read-only repeatable-read listed report snapshot required");
+        user.requireActive();long uid=user.getId();
+        try{
+            if(db.queryForList("SELECT id FROM paper_listed_executions WHERE user_id=? ORDER BY id LIMIT 1001",String.class,uid).size()>1000||
+                db.queryForList("SELECT id FROM paper_listed_pending WHERE user_id=? ORDER BY id LIMIT 1001",String.class,uid).size()>1000)
+                return listedUnavailable("LISTED_HISTORY_LIMIT_EXCEEDED");
+            verifyOwnerJournal(db,uid);
+            record Identity(String product,String isin){}
+            var ids=db.query("""
+                SELECT product,isin FROM (
+                    SELECT product,isin FROM paper_listed_executions WHERE user_id=?
+                    UNION SELECT product,isin FROM paper_listed_pending WHERE user_id=?
+                ) owned ORDER BY product,isin LIMIT 21
+                """,(rs,n)->new Identity(rs.getString(1),rs.getString(2)),uid,uid);
+            if(ids.size()>20)return listedUnavailable("LISTED_HISTORY_LIMIT_EXCEEDED");
+            var etf=new PeriodAmounts();var bond=new PeriodAmounts();
+            for(var id:ids){
+                if(id.isin()==null||!id.isin().matches("IN[A-Z0-9]{10}"))throw unavailable();
+                var product=ListedInvestmentPreview.Product.valueOf(id.product());
+                var h=verifiedHistory(db,uid,product,id.isin(),now,false);
+                for(var row:h.posts()){
+                    if(row.applied().isAfter(now))throw unavailable();
+                    if(row.applied().isBefore(from)||!row.applied().isBefore(to))continue;
+                    (product==ListedInvestmentPreview.Product.ETF?etf:bond).add(row.posted());
+                }
+            }
+            return new com.example.investsmart.dto.CombinedFinancialEvidence.ListedSummary("VERIFIED_SAVED_EXECUTIONS",etf.summary(),bond.summary());
+        }catch(ResponseStatusException invalid){
+            if(invalid.getStatusCode().value()!=503&&invalid.getStatusCode().value()!=409)throw invalid;
+            return listedUnavailable("INCOMPLETE_EVIDENCE");
+        }catch(IllegalArgumentException|ArithmeticException invalid){return listedUnavailable("INCOMPLETE_EVIDENCE");}
+    }
+    private static final class PeriodAmounts {
+        int buys,sells;
+        BigDecimal purchaseCash=new BigDecimal("0.00"),saleProceeds=purchaseCash,fees=purchaseCash;
+        void add(Posted p){
+            if(p.request().side()==Side.BUY){buys++;purchaseCash=purchaseCash.add(p.cash());}
+            else{sells++;saleProceeds=saleProceeds.add(p.cash());}
+            fees=fees.add(p.fees());
+        }
+        com.example.investsmart.dto.CombinedFinancialEvidence.ListedAmounts summary(){
+            return new com.example.investsmart.dto.CombinedFinancialEvidence.ListedAmounts(buys,sells,purchaseCash,saleProceeds,fees);
+        }
+    }
+    private static com.example.investsmart.dto.CombinedFinancialEvidence.ListedSummary listedUnavailable(String status){
+        return new com.example.investsmart.dto.CombinedFinancialEvidence.ListedSummary(status,null,null);
+    }
+
     /** Bounded owned saved evidence; never query a provider or expose an internal execution ID. */
     static ListedPortfolioEvidence readPortfolio(JdbcTemplate db,long owner,Instant now){
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||

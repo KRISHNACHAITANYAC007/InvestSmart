@@ -57,13 +57,15 @@ public class CombinedFinancialService {
         var redemptions=com.example.investsmart.investment.BondRedemptions.readOwnedSnapshot(db,user,from,to,clock.instant());
         var optionTerminals=optionTerminals(user.getId(),user.getEmail());
         var funds=com.example.investsmart.investment.FundExecutions.readPeriod(db,user,from,to);
-        return new CombinedFinancialEvidence(period,tradeEvidence,futuresEvidence,coupons,redemptions,optionTerminals,funds,false,List.of(
+        var listed=com.example.investsmart.investment.ListedExecutions.readPeriod(db,user,from,to,clock.instant());
+        return new CombinedFinancialEvidence(period,tradeEvidence,futuresEvidence,coupons,redemptions,optionTerminals,funds,listed,false,List.of(
             "Journal evidence is restricted to the requested half-open UTC period; trade identities, assignment amounts and futures lifecycle amounts are stored evidence as of the snapshot, not period totals.",
             "Journal direct and grouped changes, assignment measures and futures variation/fees can overlap. Never add these views or treat collateral movements as P&L.",
             "Coupon receipts are saved verified virtual credits posted within the period; they overlap with journal cash changes. No unpaid or inferred issuer income is counted.",
             "Redemption proceeds are virtual cash receipts, not profit. Acquisition cash is reported only for redeemed holdings without historical sales; includes fees and dirty price.",
             "Saved option buybacks and unassigned expiries are selected terminal lifecycles, not period or account-wide P&L; they exclude assignments and open positions.",
             "Fund direct and SIP purchase cash, redemption proceeds and embedded fees are saved execution amounts by local application time; not cost basis or profit.",
+            "ETF and bond purchases and sales are saved execution cash by local application time; pending reservations, coupon and maturity receipts are excluded. Fees are already included in cash.",
             "No complete financial history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
             "At most 10 futures positions and 1000 aggregate marks for a reported summary; existing per-position event caps apply. Database scan cost is not certified."));
     }

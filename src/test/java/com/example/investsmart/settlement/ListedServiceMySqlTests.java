@@ -367,6 +367,9 @@ class ListedServiceMySqlTests {
         var loserFinal=results.getFirst()==200?secondFinal:firstFinal;
         var p=listed.stage(u.getEmail(),winner);
         cash(u,"598.00");units(u,4);assertEquals(1,listed.availableUnits(u.getEmail(),winner.product(),ETF));
+        var pendingReport=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",pendingReport.status());assertEquals(1,pendingReport.etf().purchaseCount());
+        assertEquals(n("402.00"),pendingReport.etf().purchaseCash());assertEquals(0,pendingReport.etf().saleCount());
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_listed_sale_reservations WHERE user_id=? AND status='PENDING'",Integer.class,u.getId()));
         assertEquals(0,settlement.summary(u.getId()).reserved().signum());
         var direct=review(u,"listed-mysql-sale-direct",false,ListedExecutions.Side.SELL,2,"110.00","1.00");
@@ -391,8 +394,15 @@ class ListedServiceMySqlTests {
         assertEquals(503,attempt(()->listed.inspect(u.getEmail(),staged.id())));
         db.update("UPDATE paper_listed_sale_reservations SET units=3 WHERE id=?",staged.id());
         assertEquals(n("329.00"),listed.inspect(u.getEmail(),staged.id()).cash());
+        var period=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",period.status());assertEquals(1,period.etf().purchaseCount());assertEquals(1,period.etf().saleCount());
+        assertEquals(n("402.00"),period.etf().purchaseCash());assertEquals(n("329.00"),period.etf().saleProceeds());assertEquals(n("3.00"),period.etf().recordedFees());
+        assertEquals(0,period.bond().purchaseCount());assertEquals(0,combinedFinancial.read(other.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed().etf().purchaseCount());
+        assertEquals(0,combinedFinancial.read(u.getEmail(),NOW.minusSeconds(2),NOW).listed().etf().purchaseCount());
         db.update("DELETE FROM paper_listed_pending WHERE id=?",p.id());
         assertEquals(503,attempt(()->listed.holding(u.getEmail(),loser.product(),ETF)));
+        var invalidReport=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed();
+        assertEquals("INCOMPLETE_EVIDENCE",invalidReport.status());assertNull(invalidReport.etf());
         assertEquals(retained,snapshot(other));cash(other,"1000.00");
     }
 
@@ -437,6 +447,9 @@ class ListedServiceMySqlTests {
         source.reviews.put(sell.requestId(),delivery);
         assertEquals("POSTED",listed.recover(candidate));
         cash(u,"616.00");assertEquals(2,listed.holding(u.getEmail(),product,BOND));
+        var bondReport=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).listed();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",bondReport.status());assertEquals(1,bondReport.bond().purchaseCount());assertEquals(1,bondReport.bond().saleCount());
+        assertEquals(n("402.00"),bondReport.bond().purchaseCash());assertEquals(n("219.00"),bondReport.bond().saleProceeds());assertEquals(n("3.00"),bondReport.bond().recordedFees());
         assertEquals(2,listed.availableUnits(u.getEmail(),product,BOND));assertEquals(n("201.00"),settlement.summary(u.getId()).reserved());
         assertEquals("PENDING",listed.stage(u.getEmail(),buy).status());
         assertEquals("POSTED",listed.stage(u.getEmail(),sell).status());

@@ -4,7 +4,7 @@ import java.util.List;
 
 /** Explicit external field allowlist; no internal record identifiers or additive account total. */
 public record CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
-        JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,Funds funds,List<String> limitations){
+        JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,Funds funds,Listed listed,List<String> limitations){
     public CombinedFinancialReport{limitations=List.copyOf(limitations);}
     public CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
             JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,List<String> limitations){
@@ -14,6 +14,13 @@ public record CombinedFinancialReport(String format,String simulation,String cur
             JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,List<String> limitations){
         this(format,simulation,currency,completeAccountFinancialHistory,journal,assignment,futures,coupons,redemptions,optionTerminals,null,limitations);
     }
+    public CombinedFinancialReport(String format,String simulation,String currency,boolean completeAccountFinancialHistory,
+            JournalPeriodReport journal,Assignment assignment,Futures futures,Coupons coupons,Redemptions redemptions,OptionTerminals optionTerminals,Funds funds,List<String> limitations){
+        this(format,simulation,currency,completeAccountFinancialHistory,journal,assignment,futures,coupons,redemptions,optionTerminals,funds,null,limitations);
+    }
+    public record Listed(String scope,String status,ListedAmounts amounts){}
+    public record ListedAmounts(ListedProductAmounts etf,ListedProductAmounts bond){}
+    public record ListedProductAmounts(int purchaseCount,int saleCount,String purchaseCash,String saleProceeds,String recordedFees){}
     public record Funds(String scope,String status,FundAmounts amounts){}
     public record FundAmounts(int directPurchaseCount,int sipPurchaseCount,int redemptionCount,String directPurchaseCash,
             String sipPurchaseCash,String redemptionProceeds,String recordedFees){}

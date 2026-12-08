@@ -52,6 +52,18 @@ function funds(a){
         cash.every((v,i)=>money(v)&&(counts[i]===0?v==='0.00':cents(v)>0n))&&money(a.recordedFees)&&
         (counts.some(n=>n>0)||a.recordedFees==='0.00');
 }
+const listedScope='SAVED_LISTED_EXECUTIONS_IN_APPLICATION_PERIOD';
+const listedFields=['purchaseCount','saleCount','purchaseCash','saleProceeds','recordedFees'];
+function listedProduct(a){
+    return object(a)&&count(a.purchaseCount,1000)&&count(a.saleCount,1000)&&money(a.purchaseCash)&&money(a.saleProceeds)&&money(a.recordedFees)&&
+        (a.purchaseCount===0?a.purchaseCash==='0.00':cents(a.purchaseCash)>0n)&&
+        (a.saleCount===0?a.saleProceeds==='0.00':cents(a.saleProceeds)>0n)&&
+        (a.purchaseCount+a.saleCount>0||a.recordedFees==='0.00');
+}
+function listed(a){
+    return listedProduct(a.etf)&&listedProduct(a.bond)&&
+        a.etf.purchaseCount+a.etf.saleCount+a.bond.purchaseCount+a.bond.saleCount<=1000;
+}
 function coupons(a){return count(a.paymentCount,20)&&money(a.postedIncome)&&(a.paymentCount===0?a.postedIncome==='0.00':cents(a.postedIncome)>0n);}
 function redemptions(a){
     return count(a.receiptCount,20)&&count(a.redeemedUnits,200000000000)&&a.redeemedUnits>=a.receiptCount&&
@@ -67,10 +79,16 @@ export function validCombinedReport(data,range){
         periodSection(data.coupons,couponScope,'VERIFIED_SAVED_PAYMENTS','COUPON_LIMIT_EXCEEDED',coupons)&&
         periodSection(data.redemptions,redemptionScope,'VERIFIED_SAVED_REDEMPTIONS','REDEMPTION_LIMIT_EXCEEDED',redemptions)&&
         periodSection(data.optionTerminals,optionTerminalScope,VERIFIED,'OPTION_TERMINAL_LIMIT_EXCEEDED',optionTerminals)&&
-        periodSection(data.funds,fundScope,'VERIFIED_SAVED_EXECUTIONS','FUND_HISTORY_LIMIT_EXCEEDED',funds);
+        periodSection(data.funds,fundScope,'VERIFIED_SAVED_EXECUTIONS','FUND_HISTORY_LIMIT_EXCEEDED',funds)&&
+        periodSection(data.listed,listedScope,'VERIFIED_SAVED_EXECUTIONS','LISTED_HISTORY_LIMIT_EXCEEDED',listed);
 }
 function project(section,fields){
     return {scope:section.scope,status:section.status,amounts:section.amounts===null?null:Object.fromEntries(fields.map(k=>[k,section.amounts[k]]))};
+}
+function projectListed(section){
+    if(!section||section.amounts===null)return {scope:listedScope,status:section?.status??'INCOMPLETE_EVIDENCE',amounts:null};
+    const amounts=Object.fromEntries(['etf','bond'].map(p=>[p,Object.fromEntries(listedFields.map(k=>[k,section.amounts[p][k]]))]));
+    return {scope:listedScope,status:section.status,amounts};
 }
 /** Exact loaded response, no fresh request or arbitrary metadata. */
 export function prepareCombinedDownload(report,mode){
@@ -82,11 +100,13 @@ export function prepareCombinedDownload(report,mode){
         redemptions:project(report.redemptions??{scope:redemptionScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['receiptCount','redeemedUnits','proceeds','acquisitionCash']),
         optionTerminals:project(report.optionTerminals??{scope:optionTerminalScope,status:'INCOMPLETE_EVIDENCE',amounts:null},['buybackCount','expiryCount',...optionTerminalFields]),
         funds:project(report.funds??{scope:fundScope,status:'INCOMPLETE_EVIDENCE',amounts:null},fundFields),
+        listed:projectListed(report.listed),
         warnings:['Journal covers only the requested UTC period. Assignment and futures figures describe stored lifecycles, NOT period totals.',
             'Journal and product measures overlap. Do not add them. Assignment net premium is not total economic P&L.',
             'Coupon income and redemption proceeds cover the selected posting period. Redemption proceeds are not profit; acquisition cash includes fees and dirty price and may be unavailable.',
             'Option buyback and unassigned expiry results describe at most 10 stored terminal lifecycles, not period totals; they exclude assignments and open positions.',
             'Fund execution cash and embedded fees cover local application time, not cost basis or profit. Do not subtract fees again. At most 1000 saved fund executions are reconciled.',
+            'ETF and bond purchase cash and net sale proceeds already reflect fees; pending reservations, coupons and maturity receipts are excluded. No cost basis or profit is inferred.',
             'Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account expense total.',
             'Limits: 1000 journal rows, 1000 trade records, 100 assignments, 10 futures positions, 1000 aggregate marks, 20 saved coupon records and 20 saved redemption receipts. Database scan cost not certified.',
             'This file reflects the loaded response, not a new server snapshot. Amounts are exact decimal strings.']};

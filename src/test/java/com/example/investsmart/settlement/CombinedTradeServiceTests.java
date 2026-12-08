@@ -25,8 +25,18 @@ class CombinedTradeServiceTests {
             "db/migrations/20261207_secured_option_expiries.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261208_paper_listed_zzzzz_bond_coupons.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261208_paper_listed_zzzzzz_bond_redemptions.sql"),new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261208_paper_listed_executions.sql"),new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261208_paper_listed_zz_pending.sql"),new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261208_paper_listed_zzz_pending_origin.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261208_paper_fund_executions.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261208_paper_sip_schedules.sql")).execute(f.db.getDataSource());
+        // H2 uses DROP CONSTRAINT for the two MySQL DROP CHECK statements in the sale migration.
+        f.db.execute("ALTER TABLE paper_listed_pending ADD COLUMN side_code VARCHAR(4) NOT NULL DEFAULT 'BUY'");
+        f.db.execute("ALTER TABLE paper_listed_pending DROP CONSTRAINT ck_listed_pending_cash");
+        f.db.execute("ALTER TABLE paper_listed_pending ADD CONSTRAINT ck_listed_pending_cash CHECK(price>0 AND price<=10000000 AND fees>=0 AND cash>0 AND ((side_code='BUY' AND cash=price*units+fees) OR (side_code='SELL' AND cash=price*units-fees)))");
+        f.db.execute("ALTER TABLE paper_listed_executions DROP CONSTRAINT ck_listed_pending_origin");
+        f.db.execute("ALTER TABLE paper_listed_executions ADD CONSTRAINT ck_listed_pending_origin CHECK(pending_id IS NULL OR pending_id=id)");
+        f.db.execute("CREATE TABLE paper_listed_sale_reservations(id VARCHAR(36) PRIMARY KEY,user_id BIGINT NOT NULL,units INT NOT NULL,status VARCHAR(12) NOT NULL)");
     }
     @AfterEach void close(){f.close();}
     void ticket(String id,long user,boolean equity){
@@ -153,6 +163,7 @@ class CombinedTradeServiceTests {
             assertEquals(0,result.futures().positionCount());assertEquals(new java.math.BigDecimal("0.00"),result.futures().postedVariation());
             assertEquals(0,result.optionTerminals().buybackCount());assertEquals(0,result.optionTerminals().expiryCount());
             assertEquals(new java.math.BigDecimal("0.00"),result.optionTerminals().netOptionPnl());
+            assertEquals("VERIFIED_SAVED_EXECUTIONS",result.listed().status());assertEquals(0,result.listed().etf().purchaseCount());assertEquals(0,result.listed().bond().saleCount());
             assertEquals(0,result.funds().directPurchaseCount());assertEquals(new java.math.BigDecimal("0.00"),result.funds().recordedFees());
             assertFalse(result.completeAccountFinancialHistory());
             assertSame(outer,TransactionSynchronizationManager.getResource(source));return null;

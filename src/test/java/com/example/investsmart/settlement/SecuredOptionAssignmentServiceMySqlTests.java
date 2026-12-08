@@ -198,6 +198,13 @@ class SecuredOptionAssignmentServiceMySqlTests {
         });
         var intact=savedPortfolio.readCombined(u.getEmail()).equity();
         assertEquals("400.00",intact.positions().getFirst().acquisitionCash());
+        var storedCost=db.queryForObject("SELECT cost_amount FROM settlement_lots WHERE user_id=? AND remaining_units>0",BigDecimal.class,uid);
+        assertEquals(12,storedCost.scale());
+        assertEquals(0,money("400.00").compareTo(storedCost));
+        assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=cost_amount+0.000000000001 WHERE user_id=? AND remaining_units>0",uid));
+        try{assertNull(savedPortfolio.readCombined(u.getEmail()).equity().positions().getFirst().acquisitionCash());}
+        finally{assertEquals(1,db.update("UPDATE settlement_lots SET cost_amount=cost_amount-0.000000000001 WHERE user_id=? AND remaining_units>0",uid));}
+        assertEquals(intact,savedPortfolio.readCombined(u.getEmail()).equity());
         var closedLot=db.queryForObject("SELECT id FROM settlement_lots WHERE user_id=? AND remaining_units=0",String.class,uid);
         String event="DELIVER:legacy-cost-delivery";var before=snapshot(uid);
         assertEquals(1,db.update("INSERT INTO settlement_lot_events(user_id,event_key,lot_id,action,units,settled_at_event) VALUES(?,?,?,?,?,TRUE)",uid,event,closedLot,"ACQUIRE",4));

@@ -47,7 +47,7 @@ final class SavedDeliveryEvidence {
                 !"PURCHASE_LOT".equals(d.action())||d.journalAmount()==null||d.cost().compareTo(d.journalAmount())!=0||
                 !"STOCK".equals(d.kind())||!Long.toString(d.stock()).equals(d.reference())||
                 d.invalidDisposals()!=0||d.disposed()!=((long)d.initial()-d.remaining())||d.terminalJournal())return false;
-            if(!SettlementFunds.journalFingerprint("PURCHASE_LOT",d.cost(),"STOCK",d.reference(),d.source(),
+            if(!SettlementFunds.journalFingerprint("PURCHASE_LOT",d.journalAmount(),"STOCK",d.reference(),d.source(),
                 d.initial().toString(),d.exchange(),d.date()).equals(d.fingerprint()))return false;
         }
         return true;

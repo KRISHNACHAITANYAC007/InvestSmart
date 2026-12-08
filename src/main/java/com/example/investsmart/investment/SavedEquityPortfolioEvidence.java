@@ -132,7 +132,7 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
             if(!seen.add(row.lot())||!verifiedAcquisition(row)){
                 invalid.add(row.stock());continue;
             }
-            totals.merge(row.stock(),row.cost(),BigDecimal::add);
+            totals.merge(row.stock(),row.amount(),BigDecimal::add);
         }
         var result=new HashMap<Long,String>();
         totals.forEach((stock,total)->{if(!invalid.contains(stock)&&total.precision()<=27)result.put(stock,total.toPlainString());});
@@ -148,7 +148,7 @@ public record SavedEquityPortfolioEvidence(String status,int instrumentLimit,Lis
         if(delivered!=row.settledAtEvent())return false;
         if(!delivered&&(row.exchange()==null||!java.util.Set.of("NSE","BSE").contains(row.exchange())||row.date()==null))return false;
         String action=delivered?"DELIVER_SETTLED":"PURCHASE_LOT";
-        return action.equals(row.journalAction())&&SettlementFunds.journalFingerprint(action,row.cost(),
+        return action.equals(row.journalAction())&&SettlementFunds.journalFingerprint(action,row.amount(),
             "STOCK",row.reference(),row.source(),Integer.toString(row.initial()),
             delivered?null:row.exchange(),delivered?null:row.date()).equals(row.fingerprint());
     }

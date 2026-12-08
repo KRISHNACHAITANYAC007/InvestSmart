@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {basketRequest,validBasket,validBasketPage,basketAcknowledged,basketCancelled} from './basketOrders.js';
+import {basketRequest,validBasket,validBasketPage,basketAcknowledged,basketCancelled,basketRecoveryPath,recoveredBasket} from './basketOrders.js';
 const req='basket-request-0001',id='00000000-0000-0000-0000-000000000001',legId='00000000-0000-0000-0000-000000000002';
 const stocks=[{id:1,instrumentKey:'NSE_EQ|ABC'}];
 const draft={stock:'1',quantity:'2',price:'100.05'};
@@ -22,4 +22,13 @@ test('cancel acknowledgement preserves immutable details and terminal outcomes',
     const prior=row(),closed=row();closed.status='CANCELLED';closed.legs[0].status='CANCELLED';closed.legs[0].reservedCash='0.00';
     assert.ok(basketCancelled(closed,prior));assert.equal(basketCancelled(prior,prior),false);
     closed.legs[0].limitPrice='100.06';assert.equal(basketCancelled(closed,prior),false);
+});
+
+test('exact basket lookup rejects invalid paths, mismatched identity and changed intent',()=>{
+    const ticket=basketRequest([draft],stocks,req);
+    assert.equal(basketRecoveryPath(req),'/orders/baskets/requests/'+req);
+    for(const invalid of ['short','../'+req,req+'?owner=1',req.toUpperCase()])assert.throws(()=>basketRecoveryPath(invalid));
+    assert.ok(recoveredBasket(row(),req,ticket));assert.ok(recoveredBasket(row(),req));
+    assert.equal(recoveredBasket(row(),'basket-request-0002'),false);
+    const altered=row();altered.legs[0].quantity=3;assert.equal(recoveredBasket(altered,req,ticket),false);
 });

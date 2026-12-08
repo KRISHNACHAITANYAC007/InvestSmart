@@ -31,5 +31,12 @@ export function validBasket(v){
 }
 export function validBasketPage(rows){return Array.isArray(rows)&&rows.length<=25&&rows.every(validBasket)&&new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.map(r=>r.requestId)).size===rows.length;}
 export function basketAcknowledged(row,request){return !!(request&&validBasket(row)&&row.requestId===request.requestId&&row.legs.length===request.legs.length&&row.legs.every((l,i)=>{const expected=request.legs[i];return l.stockId===expected.stockId&&l.instrumentKey===expected.instrumentKey&&l.quantity===expected.quantity&&l.limitPrice===expected.limitPrice.toFixed(2);}));}
+export function basketRecoveryPath(requestId){
+    if(!requestKey(requestId))throw Error('Enter the exact saved basket request ID.');
+    return '/orders/baskets/requests/'+encodeURIComponent(requestId);
+}
+export function recoveredBasket(row,requestId,attempt=null){
+    return requestKey(requestId)&&validBasket(row)&&row.requestId===requestId&&(!attempt||basketAcknowledged(row,attempt));
+}
 export function basketCancelled(row,prior){return validBasket(row)&&validBasket(prior)&&row.id===prior.id&&row.requestId===prior.requestId&&row.legs.length===prior.legs.length&&row.legs.every((l,i)=>{const p=prior.legs[i];return l.id===p.id&&l.stockId===p.stockId&&l.instrumentKey===p.instrumentKey&&l.quantity===p.quantity&&l.limitPrice===p.limitPrice&&l.status!=='RESERVED'&&(p.status==='RESERVED'||p.status===l.status);});}
 export function basketMessage(status){return status===503?'Reviewed basket execution or saved evidence is unavailable. Keep the same request and refresh saved baskets.':status===429?'Too many requests. Wait before retrying.':status===401||status===403||status===423?'Check your sign-in or session before retrying.':status===400||status===409?'Request not accepted. Check the basket details.':'Outcome uncertain. Refresh or retry the same request; do not submit a duplicate.';}

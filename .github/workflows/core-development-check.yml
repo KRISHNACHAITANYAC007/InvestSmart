@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Cumulative listed and price-alert exact request recovery.
+      # Cumulative exact basket browser and HTTP recovery, listed atomic acknowledgement and alert recovery.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

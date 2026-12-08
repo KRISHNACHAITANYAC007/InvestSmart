@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,useCallback} from 'react';
 import {useAuth} from '../context/useAuth.js';
 import api from '../api/api.js';
-import {basketRequest,basketLabels,validBasketPage,basketAcknowledged,basketCancelled,basketMessage} from '../api/basketOrders.js';
+import {basketRequest,basketLabels,validBasketPage,basketAcknowledged,basketCancelled,basketMessage,basketRecoveryPath,recoveredBasket} from '../api/basketOrders.js';
 import {reportMoney} from '../api/reportPresentation.js';
 import './AfterMarketOrders.css';
 import './BasketOrders.css';
@@ -11,6 +11,7 @@ function SessionBaskets(){
     const [stocks,setStocks]=useState([]),[drafts,setDrafts]=useState([blank()]),[rows,setRows]=useState([]),[offset,setOffset]=useState(0);
     const [attempt,setAttempt]=useState(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[loaded,setLoaded]=useState(false);
     const [error,setError]=useState(''),[listingError,setListingError]=useState(''),[message,setMessage]=useState('');
+    const [lookupKey,setLookupKey]=useState(''),[recovered,setRecovered]=useState(null);
     const active=useRef(null),read=useRef(null),pending=useRef(null),mounted=useRef(false);
     function remember(value){pending.current=value;setAttempt(value);}
     const load=useCallback(async(page=0)=>{
@@ -34,10 +35,10 @@ function SessionBaskets(){
     function edit(index,field,value){setDrafts(old=>old.map((d,i)=>i===index?{...d,[field]:value}:d));}
     async function submit(event){
         event.preventDefault();if(active.current)return;
-        let ticket=pending.current;
+        const retry=pending.current!==null;let ticket=pending.current;
         if(!ticket){try{ticket=basketRequest(drafts,stocks,crypto.randomUUID());}catch(failure){setError(failure.message);return;}}
         if(!window.confirm('Submit or retry this exact virtual cash limit-buy basket? No real order is placed.'))return;
-        remember(ticket);setBusy(true);setError('');setMessage('');
+        remember(ticket);setLookupKey(ticket.requestId);setRecovered(null);setBusy(true);setError('');setMessage('');
         const controller=new AbortController();active.current=controller;
         try{
             const {data}=await api.post(route,ticket,{signal:controller.signal,timeout:20000});
@@ -45,7 +46,23 @@ function SessionBaskets(){
             if(!basketAcknowledged(data,ticket))throw Error('Uncertain submission');
             remember(null);setMessage('Saved basket: '+basketLabels[data.status]+'. Reserved is not filled.');
             await load(0);window.dispatchEvent(new Event('investsmart-account-changed'));
-        }catch(failure){if(mounted.current&&!controller.signal.aborted&&pending.current===ticket){setError(basketMessage(failure.response?.status));if([400,409].includes(failure.response?.status))remember(null);}}
+        }catch(failure){if(mounted.current&&!controller.signal.aborted&&pending.current===ticket){setError(basketMessage(failure.response?.status));if(!retry&&[400,409].includes(failure.response?.status))remember(null);}}
+        finally{if(active.current===controller)active.current=null;if(mounted.current&&!controller.signal.aborted)setBusy(false);}
+    }
+    async function recover(event){
+        event.preventDefault();if(active.current)return;
+        const key=lookupKey.trim();let path;
+        try{path=basketRecoveryPath(key);}catch(failure){setError(failure.message);return;}
+        const controller=new AbortController();active.current=controller;setBusy(true);setError('');setMessage('');setRecovered(null);
+        try{
+            const {data}=await api.get(path,{signal:controller.signal,timeout:20000});
+            if(!mounted.current||controller.signal.aborted)return;
+            const ticket=pending.current?.requestId===key?pending.current:null;
+            if(!recoveredBasket(data,key,ticket))throw Error('Saved basket does not match the requested identity or intent.');
+            setRecovered(data);
+            if(ticket)remember(null);
+            setMessage('Recovered saved basket: '+basketLabels[data.status]+'. No order was submitted.');
+        }catch(failure){if(mounted.current&&!controller.signal.aborted)setError(failure.response?.status===404?'No saved basket found for this request ID. An uncertain submission remains locked; retry only the identical request.':basketMessage(failure.response?.status));}
         finally{if(active.current===controller)active.current=null;if(mounted.current&&!controller.signal.aborted)setBusy(false);}
     }
     async function cancel(row){
@@ -72,8 +89,15 @@ function SessionBaskets(){
             <button type="button" disabled={disabled||drafts.length>=10} onClick={()=>setDrafts(old=>[...old,blank()])}>Add leg</button>
             <button type="submit" disabled={busy||(!attempt&&stocks.length===0)}>{attempt?'Retry same basket':'Submit paper basket'}</button>
         </form>
-        {listingError&&<p role="alert">{listingError}</p>}{attempt&&<p role="status">Outcome pending. Retry preserves the same request identifier and details.</p>}
+        {listingError&&<p role="alert">{listingError}</p>}{attempt&&<p role="status">Outcome pending. Request ID: {attempt.requestId}. Retry preserves the same request identifier and details.</p>}
         {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{(busy||loading)&&<p role="status">Checking saved baskets…</p>}
+        <form onSubmit={recover} aria-label="Recover exact saved basket">
+            <label>Saved basket request ID<input required value={lookupKey} disabled={busy} onChange={e=>{setLookupKey(e.target.value);setRecovered(null);}} autoComplete="off"/></label>
+            <button type="submit" disabled={busy}>Recover saved basket</button>
+        </form>
+        {recovered&&<article><h2>Recovered basket — {basketLabels[recovered.status]}</h2><p>Reference: {recovered.requestId}</p>
+            <div className="amo-scroll"><table><caption>Recovered saved legs</caption><thead><tr><th>Listing</th><th>Quantity</th><th>Limit</th><th>Reserved cash</th><th>State</th></tr></thead><tbody>{recovered.legs.map(l=><tr key={l.id}><td>{l.instrumentKey}</td><td>{l.quantity}</td><td>{reportMoney(l.limitPrice)}</td><td>{reportMoney(l.reservedCash)}</td><td>{basketLabels[l.status]}</td></tr>)}</tbody></table></div>
+        </article>}
         <button disabled={busy||loading} onClick={()=>void load(offset)}>Refresh my baskets</button>
         {loaded&&!rows.length&&<p>No saved baskets on this page.</p>}
         {rows.map(row=><article key={row.id} className="basket-saved"><h2>Basket — {basketLabels[row.status]}</h2><p>Reference: {row.requestId}</p>

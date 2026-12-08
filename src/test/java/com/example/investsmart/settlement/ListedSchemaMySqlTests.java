@@ -25,6 +25,7 @@ class ListedSchemaMySqlTests {
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzz_pending_origin.sql","--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzzz_pending_sales.sql","--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzzzz_bond_coupons.sql","--backup-confirmed","--writes-stopped"});
+            MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zzzzzz_bond_redemptions.sql","--backup-confirmed","--writes-stopped"});
         }
     }
     void verify(JdbcTemplate db){
@@ -38,6 +39,21 @@ class ListedSchemaMySqlTests {
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_bond_coupons SET amount=10 WHERE id='coupon-a'"));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_bond_coupons SET status='PAID' WHERE id='coupon-a'"));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_bond_coupons WHERE user_id=1",Integer.class));
+        db.update("""
+            INSERT INTO paper_bond_redemptions(id,user_id,isin,event_id,maturity,units,rate_per_unit,amount,terms_version,review_version,
+                payment_id,coupon_count,coupon_fingerprint,paid_at,posted_at,fingerprint)
+            VALUES('redemption-a',1,'INE000000004','maturity-event','2026-12-09',2,100,200,'terms','review','payment',0,
+                'coupon-digest','2026-12-09 05:00:00','2026-12-09 05:00:00','synthetic')
+            """);
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_bond_redemptions SET amount=199 WHERE id='redemption-a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_bond_redemptions SET coupon_count=101 WHERE id='redemption-a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_bond_redemptions SET posted_at='2026-12-08 05:00:00' WHERE id='redemption-a'"));
+        assertThrows(DataAccessException.class,()->db.update("""
+            INSERT INTO paper_bond_redemptions(id,user_id,isin,event_id,maturity,units,rate_per_unit,amount,terms_version,review_version,
+                payment_id,coupon_count,coupon_fingerprint,paid_at,posted_at,fingerprint)
+            SELECT 'redemption-b',user_id,isin,'alternate',maturity,units,rate_per_unit,amount,terms_version,review_version,
+                'other-payment',coupon_count,coupon_fingerprint,paid_at,posted_at,fingerprint FROM paper_bond_redemptions WHERE id='redemption-a'
+            """));
         db.update("""
             INSERT INTO paper_listed_pending(id,user_id,request_id,execution_id,product,instrument_key,isin,units,lot_size,max_units,basis,price,fees,cash,
                 trade_date,settlement_date,terms_version,execution_version,calendar_version,executed_at,created_at,updated_at,status)

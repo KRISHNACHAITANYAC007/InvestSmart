@@ -119,6 +119,12 @@ public class BondCoupons {
         return verifyStored(db,u.getId(),stored,clock.instant(),true);
     }
     private static Coupon verifyStored(JdbcTemplate db,long owner,Stored stored,Instant now,boolean lock){
+        var c=verifyPersisted(db,owner,stored,now);
+        var position=ListedExecutions.recordPosition(db,owner,c.request().isin(),c.recordCutoff(),now,lock);
+        if(position.settledUnits()!=c.eligibleUnits()||!Objects.equals(position.maturity(),c.maturity()))throw unavailable();
+        return c;
+    }
+    private static Coupon verifyPersisted(JdbcTemplate db,long owner,Stored stored,Instant now){
         var c=stored.coupon();
         if(stored.owner()!=owner||c.id()==null||!c.id().matches("[0-9a-f-]{36}")||
             !version(c.termsVersion())||!version(c.recordVersion())||!validTime(c.recordCutoff())||!validTime(c.createdAt())||
@@ -126,8 +132,6 @@ public class BondCoupons {
             c.paymentDate().isBefore(day(c.recordCutoff()))||c.paymentDate().isAfter(c.maturity())||
             amount(c.eligibleUnits(),c.ratePerUnit()).compareTo(c.amount())!=0||
             !entitlementFingerprint(owner,c).equals(stored.entitlementFingerprint()))throw unavailable();
-        var position=ListedExecutions.recordPosition(db,owner,c.request().isin(),c.recordCutoff(),now,lock);
-        if(position.settledUnits()!=c.eligibleUnits()||!Objects.equals(position.maturity(),c.maturity()))throw unavailable();
         verifyOwnerJournal(db,owner);
         var cash=db.query("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
             (rs,n)->new CashEvent(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4),rs.getString(5)),
@@ -146,10 +150,34 @@ public class BondCoupons {
         }else throw unavailable();
         return c;
     }
+    record RedemptionCoverage(List<String> events,String fingerprint){}
+    // Verify only persisted coupon evidence here; the supplied historical-unit reader
+    // uses the already reconciled trade rows and never recursively reads redemption.
+    static RedemptionCoverage redemptionCoverage(JdbcTemplate db,long owner,String isin,LocalDate maturity,
+            Instant paidAt,Instant now,boolean lock,java.util.function.ToLongFunction<Instant> historicalUnits){
+        verifyOwnerJournal(db,owner);
+        var rows=db.query("SELECT * FROM paper_bond_coupons WHERE user_id=? AND isin=? ORDER BY id LIMIT 101"+(lock?" FOR UPDATE":""),
+            BondCoupons::map,owner,isin);
+        if(rows.size()>100)throw unavailable();
+        var events=new TreeMap<String,String>();
+        for(var row:rows){
+            var c=verifyPersisted(db,owner,row,now);
+            if(!"PAID".equals(c.status())||!maturity.equals(c.maturity())||
+                !c.recordCutoff().isBefore(paidAt)||c.paidAt().isAfter(paidAt)||
+                historicalUnits.applyAsLong(c.recordCutoff())!=c.eligibleUnits()||
+                events.put(c.request().eventId(),row.paymentFingerprint())!=null)throw unavailable();
+        }
+        var parts=new ArrayList<String>();
+        events.forEach((event,digest)->{parts.add(event);parts.add(digest);});
+        String digest=SettlementFunds.journalFingerprint("BOND_REDEMPTION_COUPON_COVERAGE",new BigDecimal("0.00"),
+            "BOND",isin,parts.toArray(String[]::new));
+        return new RedemptionCoverage(List.copyOf(events.keySet()),digest);
+    }
     /** Store a reviewed historical entitlement. No cash or units are changed. */
     public Coupon record(String email,Request request){
         var u=owner(email,request);long uid=u.getId();
         var prior=find(uid,request);if(prior.isPresent())return verify(u,prior.get());
+        BondRedemptions.requireOpen(db,uid,request.isin());
         verifyOwnerJournal(db,uid);
         Instant now=clock.instant();
         var review=source.entitlement(uid,request,now).orElseThrow(BondCoupons::unavailable);
@@ -196,6 +224,7 @@ public class BondCoupons {
             review.amount()==null||review.amount().compareTo(c.amount())!=0)throw unavailable();
         if(!db.queryForList("SELECT id FROM paper_bond_coupons WHERE user_id=? AND payment_id=? FOR UPDATE",String.class,uid,review.paymentId()).isEmpty())
             throw conflict();
+        if(!db.queryForList("SELECT id FROM paper_bond_redemptions WHERE user_id=? AND payment_id=? FOR UPDATE",String.class,uid,review.paymentId()).isEmpty())throw conflict();
         var balance=settlement.summary(uid);if(!balance.initialized()||balance.settled()==null)throw unavailable();
         Instant checked=clock.instant();
         if(checked.isBefore(now)||!review.equals(source.payment(uid,request,checked).orElse(null)))throw unavailable();

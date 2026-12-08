@@ -59,7 +59,15 @@ class ListedServiceMySqlTests {
         public Optional<BondCoupons.EntitlementReview> entitlement(long owner,BondCoupons.Request r,Instant now){return Optional.ofNullable(entitlements.get(owner+":"+r.eventId()));}
         public Optional<BondCoupons.PaymentReview> payment(long owner,BondCoupons.Request r,Instant now){return Optional.ofNullable(payments.get(owner+":"+r.eventId()));}
     }
+    static class RedemptionSource implements BondRedemptions.Source{
+        final Map<String,BondRedemptions.Review> reviews=new ConcurrentHashMap<>();
+        public Optional<BondRedemptions.Review> current(long owner,BondRedemptions.Request r,Instant now){return Optional.ofNullable(reviews.get(owner+":"+r.eventId()));}
+    }
     @TestConfiguration static class Config{
+        @Bean RedemptionSource redemptionSource(){return new RedemptionSource();}
+        @Bean BondRedemptions redemptions(UserRepository u,JdbcTemplate db,SettlementAccounting a,SettlementStatus s,Clock clock,RedemptionSource source){
+            return new BondRedemptions(u,db,a,s,clock,source);
+        }
         @Bean CouponSource couponSource(){return new CouponSource();}
         @Bean BondCoupons coupons(UserRepository u,JdbcTemplate d,SettlementAccounting a,SettlementStatus s,ListedExecutions listed,Clock c,CouponSource source){
             return new BondCoupons(u,d,a,s,listed,c,source);
@@ -87,6 +95,7 @@ class ListedServiceMySqlTests {
     @Autowired UserRepository users;@Autowired JdbcTemplate db;@Autowired SettlementAccounting accounting;
     @Autowired SettlementStatus settlement;@Autowired PlatformTransactionManager transactions;@Autowired AdminService admin;
     @Autowired com.example.investsmart.settlement.CombinedFinancialService combinedFinancial;
+    @Autowired BondRedemptions redemptions;@Autowired RedemptionSource redemptionSource;
     @Autowired BondCoupons coupons;@Autowired CouponSource couponSource;
     @Autowired ListedExecutions listed;@Autowired Source source;@Autowired javax.sql.DataSource pooledSource;
     User user(String role){
@@ -108,7 +117,7 @@ class ListedServiceMySqlTests {
     int count(User u){return db.queryForObject("SELECT COUNT(*) FROM paper_listed_executions WHERE user_id=?",Integer.class,u.getId());}
     Map<String,Object> snapshot(User u){
         var rows=new LinkedHashMap<String,Object>();
-        for(String t:List.of("paper_bond_coupons","paper_listed_sale_reservations","paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
+        for(String t:List.of("paper_bond_redemptions","paper_bond_coupons","paper_listed_sale_reservations","paper_listed_pending","paper_listed_executions","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events"))
             rows.put(t,db.queryForList("SELECT * FROM "+t+" WHERE user_id=? ORDER BY 1,2,3",u.getId()));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,u.getId()));return rows;
     }
@@ -762,6 +771,101 @@ class ListedServiceMySqlTests {
         couponSource.payments.put(second.getId()+":"+request.eventId(),new BondCoupons.PaymentReview(second.getId(),request,"coupon-reused-payment","payment",NOW,n("10.50"),true));
         assertEquals("PAID",coupons.pay(second.getEmail(),request).status());
         cash(first,"809.50");cash(second,"809.50");
+    }
+
+    @Test @Timeout(300) void reviewedBondMaturityConsumesUnitsOnlyAfterAllReviewedEvidenceAndRecovers()throws Exception{
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        String isin="INE000000079",key="NSE_EQ|"+isin;
+        var purchase=new ListedExecutions.Request("maturity-seed-purchase-01",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
+        var seedEvidence=new ListedInvestmentPreview.Evidence(purchase.product(),key,isin,true,2,100,
+            ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(3),SETTLED.minusDays(3),SETTLED);
+        var seed=new ListedExecutions.Review(owner.getId(),purchase,"maturity-seed",seedEvidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(5*86400),NOW.minusSeconds(3*86400),true);
+        source.reviews.put(purchase.requestId(),seed);
+        var bought=listed.apply(owner.getEmail(),purchase);cash(owner,"799.00");
+        var request=new BondRedemptions.Request(isin,"maturity-event");
+        var emptyCoverage=new BondRedemptions.Review(owner.getId(),request,SETTLED,2,n("100"),n("200.00"),"terms","review","maturity-payment",NOW,true,true,List.of());
+        redemptionSource.reviews.remove(owner.getId()+":"+request.eventId());
+        assertEquals(503,attempt(()->redemptions.apply(owner.getEmail(),request)));
+        redemptionSource.reviews.put(owner.getId()+":"+request.eventId(),emptyCoverage);
+        var pending=new ListedExecutions.Request("maturity-pending-buy-01",purchase.product(),key,ListedExecutions.Side.BUY,2);
+        var pendingEvidence=new ListedInvestmentPreview.Evidence(pending.product(),key,isin,true,2,100,
+            ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(1),SETTLED.minusDays(1),SETTLED);
+        var pendingReview=new ListedExecutions.Review(owner.getId(),pending,"maturity-pending",pendingEvidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(3*86400),null,false);
+        source.reviews.put(pending.requestId(),pendingReview);
+        listed.stage(owner.getEmail(),pending);cash(owner,"598.00");
+        assertEquals(503,attempt(()->redemptions.apply(owner.getEmail(),request)));
+        var cancellation=new ListedExecutions.Cancellation(owner.getId(),pending,pendingReview.executionId(),"reviewed-cancel",NOW);
+        source.cancellations.put(pending.requestId(),cancellation);
+        listed.cancel(owner.getEmail(),pending);cash(owner,"799.00");
+        var pendingSale=new ListedExecutions.Request("maturity-pending-sale-01",purchase.product(),key,ListedExecutions.Side.SELL,2);
+        var saleReview=new ListedExecutions.Review(owner.getId(),pendingSale,"maturity-pending-sale",pendingEvidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(3*86400),null,false);
+        source.reviews.put(pendingSale.requestId(),saleReview);
+        listed.stage(owner.getEmail(),pendingSale);
+        assertEquals(503,attempt(()->redemptions.apply(owner.getEmail(),request)));
+        var saleCancellation=new ListedExecutions.Cancellation(owner.getId(),pendingSale,saleReview.executionId(),"reviewed-cancel",NOW);
+        source.cancellations.put(pendingSale.requestId(),saleCancellation);
+        listed.cancel(owner.getEmail(),pendingSale);
+        var coupon=new BondCoupons.Request(isin,"last-coupon");
+        Instant cutoff=NOW.minusSeconds(86400);
+        var entitlement=new BondCoupons.EntitlementReview(owner.getId(),coupon,cutoff,SETTLED,2,n("5.25"),"terms","record",true);
+        couponSource.entitlements.put(owner.getId()+":"+coupon.eventId(),entitlement);
+        var owed=coupons.record(owner.getEmail(),coupon);
+        assertEquals(503,attempt(()->redemptions.apply(owner.getEmail(),request)));cash(owner,"799.00");
+        var payment=new BondCoupons.PaymentReview(owner.getId(),coupon,"last-coupon-payment","payment",NOW.minusSeconds(60),n("10.50"),true);
+        couponSource.payments.put(owner.getId()+":"+coupon.eventId(),payment);
+        var paid=coupons.pay(owner.getEmail(),coupon);assertEquals(owed.id(),paid.id());cash(owner,"809.50");
+        assertEquals(503,attempt(()->redemptions.apply(owner.getEmail(),request)));
+        var reused=new BondRedemptions.Review(owner.getId(),request,SETTLED,2,n("100"),n("200.00"),"terms","review","last-coupon-payment",NOW,true,true,List.of(coupon.eventId()));
+        redemptionSource.reviews.put(owner.getId()+":"+request.eventId(),reused);
+        assertEquals(409,attempt(()->redemptions.apply(owner.getEmail(),request)));
+        var finalReview=new BondRedemptions.Review(owner.getId(),request,SETTLED,2,n("100"),n("200.00"),"terms","review","maturity-payment",NOW,true,true,List.of(coupon.eventId()));
+        redemptionSource.reviews.put(owner.getId()+":"+request.eventId(),finalReview);
+        var before=snapshot(owner);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{redemptions.apply(owner.getEmail(),request);tx.setRollbackOnly();});
+        assertEquals(before,snapshot(owner));
+        cash(owner,"809.50");assertEquals(2,listed.holding(owner.getEmail(),purchase.product(),isin));
+        var receipts=race(()->redemptions.apply(owner.getEmail(),request),()->redemptions.apply(owner.getEmail(),request));assertEquals(receipts.getFirst(),receipts.getLast());var receipt=receipts.getFirst();
+        assertEquals(n("200.00"),receipt.amount());assertEquals(1,receipt.couponCount());
+        cash(owner,"1009.50");cash(foreign,"1000.00");
+        assertEquals(0,listed.holding(owner.getEmail(),purchase.product(),isin));
+        assertEquals(2,listed.bondRecordPosition(owner.getEmail(),isin,cutoff).settledUnits());
+        assertEquals(0,listed.bondRecordPosition(owner.getEmail(),isin,NOW).settledUnits());
+        assertEquals(bought,listed.inspect(owner.getEmail(),bought.id()));
+        assertEquals(paid,coupons.inspect(owner.getEmail(),coupon));
+        assertEquals(404,attempt(()->redemptions.inspect(foreign.getEmail(),request)));
+        assertEquals(409,attempt(()->redemptions.apply(owner.getEmail(),new BondRedemptions.Request(isin,"other-maturity-event"))));
+        assertEquals(503,attempt(()->coupons.record(owner.getEmail(),new BondCoupons.Request(isin,"late-coupon"))));
+        var late=new ListedExecutions.Request("maturity-late-purchase-01",purchase.product(),key,ListedExecutions.Side.BUY,2);
+        var lateReview=new ListedExecutions.Review(owner.getId(),late,"maturity-late",seedEvidence,n("1.00"),
+            "terms","execution","calendar",seed.executedAt(),seed.settledAt(),true);
+        source.reviews.put(late.requestId(),lateReview);
+        assertEquals(503,attempt(()->listed.apply(owner.getEmail(),late)));
+        redemptionSource.reviews.remove(owner.getId()+":"+request.eventId());
+        assertEquals(receipt,redemptions.apply(owner.getEmail(),request));cash(owner,"1009.50");
+        var saved=snapshot(owner);var retained=snapshot(foreign);byte[] dump=backup();
+        SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
+        assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
+        assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));assertEquals(saved,snapshot(owner));
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:BOND_REDEMPTION:"+receipt.id());
+        assertEquals(503,attempt(()->redemptions.inspect(owner.getEmail(),request)));
+        assertEquals(503,attempt(()->listed.holding(owner.getEmail(),purchase.product(),isin)));
+        restore(dump);assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(foreign));
+        assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));
+        var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var deletion=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+owner.getId());deletion.setAttribute("sessionId",session);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic redemption rollback",deletion)>0);
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_bond_redemptions WHERE user_id=?",Integer.class,owner.getId()));tx.setRollbackOnly();
+        });
+        assertEquals(saved,snapshot(owner));
+        assertTrue(admin.deleteUser(actor.getEmail(),owner.getId(),owner.getEmail(),"synthetic redemption deletion",deletion)>0);
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_bond_redemptions WHERE user_id=?",Integer.class,owner.getId()));
+        assertEquals(retained,snapshot(foreign));
     }
 
     @Autowired ListedIdentityBoundary identityBoundary;

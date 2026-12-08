@@ -1,4 +1,5 @@
 name: Core development regression (isolated)
+# Cumulative candidate: fund and listed execution reports, exact allocations and populated MySQL acceptance.
 # Cumulative acceptance: populated fund report recovery and measured query budget.
 # Cumulative candidate: saved fund/SIP cash period report backend, API, UI and export.
 # Cumulative candidate: option reporting receipt loss and derivative date acceptance.

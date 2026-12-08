@@ -347,6 +347,53 @@ class ListedServiceMySqlTests {
         assertTrue(larger<=small+1,"Pending verification must not issue per-reservation SELECTs");
         cash(u,"293.00");assertEquals(n("707.00"),settlement.summary(u.getId()).reserved());
     }
+    @Test @Timeout(120) void populatedListedPeriodUsesBatchedQueriesAndRetainsForeignHistory()throws Exception{
+        var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
+        var from=NOW.minusSeconds(1);var to=NOW.plusSeconds(1);
+        var capture=new ReportingQueryCapture(pooledSource);var reportDb=new JdbcTemplate(capture);
+        var tx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(capture));
+        tx.setReadOnly(true);tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var retained=snapshot(foreign);
+        String prefix="listed-period-noise-"+UUID.randomUUID()+"-";
+        int seeded=0;
+        try{
+            for(int total:List.of(1,7)){
+                for(int i=seeded+1;i<=total;i++){
+                    var req=review(owner,"listed-period-cost-000"+i,false,ListedExecutions.Side.BUY,1,"100.00","1.00");
+                    listed.apply(owner.getEmail(),req);source.reviews.remove(req.requestId());
+                }
+                seeded=total;
+                var expected=combinedFinancial.read(owner.getEmail(),from,to).listed();
+                assertEquals("VERIFIED_SAVED_EXECUTIONS",expected.status());assertEquals(total,expected.etf().purchaseCount());
+                assertEquals(n("101.00").multiply(BigDecimal.valueOf(total)),expected.etf().purchaseCash());
+                assertEquals(n("1.00").multiply(BigDecimal.valueOf(total)),expected.etf().recordedFees());
+                assertEquals(0,expected.etf().saleCount());assertEquals(0,expected.bond().purchaseCount());
+                var before=snapshot(owner);
+                for(int size:List.of(0,100,1000)){
+                    db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key LIKE ?",foreign.getId(),prefix+"%");
+                    var args=new ArrayList<Object[]>();
+                    for(int i=0;i<size;i++)args.add(new Object[]{foreign.getId(),prefix+i,"a".repeat(64),java.sql.Timestamp.from(NOW)});
+                    if(!args.isEmpty())db.batchUpdate("INSERT INTO settlement_journal(user_id,event_key,action,fingerprint,amount,reference_kind,reference_id,occurred_at) VALUES(?,?,'WITHDRAW',?,1,NULL,NULL,?)",args);
+                    capture.clear();long began=System.nanoTime();
+                    assertEquals(expected,tx.execute(t->ListedExecutions.readPeriod(reportDb,owner,from,to,NOW)));
+                    assertEquals(13,capture.snapshot().size(),"Eight owner reads, three instrument reads, two batched cash reads");
+                    System.out.printf("Populated listed period: executions=%d foreign_rows=%d selects=%d elapsed_ms=%.3f%n",total,size,capture.snapshot().size(),(System.nanoTime()-began)/1000000.0);
+                    assertEquals(before,snapshot(owner));
+                    if(total==7&&size==1000){
+                        var observations=new ArrayList<Map<String,Object>>();
+                        ReportingQueryCostProbe.measure(pooledSource,capture,observations,"listed-period",size,
+                            ()->tx.execute(t->ListedExecutions.readPeriod(reportDb,owner,from,to,NOW)));
+                        assertEquals(13,observations.size());
+                        for(var observation:observations){
+                            assertNotNull(observation.get("estimatedPlan"));assertNotNull(observation.get("actualIteratorPlan"));
+                            System.out.println("Listed period query plan and handler observations: "+observation);
+                        }
+                    }
+                }
+            }
+        }finally{db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key LIKE ?",foreign.getId(),prefix+"%");}
+        assertEquals(retained,snapshot(foreign));cash(owner,"293.00");
+    }
     @Test @Timeout(180) void pendingSaleCompetingReservationsCancellationAndRecovery()throws Exception{
         var u=user("USER");initialize(u);var other=user("USER");initialize(other);
         var buy=review(u,"listed-mysql-sale-seed",false,ListedExecutions.Side.BUY,4,"100.00","2.00");

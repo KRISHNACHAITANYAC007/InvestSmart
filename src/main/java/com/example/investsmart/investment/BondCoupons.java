@@ -115,6 +115,7 @@ public class BondCoupons {
             """,Boolean.class,owner,owner)))throw unavailable();
     }
     private Coupon verify(User u,Stored stored){
+        verifyOwnerJournal(db,u.getId());
         return verifyStored(db,u.getId(),stored,clock.instant(),true);
     }
     private static Coupon verifyStored(JdbcTemplate db,long owner,Stored stored,Instant now,boolean lock){
@@ -131,7 +132,7 @@ public class BondCoupons {
             c.paymentDate().isBefore(day(c.recordCutoff()))||c.paymentDate().isAfter(c.maturity())||
             amount(c.eligibleUnits(),c.ratePerUnit()).compareTo(c.amount())!=0||
             !entitlementFingerprint(owner,c).equals(stored.entitlementFingerprint()))throw unavailable();
-        verifyOwnerJournal(db,owner);
+        // Callers verify the owner journal once before processing the bounded receipt set.
         var cash=db.query("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
             (rs,n)->new CashEvent(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4),rs.getString(5)),
             owner,"CREDIT:BOND_COUPON:"+c.id());

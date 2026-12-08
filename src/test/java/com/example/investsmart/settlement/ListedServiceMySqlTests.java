@@ -835,6 +835,35 @@ class ListedServiceMySqlTests {
         assertEquals(1,report.redemptions().receiptCount());assertEquals(2L,report.redemptions().redeemedUnits());
         assertEquals(n("200.00"),report.redemptions().proceeds());assertEquals(n("201.00"),report.redemptions().acquisitionCash());
         assertEquals(n("10.50"),report.coupons().postedIncome());
+        // Measure populated receipt reports through one captured repeatable-read transaction.
+        var capture=new ReportingQueryCapture(pooledSource);
+        var reportDb=new JdbcTemplate(capture);
+        var readTx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(capture));
+        readTx.setReadOnly(true);
+        readTx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        int previous=-1;
+        String noisePrefix="bond-report-noise-"+UUID.randomUUID()+"-";
+        try{
+            for(int size:List.of(0,100,1000)){
+                db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key LIKE ?",foreign.getId(),noisePrefix+"%");
+                var noise=new ArrayList<Object[]>();
+                for(int i=0;i<size;i++)noise.add(new Object[]{foreign.getId(),noisePrefix+i,"a".repeat(64),java.sql.Timestamp.from(NOW)});
+                if(!noise.isEmpty())db.batchUpdate("INSERT INTO settlement_journal(user_id,event_key,action,fingerprint,amount,reference_kind,reference_id,occurred_at) VALUES(?,?,'WITHDRAW',?,1,NULL,NULL,?)",noise);
+                capture.clear();long began=System.nanoTime();
+                readTx.executeWithoutResult(tx->{
+                    assertEquals(report.coupons(),BondCoupons.readOwnedSnapshot(reportDb,owner,NOW.minusSeconds(1),NOW.plusSeconds(1),NOW));
+                    assertEquals(report.redemptions(),BondRedemptions.readOwnedSnapshot(reportDb,owner,NOW.minusSeconds(1),NOW.plusSeconds(1),NOW));
+                });
+                int count=capture.snapshot().size();
+                assertTrue(count>0);
+                if(previous>=0)assertEquals(previous,count,"Foreign history must not increase populated bond report SELECTs");
+                previous=count;
+                System.out.printf("Populated bond report: foreign_rows=%d selects=%d elapsed_ms=%.3f%n",size,count,(System.nanoTime()-began)/1000000.0);
+            }
+        }finally{
+            db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key LIKE ?",foreign.getId(),noisePrefix+"%");
+        }
+
         assertEquals(n("0.00"),combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(2),NOW).redemptions().proceeds());
         assertEquals(n("0.00"),combinedFinancial.read(foreign.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions().proceeds());
         assertEquals(0,listed.holding(owner.getEmail(),purchase.product(),isin));

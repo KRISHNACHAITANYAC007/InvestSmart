@@ -57,6 +57,22 @@ class PriceAlertApiTests {
         mvc.perform(delete(ROUTE+"/"+id).cookie(session).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("TRIGGERED"));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_accounts WHERE user_id=?",Integer.class,owner.getId()));
     }
+    @Test void exactRequestLookupIsOwnedAndSurvivesTerminalState()throws Exception{
+        String key=UUID.randomUUID().toString();String body=body(key,clock.instant().plusSeconds(600).truncatedTo(ChronoUnit.SECONDS));
+        String path=ROUTE+"/requests/"+key;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(path).cookie(session)).andExpect(status().isNotFound());
+        mvc.perform(post(ROUTE).cookie(session).with(csrf().asHeader()).contentType("application/json").content(body)).andExpect(status().isOk());
+        var id=alerts.inspectRequest(owner.getEmail(),key).snapshot().definition().id();
+        mvc.perform(get(path).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.id").value(id.toString())).andExpect(jsonPath("$.requestId").value(key));
+        mvc.perform(get(path).cookie(foreign)).andExpect(status().isNotFound());
+        mvc.perform(get(path).cookie(session).param("owner","1")).andExpect(status().isBadRequest());
+        mvc.perform(get(ROUTE+"/requests/bad").cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(delete(ROUTE+"/"+id).cookie(session).with(csrf().asHeader())).andExpect(status().isOk());
+        mvc.perform(get(path).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("CANCELLED"));
+        assertEquals(1,alerts.list(owner.getEmail(),25,0).size());
+        assertTrue(alerts.list(other.getEmail(),25,0).isEmpty());
+    }
     @Test void disallowClientQuoteOwnerAndDuplicateFields()throws Exception{
         String body=body(UUID.randomUUID().toString(),clock.instant().plusSeconds(600).truncatedTo(ChronoUnit.SECONDS));
         for(String invalid:List.of(body.replace("}",",\"price\":101}"),body.replace("}",",\"ownerId\":1}"),body.replace("}",",\"threshold\":101}"),body+" {}",body.replace("100.05","\"100.05\"")))

@@ -75,6 +75,16 @@ public class PriceAlerts {
     }
     @Transactional(readOnly=true)
     public View inspect(String email,UUID id){return row(owner(email,false).getId(),id,false);}
+    /** Exact owner-scoped recovery, independent of the current listing or quote source. */
+    @Transactional(readOnly=true)
+    public View inspectRequest(String email,String requestId){
+        long uid=owner(email,false).getId();
+        if(requestId==null||!requestId.matches("[A-Za-z0-9-]{16,80}"))
+            throw fail(HttpStatus.BAD_REQUEST,"Invalid price alert request ID.");
+        var rows=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND request_id=?",PriceAlerts::map,uid,requestId.toLowerCase(Locale.ROOT));
+        if(rows.size()!=1)throw missing();
+        return rows.getFirst();
+    }
     private static void bounds(int limit,int offset){if(limit<1||limit>100||offset<0||offset>100000)throw fail(HttpStatus.BAD_REQUEST,"Invalid alert page.");}
     @Transactional(readOnly=true)
     public List<View> list(String email,int limit,int offset){

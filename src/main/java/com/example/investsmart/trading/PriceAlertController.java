@@ -47,6 +47,9 @@ public class PriceAlertController {
         int limit=number(request.getParameter("limit"),25,100);if(limit<1)throw invalid();
         return service().notifications(email,limit,number(request.getParameter("offset"),0,100000)).stream().map(PriceAlertController::notice).toList();
     }
+    @GetMapping("/requests/{requestId}") public Alert inspectRequest(Principal principal,HttpServletRequest request,@PathVariable String requestId){
+        var email=account(principal,request,"PRICE_ALERT_READ",60);params(request,Set.of());return view(service().inspectRequest(email,requestId));
+    }
     @GetMapping("/{id}") public Alert inspect(Principal principal,HttpServletRequest request,@PathVariable String id){
         var email=account(principal,request,"PRICE_ALERT_READ",60);params(request,Set.of());return view(service().inspect(email,id(id)));
     }

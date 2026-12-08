@@ -1083,7 +1083,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
                 assertEquals(expected,combined.read(email,from,to));
                 var queries=capture.snapshot();
                 // Trade 7 + journal 2 + futures identity 1 + option terminal identity 1 + two queries per bond product.
-                assertEquals(15,queries.size(),"Combined fixture prepared SELECT budget (identity stub)");
+                assertEquals(19,queries.size(),"Combined fixture prepared SELECT budget (identity stub, including four fund history and integrity queries)");
                 for(String table:List.of("paper_bond_coupons","paper_bond_redemptions")){
                     assertEquals(1,queries.stream().filter(q->q.sql().contains("SELECT EXISTS(")&&q.sql().contains(table)).count(),
                         "One bidirectional journal integrity query for "+table);

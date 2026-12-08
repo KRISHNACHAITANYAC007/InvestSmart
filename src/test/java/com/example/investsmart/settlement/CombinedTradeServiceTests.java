@@ -24,7 +24,9 @@ class CombinedTradeServiceTests {
             "db/migrations/20261207_secured_option_closures.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261207_secured_option_expiries.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261208_paper_listed_zzzzz_bond_coupons.sql"),new org.springframework.core.io.ClassPathResource(
-            "db/migrations/20261208_paper_listed_zzzzzz_bond_redemptions.sql")).execute(f.db.getDataSource());
+            "db/migrations/20261208_paper_listed_zzzzzz_bond_redemptions.sql"),new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261208_paper_fund_executions.sql"),new org.springframework.core.io.ClassPathResource(
+            "db/migrations/20261208_paper_sip_schedules.sql")).execute(f.db.getDataSource());
     }
     @AfterEach void close(){f.close();}
     void ticket(String id,long user,boolean equity){
@@ -151,6 +153,7 @@ class CombinedTradeServiceTests {
             assertEquals(0,result.futures().positionCount());assertEquals(new java.math.BigDecimal("0.00"),result.futures().postedVariation());
             assertEquals(0,result.optionTerminals().buybackCount());assertEquals(0,result.optionTerminals().expiryCount());
             assertEquals(new java.math.BigDecimal("0.00"),result.optionTerminals().netOptionPnl());
+            assertEquals(0,result.funds().directPurchaseCount());assertEquals(new java.math.BigDecimal("0.00"),result.funds().recordedFees());
             assertFalse(result.completeAccountFinancialHistory());
             assertSame(outer,TransactionSynchronizationManager.getResource(source));return null;
         });

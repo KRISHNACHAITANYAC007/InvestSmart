@@ -194,6 +194,58 @@ public class FundExecutions {
             return FundPortfolioEvidence.unavailable("INCOMPLETE_EVIDENCE");
         }
     }
+    /** Saved direct/SIP cash receipts by local application time, not NAV date or investment return. */
+    public static com.example.investsmart.dto.CombinedFinancialEvidence.FundSummary readPeriod(
+            JdbcTemplate db,User user,Instant from,Instant to){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||
+            !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||
+            !Integer.valueOf(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ).equals(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new IllegalStateException("Read-only repeatable-read fund report snapshot required");
+        user.requireActive();long uid=user.getId();
+        try{
+            var rows=db.query("SELECT * FROM paper_fund_executions WHERE user_id=? ORDER BY scheme,posted_at,id LIMIT 1001",FundExecutions::historical,uid);
+            if(rows.size()>1000)return fundUnavailable("FUND_HISTORY_LIMIT_EXCEEDED");
+            verifyOwnerJournal(db,uid);
+            if(db.queryForObject("""
+                SELECT COUNT(*) FROM paper_sip_occurrences o WHERE o.user_id=? AND o.status='POSTED'
+                  AND NOT EXISTS(SELECT 1 FROM paper_fund_executions f WHERE f.user_id=o.user_id
+                    AND f.id=o.fund_id AND f.request_id=o.request_id AND f.scheme=o.scheme
+                    AND f.requested_amount=o.amount AND f.nav_date=o.nav_date AND f.action_code='PURCHASE')
+                """,Integer.class,uid)!=0)throw unavailable();
+            verifyCashBatch(db,uid,rows.stream().map(Historical::posted).toList());
+            String scheme=null;Integer scale=null;Instant latest=null;BigDecimal units=BigDecimal.ZERO;
+            int direct=0,sip=0,redemptions=0;
+            BigDecimal purchases=new BigDecimal("0.00"),sipCash=purchases,proceeds=purchases,fees=purchases;
+            for(var row:rows){
+                verifyHistoryRow(row);var p=row.posted();
+                if(!validScheme(p.scheme()))throw unavailable();
+                if(!p.scheme().equals(scheme)){
+                    if(units.signum()<0||units.setScale(6).precision()>19)throw unavailable();
+                    scheme=p.scheme();scale=null;latest=null;units=BigDecimal.ZERO;
+                }
+                if(scale!=null&&!scale.equals(row.scale()))throw unavailable();
+                var at=row.evidence().postedAt();
+                if(latest!=null&&!latest.equals(at)&&units.signum()<0)throw unavailable();
+                scale=row.scale();latest=at;
+                boolean purchase=p.action()==FundExecutionPolicy.Action.PURCHASE;
+                units=units.add(purchase?p.units():p.units().negate());
+                if(row.applied().isBefore(from)||!row.applied().isBefore(to))continue;
+                fees=fees.add(p.fees());
+                if(!purchase){redemptions++;proceeds=proceeds.add(p.cash());}
+                else if(p.requestId().startsWith("sip-")){sip++;sipCash=sipCash.add(p.cash());}
+                else{direct++;purchases=purchases.add(p.cash());}
+            }
+            if(units.signum()<0||units.setScale(6).precision()>19)throw unavailable();
+            return new com.example.investsmart.dto.CombinedFinancialEvidence.FundSummary("VERIFIED_SAVED_EXECUTIONS",direct,sip,redemptions,purchases,sipCash,proceeds,fees);
+        }catch(ResponseStatusException invalid){
+            if(invalid.getStatusCode().value()!=503&&invalid.getStatusCode().value()!=409)throw invalid;
+            return fundUnavailable("INCOMPLETE_EVIDENCE");
+        }catch(IllegalArgumentException|ArithmeticException invalid){return fundUnavailable("INCOMPLETE_EVIDENCE");}
+    }
+    private static com.example.investsmart.dto.CombinedFinancialEvidence.FundSummary fundUnavailable(String status){
+        return new com.example.investsmart.dto.CombinedFinancialEvidence.FundSummary(status,null,null,null,null,null,null,null);
+    }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public BigDecimal holding(String email,String scheme){
         if(!validScheme(scheme))throw fail(HttpStatus.BAD_REQUEST,"Invalid scheme.");

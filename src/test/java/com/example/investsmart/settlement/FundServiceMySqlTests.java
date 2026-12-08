@@ -116,6 +116,7 @@ class FundServiceMySqlTests {
     byte[] backup()throws Exception{return SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),null,"exec","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysqldump","--user=journal_test","--single-transaction","--skip-lock-tables","--no-tablespaces","--set-gtid-purged=OFF",SettlementJournalMySqlTests.DATABASE).getBytes(StandardCharsets.UTF_8);}
     void restore(byte[] dump)throws Exception{SettlementJournalMySqlTests.docker(Map.of("MYSQL_PWD",SettlementJournalMySqlTests.PASSWORD),dump,"exec","--interactive","--env","MYSQL_PWD",SettlementJournalMySqlTests.NAME,"mysql","--user=journal_test",SettlementJournalMySqlTests.DATABASE);}
     @Autowired ListedPortfolioService savedPortfolio;
+    @Autowired CombinedFinancialService combinedFinancial;
     @Autowired ListedExecutions mixedListed;@Autowired ListedSource mixedListedSource;
     ListedExecutions.Request etf(User owner,String id,String isin,int quantity,String price){
         var req=new ListedExecutions.Request(id,ListedInvestmentPreview.Product.ETF,"NSE_EQ|"+isin,ListedExecutions.Side.BUY,quantity);
@@ -233,6 +234,13 @@ class FundServiceMySqlTests {
         assertEquals(before,snapshot(owner));assertEquals(retained,snapshot(foreign));
         funds.apply(owner.getEmail(),sell(owner,"fund-portfolio-redemption-01"));
         var remaining=snapshot(owner);var second=savedPortfolio.readFunds(owner.getEmail());
+        var report=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).funds();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",report.status());assertEquals(1,report.directPurchaseCount());
+        assertEquals(0,report.sipPurchaseCount());assertEquals(1,report.redemptionCount());
+        assertEquals(n("100.00"),report.directPurchaseCash());assertEquals(n("0.00"),report.sipPurchaseCash());
+        assertEquals(n("61.00"),report.redemptionProceeds());assertEquals(n("1.73"),report.recordedFees());
+        assertEquals(0,combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW).funds().directPurchaseCount());
+        assertEquals(n("100.00"),combinedFinancial.read(foreign.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).funds().directPurchaseCash());
         assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","3.019000",null)),second.positions());
         var combined=savedPortfolio.readCombined(owner.getEmail());
         assertFalse(combined.completeAccountPortfolio());assertEquals(second,combined.funds());
@@ -240,6 +248,8 @@ class FundServiceMySqlTests {
         assertEquals(remaining,snapshot(owner));assertEquals(retained,snapshot(foreign));
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"SPEND:PAYMENT:FUND:"+purchase.id()+":FULL");
         var invalid=savedPortfolio.readFunds(owner.getEmail());
+        var invalidReport=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).funds();
+        assertEquals("INCOMPLETE_EVIDENCE",invalidReport.status());assertNull(invalidReport.directPurchaseCash());
         assertEquals("INCOMPLETE_EVIDENCE",invalid.status());assertTrue(invalid.positions().isEmpty());
         assertEquals(first.positions(),savedPortfolio.readFunds(foreign.getEmail()).positions());
         assertEquals(invalid,savedPortfolio.readCombined(owner.getEmail()).funds());
@@ -364,6 +374,8 @@ class FundServiceMySqlTests {
         var posted=results.getFirst();assertEquals(posted,results.getLast());assertEquals("POSTED",posted.status());assertNull(posted.lastFailure());
         var occurrenceHistory=sip.occurrences(owner.getEmail(),id,null,1);assertEquals(List.of(posted),occurrenceHistory.occurrences());assertNull(occurrenceHistory.nextCursor());
         cash(owner,"900.00");units(owner,"8.019000");assertEquals(1,count(owner));assertEquals(SETTLED.plusDays(30),sip.inspect(owner.getEmail(),id).nextDue());
+        var sipReport=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).funds();
+        assertEquals("VERIFIED_SAVED_EXECUTIONS",sipReport.status());assertEquals(0,sipReport.directPurchaseCount());assertEquals(1,sipReport.sipPurchaseCount());assertEquals(n("100.00"),sipReport.sipPurchaseCash());
         assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","8.019000","100.00")),savedPortfolio.readFunds(owner.getEmail()).positions());
         var otherId=UUID.randomUUID();sip.create(other.getEmail(),otherId,"synthetic-1",n("100.00"),SETTLED);
         var retained=snapshot(other);var saved=snapshot(owner);byte[] dump=backup();

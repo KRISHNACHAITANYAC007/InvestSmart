@@ -291,6 +291,34 @@ try {
     await evaluate('window.coreFixture.pending.shift()()');await sleep(200);
     assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"),/stale-fund-1/);
     checks.push('Combined saved portfolio exact units, no total inference, paging, focus, failed refresh, partial evidence and account isolation');
+    await click('Fixture bond');await wait("!!document.querySelector('.bond-receipts')");
+    await fill('.bond-receipts input[maxlength="12"]','INE000000002');
+    await click('Read coupon history');await wait("!!document.querySelector('[aria-label=\"Saved coupon history\"]')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/Posted paper income/);
+    assert.match(await evaluate("document.querySelector('main').innerText"),/10\.50/);
+    await fill('.bond-receipts input[maxlength="120"]','coupon-1');
+    assert.equal(await visible('[aria-label="Saved coupon history"]'),false);
+    await click('Inspect exact coupon receipt');await wait("!!document.querySelector('[aria-label=\"Exact saved coupon receipt\"]')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/10\.50/);
+    await evaluate("window.coreFixture.mode='bond-wrong'");await click('Inspect exact coupon receipt');
+    await wait("!!document.querySelector('.bond-receipts [role=alert]')");assert.equal(await visible('[aria-label="Exact saved coupon receipt"]'),false);
+    await evaluate("window.coreFixture.mode='ready'");await click('Read maturity receipt');
+    await wait("!!document.querySelector('[aria-label=\"Saved maturity receipt\"]')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/200\.00/);
+    for(const width of [1280,768,400,320]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(100);
+        await screenshot('bond-receipts-'+width);
+        assert.ok(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),'bond receipt overflow at '+width);
+        assert.ok(await evaluate("(()=>{const b=document.querySelector('.bond-receipts button');b.focus();return document.activeElement===b&&b.getBoundingClientRect().height>=44;})()"));
+    }
+    await evaluate("window.coreFixture.mode='bond-missing'");await click('Read maturity receipt');
+    await wait("document.querySelector('main').innerText.includes('No saved maturity receipt was found')");
+    assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"),/200\.00/);
+    await evaluate("window.coreFixture.mode='bond-delay'");await click('Read coupon history');await wait('window.coreFixture.pending.length===1');
+    await click('Fixture switch account');await evaluate('window.coreFixture.pending.shift()()');await sleep(200);
+    assert.equal(await visible('[aria-label="Saved coupon history"]'),false);
+    assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url.includes('/listed-executions/bonds/')&&c.method!=='get').length"),0);
+    checks.push('Bond receipt history, exact event identity, maturity, missing evidence, responsive controls and account isolation');
     assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));

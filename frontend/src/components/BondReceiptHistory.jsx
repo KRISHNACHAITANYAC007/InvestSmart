@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
+import './BondReceiptHistory.css';
 import {validBondIsin,validCouponHistory,validCouponReceipt,validCouponEventId,validRedemptionReceipt} from '../api/bondReceipts.js';
 
 function Details({pairs}){
@@ -11,6 +12,7 @@ export default function BondReceiptHistory(){
     useEffect(()=>()=>active.current?.abort(),[]);
     async function read(kind){
         if(active.current)return;
+        setResult(null);
         if(!validBondIsin(isin)){setError('Enter an exact bond ISIN.');return;}
         if(kind==='coupon-receipt'&&!validCouponEventId(eventId)){setError('Enter the exact coupon event ID.');return;}
         const requestedEvent=eventId,controller=new AbortController();active.current=controller;
@@ -28,7 +30,7 @@ export default function BondReceiptHistory(){
             }
         }finally{if(!controller.signal.aborted){active.current=null;setBusy(false);}}
     }
-    return <section aria-labelledby="bond-receipt-title"><h3 id="bond-receipt-title">Saved bond receipts</h3>
+    return <section className="bond-receipts" aria-labelledby="bond-receipt-title"><h3 id="bond-receipt-title">Saved bond receipts</h3>
         <p>Read recorded entitlements and actual posted paper receipts only. No payment or maturity value is predicted.</p>
         <form onSubmit={e=>{e.preventDefault();read('coupons');}}>
             <label>Bond ISIN<input required maxLength={12} disabled={busy} value={isin} onChange={e=>{setIsin(e.target.value);setResult(null);setError('');}}/></label>

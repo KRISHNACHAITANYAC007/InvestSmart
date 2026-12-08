@@ -1,0 +1,4 @@
+.bond-receipts{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.bond-receipts form,.bond-receipts label,.bond-receipts article,.bond-receipts dl{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;min-width:0;max-width:100%;box-sizing:border-box}
+.bond-receipts form{max-width:34rem}.bond-receipts input,.bond-receipts button{font:inherit;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;padding:.5rem;white-space:normal;overflow-wrap:anywhere}
+.bond-receipts input{width:100%}.bond-receipts button{justify-self:start}.bond-receipts dd{margin-inline-start:0}.bond-receipts :focus-visible{outline:2px solid currentColor;outline-offset:3px}

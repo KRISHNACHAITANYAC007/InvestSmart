@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Verify cumulative corrected delayed redemption, bond journal query consolidation and orphan-credit regressions.
+      # Verify cumulative populated bond reporting and same-instrument coupon history reuse.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

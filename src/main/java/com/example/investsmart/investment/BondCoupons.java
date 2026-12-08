@@ -256,8 +256,12 @@ public class BondCoupons {
             if(rows.size()>20)return new com.example.investsmart.dto.CombinedFinancialEvidence.CouponSummary(
                 com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.COUPON_LIMIT_EXCEEDED,null,null);
             int count=0;BigDecimal received=new BigDecimal("0.00");
+            var histories=new HashMap<String,java.util.function.Function<Instant,ListedExecutions.BondRecordPosition>>();
             for(var row:rows){
-                var c=verifyStored(db,owner,row,now,false);
+                var c=verifyPersisted(db,owner,row,now);
+                var position=histories.computeIfAbsent(c.request().isin(),
+                    isin->ListedExecutions.couponPositionReader(db,owner,isin,now)).apply(c.recordCutoff());
+                if(position.settledUnits()!=c.eligibleUnits()||!Objects.equals(position.maturity(),c.maturity()))throw unavailable();
                 if("PAID".equals(c.status())&&!c.postedAt().isBefore(from)&&c.postedAt().isBefore(to)){
                     count++;received=received.add(c.amount());
                 }

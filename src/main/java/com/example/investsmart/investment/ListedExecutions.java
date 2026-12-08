@@ -475,6 +475,22 @@ public class ListedExecutions {
         if(isin==null||!isin.matches("IN[A-Z0-9]{10}")||cutoff==null||cutoff.isAfter(now)||
             !cutoff.equals(cutoff.truncatedTo(ChronoUnit.MICROS)))throw unavailable();
         var h=verifiedHistory(db,uid,ListedInvestmentPreview.Product.BOND,isin,now,lock);
+        return recordPositionFromHistory(h,isin,cutoff,now);
+    }
+    // Only used inside an existing read-only repeatable-read transaction. Reuse the
+    // reconciled owner/instrument history across distinct historical coupon cutoffs.
+    static java.util.function.Function<Instant,BondRecordPosition> couponPositionReader(JdbcTemplate db,long uid,String isin,Instant now){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()||
+            !org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly()||
+            !Integer.valueOf(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ).equals(
+                org.springframework.transaction.support.TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()))
+            throw new IllegalStateException("Read-only repeatable-read coupon position snapshot required");
+        var h=verifiedHistory(db,uid,ListedInvestmentPreview.Product.BOND,isin,now,false);
+        return cutoff->recordPositionFromHistory(h,isin,cutoff,now);
+    }
+    private static BondRecordPosition recordPositionFromHistory(VerifiedHistory h,String isin,Instant cutoff,Instant now){
+        if(isin==null||!isin.matches("IN[A-Z0-9]{10}")||cutoff==null||cutoff.isAfter(now)||
+            !cutoff.equals(cutoff.truncatedTo(ChronoUnit.MICROS)))throw unavailable();
         // Without terminal evidence, an outstanding trade expected to settle by the
         // cutoff could change the reconstructed entitlement. Do not guess its outcome.
         if(h.reservations().stream().anyMatch(p->"PENDING".equals(p.status())&&

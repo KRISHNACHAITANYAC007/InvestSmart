@@ -773,6 +773,51 @@ class ListedServiceMySqlTests {
         cash(first,"809.50");cash(second,"809.50");
     }
 
+    @Test @Timeout(120) void couponReportReusesVerifiedHistoryAcrossSameInstrumentCutoffs(){
+        var owner=user("USER");initialize(owner);
+        String isin="INE000000089",key="NSE_EQ|"+isin;
+        var purchase=new ListedExecutions.Request("coupon-scaling-purchase-"+owner.getId(),ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
+        var evidence=new ListedInvestmentPreview.Evidence(purchase.product(),key,isin,true,2,100,
+            ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(3),SETTLED.minusDays(3),TRADE.plusYears(2));
+        source.reviews.put(purchase.requestId(),new ListedExecutions.Review(owner.getId(),purchase,"scaling-buy-"+owner.getId(),
+            evidence,n("1.00"),"terms","execution","calendar",NOW.minusSeconds(5*86400),NOW.minusSeconds(3*86400),true));
+        listed.apply(owner.getEmail(),purchase);
+        var capture=new ReportingQueryCapture(pooledSource);var reportDb=new JdbcTemplate(capture);
+        var readTx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(capture));
+        readTx.setReadOnly(true);readTx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        int firstSelects=0;String lastId=null;
+        for(int i=1;i<=7;i++){
+            var request=new BondCoupons.Request(isin,"scaling-coupon-"+i);
+            String sourceKey=owner.getId()+":"+request.eventId();
+            couponSource.entitlements.put(sourceKey,new BondCoupons.EntitlementReview(owner.getId(),request,
+                NOW.minusSeconds(2*86400).plusSeconds(i*3600L),SETTLED,2,n("5.25"),"terms","record",true));
+            coupons.record(owner.getEmail(),request);
+            couponSource.payments.put(sourceKey,new BondCoupons.PaymentReview(owner.getId(),request,"scaling-payment-"+i,"payment",NOW,n("10.50"),true));
+            lastId=coupons.pay(owner.getEmail(),request).id();
+            if(i==1||i==7){
+                capture.clear();long began=System.nanoTime();
+                var report=readTx.execute(tx->BondCoupons.readOwnedSnapshot(reportDb,owner,NOW.minusSeconds(1),NOW.plusSeconds(1),NOW));
+                assertNotNull(report);
+                assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.VERIFIED_SAVED_PAYMENTS,report.status());
+                assertEquals(i,report.paymentCount());
+                assertEquals(n("10.50").multiply(BigDecimal.valueOf(i)),report.postedIncome());
+                int selects=capture.snapshot().size();
+                if(i==1)firstSelects=selects;
+                else assertEquals(firstSelects+6,selects,"Only one additional cash-evidence SELECT per coupon; history is shared");
+                System.out.printf("Same-bond coupon report: receipts=%d selects=%d elapsed_ms=%.3f%n",i,selects,(System.nanoTime()-began)/1000000.0);
+            }
+        }
+        cash(owner,"872.50");
+        db.update("UPDATE paper_bond_coupons SET record_version='corrupt' WHERE id=?",lastId);
+        // Even a receipt outside the posting window must fail the owner snapshot closed.
+        var invalid=readTx.execute(tx->BondCoupons.readOwnedSnapshot(reportDb,owner,NOW.minusSeconds(2),NOW,NOW));
+        assertNotNull(invalid);
+        assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.INCOMPLETE_EVIDENCE,invalid.status());
+        assertNull(invalid.postedIncome());
+        db.update("UPDATE paper_bond_coupons SET record_version='record' WHERE id=?",lastId);
+        cash(owner,"872.50");
+    }
+
     @Test @Timeout(300) void reviewedBondMaturityConsumesUnitsOnlyAfterAllReviewedEvidenceAndRecovers()throws Exception{
         var owner=user("USER");initialize(owner);var foreign=user("USER");initialize(foreign);
         String isin="INE000000079",key="NSE_EQ|"+isin;

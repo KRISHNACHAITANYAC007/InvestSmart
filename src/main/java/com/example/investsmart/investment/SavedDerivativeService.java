@@ -100,6 +100,21 @@ public class SavedDerivativeService {
         id(positionId);if(kind==null)throw invalid();var user=owner(email);
         return option(new SecuredOptionStatus(users,db).inspect(user.getEmail(),kind,positionId));
     }
+    public record OptionOpening(String requestId,LocalDate openedDate,Option position){}
+    public OptionOpening optionRequest(String email,Kind kind,String requestId){
+        if(kind==null||requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))throw invalid();
+        var user=owner(email);
+        String table=kind==Kind.COVERED_CALL?"paper_covered_call_openings":"paper_secured_put_openings";
+        record Saved(String id,String key,LocalDate openedDate){}
+        var rows=db.query("SELECT id,request_id,opened_date FROM "+table+" WHERE user_id=? AND request_id=?",
+            (rs,n)->new Saved(rs.getString(1),rs.getString(2),rs.getDate(3).toLocalDate()),user.getId(),requestId);
+        if(rows.size()!=1)throw missing();
+        var row=rows.getFirst();
+        if(!requestId.equals(row.key()))throw unavailable();
+        var position=option(email,kind,row.id());
+        if(!row.openedDate().isBefore(position.expiry()))throw unavailable();
+        return new OptionOpening(requestId,row.openedDate(),position);
+    }
     private static Option option(SecuredOptionStatus.View v){
         if(v.contractKey()==null||!contractKey(v.contractKey())||
             v.deliverableKey()==null||!deliverableKey(v.deliverableKey())||

@@ -224,6 +224,10 @@ class SecuredOptionAssignmentServiceMySqlTests {
         }finally{assertEquals(1,db.update("UPDATE paper_share_collateral SET units=10 WHERE user_id=? AND reference_id=?",uid,call.id()));}
         assertEquals(savedOptions,savedPortfolio.readCombined(email).securedOptions());
         assertEquals(original,snapshot(uid));
+        assertEquals(1,db.update("UPDATE users SET virtual_balance=virtual_balance+1 WHERE id=?",uid));
+        try{var corruptCash=savedPortfolio.readCombined(email).cash();assertEquals("INCOMPLETE_EVIDENCE",corruptCash.status());assertNull(corruptCash.amounts());}
+        finally{assertEquals(1,db.update("UPDATE users SET virtual_balance=virtual_balance-1 WHERE id=?",uid));}
+        assertEquals(savedCash,savedPortfolio.readCombined(email).cash());assertEquals(original,snapshot(uid));
         // A legacy metadata bypass may introduce a conflicting explicit ISIN after an opening.
         // Neither physical transfer may post against that inconsistent stock; collateral stays intact.
         assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000090",stock.getId()));

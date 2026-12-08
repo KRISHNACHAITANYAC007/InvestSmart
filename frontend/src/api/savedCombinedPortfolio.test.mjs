@@ -12,7 +12,8 @@ const fixture=()=>({format:'investsmart-saved-combined-portfolio-v1',completeAcc
         positions:[{product:'ETF',isin:'INE000000001',ownedUnits:4,reservedUnits:1,availableUnits:3,pendingPurchaseUnits:2,pendingPurchaseCash:'201.00',acquisitionCash:'401.00'}]},
     futures:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,markLimit:1000,positions:[{contractKey:'NSE_FO|12345',side:'LONG',units:10,expiry:'2026-12-31',status:'MARGIN_DEFICIT',reservedMargin:'0.00',postedVariation:'-100.25',recordedFees:'2.00'}]},
     securedOptions:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,positions:[{kind:'COVERED_CALL',contractKey:'NSE_FO|12345',deliverableKey:'NSE_EQ|INE000000001',units:10,expiry:'2026-12-31',strike:'50.00',outstandingCashCollateral:'25.00',outstandingShareCollateral:10,grossPremium:'20.00',openingFee:'3.00'}]},
-    equity:{status:'RECONCILED_SAVED_UNITS',instrumentLimit:20,positions:[{instrumentKey:'NSE_EQ|INE000000002',ownedUnits:15,settledUnits:12,pendingDeliveryUnits:3,pendingSaleUnits:2,conditionalSaleUnits:1,protectedShareUnits:5,unreservedUnits:7,unreservedSettledUnits:4,acquisitionCash:null}]}});
+    equity:{status:'RECONCILED_SAVED_UNITS',instrumentLimit:20,positions:[{instrumentKey:'NSE_EQ|INE000000002',ownedUnits:15,settledUnits:12,pendingDeliveryUnits:3,pendingSaleUnits:2,conditionalSaleUnits:1,protectedShareUnits:5,unreservedUnits:7,unreservedSettledUnits:4,acquisitionCash:null}]},
+    cash:{status:'SAVED_BALANCE_PROJECTION',completeFinancialHistory:false,amounts:{settledCash:'-12.00',reusableCredit:'0.00',restrictedCredit:'40.00',reservedCash:'525.00',cashDebt:'12.00',purchasableCash:'0.00',withdrawableCash:'0.00',pendingCashObligations:2,pendingDeliveryObligations:0}}});
 test('combined scope rejects malformed nested evidence and account completeness',()=>{
     assert.ok(validSavedCombinedPortfolio(fixture()));
     for(const change of [d=>d.completeAccountPortfolio=true,d=>d.funds.positions[0].ownedUnits=8.019001,
@@ -82,4 +83,16 @@ test('saved equity reconciles quantities without treating protected shares as av
     assert.ok(validSavedCombinedPortfolio(data));
     const partial=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
     assert.ok(partial.includes('Existing holdings are not zero'));assert.ok(partial.includes('8.019001'));
+});
+
+test('saved cash preserves debt and rejects invalid or double-counted balance arithmetic',()=>{
+    const data=fixture();assert.ok(validSavedCombinedPortfolio(data));
+    const html=renderToStaticMarkup(React.createElement(SavedCombinedResults,{data}));
+    assert.ok(html.includes('Cash debt'));assert.ok(html.includes('Aggregate reserved cash'));assert.ok(html.includes('12.00'));
+    for(const mutate of [a=>a.cashDebt='0.00',a=>a.purchasableCash='40.00',a=>a.withdrawableCash='12.00',a=>a.restrictedCredit=-1,a=>a.reservedCash='-1.00']){
+        const bad=fixture();mutate(bad.cash.amounts);assert.equal(validSavedCombinedPortfolio(bad),false);
+    }
+    data.cash.status='INCOMPLETE_EVIDENCE';data.cash.amounts=null;
+    assert.ok(validSavedCombinedPortfolio(data));
+    assert.ok(renderToStaticMarkup(React.createElement(SavedCombinedResults,{data})).includes('Saved cash and wallet records do not reconcile'));
 });

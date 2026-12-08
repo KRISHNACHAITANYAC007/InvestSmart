@@ -1,9 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
+import {currentSessionEpoch,publishAccountChange} from '../context/sessionLifetime.js';
 import {validSavedDerivativePage,validSavedFutureDetail,validSavedOption,savedDerivativeDetailPath,savedDerivativePageSize,sameSavedDerivativeIdentity} from '../api/savedDerivativeContract.js';
 import {reportMoney} from '../api/reportPresentation.js';
 import './SavedDerivativeHistory.css';
 import FuturesOpeningForm from './FuturesOpeningForm.jsx';
+
+// Keep submitted financial writes alive across route changes, but retire obsolete UI reads.
+const accountChanged=epoch=>publishAccountChange(epoch,()=>window.dispatchEvent(new Event('investsmart-account-changed')));
 
 const root='/portfolio/saved-derivatives';
 const openingEnabled=import.meta.env.VITE_FUTURES_OPENING_ENABLED==='true';
@@ -71,43 +75,43 @@ function DerivativeHistory({kind}){
     async function inspect(row){
         if(closeRequest.current)return;
         detailRequest.current?.abort();
-        const controller=new AbortController();detailRequest.current=controller;
+        const controller=new AbortController();detailRequest.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();
         setSelected(row);setDetail(null);setDetailError('');setDetailBusy(true);setNotice('');
         try{
             const {data}=await api.get(savedDerivativeDetailPath(kind,row),{signal:controller.signal});
-            if(controller.signal.aborted)return;
+            if(!current())return;
             if(!validDetail(data,row))throw Error('Invalid selected derivative');
             setDetail(data);
             const inspected=futures?data.position:data;
             if(uncertainClosure.current&&sameSavedDerivativeIdentity(inspected,uncertainClosure.current)&&inspected.state===(futures?'CLOSED':'BOUGHT_BACK')){
                 uncertainClosure.current=null;
-                window.dispatchEvent(new Event('investsmart-account-changed'));
+                accountChanged(epoch);
             }
-        }catch(e){if(!controller.signal.aborted)setDetailError(message(e));}
-        finally{if(!controller.signal.aborted)setDetailBusy(false);if(detailRequest.current===controller)detailRequest.current=null;}
+        }catch(e){if(current())setDetailError(message(e));}
+        finally{if(current())setDetailBusy(false);if(detailRequest.current===controller)detailRequest.current=null;}
     }
     const position=detail?(futures?detail.position:detail):null;
     const canClose=position&&(futures?['OPEN','MARGIN_DEFICIT'].includes(position.state):position.state==='OPEN');
     async function closePosition(){
         if(!closureEnabled||!canClose||closeRequest.current||!selected)return;
         if(!window.confirm('Request a full paper position closure? Only reviewed execution evidence can complete this simulated transaction.'))return;
-        const controller=new AbortController();closeRequest.current=controller;
+        const controller=new AbortController();closeRequest.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();
         setClosing(true);setNotice('');setDetailError('');
         try{
-            const {data}=await api.post(savedDerivativeDetailPath(kind,selected)+'/close',undefined,{signal:controller.signal,timeout:20000});
-            if(controller.signal.aborted)return;
+            const {data}=await api.post(savedDerivativeDetailPath(kind,selected)+'/close',undefined,{timeout:20000}).finally(()=>accountChanged(epoch));
+            if(!current())return;
             const terminal=futures?data?.position:data;
             if(!validDetail(data,selected)||terminal.state!==(futures?'CLOSED':'BOUGHT_BACK'))throw Error('Closure outcome not reconciled');
             uncertainClosure.current=null;setDetail(data);setRows(old=>old?.map(row=>sameSavedDerivativeIdentity(row,selected)?terminal:row)??null);
             setNotice('Saved terminal evidence confirmed. Reload your portfolio to review any other balances.');
-            window.dispatchEvent(new Event('investsmart-account-changed'));
+            
         }catch{
-            if(!controller.signal.aborted){
+            if(current()){
                 uncertainClosure.current=selected;setDetail(null);setRows(null);
                 setDetailError('Closure was not confirmed. Reload saved evidence before any further request; no automatic retry was sent.');
-                window.dispatchEvent(new Event('investsmart-account-changed'));
+                
             }
-        }finally{if(closeRequest.current===controller)closeRequest.current=null;if(!controller.signal.aborted)setClosing(false);}
+        }finally{if(closeRequest.current===controller)closeRequest.current=null;if(current())setClosing(false);}
     }
     return <section className="saved-derivative-history" aria-labelledby="saved-derivative-title">
         <h2 id="saved-derivative-title">{futures?'Saved futures positions':'Saved secured options'}</h2>

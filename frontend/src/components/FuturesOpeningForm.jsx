@@ -1,8 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
+import {currentSessionEpoch,publishAccountChange} from '../context/sessionLifetime.js';
 import {futuresOpeningPath,validOpeningKey,validFuturesOpeningIntent,validFuturesOpening} from '../api/futuresOpeningContract.js';
 import {optionOpeningPath,validOptionKind,validOptionOpeningIntent,validOptionOpening} from '../api/optionOpeningContract.js';
 import {reportMoney} from '../api/reportPresentation.js';
+
+// Keep submitted financial writes alive across route changes, but retire obsolete UI reads.
+const accountChanged=epoch=>publishAccountChange(epoch,()=>window.dispatchEvent(new Event('investsmart-account-changed')));
 
 export default function FuturesOpeningForm({onConfirmed,onUnconfirmed,disabled=false,options=false}){
     const [key,setKey]=useState(''),[contractKey,setContractKey]=useState(''),[side,setSide]=useState('LONG'),[optionKind,setOptionKind]=useState('SECURED_PUT'),[units,setUnits]=useState('');
@@ -21,26 +25,26 @@ export default function FuturesOpeningForm({onConfirmed,onUnconfirmed,disabled=f
         const request=pending??intent,requestKey=request.requestId;
         if(!validOpeningKey(requestKey)||(options&&!validOptionKind(request.kind))||(write&&!validIntent(request)))return;
         if(write&&!window.confirm('Request this paper opening for '+request.units+' units of '+request.contractKey+' ('+(request.kind??request.side)+')? Keep request ID '+requestKey+' for recovery. No live order is sent.'))return;
-        const controller=new AbortController();active.current=controller;
+        const controller=new AbortController();active.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();
         if(write)setPending(request);
         setBusy(true);setMessage('');setResult(null);
         try{
-            const {data}=write?await api.post(path,request,{signal:controller.signal,timeout:20000}):
+            const {data}=write?await api.post(path,request,{timeout:20000}).finally(()=>accountChanged(epoch)):
                 await api.get(path+(options?'/'+encodeURIComponent(request.kind):'')+'/'+encodeURIComponent(requestKey),{signal:controller.signal,timeout:20000});
-            if(controller.signal.aborted)return;
+            if(!current())return;
             if(!(options?validOptionOpening(data,requestKey,request.kind,write||pending?request:null):validFuturesOpening(data,requestKey,write||pending?request:null)))throw Error('Unconfirmed opening');
             setResult(data);setPending(null);
             setMessage('Saved paper opening reconciled. Review current position state below.');
             onConfirmed();
-            if(write||pending)window.dispatchEvent(new Event('investsmart-account-changed'));
+            if(!write&&pending)accountChanged(epoch);
         }catch(e){
-            if(controller.signal.aborted)return;
-            if(write){onUnconfirmed?.();window.dispatchEvent(new Event('investsmart-account-changed'));}
+            if(!current())return;
+            if(write)onUnconfirmed?.();
             setMessage(!write&&e.response?.status===404?'No saved opening was found for this request. This does not prove that an earlier request cannot still finish.':
                 'Opening outcome is unavailable or unconfirmed. Keep the same request ID; inspect or explicitly retry identical intent. No automatic retry was sent.');
         }finally{
             if(active.current===controller)active.current=null;
-            if(!controller.signal.aborted)setBusy(false);
+            if(current())setBusy(false);
         }
     }
     return <section aria-label={options?"Paper secured option opening":"Paper futures opening"} className="saved-derivative-detail">

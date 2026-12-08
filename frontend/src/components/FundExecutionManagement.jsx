@@ -1,8 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
+import {currentSessionEpoch,publishAccountChange} from '../context/sessionLifetime.js';
 import {validDirectFundKey,validDirectFundRequest,validDirectFundExecution,directFundMatches} from '../api/fundExecution.js';
 import SavedFundExecutionHistory from './SavedFundExecutionHistory.jsx';
 import './FundExecutionManagement.css';
+
+// Keep submitted financial writes alive across route changes, but retire obsolete UI reads.
+const accountChanged=epoch=>publishAccountChange(epoch,()=>window.dispatchEvent(new Event('investsmart-account-changed')));
 
 const root='/investments/fund-executions';
 const initial={action:'PURCHASE',scheme:'',amount:''};
@@ -14,22 +18,22 @@ export default function FundExecutionManagement(){
     useEffect(()=>()=>inFlight.current?.abort(),[]);
     async function apply(intent){
         if(inFlight.current||!validDirectFundRequest(intent))return;
-        const controller=new AbortController();inFlight.current=controller;setBusy(true);setError('');setNotice('');setPosted(null);setHistoryRevision(n=>n+1);
+        const controller=new AbortController();inFlight.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();setBusy(true);setError('');setNotice('');setPosted(null);setHistoryRevision(n=>n+1);
         try{
-            const {data}=await api.post(root,intent,{signal:controller.signal});
-            if(controller.signal.aborted)return;
+            const {data}=await api.post(root,intent,{timeout:20000}).finally(()=>accountChanged(epoch));
+            if(!current())return;
             if(!directFundMatches(data,intent))throw Error('Invalid saved acknowledgement');
             setPosted(data);setRequest(null);setForm(initial);setHistoryScheme(data.scheme);setHistoryRevision(n=>n+1);setNotice('Reviewed, settled paper execution confirmed. No broker order or real payment was submitted.');
-            window.dispatchEvent(new Event('investsmart-account-changed'));
+            
         }catch(e){
-            if(!controller.signal.aborted){
-                window.dispatchEvent(new Event('investsmart-account-changed'));
+            if(current()){
+                
                 const status=e.response?.status;
                 setError(status===503?'Reviewed settlement evidence is unavailable or the outcome is unconfirmed. No new request ID has been generated.':
                     status===409?'The request conflicts with existing evidence. Inspect its saved outcome before proceeding.':
                     'The requested execution could not be confirmed. Inspect the saved request before any further action.');
             }
-        }finally{if(!controller.signal.aborted){inFlight.current=null;setBusy(false);}}
+        }finally{if(current()){inFlight.current=null;setBusy(false);}}
     }
     function submit(e){
         e.preventDefault();if(inFlight.current||request)return;
@@ -43,16 +47,16 @@ export default function FundExecutionManagement(){
         if(inFlight.current)return;
         const key=request?.requestId??lookup;
         if(!validDirectFundKey(key)){setError('Enter a valid direct fund request ID.');return;}
-        const controller=new AbortController();inFlight.current=controller;setBusy(true);setError('');setNotice('');setPosted(null);
+        const controller=new AbortController();inFlight.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();setBusy(true);setError('');setNotice('');setPosted(null);
         try{
             const {data}=await api.get(root+'/requests/'+key,{signal:controller.signal});
-            if(controller.signal.aborted)return;
+            if(!current())return;
             if(!validDirectFundExecution(data)||data.requestId!==key||(request&&!directFundMatches(data,request)))throw Error('Invalid saved evidence');
             setPosted(data);setRequest(null);setForm(initial);setHistoryScheme(data.scheme);setHistoryRevision(n=>n+1);setNotice('Saved settled execution verified.');
-            if(request)window.dispatchEvent(new Event('investsmart-account-changed'));
+            if(request)accountChanged(epoch);
         }catch(e){
-            if(!controller.signal.aborted)setError(e.response?.status===404?'No matching owned saved execution is visible. This does not establish that an in-flight request failed.':'Saved evidence is unavailable or inconsistent.');
-        }finally{if(!controller.signal.aborted){inFlight.current=null;setBusy(false);}}
+            if(current())setError(e.response?.status===404?'No matching owned saved execution is visible. This does not establish that an in-flight request failed.':'Saved evidence is unavailable or inconsistent.');
+        }finally{if(current()){inFlight.current=null;setBusy(false);}}
     }
     function replay(){
         if(!request||inFlight.current)return;

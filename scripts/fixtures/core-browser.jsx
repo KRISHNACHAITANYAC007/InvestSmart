@@ -138,9 +138,12 @@ api.defaults.adapter=async config=>{
         return ok(futureDetail);
     }
     if(config.method==='post'&&config.url===derivativeRoot+'/options/SECURED_PUT/'+id+'/close'){
-        if(f.mode!=='derivative-lost-close')throw Error('Unexpected synthetic closure');
+        const lost=f.mode==='derivative-lost-close';
+        if(!lost&&f.mode!=='route-investment-delay')throw Error('Unexpected synthetic closure');
+        if(!lost)await new Promise(resolve=>f.pending.push(resolve));
         option={...option,state:'BOUGHT_BACK',outstandingCashCollateral:'0.00',terminalDate:'2026-12-17',terminalFee:'2.00',buybackCost:'10.00',collateralSpent:'12.00',collateralReleased:'988.00',additionalPaid:'0.00',netOptionPnl:'6.00'};
-        throw {response:{status:503},config};
+        if(lost)throw {response:{status:503},config};
+        return ok(option);
     }
     if(config.url===derivativeRoot+'/options/SECURED_PUT/'+id)return ok(f.mode==='derivative-wrong'?{...option,strike:'99.00'}:option);
     if(config.url.startsWith('/market/depth/')){
@@ -155,6 +158,7 @@ api.defaults.adapter=async config=>{
     if(config.method==='post'){
         const body=JSON.parse(config.data);
         if(config.url==='/investments/fund-executions'&&body.scheme===scheme&&body.amount==='100.00'&&body.action==='PURCHASE'){
+            if(f.mode==='route-investment-delay')await new Promise(resolve=>f.pending.push(resolve));
             fund={...fund,requestId:body.requestId};window.coreFixture.fundKey=body.requestId;
             if(f.mode==='lost-investment')throw {response:{status:503},config};
             return ok(fund);
@@ -165,6 +169,7 @@ api.defaults.adapter=async config=>{
             return ok(sip);
         }
         if(config.url==='/investments/listed-executions/cancel'&&body.requestId===listedKey&&body.product==='ETF'&&body.instrumentKey===instrumentKey&&body.side==='BUY'&&body.units==='4'){
+            if(f.mode==='route-investment-delay')await new Promise(resolve=>f.pending.push(resolve));
             listed={...listed,status:'CANCELLED'};
             if(f.mode==='lost-investment')throw {response:{status:503},config};
             return ok(listed);

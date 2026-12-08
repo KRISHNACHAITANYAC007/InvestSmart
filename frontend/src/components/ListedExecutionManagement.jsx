@@ -1,8 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import api from '../api/api.js';
+import {currentSessionEpoch,publishAccountChange} from '../context/sessionLifetime.js';
 import {validListedRequestId,validListedIntent,validListedExecution,listedIdentityMatches,listedOperationMatches,validListedHistoryFilter,validListedHistoryPage,listedRetryRequest} from '../api/listedExecution.js';
 import './SipManagement.css';
 import BondReceiptHistory from './BondReceiptHistory.jsx';
+
+// Keep submitted financial writes alive across route changes, but retire obsolete UI reads.
+const accountChanged=epoch=>publishAccountChange(epoch,()=>window.dispatchEvent(new Event('investsmart-account-changed')));
 const root='/investments/listed-executions';
 const enabled=import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED==='true';
 const empty={requestId:'',product:'ETF',instrumentKey:'',side:'BUY',units:''};
@@ -23,43 +27,43 @@ export default function ListedExecutionManagement(){
         if(active.current||uncertain||!enabled)return;
         if(!validListedIntent(form)){setError('Enter an exact request ID, instrument key, product, side and whole units.');return;}
         if(!window.confirm(descriptions[operation]+'? No real order or payment is sent.'))return;
-        const intent={...form},controller=new AbortController();active.current=controller;
+        const intent={...form},controller=new AbortController();active.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();
         setWorking(true);setError('');setNotice('');setResult(null);setHistoryPage(null);setLookup(intent.requestId);
         try{
-            const {data}=await api.post(root+'/'+operation,intent,{signal:controller.signal});
-            if(controller.signal.aborted)return;
+            const {data}=await api.post(root+'/'+operation,intent,{timeout:20000}).finally(()=>accountChanged(epoch));
+            if(!current())return;
             if(!listedOperationMatches(data,intent,operation))throw Error('Invalid acknowledgement');
-            setResult(data);setNotice('Saved request state confirmed.');window.dispatchEvent(new Event('investsmart-account-changed'));
-        }catch{if(!controller.signal.aborted){setUncertain({intent,operation});window.dispatchEvent(new Event('investsmart-account-changed'));setError('Outcome unconfirmed. Inspect the original request ID before further operations. No automatic retry.');}}
-        finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
+            setResult(data);setNotice('Saved request state confirmed.');
+        }catch{if(current()){setUncertain({intent,operation});setError('Outcome unconfirmed. Inspect the original request ID before further operations. No automatic retry.');}}
+        finally{if(current()){active.current=null;setWorking(false);}}
     }
     async function inspect(){
         const id=uncertain?.intent.requestId??lookup;
         if(active.current||!validListedRequestId(id)){setError('Enter the original request ID.');return;}
-        const controller=new AbortController();active.current=controller;setWorking(true);setError('');setNotice('');setResult(null);
+        const controller=new AbortController();active.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();setWorking(true);setError('');setNotice('');setResult(null);
         try{
             const {data}=await api.get(root+'/requests/'+id,{signal:controller.signal});
-            if(controller.signal.aborted)return;
+            if(!current())return;
             if(!validListedExecution(data)||data.requestId!==id||(uncertain&&!listedIdentityMatches(data,uncertain.intent)))throw Error('Invalid evidence');
             setResult(data);
             if(uncertain&&!listedOperationMatches(data,uncertain.intent,uncertain.operation)){setError('Saved state does not confirm the requested operation. Further writes remain blocked in this view.');return;}
-            setUncertain(null);setForm({requestId:data.requestId,product:data.product,instrumentKey:data.instrumentKey,side:data.side,units:data.units});setNotice('Exact saved state confirmed.');if(uncertain)window.dispatchEvent(new Event('investsmart-account-changed'));
-        }catch{if(!controller.signal.aborted)setError('Unable to confirm the saved request. This does not prove no operation occurred.');}
-        finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
+            setUncertain(null);setForm({requestId:data.requestId,product:data.product,instrumentKey:data.instrumentKey,side:data.side,units:data.units});setNotice('Exact saved state confirmed.');if(uncertain)accountChanged(epoch);
+        }catch{if(current())setError('Unable to confirm the saved request. This does not prove no operation occurred.');}
+        finally{if(current()){active.current=null;setWorking(false);}}
     }
     async function retryUncertain(){
         if(active.current||!enabled)return;
         const request=listedRetryRequest(uncertain);
         if(!request||!window.confirm('Retry the identical '+request.operation+' request '+request.intent.requestId+'? No new request ID or changed terms will be submitted.'))return;
-        const controller=new AbortController();active.current=controller;
+        const controller=new AbortController();active.current=controller;const epoch=currentSessionEpoch();const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();
         setWorking(true);setError('');setNotice('');setResult(null);
         try{
-            const {data}=await api.post(root+'/'+request.operation,request.intent,{signal:controller.signal});
-            if(controller.signal.aborted)return;
+            const {data}=await api.post(root+'/'+request.operation,request.intent,{timeout:20000}).finally(()=>accountChanged(epoch));
+            if(!current())return;
             if(!listedOperationMatches(data,request.intent,request.operation))throw Error('Invalid retry acknowledgement');
-            setResult(data);setUncertain(null);setNotice('Identical request state confirmed.');window.dispatchEvent(new Event('investsmart-account-changed'));
-        }catch{if(!controller.signal.aborted)setError('Retry did not confirm the outcome. Inspect the original request ID; further changes remain blocked.');}
-        finally{if(!controller.signal.aborted){active.current=null;setWorking(false);}}
+            setResult(data);setUncertain(null);setNotice('Identical request state confirmed.');
+        }catch{if(current())setError('Retry did not confirm the outcome. Inspect the original request ID; further changes remain blocked.');}
+        finally{if(current()){active.current=null;setWorking(false);}}
     }
     async function readHistory(after=null){
         if(active.current||uncertain)return;

@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Recheck literal listing separators and unsupported media response with basket/derivative acceptance.
+      # Cumulative saved derivative HTTP, guarded closure and browser workflow regression.
       - name: Run backend regression with synthetic test profile
         run: mvn -B -ntp -Dspring.profiles.active=test test
       # Recheck isolated financial recovery and atomic deletion audit/event writes without a nested MySQL lock wait.

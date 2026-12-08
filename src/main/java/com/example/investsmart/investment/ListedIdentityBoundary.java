@@ -82,6 +82,8 @@ public final class ListedIdentityBoundary {
     }
     /** Recheck the exact persisted legacy identity after all provider I/O, using a current locking read. */
     public void requireAliasAttachment(Long stockId,String symbol,String oldKey,String oldIsin,String key,String isin){
+        if(oldKey!=null || (oldIsin!=null && !Objects.equals(canonical(oldIsin),canonical(isin))))
+            throw new BadRequestException("Conflicting legacy listing identity.");
         requireCatalogWrite(key,isin);
         record Existing(String symbol,String key,String isin){}
         var rows=db.query("SELECT symbol,instrument_key,isin FROM stocks WHERE id=? FOR UPDATE",
@@ -90,6 +92,20 @@ public final class ListedIdentityBoundary {
             throw new BadRequestException("Legacy listing changed during quote lookup.");
         if(!db.queryForList("SELECT id FROM stocks WHERE instrument_key=? AND id<>? LIMIT 1 FOR UPDATE",Long.class,key,stockId).isEmpty())
             throw new BadRequestException("Listing already belongs to another stock.");
+    }
+    /** Verify the existing explicit identity with a current locking read before reimport. */
+    public void requireExistingCatalogIdentity(long stockId,String key,String exchange,String isin){
+        record Existing(String key,String exchange,String isin){}
+        var rows=db.query("SELECT instrument_key,exchange,isin FROM stocks WHERE id=? FOR UPDATE",
+            (rs,n)->new Existing(rs.getString(1),rs.getString(2),rs.getString(3)),stockId);
+        if(rows.size()!=1)throw new BadRequestException("Saved listing no longer exists.");
+        var row=rows.getFirst();
+        String expected=canonical(isin),embedded=keyIsin(key);
+        if(expected==null||!Objects.equals(key,row.key())||
+            (embedded!=null&&!embedded.equals(expected))||
+            (row.exchange()!=null&&!Objects.equals(exchange,row.exchange()))||
+            (row.isin()!=null&&!expected.equals(canonical(row.isin()))))
+            throw new BadRequestException("Conflicting saved listing identity.");
     }
     /** New reviewed physical option openings only. Historical obligations are not cancelled or reclassified.
      * Caller holds the shared user lock and then the identity mutex.

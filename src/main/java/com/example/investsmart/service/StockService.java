@@ -61,12 +61,22 @@ public class StockService {
         } catch (RuntimeException quoteFailure) {
             log.info("Quote unavailable while adding {} instrument {}; retaining saved prices", instrument.getExchange(), symbol);
         }
+        identity.lockCatalog();
         identity.requireCatalogWrite(instrument.getInstrumentKey(),instrument.getIsin());
         Stock stock = stockRepository.findByInstrumentKey(instrumentKey)
                 .or(() -> "NSE".equals(instrument.getExchange())
                         ? stockRepository.findBySymbolIgnoreCaseAndInstrumentKeyIsNull(symbol) : java.util.Optional.empty())
                 .orElseGet(Stock::new);
 
+        if (stock.getId() != null) {
+            if (stock.getInstrumentKey() == null) {
+                identity.requireAliasAttachment(stock.getId(), stock.getSymbol(), null, stock.getIsin(),
+                        instrumentKey, instrument.getIsin());
+            } else {
+                identity.requireExistingCatalogIdentity(stock.getId(), instrumentKey,
+                        instrument.getExchange(), instrument.getIsin());
+            }
+        }
         stock.setInstrumentKey(instrumentKey);
         stock.setSymbol(instrument.getSymbol());
         stock.setCompanyName(instrument.getCompanyName());

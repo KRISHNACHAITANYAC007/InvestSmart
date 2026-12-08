@@ -131,6 +131,41 @@ class StockServiceTests {
         org.mockito.Mockito.verifyNoInteractions(stockRepository, identity);
     }
 
+    @Test
+    void importRejectsConflictingSavedLegacyIdentityBeforeMutatingStock() {
+        MarketInstrument instrument = instrument();
+        Stock existing = new Stock();
+        existing.setId(8L);
+        existing.setSymbol(SYMBOL);
+        existing.setIsin("INE000000099");
+        when(catalog.resolve(INSTRUMENT_KEY)).thenReturn(instrument);
+        when(stockRepository.findByInstrumentKey(INSTRUMENT_KEY)).thenReturn(Optional.empty());
+        when(stockRepository.findBySymbolIgnoreCaseAndInstrumentKeyIsNull(SYMBOL)).thenReturn(Optional.of(existing));
+        org.mockito.Mockito.doThrow(new BadRequestException("Conflicting legacy listing identity."))
+                .when(identity).requireAliasAttachment(8L, SYMBOL, null, "INE000000099", INSTRUMENT_KEY, instrument.getIsin());
+        assertThrows(BadRequestException.class, () -> stockService.importNseStock(INSTRUMENT_KEY, SYMBOL));
+        assertNull(existing.getInstrumentKey());
+        assertEquals("INE000000099", existing.getIsin());
+        verify(stockRepository, never()).save(existing);
+    }
+
+    @Test
+    void reimportChecksPersistedExplicitIdentityBeforeMutatingStock() {
+        MarketInstrument instrument = instrument();
+        Stock existing = new Stock();
+        existing.setId(9L);
+        existing.setSymbol(SYMBOL);
+        existing.setInstrumentKey(INSTRUMENT_KEY);
+        existing.setIsin("INE000000099");
+        when(catalog.resolve(INSTRUMENT_KEY)).thenReturn(instrument);
+        when(stockRepository.findByInstrumentKey(INSTRUMENT_KEY)).thenReturn(Optional.of(existing));
+        org.mockito.Mockito.doThrow(new BadRequestException("Conflicting saved listing identity."))
+                .when(identity).requireExistingCatalogIdentity(9L, INSTRUMENT_KEY, "NSE", instrument.getIsin());
+        assertThrows(BadRequestException.class, () -> stockService.importNseStock(INSTRUMENT_KEY, SYMBOL));
+        assertEquals("INE000000099", existing.getIsin());
+        verify(stockRepository, never()).save(existing);
+    }
+
     private static MarketInstrument instrument() {
         return new MarketInstrument(
                 INSTRUMENT_KEY,

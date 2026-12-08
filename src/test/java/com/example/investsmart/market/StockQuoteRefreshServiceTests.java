@@ -102,6 +102,27 @@ class StockQuoteRefreshServiceTests {
         org.mockito.Mockito.verifyNoInteractions(identity);
     }
 
+    @Test
+    void ambiguousLegacyRowsCannotAttachTheSameProviderListing() {
+        Stock first = stock("LEGACY", null, new BigDecimal("100"));
+        Stock second = stock("legacy", null, new BigDecimal("200"));
+        first.setId(1L);
+        second.setId(2L);
+        String isin = "INE000000091";
+        var result = new MarketInstrumentSearchResult(List.of(
+                new MarketInstrument("NSE_EQ|" + isin, "LEGACY", "Synthetic", "NSE", isin)), 1, 1);
+        when(stockRepository.findAll()).thenReturn(List.of(first, second));
+        when(marketDataService.searchInstruments("LEGACY", 1)).thenReturn(result);
+        when(marketDataService.searchInstruments("legacy", 1)).thenReturn(result);
+        var response = refreshService.refreshAll(true);
+        assertEquals(0, response.getUpdatedCount());
+        assertEquals(List.of("LEGACY", "legacy"), response.getStaleSymbols());
+        org.junit.jupiter.api.Assertions.assertNull(first.getInstrumentKey());
+        org.junit.jupiter.api.Assertions.assertNull(second.getInstrumentKey());
+        verify(marketDataService, never()).getQuotes(anyList());
+        org.mockito.Mockito.verifyNoInteractions(identity);
+    }
+
     private Stock stock(String symbol, String key, BigDecimal price) {
         Stock stock = new Stock();
         stock.setSymbol(symbol);

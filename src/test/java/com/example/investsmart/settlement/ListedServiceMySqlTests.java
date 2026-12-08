@@ -563,6 +563,26 @@ class ListedServiceMySqlTests {
         assertEquals(key,stocks.findById(sid).orElseThrow().getInstrumentKey());
     }
 
+    @MockitoBean com.example.investsmart.market.EquityCatalogService equityCatalog;
+    @Test @Timeout(120) void importPreservesContradictoryLegacyAndKeyedIdentity(){
+        String isin="INE000000089",key="NSE_EQ|"+isin,symbol="SYNTHETIC89",conflict="INE000000088";
+        var instrument=new com.example.investsmart.market.MarketInstrument(key,symbol,symbol,"NSE",isin);
+        org.mockito.Mockito.when(equityCatalog.resolve(key)).thenReturn(instrument);
+        var legacy=new com.example.investsmart.entity.Stock();
+        legacy.setSymbol(symbol);legacy.setIsin(conflict);legacy.setCurrentPrice(n("99.00"));
+        long sid=stocks.saveAndFlush(legacy).getId();
+        var before=db.queryForMap("SELECT * FROM stocks WHERE id=?",sid);
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->stockService.importNseStock(key,symbol));
+        assertEquals(before,db.queryForMap("SELECT * FROM stocks WHERE id=?",sid));
+        db.update("UPDATE stocks SET instrument_key=?,exchange=? WHERE id=?",key,"NSE",sid);
+        var keyed=db.queryForMap("SELECT * FROM stocks WHERE id=?",sid);
+        assertThrows(com.example.investsmart.exception.BadRequestException.class,()->stockService.importNseStock(key,symbol));
+        assertEquals(keyed,db.queryForMap("SELECT * FROM stocks WHERE id=?",sid));
+        db.update("UPDATE stocks SET isin=? WHERE id=?",isin,sid);
+        assertEquals(sid,stockService.importNseStock(key,symbol).getId());
+        assertEquals(isin,stocks.findById(sid).orElseThrow().getIsin());
+    }
+
     @Autowired ListedIdentityBoundary identityBoundary;
     @Test @Timeout(120) void catalogQuoteSnapshotReadsScaleByBatch(){
         var rows=new ArrayList<com.example.investsmart.entity.Stock>();

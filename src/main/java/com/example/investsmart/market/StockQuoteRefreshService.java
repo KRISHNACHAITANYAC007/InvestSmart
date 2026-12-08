@@ -61,6 +61,15 @@ public class StockQuoteRefreshService {
             candidates.add(new Candidate(stock, new MarketInstrument(stock.getInstrumentKey(), stock.getSymbol(), stock.getCompanyName(), stock.getExchange(), stock.getIsin()), false));
         }
 
+        // Reject all ambiguous legacy rows resolving to the same provider key.
+        Map<String, Long> aliasCounts = candidates.stream().filter(Candidate::attach)
+                .collect(java.util.stream.Collectors.groupingBy(c -> c.instrument().getInstrumentKey(),
+                        java.util.stream.Collectors.counting()));
+        candidates.removeIf(candidate -> {
+            if (!candidate.attach() || aliasCounts.getOrDefault(candidate.instrument().getInstrumentKey(), 0L) < 2) return false;
+            stale.add(candidate.stock().getSymbol());
+            return true;
+        });
         Map<Candidate, MarketQuote> fetched = new HashMap<>();
         // Complete every provider call before attaching any identity, including later batches.
         for (int start = 0; start < candidates.size(); start += BATCH_SIZE) {

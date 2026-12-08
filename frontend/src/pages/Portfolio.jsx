@@ -14,8 +14,9 @@ import {useAuth} from "../context/useAuth.js";
 import SavedListedPortfolio from "../components/SavedListedPortfolio.jsx";
 import SavedDerivativeHistory from "../components/SavedDerivativeHistory.jsx";
 import SipManagement from "../components/SipManagement.jsx";
+import FundExecutionManagement from "../components/FundExecutionManagement.jsx";
 
-const portfolioTabs=[...(import.meta.env.VITE_SIP_MANAGEMENT_ENABLED==="true"?[["sip-schedules","Paper SIP schedules"]]:[]),["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"],["listed","Saved ETFs and bonds"],["saved-funds","Saved mutual funds"],["saved-combined","Combined saved investments"],...(import.meta.env.VITE_SAVED_DERIVATIVES_ENABLED==="true"?[["saved-futures","Saved futures"],["saved-options","Saved secured options"]]:[])];
+const portfolioTabs=[...(import.meta.env.VITE_FUND_EXECUTION_ENABLED==="true"?[["fund-executions","Paper mutual fund execution"]]:[]),...(import.meta.env.VITE_SIP_MANAGEMENT_ENABLED==="true"?[["sip-schedules","Paper SIP schedules"]]:[]),["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"],["listed","Saved ETFs and bonds"],["saved-funds","Saved mutual funds"],["saved-combined","Combined saved investments"],...(import.meta.env.VITE_SAVED_DERIVATIVES_ENABLED==="true"?[["saved-futures","Saved futures"],["saved-options","Saved secured options"]]:[])];
 
 function formatCurrency(value) {
     if (value == null) {
@@ -49,6 +50,7 @@ function pnlClass(value) {
 function Portfolio() {
     const tab=usePageTab(portfolioTabs.map(([key])=>key),"holdings");
     const {user}=useAuth();
+    if(tab==="fund-executions")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><FundExecutionManagement key={user?.id??user?.email??"signed-out"}/></div>;
     if(tab==="sip-schedules")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><SipManagement key={user?.id??user?.email??"signed-out"}/></div>;
     if(tab==="saved-futures"||tab==="saved-options")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><SavedDerivativeHistory key={tab+":"+(user?.id??user?.email??"signed-out")} kind={tab==="saved-futures"?"futures":"options"}/></div>;
     if(tab==="listed"||tab==="saved-funds"||tab==="saved-combined")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} /><SavedListedPortfolio key={tab+":"+(user?.id??user?.email??"signed-out")} kind={tab==="saved-combined"?"combined":tab==="saved-funds"?"funds":"listed"} /></div>;

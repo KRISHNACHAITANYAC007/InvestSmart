@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — exact checklist reconciliation and local verification:** Latest fully successful cumulative implementation 30ff34b08b59374fd96ce532dc3914ae1ec5a765 (CI48107624710/job147629133456, 1023 synthetic passed/125 skipped, 97 isolated MySQL, 179 frontend, 31 default-off rendered + 1 opt-in closure; corrected 320px alert/AMO/basket screenshots visually inspected). Separate supplemental CI48105330093 remains verified. Production paper activity candidate 11e4d7535b65cfe9577d5aa078f2a8ae5194b529 and integrated browser candidate ad7588dd0c89ca3afb66623bd0e1b2d816393412 are confirmed remote commits. Local Node v22.16.0 `node --test paperActivity.test.mjs` passed 2/2, no skips/failures; all three local file Git blob hashes exactly matched remote ownedSnapshot.js, paperActivity.js and paperActivity.test.mjs. This is not full frontend/build/browser acceptance. Exact CI48109891110/job147638183871 on dd707d4992ff3c09e396cfafbb8023a3c8ce5dca running MySQL at inspection, raw logs unavailable (BlobNotFound); CI48113666919 on ad7588dd0c89ca3afb66623bd0e1b2d816393412 pending, no CI cancellations. All ten focused sections reconciled: 74/24/12 done/partial/open, 110 total unweighted items; historical scoped milestones are not final effort estimates. Report rendering, combined rendered scope and checklist reconciliation move only to partial; all ten features remain active. Final independent exact combined, retained-copy and full-shell/device acceptance remain; trusted-data/owner dependencies stay exclusively in deployment checklist. No change to runtime, deployment or learning holds. This documentation-only checkpoint does not trigger another cumulative run.
+
 **8 December 2026 — rendered legacy paper activity recovery candidate:** Extend the actual Orders fixture with a saved synthetic paper ticket and an uncertain cancellation that commits once then returns 503; fail the subsequent activity read, assert stale financial metrics and Cancel/Replace controls are removed and unavailable is not empty, recover exact terminal ticket by read-only refresh, assert one write and one account invalidation, save screenshot. Trigger cumulative CI for this exact candidate without cancelling CI48109891110/job147638183871, which was running MySQL at inspection. New rendered assertion and two paper activity tests are pending execution. Prior exact contrast run passed 31 default-off plus one opt-in check; order candidate adds two and this candidate adds one. All ten active sections remain open; no change to trusted data, runtime, learning or deployment holds. Next verify both exact workflows, inspect saved paper/conditional screenshots and fix real failures.
 
 **8 December 2026 — paper activity recovery candidate and contrast acceptance:** CI48107624710/job147629133456 SUCCESS on exact 30ff34b08b59374fd96ce532dc3914ae1ec5a765. Raw logs: 1148 synthetic discovered, 1023 passed/125 skipped; 97 isolated MySQL and 179 frontend passed, zero failures/errors; standalone, lint/build passed. Artifact 16189559347 (3,859,702 bytes) downloaded, CRC clean, 67 entries; parsed 31 default-off and one opt-in PASS checks. Visually inspected alert/AMO/basket 320px screenshots; enabled controls readable and computed >=4.5:1. CI48109891110/job147638183871 on latest order candidate was running MySQL at inspection. Actual PaperActivity now uses owned fail-closed reads, clears prior evidence before direct cancellation/closure, rejects superseded option replacement lookup, invalidates account projections after confirmed or uncertain writes, distinguishes unavailable from empty and refreshes exact saved state; PaperTicket treats missing/5xx acknowledgement as uncertain and invalidates account without automatic retry. Two new deterministic envelope/recovery tests, not yet executed in exact cumulative CI. Actual rendered paper cancellation acceptance remains next. All ten feature sections remain active; no trusted-data, learning, device or deployment gate waived. No competing workflow trigger in this unit.
@@ -551,9 +553,9 @@ The earlier three essential foundation reviews remain complete with evidence in 
 - [x] Enforce quantity steps/caps and freeze supported rule snapshots for internal orders.
 - [~] Enforce exact price ticks; synthetic unit policies pass, but real broker tick-unit confirmation remains unfinished.
 - [~] Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned API, source-preparation gateway and opt-in runtime wiring pass local checks; real-data/full acceptance remains unfinished.
-- [~] Recheck current prices, eligibility and session before opening-session execution. Internal execution passes local accounting and actual MySQL rollback/restart/queued-and-filled restore tests; actual provider trade-time source hardening candidate pending CI, trusted-data acceptance remains.
-- [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Local race/worker cases and actual MySQL opening-fill restart/restore tests pass; final integrated acceptance remains.
-- [~] Add the order screens and complete real-browser/mobile checks. Opt-in form/list/cancel/retry, refresh recovery and owned actual-fill/fee/waiting display passed current CI98frontend tests/lint/build on8e6d45b9; rendered/mobile acceptance remains.
+- [~] Recheck current prices, eligibility and session before opening-session execution. Internal accounting, actual MySQL rollback/restart/queued-and-filled restore and supplemental indexed queue/expiry/broker-observation evidence (CI48105330093) passed; actual authorized trade-time source and final trusted-data acceptance remain.
+- [~] Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Internal race/worker and actual MySQL opening-fill restart/restore passed; supplemental queue/replay/expiry checks and isolated Chromium terminal/lost-response cancellation passed; final integrated and authorized execution acceptance remains.
+- [~] Order screens, owned saved-fill/fee/waiting display and isolated Chromium responsive layout, keyboard focus, failed refresh and terminal/lost-response cancellation passed (CI48107624710; 320px form contrast >=4.5:1). Full application and physical-device acceptance remain.
 - [x] Owned AMO queue deletion cleanup repair passed synthetic security regression in CI; wrong confirmation and unrelated-row isolation tested. Full AMO acceptance remains open.
 - [ ] Verify the complete feature against trusted data before enabling it.
 
@@ -576,9 +578,9 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Verified two additional export compatibility tests for inconsistent coverage, unavailable summaries, exact money and separate alternatives.
 - [x] Enforce matching journal action/interpretation and null invalid-row magnitude; 15 focused tests pass after one reproduced failure.
 - [x] Supported saved period and lifecycle report scopes are implemented and verified internally through CI48068893780: journal alternatives, option assignments/buybacks/expiry, futures, coupons/maturity, funds/SIPs, ETF/bond purchases and sales, exact public decimals and loaded JSON export. Missing evidence and unsupported complete-account totals remain unavailable.
-- [~] Listed report restart/restore/deletion and UI candidates passed CI48071791568; CI48083295013 verified internal regression and reached a 320px rendered report overflow failure. Layout correction pending verification; final all-product and rendered acceptance remains open.
+- [~] Listed report restart/restore/deletion and combined report UI passed internal regression. CI48107624710 verified actual isolated Chromium report layout/focus, account-switch refusal and saved JSON download/read-back preserving exact amounts; separate CI48105330093 passed legacy journal, populated index and reporting cost checks. Final all-product/retained-data acceptance remains.
 - [x] Full current frontend regression/lint/build passed on8e6d45b9.
-- [ ] Complete rendered desktop/mobile, keyboard/accessibility and actual JSON file-save/open acceptance.
+- [~] Isolated Chromium desktop/narrow report layout, keyboard focus and actual JSON file-save/read-back passed CI48107624710. Full-shell accessibility, physical-device and final all-product acceptance remain.
 - [x] Verified basket selected report -180.05 settled and 0.00 reserved without double-counting acquisition metadata; combined derivative, fund and listed scopes subsequently verified in isolated CI through CI48068893780. Final integrated acceptance remains separate.
 
 ## Basket orders — CORE-03 (active)
@@ -597,7 +599,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Durable parent/leg schema, managed migration and matching fresh/runtime baselines; two isolated schema regression tests passed in CI. Actual MySQL migration verification remains open.
 - [x] Internal transactional submission, shared per-leg reservations, replay and cancellation; three isolated Spring/H2 tests passed in CI. Actual MySQL and concurrent/restart acceptance remains open.
 - [x] Bounded expiry recovery and second-leg transactional rollback passed isolated Spring/H2 regression. Actual fill, partial execution, concurrency and restart recovery remain open.
-- [ ] Verify guarded APIs, UI and final financial/security acceptance before enabling anything.
+- [ ] Finish final financial/security and trusted-data acceptance before enabling anything; guarded APIs, actual isolated MySQL, responsive/focus, contrast and terminal/lost-response cancellation evidence already pass CI48107624710 in isolated scope.
 
 - [x] Three concurrent submission/refund regressions passed isolated H2 CI (8/8 basket order tests).
 - [x] Internal guarded full-leg execution and aggregate partial success passed isolated H2 CI (12/12 basket order tests), including fee/refund, receipt rollback and fill/cancel race.
@@ -619,7 +621,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [~] Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.
 - [x] Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.
 - [~] Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual isolated MySQL migration/concurrent trigger/restart/restore passed CI47825097093 (4 alert tests).
-- [~] Default-off owned API and notification history projection, in-app screen, saved alert lifecycle and locked-session acceptance passed cumulative CI48078961267 (171 frontend tests); rendered lifecycle/accessibility and device evidence remain. External channels or new paid services are not authorized.
+- [~] Default-off owned API, saved notification history and locked-session checks passed. Isolated Chromium alert lifecycle, failed refresh, terminal/lost-response recovery, responsive/focus and >=4.5:1 enabled form contrast passed CI48107624710; authorized fresh data, full-shell/device and final integrated evidence remain.
 - [x] Separate default-off quote-free expiry job passed CI47826331912; bounded expiry without provider calls verified in synthetic scope. Scheduled quote polling remains unavailable pending shared rate-budget and provider permission evidence.
 - [ ] Final trusted-data and integrated acceptance before activation.
 
@@ -632,11 +634,11 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Reviewed synthetic bid/ask levels, exact quantity, listing switch, delayed/mismatched evidence, expiry and focus passed. Full-app/device/trusted acceptance remains separate.
 
-- [~] Current membership/session-scoped depth display and exclusive 60-second freshness boundary implemented in bf527961 and verified in CI48071791568; rendered review pending. No authorized data adapter.
+- [~] Current membership/session-scoped depth display and exclusive 60-second freshness boundary verified in CI48071791568; CI48107624710 isolated Chromium exact quantity, viewport/focus, listing change, delayed response, mismatched identity and expiry checks passed. No authorized adapter.
 
 - [x] Offline display-only equity depth snapshot validator; 25 synthetic assertions pass. No provider integration or permission established.
 - [~] Official V3 full quote contract reviewed (five levels per side, exact identity, response-generation timestamp distinct from trade time). No authorized source integration; see deployment checklist. Verify session/freshness evidence before displaying any level.
-- [~] Guarded owned bounded depth read/display with stale/missing/unsupported states implemented in earlier core work; authorized provider evidence and rendered/full acceptance remain open. Never invent levels.
+- [~] Guarded owned bounded depth read/display with stale/missing/unsupported states passed scoped internal and isolated rendered checks. Authorized provider evidence and full acceptance remain open. Never invent levels.
 - [ ] Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.
 
 ## Futures practice — active
@@ -657,7 +659,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 - [x] Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.
 
 - [~] Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay passed synthetic and isolated MySQL. Actual authorized source and complete lifecycle remain unavailable.
-- [~] Durable daily marks, reviewed next trading date, posted gains/losses, margin top-up/deficit and full-position early closure verified in synthetic and isolated MySQL (including mixed derivatives in CI48032544211). Unsupported liquidation policy, authorized source, rendered and final combined acceptance remain open.
+- [~] Durable daily marks, reviewed next trading date, posted gains/losses, margin top-up/deficit and full-position early closure passed synthetic and isolated MySQL; CI48107624710 passed isolated saved futures/marks, unsupported liquidation and cross-kind delayed response checks. Reviewed liquidation authority, authorized data and final combined/device acceptance remain.
 - [ ] Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.
 
 - [x] Exact opening candidate CI47827816121 passed synthetic opening, schema and owned deletion regressions; actual MySQL futures and combined acceptance remain open.
@@ -678,7 +680,7 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [ ] Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.
 - [x] Shared cash and delivered-share reservation, protected lot disposal, direct/conditional/paper and OCO guards passed CI47839132050; actual MySQL sale race, partial-fill, replace/cancel, rollback and restart/restore passed CI47840117936. Terminal collateral release remains separate.
-- [~] Internal expiry, closure, physical assignment, collateral release, fees, concurrency and restore checks passed in synthetic and isolated MySQL scopes through CI48032544211. Three-product terminal and deletion candidates passed cumulative internal CI through CI48079766461; authorized terms, rendered and full acceptance remain open.
+- [~] Internal expiry, closure, physical assignment, collateral release, fees, concurrency and restore passed synthetic and isolated MySQL. CI48107624710 passed isolated saved option identity and separate opt-in uncertain closure recovery (one write); authorized terms, full-shell/device and final combined acceptance remain.
 
 ## Mutual funds and SIPs — active
 
@@ -691,8 +693,8 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Offline NAV subscription preview and SIP occurrence identity; 9 + 9 assertions pass. No actual NAV/source, schedule or purchase integration.
 
-- [~] Reviewed posted purchase/redemption, durable owner-scoped fractional units and shared cash, idempotency, rollback and actual MySQL lifecycle/recovery passed in scoped cumulative CI through CI48032544211. Saved APIs/UI implemented; trusted data, rendered and combined acceptance remain open.
-- [~] Durable SIP schedules, reviewed occurrences, revision/cancellation, atomic purchase, owner-bound linkage, bounded recovery and actual MySQL lifecycle/restore verified through CI48032544211 (including scoped rollback correction). Locked-session SIP management passed cumulative CI48079766461; trusted/runtime/rendered and final combined acceptance remain open.
+- [~] Reviewed posted purchase/redemption, durable owner-scoped fractional units and shared cash, idempotency, rollback and isolated MySQL lifecycle/recovery passed. CI48107624710 passed actual isolated fund history and uncertain mutation recovery of exact settled units without retry. Trusted data, full-shell/device and combined acceptance remain.
+- [~] Durable SIP schedules, reviewed occurrences, revision/cancellation, atomic purchase, owner linkage, bounded recovery, isolated MySQL lifecycle/restore and locked-session management passed. CI48107624710 passed rendered lost-cancellation refusal and exact saved schedule/occurrence recovery; trusted/runtime/device and final combined acceptance remain.
 - [ ] Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.
 
 ## Additional eligible ETFs and bonds — active
@@ -708,23 +710,23 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 
 - [x] Offline explicitly reviewed product/quote-basis and cash estimate; 18 assertions pass. No eligible instrument expansion or actual execution.
 
-- [~] Durable reviewed ETF/bond execution, shared accounting, eligible catalog identity, pending lifecycle, owner-bound terminal recovery and saved coupon/maturity receipts implemented; scoped synthetic/MySQL verification through CI48032544211. Authorized pricing and settlement, rendered and final combined acceptance remain open.
+- [~] Durable reviewed ETF/bond execution, shared accounting, catalog identity, pending lifecycle, owner-bound terminal recovery and saved coupon/maturity receipts passed scoped synthetic/MySQL. CI48107624710 passed isolated exact cancellation and responsive receipt, coupon/maturity identity, missing evidence and account isolation. Authorized pricing/settlement and final combined/device acceptance remain.
 - [ ] Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.
 
 ## Combined core completion checks — active before Quant/AI
 
-- [~] CI48100951896: 1023 synthetic backend, 97 actual isolated MySQL and 177 frontend passes, 27 default-off plus one opt-in isolated rendered check; separate CI48105330093 adds 13 selected actual MySQL passes. These runs cover different exact commits, not one final cumulative candidate. Protected-route rendered legacy recovery and new CSRF/contrast candidates remain pending.
+- [~] Latest fully successful cumulative implementation 30ff34b08b59374fd96ce532dc3914ae1ec5a765, CI48107624710/job147629133456: 1023 synthetic backend passed/125 skipped, 97 actual isolated MySQL, 179 frontend, 31 default-off isolated Chromium plus one opt-in closure, standalone/lint/build passed. Separate exact supplemental CI48105330093 passed 13 MySQL tests. Orders/conditional candidate CI48109891110 running; paper activity candidate CI48113666919 pending. Different commits do not certify final combined acceptance.
 
 
 - [x] CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Combined saved portfolio rendered six-scope separation, exact units, pagination, invalid/partial evidence, account isolation and responsive controls passed. Full-app/device/trusted acceptance remains separate.
 
-- [~] CI48068893780 passed cumulative synthetic, isolated MySQL and frontend suites for the verified internal core candidate. CI48071791568 covers additional listed report recovery, shared AMO/basket HTTP security, UI and depth changes. CI48083295013 passed 1022 synthetic, 97 actual MySQL and 172 frontend tests, including four-product cash and fund/listed locked sessions; rendered report failed at 320px. Full integrated/rendered/trusted acceptance remains open.
+- [~] Internal combined four-product cash, lock/ownership, protected account isolation, CSRF and scoped recovery checks passed previous cumulative runs; CI48107624710 resolved earlier 320px report/form problems. Final exact-candidate full financial/security/data-quality/performance and full-shell/device acceptance remain.
 
 - [ ] Complete all active core sections with evidence; no implicit deferrals.
 - [ ] Run combined financial, ownership, security, data-quality and performance checks on the exact core candidate.
 - [ ] Verify retained-account preservation on isolated copies, managed/fresh/runtime schema parity, migration, restart, backup restoration and retries.
-- [ ] Complete applicable rendered desktop/mobile, keyboard, accessibility and device checks.
-- [ ] Reconcile focused checklist, V3 checklist, feature inventory, handoff and work queue.
+- [~] Isolated actual-component Chromium desktop/narrow, keyboard/focus, JSON download, account isolation and form contrast passed; latest legacy Orders/conditional/paper activity acceptance is outstanding and full-shell/physical-device/accessibility evidence remains.
+- [~] Ten focused sections reconciled against scoped CI and current candidate, with synchronized V3 checklist, feature inventory, handoff and queue. Final reconciliation still required after cumulative verification and all remaining gates.
 - [ ] Confirm all required trusted-data and feature acceptance gates are satisfied. No feature activation, merge or deployment without separate authorization. Final post-Quant/AI release-candidate regression and production gates still apply.
 
 ## Learning hold and completion rule

@@ -234,6 +234,62 @@ class SecuredOptionAssignmentServiceMySqlTests {
         }finally{testClock.at(NOW);}
     }
 
+    @Test @Timeout(120) void savedReusableSettlementReleaseTimingAndReservePolicy(){
+        var u=user();initialize(u);long uid=u.getId();
+        var days=new ArrayList<ReviewedCalendar.Day>();
+        for(int i=0;i<=4;i++)days.add(new ReviewedCalendar.Day(DATE.plusDays(i),true,true,"synthetic fixture only"));
+        calendar.activate(new ReviewedCalendar("BSE","EQUITY","https://example.invalid/reusable.csv","b".repeat(64),days),"TEST","Synthetic reusable settlement");
+        String ref="reusable-timing-payment",event="RESERVE:PAYMENT:"+ref;
+        try{
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.withdraw(locked,"reusable-timing-withdraw",money("900.00"));
+                accounting.pending(locked,"reusable-timing-credit","BSE","EQUITY",DATE,money("100.00"),false);
+                accounting.reserve(locked,"PAYMENT",ref,money("180.00"),true);
+                accounting.release(locked,"PAYMENT",ref,money("110.00"),"BEFORE");
+            });
+            var pending=savedPortfolio.readCombined(u.getEmail()).cash();
+            assertEquals("SAVED_BALANCE_PROJECTION",pending.status());
+            assertEquals("100.00",pending.amounts().settledCash());assertEquals("30.00",pending.amounts().reusableCredit());
+            assertEquals("70.00",pending.amounts().reservedCash());
+            var fp=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,event);
+            var before=snapshot(uid);
+            assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",
+                SettlementFunds.journalFingerprint("RESERVE",money("180.00"),"PAYMENT",ref,"false"),uid,event));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fp,uid,event));}
+            assertEquals(before,snapshot(uid));
+            String id=db.queryForObject("SELECT id FROM settlement_obligations WHERE user_id=? AND source_key=?",String.class,uid,"reusable-timing-credit");
+            var when=DATE.plusDays(2).atTime(19,0).atZone(SettlementCalendar.INDIA).toInstant();
+            testClock.at(when);
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                assertTrue(funds.settle(uid,id));accounting.project(locked);
+                accounting.release(locked,"PAYMENT",ref,money("20.00"),"TIED");
+            });
+            testClock.at(when.plusSeconds(60));
+            new TransactionTemplate(transactions).executeWithoutResult(t->{
+                var locked=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.release(locked,"PAYMENT",ref,money("30.00"),"AFTER");
+                assertFalse(funds.settle(uid,id));
+            });
+            var finalCash=savedPortfolio.readCombined(u.getEmail()).cash();
+            assertEquals("SAVED_BALANCE_PROJECTION",finalCash.status());assertEquals("180.00",finalCash.amounts().settledCash());
+            assertEquals("20.00",finalCash.amounts().reservedCash());assertEquals("0.00",finalCash.amounts().reusableCredit());
+            var terminal="SETTLE:"+id;
+            var posted=db.queryForObject("SELECT amount FROM settlement_journal WHERE user_id=? AND event_key=?",BigDecimal.class,uid,terminal);
+            assertEquals(money("30.00"),posted);
+            var terminalFp=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,terminal);
+            var finalSnapshot=snapshot(uid);
+            // A valid fingerprint alone cannot justify a posting outside the timestamp bounds.
+            assertEquals(1,db.update("UPDATE settlement_journal SET amount=?,fingerprint=? WHERE user_id=? AND event_key=?",
+                money("51.00"),SettlementFunds.journalFingerprint("SETTLE",money("51.00"),"OBLIGATION",id),uid,terminal));
+            try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
+            finally{assertEquals(1,db.update("UPDATE settlement_journal SET amount=?,fingerprint=? WHERE user_id=? AND event_key=?",posted,terminalFp,uid,terminal));}
+            assertEquals(finalCash,savedPortfolio.readCombined(u.getEmail()).cash());assertEquals(finalSnapshot,snapshot(uid));
+        }finally{testClock.at(NOW);}
+    }
+
     @Test @Timeout(120) void savedEquityLegacyPartialAndReusedAcquisitionEvent(){
         var u=user();long uid=u.getId();
         var listing=new Stock();listing.setSymbol("COSTLEGACY");listing.setInstrumentKey("NSE_EQ|COSTLEGACY");

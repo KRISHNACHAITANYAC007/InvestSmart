@@ -86,7 +86,8 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
         var events=db.query("""
             SELECT j.action,j.amount,j.reference_kind,j.reference_id,j.fingerprint,
                 SUM(e.amount),SUM(CASE WHEN e.event_key IS NULL OR a.id IS NULL OR e.amount<=0 OR e.action<>j.action
-                    OR a.reference_kind<>j.reference_kind OR a.reference_id<>j.reference_id THEN 1 ELSE 0 END)
+                    OR a.reference_kind<>j.reference_kind OR a.reference_id<>j.reference_id THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.source_key NOT IN ('SETTLED','OPENING_SETTLED') THEN e.amount ELSE 0 END)
             FROM settlement_journal j
             LEFT JOIN settlement_allocation_events e ON e.user_id=j.user_id AND e.event_key=j.event_key
             LEFT JOIN settlement_allocations a ON a.user_id=e.user_id AND a.id=e.allocation_id
@@ -94,7 +95,7 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
             GROUP BY j.event_key,j.action,j.amount,j.reference_kind,j.reference_id,j.fingerprint
             ORDER BY j.event_key LIMIT 1001
             """,(rs,n)->new AllocationJournal(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4),
-                rs.getString(5),rs.getBigDecimal(6),rs.getLong(7)),uid);
+                rs.getString(5),rs.getBigDecimal(6),rs.getLong(7),rs.getBigDecimal(8)),uid);
         if(events.size()>1000)return false;
         if(Boolean.TRUE.equals(db.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM settlement_allocation_events e
@@ -106,13 +107,13 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
             if(event.invalid()!=0||event.amount()==null||event.slices()==null||event.amount().signum()<=0||
                 event.amount().compareTo(event.slices())!=0||event.kind()==null||event.reference()==null)return false;
             if("RESERVE".equals(event.action())){
-                if(!matches(event,"true")&&!matches(event,"false"))return false;
+                if(!matches(event,"true")&&(event.reusableSlices()==null||event.reusableSlices().signum()!=0||!matches(event,"false")))return false;
             }else if(!java.util.Set.of("SPEND","RELEASE").contains(event.action())||!matches(event))return false;
         }
         return true;
     }
     private record AllocationJournal(String action,BigDecimal amount,String kind,String reference,String fingerprint,
-        BigDecimal slices,long invalid){}
+        BigDecimal slices,long invalid,BigDecimal reusableSlices){}
     private static boolean matches(AllocationJournal event,String... extra){
         return com.example.investsmart.settlement.SettlementFunds.journalFingerprint(
             event.action(),event.amount(),event.kind(),event.reference(),extra).equals(event.fingerprint());

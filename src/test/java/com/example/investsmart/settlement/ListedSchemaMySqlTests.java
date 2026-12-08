@@ -21,10 +21,21 @@ class ListedSchemaMySqlTests {
         try(var c=source.getConnection()){
             MigrationLedger.run(c,new String[]{"--apply",FILE,"--backup-confirmed","--writes-stopped"});
             MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_z_identity_mutex.sql","--backup-confirmed","--writes-stopped"});
+            MigrationLedger.run(c,new String[]{"--apply","20261208_paper_listed_zz_pending.sql","--backup-confirmed","--writes-stopped"});
         }
     }
     void verify(JdbcTemplate db){
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_listed_identity_mutex WHERE id=1",Integer.class));
+        db.update("""
+            INSERT INTO paper_listed_pending(id,user_id,request_id,execution_id,product,instrument_key,isin,units,lot_size,max_units,basis,price,fees,cash,
+                trade_date,settlement_date,terms_version,execution_version,calendar_version,executed_at,created_at,updated_at,status)
+            VALUES('pending-a',1,'pending-request','pending-exec','ETF','NSE_EQ|INE000000003','INE000000003',2,1,100,'INR_PER_UNIT',100,1,201,
+                '2026-12-07','2026-12-09','terms','execution','calendar','2026-12-07 05:00:00','2026-12-07 05:00:00','2026-12-07 05:00:00','PENDING')
+            """);
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET cash=200 WHERE id='pending-a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET status='CANCELLED' WHERE id='pending-a'"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_listed_pending SET units=0 WHERE id='pending-a'"));
+        assertEquals(201,db.queryForObject("SELECT cash FROM paper_listed_pending WHERE id='pending-a'",Integer.class));
         String insert="INSERT INTO paper_listed_executions VALUES(?,?,?,?,'ETF','NSE_EQ|INE000000001','INE000000001','BUY',4,1,100,'INR_PER_UNIT',100,400,2,402,'2026-12-07','2026-12-09',NULL,'terms','execution','calendar','2026-12-07 05:00:00','2026-12-09 05:00:00','2026-12-09 05:00:00')";
         db.update(insert,"a",1,"same","posted");db.update(insert,"b",2,"same","posted");
         assertThrows(DataAccessException.class,()->db.update(insert,"c",1,"same","other"));

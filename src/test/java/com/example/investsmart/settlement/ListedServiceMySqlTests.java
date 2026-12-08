@@ -36,6 +36,8 @@ class ListedServiceMySqlTests {
     static BigDecimal n(String value){return new BigDecimal(value);}
     static class Source implements ListedExecutions.Source{
         final Map<String,ListedExecutions.Review> reviews=new ConcurrentHashMap<>();
+        final Map<String,ListedExecutions.Cancellation> cancellations=new ConcurrentHashMap<>();
+        public Optional<ListedExecutions.Cancellation> cancellation(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(cancellations.get(request.requestId()));}
         public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){
             return Optional.ofNullable(reviews.get(request.requestId()));
         }
@@ -185,5 +187,29 @@ class ListedServiceMySqlTests {
             assertTrue(stocks.findByInstrumentKey(stock.getInstrumentKey()).isPresent());assertEquals(0,count(owner));cash(owner,"1000.00");
         }
         cash(other,"1000.00");assertEquals(0,count(other));
+    }
+    @Test @Timeout(180) void pendingPurchaseConcurrentSettlementAndCancellation(){
+        var u=user("USER");initialize(u);
+        var req=review(u,"listed-mysql-pending-001",false,ListedExecutions.Side.BUY,4,"100.00","2.00");
+        var postedReview=source.reviews.get(req.requestId());
+        var pendingReview=new ListedExecutions.Review(postedReview.owner(),req,postedReview.executionId(),postedReview.evidence(),postedReview.fees(),postedReview.termsVersion(),postedReview.executionVersion(),postedReview.calendarVersion(),postedReview.executedAt(),null,false);
+        source.reviews.put(req.requestId(),pendingReview);
+        var p=listed.stage(u.getEmail(),req);cash(u,"598.00");units(u,0);
+        assertEquals(p,listed.stage(u.getEmail(),req));assertEquals(503,attempt(()->listed.apply(u.getEmail(),req)));
+        assertEquals(0,count(u));
+        source.reviews.put(req.requestId(),postedReview);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{listed.apply(u.getEmail(),req);tx.setRollbackOnly();});
+        assertEquals(p,listed.stage(u.getEmail(),req));cash(u,"598.00");units(u,0);
+        source.cancellations.put(req.requestId(),new ListedExecutions.Cancellation(u.getId(),req,postedReview.executionId(),"cancel-review",NOW));
+        try{
+            var outcomes=race(()->attempt(()->listed.apply(u.getEmail(),req)),()->attempt(()->listed.cancel(u.getEmail(),req)));
+            assertEquals(List.of(200,409),outcomes.stream().sorted().toList());
+        }catch(Exception e){throw new AssertionError(e);}
+        var terminal=listed.stage(u.getEmail(),req);
+        assertTrue(Set.of("POSTED","CANCELLED").contains(terminal.status()));
+        if("POSTED".equals(terminal.status())){cash(u,"598.00");units(u,4);assertEquals(1,count(u));}
+        else{cash(u,"1000.00");units(u,0);assertEquals(0,count(u));}
+        assertEquals(0,settlement.summary(u.getId()).reserved().signum());
+        assertFalse(listed.due(100).stream().anyMatch(d->d.owner()==u.getId()));
     }
 }

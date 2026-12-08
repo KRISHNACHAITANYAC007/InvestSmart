@@ -27,7 +27,12 @@ public class SettlementLots {
      * Explicit catalog identities only; unresolved historical aliases require separate review.
      */
     public void requireLegacyAcquisition(long owner,long stock){
-        funds.lock(owner);
+        // Admission must lock the existing user row, not capture opening balances or holdings.
+        // In particular basket/AMO admission deliberately rejects an uninitialized settlement account.
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Listing admission requires a financial transaction.");
+        if(!Long.valueOf(owner).equals(db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE",Long.class,owner)))
+            throw new IllegalArgumentException("Account unavailable.");
         var matches=db.queryForList("""
             SELECT e.id FROM paper_listed_executions e JOIN stocks s ON s.id=?
             WHERE e.user_id=? AND (e.isin=UPPER(s.isin) OR

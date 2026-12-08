@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — cumulative CI trigger (candidate):** Exact push workflow searches for bbbe3f124453178a9f7ae80d162ce540a4638e96, 0ec750b44c5732f5ed4f04d54ca4363678423a02 and 39d6ca9fa03dc81c4fa882a071ac4f0ad0348a11 returned no runs. Existing isolated workflow is deliberately path-filtered to its own YAML. Updated verification checkpoint comment only to trigger cumulative regression, preserving test commands, permissions and non-cancellation policy. Target 70 actual MySQL tests; not executed locally. No gate promotion.
+
 **8 December 2026 — orphan bond credit regression (candidate):** Added synthetic and isolated MySQL tests for orphan coupon/redemption journal credits, fail-closed report amounts, foreign-owner isolation and recovery after removing synthetic corruption. Prior corrective commits confirmed on branch; no corresponding workflow runs visible at inspection. New tests not executed; target actual MySQL count 70. Preserve all gates.
 
 **8 December 2026 — bond journal query consolidation (candidate):** Combined coupon and redemption integrity checks each use a single SELECT with two EXISTS predicates, preserving both orphan and missing counterpart detection. Assignment-only combined report regression now requires exactly 14 prepared SELECTs (7 trade, 2 journal, 1 futures, 2 coupon, 2 redemption) and explicitly attributes each bond query at 0/100/1000 unrelated history rows. Expected structural budget, not measured yet. Fixture corrections retained; cumulative CI pending. No acceptance gate promoted.

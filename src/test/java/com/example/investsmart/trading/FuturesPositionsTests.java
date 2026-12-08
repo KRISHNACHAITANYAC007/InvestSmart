@@ -18,8 +18,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
+import com.example.investsmart.security.SecurityAccounts;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.mock.web.*;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:futures-positions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:futures-positions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true"})
+@AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(FuturesPositionsTests.Config.class)
 class FuturesPositionsTests {
     static final Instant NOW=Instant.parse("2026-12-07T05:00:00Z");
@@ -68,14 +76,40 @@ class FuturesPositionsTests {
     @Autowired CombinedFinancialService combinedFinancial;
     @Autowired FuturesEarlyClosure futuresClosure;@Autowired FuturesPositionReport futuresReport;@Autowired FuturesMarking marking;@Autowired SettlementCalendar calendar;
     @Autowired PlatformTransactionManager transactions;@Autowired FuturesPositions positions;@Autowired Source source;
+    @Autowired MockMvc mvc;@Autowired SecurityAccounts security;
     User owner,other;
     static BigDecimal money(String value){return new BigDecimal(value);}
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
     @BeforeEach void setup(){source.unavailable=false;source.stale=false;source.now=NOW;source.mark=null;source.closure=null;source.selected=null;source.reviewMissing=false;source.reviewChanges=false;owner=user();other=user();initialize(owner);}
-    @AfterEach void cleanup(){for(var u:List.of(owner,other)){db.update("DELETE FROM paper_futures_marks WHERE user_id=?",u.getId());db.update("DELETE FROM paper_futures_positions WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}}
+    @AfterEach void cleanup(){for(var u:List.of(owner,other)){db.update("DELETE FROM paper_futures_marks WHERE user_id=?",u.getId());db.update("DELETE FROM paper_futures_positions WHERE user_id=?",u.getId());db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",u.getId());db.update("DELETE FROM auth_sessions WHERE user_id=?",u.getId());db.update("DELETE FROM security_events WHERE user_id=?",u.getId());SettlementTestCleanup.account(db,u.getId());users.deleteById(u.getId());}}
     FuturesPositions.Request req(String id,int units){return new FuturesPositions.Request(id,"NSE_FO|12345",FuturesMarkPolicy.Side.LONG,units);}
     int count(long uid){return db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,uid);}
+    private Cookie cookie(User user){return new Cookie(SecurityAccounts.COOKIE,security.issue(user,new MockHttpServletRequest(),new MockHttpServletResponse()));}
+    @Test void savedDerivativeHttpEnforcesOwnershipBoundsAndExactReadOnlyEvidence()throws Exception{
+        var p=positions.open(owner.getEmail(),req("futures-http-read-01",10));
+        var session=cookie(owner);var foreign=cookie(other);
+        String base="/portfolio/saved-derivatives",path=base+"/futures/"+p.id();
+        source.unavailable=true;
+        var before=settlement.summary(owner.getId());
+        mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(path).cookie(foreign)).andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(base+"/futures").cookie(foreign)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(base+"/options").cookie(foreign)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(base+"/futures").cookie(session).param("limit","11")).andExpect(status().isBadRequest());
+        mvc.perform(get(base+"/futures").cookie(session).param("offset","0","1")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).cookie(session).param("ownerId","1")).andExpect(status().isBadRequest());
+        mvc.perform(get(base+"/futures/not-a-uuid").cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get(base+"/futures").cookie(session).param("limit","1")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(p.id())).andExpect(jsonPath("$[0].reservedMargin").value("600.00"));
+        mvc.perform(get(path).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.position.id").value(p.id())).andExpect(jsonPath("$.position.recordedFees").value("2.00"))
+            .andExpect(jsonPath("$.marks.length()").value(0)).andExpect(jsonPath("$.completeFinancialHistory").value(false));
+        db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin+1 WHERE id=?",p.id());
+        try{mvc.perform(get(path).cookie(session)).andExpect(status().isServiceUnavailable());}
+        finally{db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin-1 WHERE id=?",p.id());}
+        assertEquals(before,settlement.summary(owner.getId()));assertFalse(settlement.summary(other.getId()).initialized());
+    }
     @Test void ownedDurableMarginAndFeeReplayWithoutSource(){
         var request=req("futures-request-0001",10);var p=positions.open(owner.getEmail(),request);
         assertEquals(money("600.00"),p.reservedMargin());assertEquals(money("398.00"),settlement.summary(owner.getId()).settled());

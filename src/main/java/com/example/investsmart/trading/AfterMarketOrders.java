@@ -65,6 +65,23 @@ public class AfterMarketOrders {
         var rows=db.query("SELECT "+READ_COLUMNS+READ_FROM+" WHERE q.id=? AND q.user_id=?",this::detail,id,user.getId());
         if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");return rows.getFirst();
     }
+    /** Exact owned request recovery, including the original immutable economic fingerprint. */
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Detail inspectRequest(String email,String requestId){
+        var user=reader(email);
+        if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))throw fail(HttpStatus.BAD_REQUEST,"Invalid order request ID.");
+        var rows=db.query("SELECT "+READ_COLUMNS+",q.payload_sha256"+READ_FROM+" WHERE q.user_id=? AND q.request_id=?",(rs,n)->{
+            var d=detail(rs,n);
+            try{
+                var original=new AfterMarketSubmission(d.requestId(),d.stockId(),d.instrumentKey(),d.quantity(),d.limitPrice());
+                if(!requestId.equals(d.requestId())||!original.payloadSha256().equals(rs.getString("payload_sha256")))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
+            }catch(IllegalArgumentException e){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");}
+            return d;
+        },user.getId(),requestId);
+        if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Order not found.");
+        if(rows.size()!=1)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
+        return rows.getFirst();
+    }
     /** Non-mutating preflight for the source gateway. The write path still rechecks under lock. */
     @Transactional(readOnly=true)
     public Optional<View> replay(String email,AfterMarketSubmission request){

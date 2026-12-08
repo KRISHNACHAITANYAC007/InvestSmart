@@ -34,6 +34,9 @@ public class AfterMarketOrderController {
         int limit=number(request.getParameter("limit"),25),offset=number(request.getParameter("offset"),0);
         if(limit<1||limit>100||offset>10000)throw invalid();return service().list(email,limit,offset);
     }
+    @GetMapping("/requests/{requestId}") public AfterMarketOrders.Detail inspectRequest(Principal principal,HttpServletRequest request,@PathVariable String requestId){
+        String email=account(principal,request,"AMO_READ",60);parameters(request,Set.of());return service().inspectRequest(email,requestId);
+    }
     @GetMapping("/{id}") public AfterMarketOrders.Detail inspect(Principal principal,HttpServletRequest request,@PathVariable String id){
         String email=account(principal,request,"AMO_READ",60);parameters(request,Set.of());return service().inspect(email,id);
     }

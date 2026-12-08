@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**8 December 2026 — exact owned AMO request recovery candidate:** Read-only owner/request lookup validates original persisted order fingerprint and rejects ambiguous, malformed, foreign or corrupted evidence; source-independent authenticated HTTP regression verifies no cash mutation and terminal cancellation recovery. No local compile/test or rendered verification. Prior cumulative CI48023519390 pending at inspection; next protected AMO browser exact recovery. All holds unchanged.
+
 **8 December 2026 — protected basket exact recovery candidate:** Browser can inspect original request ID without mutation, match all ordered legs before clearing an uncertain submission, preserve uncertainty on rejected retries and display recovered saved evidence. One Node regression. Cumulative workflow triggered for listed atomic stage acknowledgement, basket HTTP and browser recovery plus concurrent price-alert work. No local compile/test or rendered verification. All holds unchanged.
 
 **8 December 2026 — exact owned basket request recovery candidate:** Add source-independent read-only request-key endpoint using existing bounded fingerprint-checked saved projection; strict request/query validation and owner isolation. New authenticated HTTP regression covers missing/foreign/malformed requests, cancelled history and no journal mutation. No local compile/test or rendered verification; cumulative CI required. Next protected basket browser exact recovery. All holds unchanged.

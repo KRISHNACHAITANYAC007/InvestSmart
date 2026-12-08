@@ -74,6 +74,25 @@ class AfterMarketFinancialApiTests {
         mvc.perform(submit(key,1)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertEquals(new BigDecimal("10000.00"),cash(owner));assertEquals(1,journal("RELEASE"));assertEquals(1,rows("paper_amo_queue"));
     }
+    @Test void exactOwnedRequestRecoveryRefusesChangedFingerprintAndDoesNotMoveCash()throws Exception{
+        String key=UUID.randomUUID().toString(),path=ROUTE+"/requests/"+key;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(path).cookie(session)).andExpect(status().isNotFound());
+        String order=id(mvc.perform(submit(key,1)).andExpect(status().isOk()).andReturn());
+        preparation.fail=true;listings.missing=true;windows.value=Optional.empty();
+        mvc.perform(get(path).cookie(session)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.id").value(order)).andExpect(jsonPath("$.requestId").value(key)).andExpect(jsonPath("$.quantity").value(1));
+        mvc.perform(get(path).cookie(foreign)).andExpect(status().isNotFound());
+        mvc.perform(get(ROUTE+"/requests/short").cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get(path+"?owner=1").cookie(session)).andExpect(status().isBadRequest());
+        String fingerprint=db.queryForObject("SELECT payload_sha256 FROM paper_amo_queue WHERE id=?",String.class,order);
+        db.update("UPDATE paper_amo_queue SET payload_sha256=? WHERE id=?","0".repeat(64),order);
+        try{mvc.perform(get(path).cookie(session)).andExpect(status().isServiceUnavailable());}
+        finally{db.update("UPDATE paper_amo_queue SET payload_sha256=? WHERE id=?",fingerprint,order);}
+        assertEquals(1,preparation.calls.get());assertEquals(1,journal("RESERVE"));assertEquals(0,journal("RELEASE"));
+        mvc.perform(delete(ROUTE+"/"+order).cookie(session).with(csrf().asHeader())).andExpect(status().isOk());
+        mvc.perform(get(path).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertEquals(1,journal("RELEASE"));assertEquals(new BigDecimal("10000.00"),cash(owner));
+    }
     @Test void gatewayPreparesOutsideTransactionAndPriorRetrySurvivesSourceOutage()throws Exception{
         String key=UUID.randomUUID().toString();String order=id(mvc.perform(submit(key,1)).andExpect(status().isOk()).andReturn());assertEquals(1,preparation.calls.get());
         preparation.fail=true;mvc.perform(submit(key,1)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(order));

@@ -3,8 +3,10 @@ import api from '../api/api.js';
 import {validSavedDerivativePage,validSavedFutureDetail,validSavedOption,savedDerivativeDetailPath,savedDerivativePageSize} from '../api/savedDerivativeContract.js';
 import {reportMoney} from '../api/reportPresentation.js';
 import './SavedDerivativeHistory.css';
+import FuturesOpeningForm from './FuturesOpeningForm.jsx';
 
 const root='/portfolio/saved-derivatives';
+const openingEnabled=import.meta.env.VITE_FUTURES_OPENING_ENABLED==='true';
 const closureEnabled=import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED==='true';
 const sameIdentity=(a,b)=>a.id===b.id&&a.kind===b.kind&&a.contractKey===b.contractKey&&a.units===b.units&&a.expiry===b.expiry&&a.side===b.side&&a.deliverableKey===b.deliverableKey;
 const money=v=>v===null?'Not applicable':reportMoney(v);
@@ -97,6 +99,7 @@ export default function SavedDerivativeHistory({kind}){
     return <section className="saved-derivative-history" aria-labelledby="saved-derivative-title">
         <h2 id="saved-derivative-title">{futures?'Saved futures positions':'Saved secured options'}</h2>
         <p>Paper-money lifecycle evidence only. No live quote, current valuation or unsupported profit is inferred.</p>
+        {futures&&openingEnabled&&<FuturesOpeningForm disabled={closing} onConfirmed={()=>refresh(0)}/>}
         <button type="button" disabled={busy||closing} onClick={()=>refresh(0)}>Reload saved history</button>
         {busy&&<p role="status">Reading saved positions…</p>}
         {error&&<p role="alert">{error}</p>}

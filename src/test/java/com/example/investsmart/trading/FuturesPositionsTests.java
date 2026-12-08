@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:futures-positions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true","investsmart.paper.derivatives.closure-api-enabled=true"})
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:futures-positions;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true","investsmart.paper.derivatives.closure-api-enabled=true","investsmart.paper.derivatives.opening-api-enabled=true"})
 @AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(FuturesPositionsTests.Config.class)
 class FuturesPositionsTests {
@@ -35,6 +35,7 @@ class FuturesPositionsTests {
     static final LocalDate DATE=LocalDate.of(2026,12,7);
     static class Source implements FuturesPositions.EvidenceSource{
         volatile boolean unavailable,stale;
+        volatile long openingOwner;
         volatile Instant now=NOW;
         volatile FuturesMarking.Evidence mark;
         volatile FuturesEarlyClosure.Evidence closure;
@@ -64,6 +65,12 @@ class FuturesPositionsTests {
             return new FuturesEarlyClosure(users,db,a,s,c,(id,now)->Optional.ofNullable(source.closure),source::review);
         }
         @Bean FuturesPositionReport futuresReport(UserRepository users,JdbcTemplate db){return new FuturesPositionReport(users,db);}
+        @Bean com.example.investsmart.investment.ReviewedFuturesOpening.Source reviewedOpening(Source source){
+            return (owner,request,now)->{
+                source.openingOwner=owner;
+                return source.current(request,now);
+            };
+        }
         @Bean Source futuresSource(){return new Source();}
         @Bean @Primary Clock futuresClock(Source s){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(s.now,zone);}public Instant instant(){return s.now;}};}
         @Bean FuturesMarking futuresMarking(UserRepository users,JdbcTemplate db,SettlementAccounting a,SettlementFunds f,SettlementStatus s,Clock c,Source source){
@@ -109,6 +116,37 @@ class FuturesPositionsTests {
         db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin+1 WHERE id=?",p.id());
         try{mvc.perform(get(path).cookie(session)).andExpect(status().isServiceUnavailable());}
         finally{db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin-1 WHERE id=?",p.id());}
+        assertEquals(before,settlement.summary(owner.getId()));assertFalse(settlement.summary(other.getId()).initialized());
+    }
+    @Test void reviewedOpeningHttpAndSourceFreeRecovery()throws Exception{
+        String path="/portfolio/saved-derivatives/futures/openings",key="futures-http-open-01";
+        String body="{\"requestId\":\""+key+"\",\"contractKey\":\"NSE_FO|12345\",\"side\":\"LONG\",\"units\":\"10\"}";
+        var session=cookie(owner);var foreign=cookie(other);
+        mvc.perform(get(path+"/"+key)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(path).cookie(session).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        source.unavailable=true;
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());
+        assertEquals(0,count(owner.getId()));
+        source.unavailable=false;
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.requestId").value(key)).andExpect(jsonPath("$.entryPrice").value("100.00"))
+            .andExpect(jsonPath("$.initialMargin").value("600.00")).andExpect(jsonPath("$.openingFee").value("2.00"))
+            .andExpect(jsonPath("$.detail.position.state").value("OPEN"));
+        assertEquals(owner.getId().longValue(),source.openingOwner);
+        var before=settlement.summary(owner.getId());source.unavailable=true;source.openingOwner=-1;
+        mvc.perform(get(path+"/"+key).cookie(foreign)).andExpect(status().isNotFound());
+        mvc.perform(get(path+"/"+key).cookie(session)).andExpect(status().isOk()).andExpect(jsonPath("$.detail.position.units").value(10));
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body))
+            .andExpect(status().isOk());
+        mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body.replace("LONG","SHORT")))
+            .andExpect(status().isConflict());
+        assertEquals(-1,source.openingOwner);assertEquals(1,count(owner.getId()));assertEquals(before,settlement.summary(owner.getId()));
+        assertEquals(money("398.00"),before.settled());assertEquals(money("600.00"),before.reserved());
+        db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin+1 WHERE user_id=?",owner.getId());
+        try{mvc.perform(get(path+"/"+key).cookie(session)).andExpect(status().isServiceUnavailable());
+            mvc.perform(post(path).cookie(session).with(csrf()).contentType("application/json").content(body)).andExpect(status().isServiceUnavailable());}
+        finally{db.update("UPDATE paper_futures_positions SET reserved_margin=reserved_margin-1 WHERE user_id=?",owner.getId());}
         assertEquals(before,settlement.summary(owner.getId()));assertFalse(settlement.summary(other.getId()).initialized());
     }
     @Test void ownedDurableMarginAndFeeReplayWithoutSource(){

@@ -125,3 +125,5 @@ jobs:
 # Cumulative candidate: rendered derivative marks, kind isolation and immutable terms.
 
 # Cumulative candidate: saved combined portfolio rendering, paging and mutation invalidation.
+
+# Cumulative candidate: locked option history and closure with separately authenticated recovery.

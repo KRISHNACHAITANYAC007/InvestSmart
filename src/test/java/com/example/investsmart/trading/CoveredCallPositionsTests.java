@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:covered-call;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true","investsmart.paper.derivatives.option-opening-api-enabled=true"})
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:covered-call;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE","investsmart.paper.derivatives.saved-api-enabled=true","investsmart.paper.derivatives.option-opening-api-enabled=true","investsmart.paper.derivatives.closure-api-enabled=true"})
 @AutoConfigureMockMvc(print=MockMvcPrint.NONE)
 @ActiveProfiles("test") @Import(CoveredCallPositionsTests.Config.class)
 class CoveredCallPositionsTests {
@@ -175,6 +175,37 @@ class CoveredCallPositionsTests {
         assertEquals(balance,settlement.summary(owner.getId()));assertEquals(10L,pledged());assertEquals(1,count());
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_secured_put_openings WHERE user_id=?",Integer.class,owner.getId()));
         assertFalse(settlement.summary(other.getId()).initialized());
+    }
+    @Test void lockedOptionHistoryAndClosurePreserveCashAndSharesUntilSeparateSessionRecovery()throws Exception{
+        var call=calls.open(owner.getEmail(),req("covered-lock-http-01",10));
+        source.execution="put-lock-execution";
+        var put=puts.open(owner.getEmail(),new SecuredPutPositions.Request("secured-lock-http-01","NSE_FO|12345",10));
+        var balance=settlement.summary(owner.getId());
+        var locked=cookie(owner);var foreign=cookie(other);
+        String base="/portfolio/saved-derivatives/options",callPath=base+"/COVERED_CALL/"+call.id(),putPath=base+"/SECURED_PUT/"+put.id();
+        String sid=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,owner.getId());
+        db.update("INSERT INTO trusted_device_locks(session_id,locked_at) VALUES(?,?)",sid,java.sql.Timestamp.from(NOW));
+        for(String path:List.of(base,callPath,putPath,base+"/openings/COVERED_CALL/covered-lock-http-01",base+"/openings/SECURED_PUT/secured-lock-http-01"))
+            mvc.perform(get(path).cookie(locked)).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+        closeSource.calendar=source.calendar;
+        for(String path:List.of(callPath,putPath)){
+            mvc.perform(post(path+"/close").cookie(locked).with(csrf().asHeader())).andExpect(status().isLocked()).andExpect(header().string("Cache-Control","no-store"));
+            mvc.perform(get(path).cookie(foreign)).andExpect(status().isNotFound()).andExpect(header().string("Cache-Control","no-store"));
+            mvc.perform(post(path+"/close").cookie(foreign).with(csrf().asHeader())).andExpect(status().isNotFound());
+        }
+        assertEquals(balance,settlement.summary(owner.getId()));assertEquals(10L,pledged());
+        assertFalse(settlement.summary(other.getId()).initialized());
+        var fresh=cookie(owner);
+        mvc.perform(get(base).cookie(fresh)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get(callPath).cookie(fresh)).andExpect(status().isOk()).andExpect(jsonPath("$.outstandingShareCollateral").value(10));
+        mvc.perform(get(putPath).cookie(fresh)).andExpect(status().isOk()).andExpect(jsonPath("$.outstandingCashCollateral").value("500.00"));
+        mvc.perform(post(callPath+"/close").cookie(fresh).with(csrf().asHeader()).contentType("application/json").content("{\"price\":1}")).andExpect(status().isBadRequest());
+        assertEquals(balance,settlement.summary(owner.getId()));assertEquals(10L,pledged());
+        mvc.perform(post(callPath+"/close").cookie(fresh).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("BOUGHT_BACK"));
+        var after=settlement.summary(owner.getId());assertEquals(0L,pledged());assertEquals(money("500.00"),after.reserved());
+        closeSource.missing=true;
+        mvc.perform(post(callPath+"/close").cookie(fresh).with(csrf().asHeader())).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("BOUGHT_BACK"));
+        assertEquals(after,settlement.summary(owner.getId()));
     }
     @Test void openingReservesSharesAndReviewedCashAndRestrictsPremium(){
         var r=req("covered-call-request-01",10);var p=calls.open(owner.getEmail(),r);var b=settlement.summary(owner.getId());

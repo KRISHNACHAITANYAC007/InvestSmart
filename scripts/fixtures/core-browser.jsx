@@ -10,6 +10,8 @@ import PriceAlerts from '../../frontend/src/pages/PriceAlerts.jsx';
 import FundExecutionManagement from '../../frontend/src/components/FundExecutionManagement.jsx';
 import SipManagement from '../../frontend/src/components/SipManagement.jsx';
 import ListedExecutionManagement from '../../frontend/src/components/ListedExecutionManagement.jsx';
+import SavedListedPortfolio from '../../frontend/src/components/SavedListedPortfolio.jsx';
+import '../../frontend/src/pages/Portfolio.css';
 import SavedDerivativeHistory from '../../frontend/src/components/SavedDerivativeHistory.jsx';
 import OwnedEquityDepth from '../../frontend/src/components/OwnedEquityDepth.jsx';
 import '../../frontend/src/index.css';
@@ -39,6 +41,15 @@ let fund={id:'00000000-0000-4000-8000-000000000011',requestId:fundKey,scheme,act
 let listed={id:'00000000-0000-4000-8000-000000000012',requestId:listedKey,product:'ETF',instrumentKey,side:'BUY',units:'4',status:'PENDING',price:'100.00',gross:null,fees:'2.00',cash:'402.00',tradeDate:'2026-12-07',settlementDate:'2026-12-09',maturity:null};
 let sip={id:sipId,scheme,amount:'100.00',revision:'0',active:true,nextDue:'2027-01-08'};
 const occurrence={scheduleId:sipId,due:'2026-12-08',revision:'0',scheme,amount:'100.00',requestId:'sip-'+sipId+'-2026-12-08',navDate:'2026-12-09',nextDue:'2027-01-08',status:'PENDING',fundId:null,lastFailure:503};
+const portfolioFixture=()=>({format:'investsmart-saved-combined-portfolio-v1',completeAccountPortfolio:false,
+    funds:{format:'investsmart-fund-portfolio-v1',completeAccountPortfolio:false,status:'VERIFIED_SAVED_HOLDINGS',schemeLimit:20,
+        positions:[{scheme:'fund-1',ownedUnits:'8.019001',acquisitionCash:'100.00'}]},
+    listed:{format:'investsmart-listed-portfolio-v1',completeAccountPortfolio:false,status:'VERIFIED_SAVED_HOLDINGS',instrumentLimit:20,
+        positions:[{product:'ETF',isin:'INE000000001',ownedUnits:4,reservedUnits:1,availableUnits:3,pendingPurchaseUnits:2,pendingPurchaseCash:'201.00',acquisitionCash:'401.00'}]},
+    futures:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,markLimit:1000,positions:[{contractKey:'NSE_FO|12345',side:'LONG',units:10,expiry:'2026-12-31',status:'MARGIN_DEFICIT',reservedMargin:'0.00',postedVariation:'-100.25',recordedFees:'2.00'}]},
+    securedOptions:{status:'VERIFIED_SAVED_POSITIONS',positionLimit:10,positions:[{kind:'COVERED_CALL',contractKey:'NSE_FO|12345',deliverableKey:'NSE_EQ|INE000000001',units:10,expiry:'2026-12-31',strike:'50.00',outstandingCashCollateral:'25.00',outstandingShareCollateral:10,grossPremium:'20.00',openingFee:'3.00'}]},
+    equity:{status:'RECONCILED_SAVED_UNITS',instrumentLimit:20,positions:[{instrumentKey:'NSE_EQ|INE000000002',ownedUnits:15,settledUnits:12,pendingDeliveryUnits:3,pendingSaleUnits:2,conditionalSaleUnits:1,protectedShareUnits:5,unreservedUnits:7,unreservedSettledUnits:4,acquisitionCash:null}]},
+    cash:{status:'SAVED_BALANCE_PROJECTION',completeFinancialHistory:false,amounts:{settledCash:'-12.00',reusableCredit:'0.00',restrictedCredit:'40.00',reservedCash:'525.00',cashDebt:'12.00',purchasableCash:'0.00',withdrawableCash:'0.00',pendingCashObligations:2,pendingDeliveryObligations:0}}});
 const future={id,contractKey:'NSE_FO|123',side:'LONG',units:10,expiry:'2026-12-18',state:'MARGIN_DEFICIT',reservedMargin:'600.00',postedVariation:'-100.00',recordedFees:'2.00',postedVariationLessFees:'-102.00'};
 const futureDetail={position:future,marks:[{date:'2026-12-07',price:'110.00',variation:'-100.00',fee:'0.00',marginAfter:'600.00',state:'MARGIN_DEFICIT'}],closure:null,completeFinancialHistory:false,limitation:'Saved evidence only.'};
 const option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',deliverableKey:'NSE_EQ|ABC',units:10,expiry:'2026-12-18',strike:'100.00',grossPremium:'20.00',openingFee:'2.00',originalCashCollateral:'1000.00',outstandingCashCollateral:'1000.00',outstandingShareCollateral:0,terminalDate:null,terminalFee:null,buybackCost:null,collateralSpent:null,collateralReleased:null,additionalPaid:null,assignmentNotional:null,assignmentCashReceived:null,sharesReleased:0,sharesDelivered:0,sharesReceived:0,netOptionPnl:null,assignmentNetPremium:null};
@@ -50,6 +61,14 @@ api.defaults.adapter=async config=>{
     const ok=data=>({data:structuredClone(data),status:200,config});
     if(config.url==='/auth/csrf')return ok({token:'synthetic'});
     if(config.url==='/stocks')return ok([stock]);
+    if(config.url==='/portfolio/saved-combined'){
+        const data=portfolioFixture();
+        data.funds.positions=Array.from({length:6},(_,i)=>({...data.funds.positions[0],scheme:'fund-'+(i+1)}));
+        if(f.mode==='portfolio-invalid')data.cash.amounts.cashDebt='0.00';
+        if(f.mode==='portfolio-partial'){data.listed.status='INCOMPLETE_EVIDENCE';data.listed.positions=[];}
+        if(f.mode==='portfolio-delay'){data.funds.positions[0].scheme='stale-fund-1';await new Promise(resolve=>f.pending.push(resolve));}
+        return ok(data);
+    }
     const derivativeRoot='/portfolio/saved-derivatives';
     if(config.url===derivativeRoot+'/futures')return ok([future]);
     if(config.url===derivativeRoot+'/options')return ok([option]);
@@ -114,6 +133,7 @@ api.defaults.adapter=async config=>{
     if(config.url==='/alerts/price/notifications')return ok([]);
     throw Error('Unexpected synthetic request: '+config.url);
 };
+function PortfolioFixture(){return <SavedListedPortfolio kind="combined"/>;}
 function DerivativeFixture(){
     const [kind,setKind]=useState('futures');
     return <><button onClick={()=>setKind(v=>v==='futures'?'options':'futures')}>Fixture change derivative kind</button><SavedDerivativeHistory kind={kind}/></>;
@@ -124,10 +144,10 @@ function DepthFixture(){
 }
 function Fixture(){
     const [screen,setScreen]=useState('report'),[user,setUser]=useState({id:'synthetic-a'});
-    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement,depth:DepthFixture,derivatives:DerivativeFixture}[screen];
+    const View={report:Reports,amo:AfterMarketOrders,basket:BasketOrders,alert:PriceAlerts,fund:FundExecutionManagement,sip:SipManagement,listed:ListedExecutionManagement,depth:DepthFixture,derivatives:DerivativeFixture,portfolio:PortfolioFixture}[screen];
     return <AuthContext.Provider value={{user}}><nav aria-label="Fixture controls" style={{display:'flex',flexWrap:'wrap',gap:8}}>
-        {['report','amo','basket','alert','fund','sip','listed','depth','derivatives'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
-        <button onClick={()=>setUser({id:'synthetic-b'})}>Fixture switch account</button>
+        {['report','amo','basket','alert','fund','sip','listed','depth','derivatives','portfolio'].map(s=><button key={s} onClick={()=>{window.coreFixture.mode='ready';setScreen(s);}}>Fixture {s}</button>)}
+        <button onClick={()=>setUser(old=>({id:old.id==='synthetic-a'?'synthetic-b':'synthetic-a'}))}>Fixture switch account</button>
     </nav><main><View key={screen+':'+user.id}/></main></AuthContext.Provider>;
 }
 createRoot(document.getElementById('root')).render(<Fixture/>);

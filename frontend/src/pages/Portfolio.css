@@ -270,3 +270,5 @@
     }
 
 }
+
+.saved-investment-portfolio,.saved-investment-portfolio .portfolio-holdings,.saved-investment-portfolio .portfolio-holding-card{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}.saved-investment-portfolio .portfolio-holdings{grid-template-columns:minmax(0,1fr)}.saved-investment-portfolio dd{margin-inline-start:0}.saved-investment-portfolio nav{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.saved-investment-portfolio button{min-height:44px;max-width:100%;white-space:normal}.saved-investment-portfolio button:focus-visible{outline:2px solid currentColor;outline-offset:3px}

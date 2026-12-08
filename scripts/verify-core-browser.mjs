@@ -220,6 +220,31 @@ try {
     await widths('option-detail','[aria-label="Saved positions"]');
     await click('Reload saved history');assert.equal(await visible('.saved-derivative-detail'),false);
     checks.push('Saved derivatives: marks, unsupported liquidation, default-off closure, cross-kind late response refusal and exact option identity');
+    await click('Fixture portfolio');await wait("document.querySelector('main').innerText.includes('fund-1')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/8\.019001/);
+    assert.match(await evaluate("document.querySelector('main').innerText"),/No combined value, cost or profit/);
+    assert.match(await evaluate("document.querySelector('main').innerText"),/Cash debt/);
+    await click('Next');assert.match(await evaluate("document.querySelector('main').innerText"),/fund-6/);
+    assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"),/fund-1|Cash debt/);
+    await click('Previous');
+    for(const width of [1280,768,400,320]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(100);
+        await screenshot('saved-combined-portfolio-'+width);
+        assert.ok(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),'saved combined portfolio overflow at '+width);
+        assert.ok(await evaluate("(()=>{const b=document.querySelector('.saved-investment-portfolio nav button:last-child');b.focus();return document.activeElement===b&&b.getBoundingClientRect().height>=44;})()"));
+    }
+    await evaluate("window.coreFixture.mode='portfolio-invalid';window.dispatchEvent(new Event('investsmart-account-changed'))");
+    await wait("!!document.querySelector('main [role=alert]')");assert.equal(await visible('.portfolio-holding-card'),false);
+    await evaluate("window.coreFixture.mode='portfolio-partial'");await click('Reload saved evidence');
+    await wait("document.querySelector('main').innerText.includes('Unavailable is not zero')");
+    assert.match(await evaluate("document.querySelector('main').innerText"),/8\.019001/);
+    await evaluate("window.coreFixture.mode='portfolio-delay';window.dispatchEvent(new Event('investsmart-account-changed'))");
+    await wait('window.coreFixture.pending.length===1');assert.equal(await visible('.portfolio-holding-card'),false);
+    await evaluate("window.coreFixture.mode='ready'");await click('Fixture switch account');
+    await wait("document.querySelector('main').innerText.includes('fund-1')");
+    await evaluate('window.coreFixture.pending.shift()()');await sleep(200);
+    assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"),/stale-fund-1/);
+    checks.push('Combined saved portfolio exact units, no total inference, paging, focus, failed refresh, partial evidence and account isolation');
     assert.deepEqual(errors,[]);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Actual mounted React components in isolated Chromium with synthetic adapter, viewport and focus checks, real browser download; not real authentication, full application shell, physical devices, trusted data or production acceptance.'},null,2));
     console.log(JSON.stringify({status:'PASS',checks}));

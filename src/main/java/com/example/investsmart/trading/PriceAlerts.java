@@ -65,7 +65,11 @@ public class PriceAlerts {
     private View row(long uid,UUID id,boolean lock){
         if(id==null)throw missing();
         var rows=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND id=?"+(lock?" FOR UPDATE":""),PriceAlerts::map,uid,id.toString());
-        if(rows.isEmpty())throw missing();return rows.getFirst();
+        if(rows.size()!=1)throw missing();
+        // The shared owner lock protects this reconciliation from concurrent lifecycle mutations.
+        var reconciled=db.query(VERIFIED_READ+" WHERE a.user_id=? AND a.id=?",PriceAlerts::verified,uid,id.toString());
+        if(reconciled.size()!=1||!rows.getFirst().equals(reconciled.getFirst().view()))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved alert evidence unavailable.");
+        return reconciled.getFirst().view();
     }
     public View create(String email,String requestId,long stockId,PriceAlertPolicy.Condition condition,BigDecimal threshold,Instant expiry){
         long uid=owner(email,true).getId();
@@ -75,7 +79,7 @@ public class PriceAlerts {
         String key=requestId.toLowerCase(Locale.ROOT);Instant expires=micros(expiry);
         var prior=db.query("SELECT * FROM paper_price_alerts WHERE user_id=? AND request_id=? FOR UPDATE",PriceAlerts::map,uid,key);
         if(!prior.isEmpty()){
-            var saved=prior.getFirst();var d=saved.snapshot().definition();
+            var saved=row(uid,prior.getFirst().snapshot().definition().id(),true);var d=saved.snapshot().definition();
             if(saved.stockId()!=stockId||d.condition()!=condition||d.threshold().compareTo(threshold)!=0||!d.expiresAt().equals(expires))
                 throw fail(HttpStatus.CONFLICT,"Request ID already used for different alert details.");
             return saved;

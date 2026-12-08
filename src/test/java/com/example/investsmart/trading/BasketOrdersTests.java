@@ -185,6 +185,8 @@ class BasketOrdersTests {
         try{
             assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),submitted.id())).getStatusCode().value());
             assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.list(owner.getEmail(),25,0)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.replay(owner.getEmail(),request("basket-definition-0001",1))).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),request("basket-definition-0001",1))).getStatusCode().value());
         }finally{db.update("UPDATE paper_basket_legs SET limit_price=limit_price-1,initial_cash=initial_cash-1,reserved_cash=reserved_cash-1 WHERE id=?",leg.id());}
         String fingerprint=db.queryForObject("SELECT payload_sha256 FROM paper_baskets WHERE id=?",String.class,submitted.id());
         db.update("UPDATE paper_baskets SET payload_sha256=? WHERE id=?","0".repeat(64),submitted.id());

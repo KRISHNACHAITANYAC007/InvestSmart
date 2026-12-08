@@ -148,6 +148,7 @@ public class BasketOrders {
     private Optional<View> replayLocked(long uid,BasketSubmission request){
         var prior=db.queryForList("SELECT * FROM paper_baskets WHERE user_id=? AND request_id=? FOR UPDATE",uid,request.requestId());
         if(prior.isEmpty())return Optional.empty();
+        verifyExecutionDefinition(uid,(String)prior.getFirst().get("id"));
         if(!request.payloadSha256().equals(prior.getFirst().get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID already used for different basket details.");
         return Optional.of(view(uid,prior.getFirst()));
     }

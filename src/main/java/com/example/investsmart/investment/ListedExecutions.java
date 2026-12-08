@@ -281,7 +281,8 @@ public class ListedExecutions {
         verifyOwnerJournal(db,uid);
         return pending(uid,req).orElseThrow();
     }
-    public Pending cancel(String email,Request req){
+    public Pending cancel(String email,Request req){return cancel(email,req,null);}
+    private Pending cancel(String email,Request req,Cancellation selected){
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var u=owner(email,true);long uid=u.getId();ListedIdentityBoundary.lock(db);
         var p=pending(uid,req).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -290,10 +291,12 @@ public class ListedExecutions {
         if("CANCELLED".equals(p.status()))return p;
         if(!"PENDING".equals(p.status()))throw conflict();
         Instant now=clock.instant();var c=source.cancellation(uid,req,now).orElseThrow(ListedExecutions::unavailable);
+        if(selected!=null&&!selected.equals(c))throw unavailable();
         if(c.owner()!=uid||!req.equals(c.request())||!p.review().executionId().equals(c.executionId())||!version(c.version())||
             c.cancelledAt()==null||c.cancelledAt().isBefore(p.review().executedAt())||c.cancelledAt().isAfter(now))throw unavailable();
         Instant checked=clock.instant();
         if(checked.isBefore(now)||!c.equals(source.cancellation(uid,req,checked).orElse(null)))throw unavailable();
+        if(selected!=null&&source.current(uid,req,checked).map(Review::cashAndUnitsPosted).orElse(false))throw unavailable();
         accounting.prepare(u);if(req.side()==Side.BUY)accounting.release(u,"PAYMENT","LISTED:"+p.id(),p.cash(),"CANCEL");
         if(db.update("UPDATE paper_listed_pending SET status='CANCELLED',cancel_version=?,cancelled_at=?,updated_at=? WHERE id=? AND user_id=? AND status='PENDING'",
             c.version(),stamp(c.cancelledAt()),stamp(checked),p.id(),uid)!=1)throw unavailable();
@@ -328,10 +331,10 @@ public class ListedExecutions {
         boolean posted=delivery.map(Review::cashAndUnitsPosted).orElse(false);
         if(posted&&cancelled.isPresent())throw unavailable();
         if(cancelled.isPresent()){
-            cancel(u.getEmail(),candidate.request());return "CANCELLED";
+            cancel(u.getEmail(),candidate.request(),cancelled.orElseThrow());return "CANCELLED";
         }
         if(!posted)throw unavailable();
-        apply(u.getEmail(),candidate.request());return "POSTED";
+        apply(u.getEmail(),candidate.request(),delivery.orElseThrow());return "POSTED";
     }
     /** Keyset pagination prevents missing-evidence reservations from starving later rows. */
     @Transactional(readOnly=true)
@@ -628,7 +631,8 @@ public class ListedExecutions {
         history(owner(email,false).getId(),p.request().product(),p.isin(),false);
         return p;
     }
-    public Posted apply(String email,Request req){
+    public Posted apply(String email,Request req){return apply(email,req,null);}
+    private Posted apply(String email,Request req,Review selected){
         if(req==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var user=owner(email,true);long uid=user.getId();
         ListedIdentityBoundary.lock(db);
@@ -638,6 +642,7 @@ public class ListedExecutions {
         }
         if(staged.isPresent()&&!"PENDING".equals(staged.get().status()))throw conflict();
         Instant now=clock.instant();var review=source.current(uid,req,now).orElseThrow(ListedExecutions::unavailable);
+        if(selected!=null&&!selected.equals(review))throw unavailable();
         if(review.owner()!=uid||!req.equals(review.request())||!review.cashAndUnitsPosted()||
             review.executionId()==null||!review.executionId().matches("[a-z0-9_.:-]{1,120}")||
             !version(review.termsVersion())||!version(review.executionVersion())||!version(review.calendarVersion())||
@@ -662,6 +667,7 @@ public class ListedExecutions {
         if(req.side()==Side.BUY&&staged.isEmpty()&&balance.settled().compareTo(cash)<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Insufficient settled cash.");
         Instant checked=clock.instant();
         if(checked.isBefore(now)||!review.equals(source.current(uid,req,checked).orElse(null)))throw unavailable();
+        if(selected!=null&&source.cancellation(uid,req,checked).isPresent())throw unavailable();
         String id=staged.map(Pending::id).orElseGet(()->UUID.randomUUID().toString());accounting.prepare(user);
         if(req.side()==Side.SELL)accounting.credit(user,"LISTED:"+id,cash);
         else if(staged.isPresent())accounting.spend(user,"PAYMENT","LISTED:"+id,cash,"FULL");

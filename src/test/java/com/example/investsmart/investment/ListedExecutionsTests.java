@@ -37,8 +37,13 @@ class ListedExecutionsTests {
     static class Source implements ListedExecutions.Source{
         volatile ListedExecutions.Review review;
         volatile ListedExecutions.Cancellation cancellation;
-        public Optional<ListedExecutions.Cancellation> cancellation(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(cancellation);}
-        public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){return Optional.ofNullable(review);}
+        Runnable afterDeliveryRead,afterCancellationRead;
+        public Optional<ListedExecutions.Cancellation> cancellation(long owner,ListedExecutions.Request request,Instant now){
+            var result=Optional.ofNullable(cancellation);if(afterCancellationRead!=null)afterCancellationRead.run();return result;
+        }
+        public Optional<ListedExecutions.Review> current(long owner,ListedExecutions.Request request,Instant now){
+            var result=Optional.ofNullable(review);if(afterDeliveryRead!=null)afterDeliveryRead.run();return result;
+        }
     }
     static class CouponSource implements BondCoupons.Source{
         BondCoupons.EntitlementReview entitlement;BondCoupons.PaymentReview payment;
@@ -630,6 +635,36 @@ class ListedExecutionsTests {
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"RELEASE:PAYMENT:LISTED:"+reserved.id()+":CANCEL");
         assertEquals(503,rejected(()->listed.cancel(u.getEmail(),next)));cash(foreign,"1000.00");
     }
+    @Test void recoveryRefusesChangedOrCompetingTerminalEvidenceBeforePosting(){
+        var u=user();var buy=req("listed-recovery-change-01",false,ListedExecutions.Side.BUY,2);
+        review(u,buy,"recovery-change","100.00","1.00",false);var r=source.review;
+        source.review=new ListedExecutions.Review(r.owner(),r.request(),r.executionId(),r.evidence(),r.fees(),r.termsVersion(),r.executionVersion(),r.calendarVersion(),r.executedAt(),null,false);
+        source.cancellation=null;
+        var pending=listed.stage(u.getEmail(),buy);
+        var candidate=new ListedExecutions.RecoveryCandidate(pending.id(),u.getId(),buy);
+        review(u,buy,"recovery-change","100.00","1.00",true);
+        var delivery=source.review;
+        var cancel=new ListedExecutions.Cancellation(u.getId(),buy,"recovery-change","cancel-version",NOW);
+        try{
+            source.afterDeliveryRead=()->source.review=new ListedExecutions.Review(delivery.owner(),delivery.request(),delivery.executionId(),
+                delivery.evidence(),delivery.fees(),delivery.termsVersion(),delivery.executionVersion(),delivery.calendarVersion(),
+                delivery.executedAt(),delivery.settledAt().minusSeconds(1),true);
+            assertEquals(503,rejected(()->listed.recover(candidate)));
+            source.afterDeliveryRead=null;source.review=delivery;
+            source.afterCancellationRead=()->source.cancellation=cancel;
+            assertEquals(503,rejected(()->listed.recover(candidate)));
+            source.afterCancellationRead=null;source.review=null;source.cancellation=cancel;
+            source.afterCancellationRead=()->source.review=delivery;
+            assertEquals(503,rejected(()->listed.recover(candidate)));
+            assertEquals("PENDING",listed.inspectRequest(u.getEmail(),buy.requestId()).pending().status());
+            assertEquals(n("201.00"),settlement.summary(u.getId()).reserved());cash(u,"799.00");
+            assertEquals(0,listed.holding(u.getEmail(),buy.product(),ETF.substring(7)));
+        }finally{source.afterDeliveryRead=null;source.afterCancellationRead=null;source.review=null;source.cancellation=null;}
+        source.cancellation=cancel;
+        try{assertEquals("CANCELLED",listed.recover(candidate));cash(u,"1000.00");}
+        finally{source.cancellation=null;}
+    }
+
     @Test void pendingRecoveryPagesRequireUnambiguousEvidenceAndRejectHistoricalCorruption(){
         var u=user();var other=user();
         var buy=req("listed-recover-buy-01",false,ListedExecutions.Side.BUY,2);

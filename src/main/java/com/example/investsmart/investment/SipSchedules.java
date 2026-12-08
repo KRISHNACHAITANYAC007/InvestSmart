@@ -170,7 +170,7 @@ public class SipSchedules {
         var existing=find(uid,id,due,true);
         if(existing.isPresent()){
             if(existing.get().revision()!=expected)throw conflict();
-            return existing.get();
+            verifyOccurrence(email,p,existing.get());return existing.get();
         }
         if(!p.active()||p.revision()!=expected||!due.equals(p.nextDue())||!due.equals(today()))throw conflict();
         var reviewed=source.current(p,clock.instant()).orElseThrow(SipSchedules::unavailable);
@@ -203,8 +203,9 @@ public class SipSchedules {
     private Occurrence post(String email,UUID id,LocalDate due){
         long uid=owner(email,true);var p=schedule(uid,id,true);
         var o=find(uid,id,due,true).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"SIP occurrence not found."));
-        if("POSTED".equals(o.status())){verifyPosted(email,o);return o;}
+        if("POSTED".equals(o.status())){verifyOccurrence(email,p,o);return o;}
         if(!"PENDING".equals(o.status())||!p.active()||p.revision()!=o.revision()||!due.equals(p.nextDue())||due.isAfter(today()))throw conflict();
+        verifyOccurrence(email,p,o);
         // Current reviewed schedule must still agree with the durable occurrence, including the next due date.
         var review=source.current(p,clock.instant()).orElseThrow(SipSchedules::unavailable);
         if(review.owner()!=uid||!id.equals(review.scheduleId())||review.revision()!=o.revision()||!o.scheme().equals(review.scheme())||

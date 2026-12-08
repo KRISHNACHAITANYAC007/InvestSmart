@@ -249,6 +249,9 @@ class FundServiceMySqlTests {
         sipSource.reviews.put(id,new SipSchedules.Review(owner.getId(),id,0,schedule.scheme(),schedule.amount(),SETTLED,SETTLED,SETTLED.plusDays(30),"reviewed-schedule"));
         var pending=sip.prepare(owner.getEmail(),id,0,SETTLED);
         assertEquals(404,attempt(()->sip.inspectOccurrence(other.getEmail(),id,SETTLED)));
+        assertEquals(404,attempt(()->sip.occurrences(other.getEmail(),id,null,1)));
+        assertEquals(List.of(pending),sip.occurrences(owner.getEmail(),id,null,1).occurrences());
+        assertTrue(sip.occurrences(owner.getEmail(),id,SETTLED,1).occurrences().isEmpty());
         var request=new FundExecutions.Request(pending.requestId(),pending.scheme(),FundExecutionPolicy.Action.PURCHASE,pending.amount());
         var e=new FundExecutionPolicy.Evidence(request.action(),request.scheme(),new FundPurchasePolicy.Nav(request.scheme(),SETTLED,n("12.345678"),3),
             true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,NOW.minusSeconds(60),NOW,true);
@@ -259,6 +262,13 @@ class FundServiceMySqlTests {
         assertEquals(400,sip.inspectOccurrence(owner.getEmail(),id,SETTLED).lastFailure());assertEquals(0,count(owner));cash(owner,"50.00");
         new TransactionTemplate(transactions).executeWithoutResult(t->accounting.release(users.findByIdForUpdate(owner.getId()).orElseThrow(),"PAPER_BASKET","sip-competing-cash",n("950.00"),"TEST"));
         cash(owner,"1000.00");
+        db.update("UPDATE paper_sip_occurrences SET request_id='corrupt-sip-request' WHERE schedule_id=?",id.toString());
+        try{
+            assertEquals(503,attempt(()->sip.occurrences(owner.getEmail(),id,null,1)));
+            assertEquals(503,attempt(()->sip.prepare(owner.getEmail(),id,0,SETTLED)));
+            assertEquals(503,attempt(()->sip.execute(owner.getEmail(),id,SETTLED)));
+            cash(owner,"1000.00");assertEquals(0,count(owner));
+        }finally{db.update("UPDATE paper_sip_occurrences SET request_id=? WHERE schedule_id=?",pending.requestId(),id.toString());}
         var before=snapshot(owner);
         db.execute("ALTER TABLE paper_sip_occurrences ADD CONSTRAINT synthetic_sip_post_failure CHECK(status<>'POSTED')");
         try{assertThrows(org.springframework.dao.DataAccessException.class,()->sip.execute(owner.getEmail(),id,SETTLED));}
@@ -271,6 +281,7 @@ class FundServiceMySqlTests {
                 return sip.execute(owner.getEmail(),id,SETTLED);},
             ()->sip.execute(owner.getEmail(),id,SETTLED));
         var posted=results.getFirst();assertEquals(posted,results.getLast());assertEquals("POSTED",posted.status());assertNull(posted.lastFailure());
+        var occurrenceHistory=sip.occurrences(owner.getEmail(),id,null,1);assertEquals(List.of(posted),occurrenceHistory.occurrences());assertNull(occurrenceHistory.nextCursor());
         cash(owner,"900.00");units(owner,"8.019000");assertEquals(1,count(owner));assertEquals(SETTLED.plusDays(30),sip.inspect(owner.getEmail(),id).nextDue());
         assertEquals(List.of(new FundPortfolioEvidence.Position("synthetic-1","8.019000","100.00")),savedPortfolio.readFunds(owner.getEmail()).positions());
         var otherId=UUID.randomUUID();sip.create(other.getEmail(),otherId,"synthetic-1",n("100.00"),SETTLED);
@@ -278,14 +289,14 @@ class FundServiceMySqlTests {
         source.reviews.clear();sipSource.reviews.clear();
         SettlementJournalMySqlTests.docker(Map.of(),null,"restart",SettlementJournalMySqlTests.NAME);
         assertEquals(databaseUrl,SettlementJournalMySqlTests.readySource(Duration.ofSeconds(120)).getUrl());
-        assertEquals(saved,snapshot(owner));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
+        assertEquals(saved,snapshot(owner));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));assertEquals(occurrenceHistory,sip.occurrences(owner.getEmail(),id,null,1));
         assertTrue(worker.recover(owner.getEmail(),null,1).outcomes().isEmpty());
         db.update("DELETE FROM paper_sip_occurrences WHERE user_id=?",owner.getId());
         assertEquals(503,attempt(()->funds.holding(owner.getEmail(),"synthetic-1")));
         assertEquals(503,attempt(()->funds.inspect(owner.getEmail(),posted.fundId())));
         assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readFunds(owner.getEmail()).status());
         db.update("DELETE FROM paper_fund_executions WHERE user_id=?",owner.getId());restore(dump);
-        assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
+        assertEquals(saved,snapshot(owner));assertEquals(retained,snapshot(other));assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));assertEquals(occurrenceHistory,sip.occurrences(owner.getEmail(),id,null,1));
         var actor=user("ADMIN");String session=UUID.randomUUID().toString();Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
         db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
             session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);

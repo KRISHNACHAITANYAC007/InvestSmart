@@ -274,4 +274,27 @@ class ListedServiceMySqlTests {
         assertEquals(404,attempt(()->listed.recover(new ListedExecutions.RecoveryCandidate(open.id(),u.getId(),later))));
         assertEquals(retained,snapshot(other));cash(other,"599.00");
     }
+    long pendingHoldingSelects(User u,int count){
+        return new TransactionTemplate(transactions).execute(tx->{
+            long start=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst();
+            long began=System.nanoTime();units(u,0);long elapsed=System.nanoTime()-began;
+            long end=db.query("SHOW SESSION STATUS LIKE 'Com_select'",(rs,n)->Long.parseLong(rs.getString(2))).getFirst();
+            System.out.printf("Listed pending reconciliation: rows=%d selects=%d elapsed_ms=%.3f%n",count,end-start,elapsed/1000000.0);
+            return end-start;
+        });
+    }
+    @Test @Timeout(120) void pendingReconciliationSelectCountIsBoundedPerBatch(){
+        var u=user("USER");initialize(u);
+        var first=review(u,"listed-mysql-cost-0001",false,ListedExecutions.Side.BUY,1,"100.00","1.00");
+        stageForRecovery(u,first);listed.stage(u.getEmail(),first);
+        long small=pendingHoldingSelects(u,1);
+        for(int i=2;i<=7;i++){
+            var next=review(u,"listed-mysql-cost-000"+i,false,ListedExecutions.Side.BUY,1,"100.00","1.00");
+            stageForRecovery(u,next);listed.stage(u.getEmail(),next);
+        }
+        long larger=pendingHoldingSelects(u,7);
+        assertTrue(small>0&&small<=15,"Expected bounded initial SELECT count");
+        assertTrue(larger<=small+1,"Pending verification must not issue per-reservation SELECTs");
+        cash(u,"293.00");assertEquals(n("707.00"),settlement.summary(u.getId()).reserved());
+    }
 }

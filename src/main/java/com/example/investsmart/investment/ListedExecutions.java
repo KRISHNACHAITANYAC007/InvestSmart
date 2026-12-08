@@ -162,39 +162,60 @@ public class ListedExecutions {
         var p=rows.getFirst();if(!p.review().request().equals(req))throw conflict();
         verifyPending(p);return Optional.of(p);
     }
-    private void pendingEvent(Pending p,String event,String action,String... extra){
-        String ref="LISTED:"+p.id();
-        var rows=db.query("SELECT event_key,action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",
-            (rs,n)->new ActualEvent(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getString(4),rs.getString(5),rs.getString(6)),p.review().owner(),event);
-        if(rows.size()!=1)throw unavailable();
-        var row=rows.getFirst();
-        if(!action.equals(row.action())||p.cash().compareTo(row.amount())!=0||!"PAYMENT".equals(row.kind())||!ref.equals(row.reference())||
-            !SettlementFunds.journalFingerprint(action,p.cash(),"PAYMENT",ref,extra).equals(row.fingerprint()))throw unavailable();
-    }
-    private void verifyPending(Pending p){
-        long uid=p.review().owner();String ref="LISTED:"+p.id();
-        pendingEvent(p,"RESERVE:PAYMENT:"+ref,"RESERVE","false");
-        var allocations=db.queryForList("SELECT amount,remaining_amount,source_key,status FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id=?",uid,ref);
-        if(allocations.size()!=1)throw unavailable();
-        var a=allocations.getFirst();boolean open="PENDING".equals(p.status());
-        if(!"SETTLED".equals(a.get("source_key"))||p.cash().compareTo((BigDecimal)a.get("amount"))!=0||
-            (open?p.cash():BigDecimal.ZERO).compareTo((BigDecimal)a.get("remaining_amount"))!=0||!(open?"RESERVED":"CLOSED").equals(a.get("status")))throw unavailable();
-        var posted=db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND (id=? OR request_id=? OR execution_id=?)",(rs,n)->{
-            var x=historical(rs,n).posted();
-            if(!p.id().equals(rs.getString("pending_id")))throw unavailable();
-            var e=new ListedInvestmentPreview.Evidence(x.request().product(),x.request().key(),x.isin(),true,rs.getInt("lot_size"),rs.getInt("max_units"),
-                ListedInvestmentPreview.Basis.valueOf(rs.getString("basis")),x.price(),x.tradeDate(),x.settlementDate(),x.maturity());
-            return new Review(uid,x.request(),x.executionId(),e,x.fees(),rs.getString("terms_version"),rs.getString("execution_version"),rs.getString("calendar_version"),rs.getTimestamp("executed_at").toInstant(),rs.getTimestamp("settled_at").toInstant(),true);
-        },uid,p.id(),p.review().request().requestId(),p.review().executionId());
-        if("POSTED".equals(p.status())){
-            if(posted.size()!=1||!sameTerms(p.review(),posted.getFirst())||
-                db.queryForObject("SELECT COUNT(*) FROM paper_listed_executions WHERE id=? AND user_id=?",Integer.class,p.id(),uid)!=1)throw unavailable();
-            pendingEvent(p,"SPEND:PAYMENT:"+ref+":FULL","SPEND");
-        }else if(!posted.isEmpty())throw unavailable();
-        if("CANCELLED".equals(p.status()))pendingEvent(p,"RELEASE:PAYMENT:"+ref+":CANCEL","RELEASE");
-        int terminal=db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND (event_key=? OR event_key=?)",Integer.class,uid,
-            "SPEND:PAYMENT:"+ref+":FULL","RELEASE:PAYMENT:"+ref+":CANCEL");
-        if(terminal!=(open?0:1))throw unavailable();
+    private static String placeholders(int count){return String.join(",",Collections.nCopies(count,"?"));}
+    private void verifyPending(Pending p){verifyPendingBatch(p.review().owner(),List.of(p));}
+    /** Three SELECTs per bounded batch, including unexpected terminal events and conflicting posted identities. */
+    private void verifyPendingBatch(long uid,List<Pending> reservations){
+        for(int offset=0;offset<reservations.size();offset+=100){
+            var batch=reservations.subList(offset,Math.min(offset+100,reservations.size()));
+            var byId=new HashMap<String,Pending>();
+            var byRef=new HashMap<String,Pending>();
+            var expected=new HashMap<String,ExpectedEvent>();
+            var allKeys=new ArrayList<String>();
+            var requests=new ArrayList<String>();var executions=new ArrayList<String>();
+            var expectedPosted=new HashSet<String>();
+            for(var p:batch){
+                if(p.review().owner()!=uid||byId.put(p.id(),p)!=null)throw unavailable();
+                String ref="LISTED:"+p.id(),reserve="RESERVE:PAYMENT:"+ref,spend="SPEND:PAYMENT:"+ref+":FULL",release="RELEASE:PAYMENT:"+ref+":CANCEL";
+                byRef.put(ref,p);requests.add(p.review().request().requestId());executions.add(p.review().executionId());
+                allKeys.add(reserve);allKeys.add(spend);allKeys.add(release);
+                expect(expected,reserve,"RESERVE",p.cash(),"PAYMENT",ref,"false");
+                if("POSTED".equals(p.status())){expectedPosted.add(p.id());expect(expected,spend,"SPEND",p.cash(),"PAYMENT",ref);}
+                if("CANCELLED".equals(p.status()))expect(expected,release,"RELEASE",p.cash(),"PAYMENT",ref);
+            }
+            var args=new ArrayList<Object>();args.add(uid);args.addAll(allKeys);
+            var journal=db.query("SELECT event_key,action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key IN ("+placeholders(allKeys.size())+")",
+                (rs,n)->new ActualEvent(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getString(4),rs.getString(5),rs.getString(6)),args.toArray());
+            for(var row:journal){
+                var e=expected.remove(row.key());
+                if(e==null||!e.action().equals(row.action())||e.amount().compareTo(row.amount())!=0||!Objects.equals(e.kind(),row.kind())||
+                    !Objects.equals(e.reference(),row.reference())||!e.fingerprint().equals(row.fingerprint()))throw unavailable();
+            }
+            if(!expected.isEmpty())throw unavailable();
+            args.clear();args.add(uid);args.addAll(byRef.keySet());
+            var allocations=db.queryForList("SELECT reference_id,amount,remaining_amount,source_key,status FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+placeholders(byRef.size())+")",args.toArray());
+            for(var a:allocations){
+                var p=byRef.remove((String)a.get("reference_id"));if(p==null)throw unavailable();
+                boolean open="PENDING".equals(p.status());
+                if(!"SETTLED".equals(a.get("source_key"))||p.cash().compareTo((BigDecimal)a.get("amount"))!=0||
+                    (open?p.cash():BigDecimal.ZERO).compareTo((BigDecimal)a.get("remaining_amount"))!=0||!(open?"RESERVED":"CLOSED").equals(a.get("status")))throw unavailable();
+            }
+            if(!byRef.isEmpty())throw unavailable();
+            args.clear();args.add(uid);args.addAll(byId.keySet());args.addAll(requests);args.addAll(executions);
+            String slots=placeholders(batch.size());
+            db.query("SELECT * FROM paper_listed_executions WHERE user_id=? AND (id IN ("+slots+") OR request_id IN ("+slots+") OR execution_id IN ("+slots+"))",
+                rs->{
+                    var x=historical(rs,0).posted();
+                    var p=byId.get(x.id());
+                    if(p==null||!expectedPosted.remove(x.id())||!p.id().equals(rs.getString("pending_id")))throw unavailable();
+                    var e=new ListedInvestmentPreview.Evidence(x.request().product(),x.request().key(),x.isin(),true,rs.getInt("lot_size"),rs.getInt("max_units"),
+                        ListedInvestmentPreview.Basis.valueOf(rs.getString("basis")),x.price(),x.tradeDate(),x.settlementDate(),x.maturity());
+                    var review=new Review(uid,x.request(),x.executionId(),e,x.fees(),rs.getString("terms_version"),rs.getString("execution_version"),rs.getString("calendar_version"),
+                        rs.getTimestamp("executed_at").toInstant(),rs.getTimestamp("settled_at").toInstant(),true);
+                    if(!sameTerms(p.review(),review))throw unavailable();
+                },args.toArray());
+            if(!expectedPosted.isEmpty())throw unavailable();
+        }
     }
     /** Unregistered reviewed purchase reservation; no units are delivered by staging. */
     public Pending stage(String email,Request req){
@@ -334,10 +355,8 @@ public class ListedExecutions {
         var reservations=db.query("SELECT * FROM paper_listed_pending WHERE user_id=? AND isin=? ORDER BY id LIMIT 1001"+(lock?" FOR UPDATE":""),
             this::pendingRow,uid,isin);
         if(reservations.size()>1000)throw unavailable();
-        for(var p:reservations){
-            if(p.review().request().product()!=product)throw unavailable();
-            verifyPending(p);
-        }
+        for(var p:reservations)if(p.review().request().product()!=product)throw unavailable();
+        verifyPendingBatch(uid,reservations);
         verifyCashBatch(uid,rows.stream().map(Stored::posted).toList());
         long units=0;Instant latest=null;LocalDate maturity=null;
         for(var row:rows){

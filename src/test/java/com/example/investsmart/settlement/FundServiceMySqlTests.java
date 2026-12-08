@@ -310,10 +310,29 @@ class FundServiceMySqlTests {
             true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,NOW.minusSeconds(60),NOW,true);
         source.reviews.put(request.requestId(),new FundExecutions.Reviewed(owner.getId(),request,"posted-"+request.requestId(),SETTLED,SETTLED,e));
         assertEquals(400,attempt(()->funds.apply(owner.getEmail(),request)));
-        new TransactionTemplate(transactions).executeWithoutResult(t->accounting.reserve(users.findByIdForUpdate(owner.getId()).orElseThrow(),"PAPER_BASKET","sip-competing-cash",n("950.00"),false));
+        // Use an actual reviewed ETF reservation rather than a fabricated allocation.
+        var etf=etf(owner,"sip-competing-etf-01","INE000000094",2,"474.50");
+        var reviewed=mixedListedSource.reviews.get(etf.requestId());
+        mixedListedSource.reviews.put(etf.requestId(),new ListedExecutions.Review(reviewed.owner(),etf,reviewed.executionId(),
+            reviewed.evidence(),reviewed.fees(),reviewed.termsVersion(),reviewed.executionVersion(),reviewed.calendarVersion(),
+            reviewed.executedAt(),null,false));
+        var reserved=mixedListed.stage(owner.getEmail(),etf);
+        assertEquals(n("950.00"),reserved.cash());
+        assertEquals(n("950.00"),settlement.summary(owner.getId()).reserved());
+        var reservedSnapshot=mixedSnapshot(owner);
         assertEquals(400,attempt(()->sip.execute(owner.getEmail(),id,SETTLED)));
         assertEquals(400,sip.inspectOccurrence(owner.getEmail(),id,SETTLED).lastFailure());assertEquals(0,count(owner));cash(owner,"50.00");
-        new TransactionTemplate(transactions).executeWithoutResult(t->accounting.release(users.findByIdForUpdate(owner.getId()).orElseThrow(),"PAPER_BASKET","sip-competing-cash",n("950.00"),"TEST"));
+        assertEquals(reserved,mixedListed.inspectRequest(owner.getEmail(),etf.requestId()).pending());
+        assertEquals(reservedSnapshot.get("paper_listed_pending"),mixedSnapshot(owner).get("paper_listed_pending"));
+        assertEquals(n("950.00"),settlement.summary(owner.getId()).reserved());
+        var combinedPending=savedPortfolio.readCombined(owner.getEmail());
+        assertTrue(combinedPending.funds().positions().isEmpty());
+        assertEquals("950.00",combinedPending.listed().positions().getFirst().pendingPurchaseCash());
+        mixedListedSource.cancellations.put(etf.requestId(),new ListedExecutions.Cancellation(owner.getId(),etf,reviewed.executionId(),"reviewed-cancel",NOW));
+        assertEquals("CANCELLED",mixedListed.cancel(owner.getEmail(),etf).status());
+        assertEquals(n("0.00"),settlement.summary(owner.getId()).reserved());
+        mixedListedSource.reviews.remove(etf.requestId());mixedListedSource.cancellations.remove(etf.requestId());
+        assertEquals("CANCELLED",mixedListed.inspectRequest(owner.getEmail(),etf.requestId()).pending().status());
         cash(owner,"1000.00");
         db.update("UPDATE paper_sip_occurrences SET request_id='corrupt-sip-request' WHERE schedule_id=?",id.toString());
         try{

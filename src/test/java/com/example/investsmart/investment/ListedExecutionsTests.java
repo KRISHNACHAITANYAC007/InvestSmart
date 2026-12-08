@@ -294,6 +294,34 @@ class ListedExecutionsTests {
         
     }
 
+    @Test void orphanBondJournalCreditsFailClosedOnlyForTheirOwner(){
+        var owner=user();var foreign=user();
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{accounting.prepare(users.findByIdForUpdate(owner.getId()).orElseThrow());accounting.prepare(users.findByIdForUpdate(foreign.getId()).orElseThrow());});
+        var from=NOW.minusSeconds(1);var to=NOW.plusSeconds(1);
+        var baseline=combinedFinancial.read(foreign.getEmail(),from,to);
+        for(String kind:List.of("COUPON","REDEMPTION")){
+            String key="CREDIT:BOND_"+kind+":"+UUID.randomUUID();
+            db.update("INSERT INTO settlement_journal(user_id,event_key,action,fingerprint,amount,reference_kind,reference_id,occurred_at) VALUES(?,?,'CREDIT',?,1,NULL,NULL,?)",
+                owner.getId(),key,"a".repeat(64),java.sql.Timestamp.from(NOW));
+            try{
+                var invalid=combinedFinancial.read(owner.getEmail(),from,to);
+                if(kind.equals("COUPON")){
+                    assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.INCOMPLETE_EVIDENCE,invalid.coupons().status());
+                    assertNull(invalid.coupons().postedIncome());
+                }else{
+                    assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.RedemptionStatus.INCOMPLETE_EVIDENCE,invalid.redemptions().status());
+                    assertNull(invalid.redemptions().proceeds());
+                }
+                assertEquals(baseline,combinedFinancial.read(foreign.getEmail(),from,to));
+            }finally{
+                db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),key);
+            }
+            var recovered=combinedFinancial.read(owner.getEmail(),from,to);
+            assertEquals(n("0.00"),recovered.coupons().postedIncome());
+            assertEquals(n("0.00"),recovered.redemptions().proceeds());
+        }
+    }
+
     @Test void delayedRedemptionAndCommonTermsPreserveOwnerHistory(){
         var first=user();var second=user();
         String isin="INE000000078",key="NSE_EQ|"+isin;

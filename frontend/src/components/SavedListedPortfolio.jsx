@@ -4,8 +4,11 @@ import {validListedPortfolio} from '../api/listedPortfolio.js';
 import SavedListedResults from './SavedListedResults.js';
 import {validFundPortfolio} from '../api/fundPortfolio.js';
 import SavedFundResults from './SavedFundResults.js';
+import {validSavedCombinedPortfolio,savedCombinedPageCount} from '../api/savedCombinedPortfolio.js';
+import SavedCombinedResults from './SavedCombinedResults.js';
 
 const views={
+    combined:{endpoint:'/portfolio/saved-combined',title:'Combined saved investments',validate:validSavedCombinedPortfolio,Results:SavedCombinedResults},
     listed:{endpoint:'/portfolio/saved-listed',title:'Saved ETF and bond holdings',validate:validListedPortfolio,Results:SavedListedResults},
     funds:{endpoint:'/portfolio/saved-funds',title:'Saved mutual fund and SIP holdings',validate:validFundPortfolio,Results:SavedFundResults},
 };
@@ -27,7 +30,7 @@ export default function SavedListedPortfolio({kind='listed'}){
         return ()=>controller.abort();
     },[request,view]);
     function refresh(){setData(null);setPage(0);setError('');setBusy(true);setRequest(n=>n+1);}
-    const pages=Math.ceil((data?.positions.length??0)/5);
+    const pages=kind==='combined'?savedCombinedPageCount(data):Math.ceil((data?.positions.length??0)/5);
     return <section aria-labelledby="saved-listed-title">
         <h2 id="saved-listed-title">{view.title}</h2>
         {kind==='funds'&&<p>Posted SIP purchases are included in mutual fund units once; future scheduled purchases are not holdings.</p>}

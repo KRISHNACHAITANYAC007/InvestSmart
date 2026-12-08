@@ -13,7 +13,7 @@ import "./Portfolio.css";
 import {useAuth} from "../context/useAuth.js";
 import SavedListedPortfolio from "../components/SavedListedPortfolio.jsx";
 
-const portfolioTabs=[["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"],["listed","Saved ETFs and bonds"],["saved-funds","Saved mutual funds"]];
+const portfolioTabs=[["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"],["listed","Saved ETFs and bonds"],["saved-funds","Saved mutual funds"],["saved-combined","Combined saved investments"]];
 
 function formatCurrency(value) {
     if (value == null) {
@@ -47,7 +47,7 @@ function pnlClass(value) {
 function Portfolio() {
     const tab=usePageTab(portfolioTabs.map(([key])=>key),"holdings");
     const {user}=useAuth();
-    if(tab==="listed"||tab==="saved-funds")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} /><SavedListedPortfolio key={tab+":"+(user?.id??user?.email??"signed-out")} kind={tab==="saved-funds"?"funds":"listed"} /></div>;
+    if(tab==="listed"||tab==="saved-funds"||tab==="saved-combined")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} /><SavedListedPortfolio key={tab+":"+(user?.id??user?.email??"signed-out")} kind={tab==="saved-combined"?"combined":tab==="saved-funds"?"funds":"listed"} /></div>;
     return <LegacyPortfolio tab={tab}/>;
 }
 function LegacyPortfolio({tab}) {

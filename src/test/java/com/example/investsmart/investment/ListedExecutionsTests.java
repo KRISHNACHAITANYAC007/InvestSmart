@@ -243,7 +243,7 @@ class ListedExecutionsTests {
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"SPEND:PAYMENT:LISTED:"+posted.id()+":FULL");
         assertEquals(503,rejected(()->listed.bondRecordPosition(u.getEmail(),BOND.substring(7),cutoff)));
     }
-    @Test void reviewedCouponEntitlementAndPaymentAreSeparateAndIdempotent(){
+    @Test void reviewedCouponEntitlementAndPaymentAreSeparateAndIdempotent()throws Exception{
         var u=user();var foreign=user();
         var purchase=req("coupon-synthetic-buy-01",true,ListedExecutions.Side.BUY,2);
         review(u,purchase,"coupon-buy","100.00","1.00",true);listed.apply(u.getEmail(),purchase);cash(u,"799.00");
@@ -258,6 +258,14 @@ class ListedExecutionsTests {
         assertEquals(503,rejected(()->coupons.record(u.getEmail(),request)));
         couponSource.entitlement=new BondCoupons.EntitlementReview(u.getId(),request,NOW,SETTLED,2,n("5.25"),"terms","record",true);
         var recorded=coupons.record(u.getEmail(),request);assertEquals("ENTITLED",recorded.status());assertEquals(n("10.50"),recorded.amount());cash(u,"799.00");
+        String path=LISTED_HTTP+"/bonds/"+request.isin()+"/coupons";var a=listedCookie(u);var b=listedCookie(foreign);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(path).cookie(a).param("owner","1")).andExpect(status().isBadRequest());
+        mvc.perform(get(LISTED_HTTP+"/bonds/bad/coupons").cookie(a)).andExpect(status().isBadRequest());
+        mvc.perform(get(path).cookie(a)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$[0].id").value(recorded.id())).andExpect(jsonPath("$[0].status").value("ENTITLED"))
+            .andExpect(jsonPath("$[0].amount").value("10.50")).andExpect(jsonPath("$[0].paymentId").doesNotExist());
+        mvc.perform(get(path).cookie(b)).andExpect(status().isOk()).andExpect(content().json("[]"));
         assertEquals(404,rejected(()->coupons.inspect(foreign.getEmail(),request)));
         assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));cash(u,"799.00");
         // Once entitlement is recorded, reject a new backdated settlement.
@@ -277,7 +285,13 @@ class ListedExecutionsTests {
         assertEquals(n("0.00"),combinedFinancial.read(foreign.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
         couponSource.payment=null;couponSource.entitlement=null;
         assertEquals(paid,coupons.pay(u.getEmail(),request));assertEquals(paid,coupons.record(u.getEmail(),request));cash(u,"809.50");
+        source.review=null;
+        mvc.perform(get(path).cookie(a)).andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("PAID"))
+            .andExpect(jsonPath("$[0].amount").value("10.50")).andExpect(jsonPath("$[0].termsVersion").doesNotExist());
+        cash(u,"809.50");cash(foreign,"1000.00");
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",u.getId(),"CREDIT:BOND_COUPON:"+paid.id());
+        mvc.perform(get(path).cookie(a)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(path).cookie(b)).andExpect(status().isOk()).andExpect(content().json("[]"));
         assertEquals(503,rejected(()->coupons.inspect(u.getEmail(),request)));
         assertEquals(503,rejected(()->coupons.pay(u.getEmail(),request)));cash(foreign,"1000.00");
         var invalid=combinedFinancial.read(u.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons();
@@ -325,7 +339,7 @@ class ListedExecutionsTests {
         cash(first,"809.50");cash(second,"809.50");
     }
 
-    @Test void reviewedBondMaturityConsumesUnitsOnlyAfterAllReviewedEvidence(){
+    @Test void reviewedBondMaturityConsumesUnitsOnlyAfterAllReviewedEvidence()throws Exception{
         var owner=user();var foreign=user();
         String isin="INE000000080",key="NSE_EQ|"+isin;
         var purchase=new ListedExecutions.Request("maturity-seed-purchase-01",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
@@ -336,6 +350,9 @@ class ListedExecutionsTests {
         source.review=seed;
         var bought=listed.apply(owner.getEmail(),purchase);cash(owner,"799.00");
         var request=new BondRedemptions.Request(isin,"maturity-event");
+        String path=LISTED_HTTP+"/bonds/"+isin+"/redemption";var a=listedCookie(owner);var b=listedCookie(foreign);
+        mvc.perform(get(path).cookie(a)).andExpect(status().isNotFound());
+        mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control","no-store"));
         var emptyCoverage=new BondRedemptions.Review(owner.getId(),request,SETTLED,2,n("100"),n("200.00"),"terms","review","maturity-payment",NOW,true,true,List.of());
         redemptionSource.review=null;
         assertEquals(503,rejected(()->redemptions.apply(owner.getEmail(),request)));
@@ -404,8 +421,16 @@ class ListedExecutionsTests {
         assertEquals(503,rejected(()->listed.apply(owner.getEmail(),late)));
         redemptionSource.review=null;
         assertEquals(receipt,redemptions.apply(owner.getEmail(),request));cash(owner,"1009.50");
+        couponSource.payment=null;couponSource.entitlement=null;source.review=null;
+        mvc.perform(get(path).cookie(a)).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.id").value(receipt.id())).andExpect(jsonPath("$.amount").value("200.00"))
+            .andExpect(jsonPath("$.couponCount").value(1)).andExpect(jsonPath("$.couponFingerprint").doesNotExist());
+        mvc.perform(get(path).cookie(b)).andExpect(status().isNotFound());
+        cash(owner,"1009.50");cash(foreign,"1000.00");
         
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",owner.getId(),"CREDIT:BOND_REDEMPTION:"+receipt.id());
+        mvc.perform(get(path).cookie(a)).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(path).cookie(b)).andExpect(status().isNotFound());
         assertEquals(503,rejected(()->redemptions.inspect(owner.getEmail(),request)));
         assertEquals(503,rejected(()->listed.holding(owner.getEmail(),purchase.product(),isin)));
         var invalid=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).redemptions();

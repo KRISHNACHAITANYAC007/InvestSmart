@@ -1,4 +1,5 @@
 name: Core development regression (isolated)
+# Strict completion: actual Watchlist depth route synthetic acceptance, default-off and opt-in.
 # Strict completion: financial investment route-exit acknowledgement repair.
 # Strict completion: retain account invalidation for in-flight AMO and basket writes across navigation.
 # Strict completion candidate: batched protected opt-in routes and portfolio tabs; retain non-cancelling concurrency.

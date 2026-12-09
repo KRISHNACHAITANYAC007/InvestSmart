@@ -21,7 +21,7 @@ let browser, server, socket;
 let browserStderr='',browserExit=null,launchError;
 const checks = [], errors = [];
 try {
-    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_AMO_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_BASKETS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_PRICE_ALERTS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_FUND_EXECUTION_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_SIP_MANAGEMENT_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_LISTED_EXECUTIONS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_SAVED_DERIVATIVES_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
+    server = await createServer({ configFile: false, root: path.join(root, 'frontend'), define: {'import.meta.env.VITE_EQUITY_DEPTH_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_LISTED_EXECUTION_WRITE_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_DERIVATIVE_CLOSURE_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_AMO_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_BASKETS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_PRICE_ALERTS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_FUND_EXECUTION_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_SIP_MANAGEMENT_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_LISTED_EXECUTIONS_ENABLED':JSON.stringify(closureOnly?'true':'false'),'import.meta.env.VITE_SAVED_DERIVATIVES_ENABLED':JSON.stringify(closureOnly?'true':'false')}, plugins: [react(), {
         name: 'isolated-core-fixture', configureServer(vite) {
             vite.middlewares.use('/__core-check', async (_req, res) => {
                 const entry = '/@fs/' + path.join(root, 'scripts/fixtures/core-browser.jsx').replaceAll('\\', '/');
@@ -260,16 +260,82 @@ try {
         assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.method==='post'&&c.url.endsWith('/close')).length"),1);
         assert.equal(await evaluate('window.coreFixture.routeEvents'),1);
         checks.push('Actual secured derivative closure survives route exit, invalidates account once and recovers the terminal position');
+        // The production Watchlist and listing picker use only the isolated synthetic adapter.
+        const watchlistRoute='/market?tab=watchlist';
+        const depthRegion='.watchlist-item [aria-label="Reviewed market depth"]';
+        const bidRegion=depthRegion+' [aria-label="Bid levels"]';
+        const askRegion=depthRegion+' [aria-label="Ask levels"]';
+        const depthText=()=>evaluate('document.querySelector('+JSON.stringify(depthRegion)+').innerText');
+        const waitDepth=()=>wait('!!document.querySelector('+JSON.stringify(depthRegion)+')&&Array.from(document.querySelectorAll('+JSON.stringify(depthRegion+' button')+')).some(b=>b.textContent==="Check market depth"&&!b.disabled)');
+        const hasBids=()=>evaluate('!!document.querySelector('+JSON.stringify(bidRegion)+')');
+        await navigateOptIn(watchlistRoute);
+        await waitDepth();
+        assert.equal(await hasBids(),false);
+        await click('Check market depth');
+        await wait('!!document.querySelector('+JSON.stringify(bidRegion)+')');
+        assert.match(await depthText(),/100\.10/);
+        assert.match(await depthText(),/9223372036854775807/);
+        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url==='/market/depth/1').length"),1);
+        for(const width of [1280,768,400,320]){
+            await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(100);
+            assert.ok(await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),'actual watchlist depth overflow at '+width);
+            for(const selector of [bidRegion,askRegion]){
+                assert.equal(await evaluate('(()=>{const el=document.querySelector('+JSON.stringify(selector)+');if(!el||el.tabIndex!==0)return false;el.focus();return document.activeElement===el;})()'),true,'actual depth region focus');
+            }
+            await screenshot('actual-watchlist-depth-'+width);
+        }
+        await evaluate("window.coreFixture.mode='depth-delay'");
+        await click('Check market depth');
+        await wait('window.coreFixture.pending.length===1');
+        await wait("!!document.querySelector('button[aria-label=\"Change SYNTHETIC watchlist listing\"]')");
+        await evaluate("document.querySelector('button[aria-label=\"Change SYNTHETIC watchlist listing\"]').click()");
+        await wait("document.querySelectorAll('dialog[open] input[name=listing]').length===2");
+        await evaluate("document.querySelectorAll('dialog[open] input[name=listing]')[1].click()");
+        await click('Confirm listing');
+        await wait("!document.querySelector('dialog[open]')&&document.querySelector('.watchlist-chart-link')?.getAttribute('href')?.includes('BSE_EQ')");
+        await waitDepth();
+        assert.equal(await hasBids(),false,'old listing levels must clear');
+        await evaluate("window.coreFixture.mode='ready'");
+        await click('Check market depth');
+        await wait('!!document.querySelector('+JSON.stringify(bidRegion)+')');
+        assert.match(await depthText(),/200\.10/);
+        assert.doesNotMatch(await depthText(),/9223372036854775807/);
+        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url==='/market/depth/2').length"),1);
+        await evaluate("window.coreFixture.pending.shift()()");
+        await sleep(200);
+        assert.match(await depthText(),/200\.10/);
+        assert.doesNotMatch(await depthText(),/100\.10|9223372036854775807/);
+        for(const mode of ['depth-wrong','depth-stale']){
+            await evaluate('window.coreFixture.mode='+JSON.stringify(mode));
+            await click('Check market depth');
+            await wait('document.querySelector('+JSON.stringify(depthRegion)+')?.innerText.includes("No levels are displayed")');
+            assert.equal(await hasBids(),false);
+        }
+        await evaluate("window.coreFixture.mode='depth-delay'");
+        await click('Check market depth');
+        await wait('window.coreFixture.pending.length===1');
+        await navigateOptIn('/orders');
+        await wait("location.pathname==='/orders'&&!!document.querySelector('.orders-list .order-card')");
+        await evaluate("window.coreFixture.mode='ready';window.coreFixture.pending.shift()()");
+        await sleep(200);
+        assert.equal(await hasBids(),false);
+        await navigateOptIn(watchlistRoute);
+        await waitDepth();
+        assert.equal(await hasBids(),false,'route return must not restore stale snapshot');
+        await click('Check market depth');
+        await wait('!!document.querySelector('+JSON.stringify(bidRegion)+')');
+        assert.match(await depthText(),/200\.10/);
+        checks.push('Actual opt-in Watchlist route: exact synthetic depth, four viewport widths and focus, real listing picker replacement, late/wrong/stale snapshot refusal and fresh route return');
         await click('Sign out');
         await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
-        const privateCalls=await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')||c.url.startsWith('/investments/')||c.url.startsWith('/portfolio/saved-derivatives')).length");
-        for(const route of ['/orders/after-market','/orders/baskets','/alerts/price','/portfolio?tab=fund-executions','/portfolio?tab=sip-schedules','/portfolio?tab=listed-executions','/portfolio?tab=saved-futures','/portfolio?tab=saved-options']){
+        const privateCalls=await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')||c.url.startsWith('/investments/')||c.url.startsWith('/portfolio/saved-derivatives')||c.url==='/watchlist/me'||c.url.startsWith('/market/depth/')).length");
+        for(const route of ['/orders/after-market','/orders/baskets','/alerts/price','/portfolio?tab=fund-executions','/portfolio?tab=sip-schedules','/portfolio?tab=listed-executions','/portfolio?tab=saved-futures','/portfolio?tab=saved-options','/market?tab=watchlist']){
             await navigateOptIn(route);
             await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
             assert.equal(await evaluate("!!document.querySelector('.app-layout .amo-page')"),false);
         }
-        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')||c.url.startsWith('/investments/')||c.url.startsWith('/portfolio/saved-derivatives')).length"),privateCalls);
-        checks.push('Signed-out opt-in order, alert and portfolio routes do not read private projections');
+        assert.equal(await evaluate("window.coreFixture.calls.filter(c=>c.url.startsWith('/orders/after-market')||c.url.startsWith('/orders/baskets')||c.url.startsWith('/alerts/price')||c.url.startsWith('/investments/')||c.url.startsWith('/portfolio/saved-derivatives')||c.url==='/watchlist/me'||c.url.startsWith('/market/depth/')).length"),privateCalls);
+        checks.push('Signed-out opt-in order, alert, portfolio and Watchlist routes do not read private projections');
         assert.deepEqual(errors,[]);
         await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks,scope:'Isolated synthetic derivative closure and opt-in protected application routes; no backend or production flag or provider enabled.'},null,2));
         console.log(JSON.stringify({status:'PASS',checks}));
@@ -577,6 +643,12 @@ try {
     checks.push('Actual App, AuthProvider, Layout and Orders route render synthetic owner evidence at four widths; navigation opens, focuses and closes');
     // Use the actual BrowserRouter, not the isolated component switcher.
     const navigateShell=route=>evaluate(`history.pushState(null,'','${route}');window.dispatchEvent(new PopStateEvent('popstate'))`);
+    await navigateShell('/market?tab=watchlist');
+    await wait("!!document.querySelector('.watchlist-item .watchlist-chart-link')");
+    await wait("document.querySelector('.watchlist-refresh-button')?.textContent==='Refresh prices'");
+    assert.equal(await visible('.watchlist-item [aria-label="Reviewed market depth"]'),false);
+    assert.equal(await evaluate("window.coreFixture.calls.some(c=>c.url.startsWith('/market/depth/'))"),false);
+    checks.push('Default-off actual Watchlist route renders saved listing without depth controls or depth reads');
     await navigateShell('/reports');
     await wait("location.pathname==='/reports'&&!!document.querySelector('.app-layout .reports-page')");
     await evaluate("document.querySelector('input[value=combined]').click()");

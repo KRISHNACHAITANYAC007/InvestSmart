@@ -40,6 +40,11 @@ combined.redemptions={scope:'SAVED_REDEMPTION_CREDITS_IN_POSTING_PERIOD',status:
 combined.privateMarker='FIXTURE_PRIVATE_MARKER';
 const id='00000000-0000-0000-0000-000000000001',requestId='synthetic-request-0001',instrumentKey='NSE_EQ|INE000000001';
 const stock={id:1,instrumentKey,symbol:'SYNTHETIC',exchange:'NSE'};
+const watchlistListings=[
+    {...stock,companyName:'Synthetic company',isin:'INE000000001'},
+    {...stock,id:2,instrumentKey:'BSE_EQ|INE000000001',exchange:'BSE',companyName:'Synthetic company',isin:'INE000000001'}
+];
+let savedListing=watchlistListings[0];
 let amo={id,requestId,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'QUEUED'};
 let basket={id,requestId,status:'RESERVED',legs:[{id:'00000000-0000-0000-0000-000000000002',ordinal:0,stockId:1,instrumentKey,quantity:2,limitPrice:'100.05',reservedCash:'200.16',status:'RESERVED',fillPrice:null,fillFee:null,fillValue:null}]};
 let alert={id,requestId,stockId:1,instrumentKey,threshold:'100.05',condition:'AT_OR_ABOVE',createdAt:'2026-12-07T05:00:00Z',expiresAt:'2026-12-07T06:00:00Z',state:'ACTIVE',revision:0,lastAccepted:null};
@@ -82,6 +87,25 @@ api.defaults.adapter=async config=>{
         if(f.mode==='shell-expired'&&config.url==='/orders/me'){shellSignedIn=false;throw {response:{status:401},config};}
     }
     if(config.url==='/stocks')return ok([stock]);
+    if(shellMode&&config.url==='/market/featured')return ok({items:[],stale:false});
+    if(shellMode&&config.method==='get'&&config.url==='/watchlist/me'){
+        const {id,...listing}=savedListing;
+        return ok([{...listing,id:101,stockId:id,currentPrice:100,previousClose:99,dayLow:98,dayHigh:102}]);
+    }
+    if(shellMode&&config.method==='get'&&config.url==='/market/listings')return ok(watchlistListings);
+    if(shellMode&&config.method==='get'&&config.url==='/market/quotes/SYNTHETIC')return ok({currentPrice:100});
+    if(shellMode&&config.method==='post'&&config.url==='/stocks/import'){
+        const body=JSON.parse(config.data);
+        const listing=watchlistListings.find(item=>item.instrumentKey===body.instrumentKey&&item.symbol===body.symbol);
+        if(!listing)throw Error('Unknown synthetic listing');
+        return ok(listing);
+    }
+    if(shellMode&&config.method==='post'&&config.url==='/watchlist'){
+        const listing=watchlistListings.find(item=>item.id===config.params?.stockId);
+        if(!listing)throw Error('Unknown synthetic watchlist membership');
+        savedListing=listing;
+        return ok({message:'Synthetic watchlist updated'});
+    }
     if(config.url==='/market/quotes/refresh')return ok({staleSymbols:[]});
     if(config.method==='get'&&config.url==='/orders/paper'){
         const key='paper-'+f.account, cancelled=cancelledPaper.has(key);
@@ -148,7 +172,8 @@ api.defaults.adapter=async config=>{
     if(config.url===derivativeRoot+'/options/SECURED_PUT/'+id)return ok(f.mode==='derivative-wrong'?{...option,strike:'99.00'}:option);
     if(config.url.startsWith('/market/depth/')){
         const key=config.url.endsWith('/2')?'BSE_EQ|INE000000001':'NSE_EQ|INE000000001';
-        const view={instrumentKey:key,status:'AVAILABLE',observedAt:new Date(Date.now()-(f.mode==='depth-expiring'?59000:0)).toISOString(),bids:[{price:'100.10',quantity:'9223372036854775807'}],asks:[{price:'100.20',quantity:'1'}]};
+        const second=key.startsWith('BSE_EQ|')&&shellMode;
+        const view={instrumentKey:key,status:'AVAILABLE',observedAt:new Date(Date.now()-(f.mode==='depth-stale'?61000:f.mode==='depth-expiring'?59000:0)).toISOString(),bids:[{price:second?'200.10':'100.10',quantity:second?'42':'9223372036854775807'}],asks:[{price:second?'200.20':'100.20',quantity:'1'}]};
         if(f.mode==='depth-wrong')view.instrumentKey='BSE_EQ|500209';
         if(f.mode==='depth-delay')await new Promise(resolve=>f.pending.push(resolve));
         return ok(view);

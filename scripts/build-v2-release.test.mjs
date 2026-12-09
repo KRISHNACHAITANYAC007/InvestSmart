@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { releaseInputs, stageRelease, writeChecksums, filesUnder, prepareFrontend } from './build-v2-release.mjs';
 import { inspectArtifacts } from './check-v2-release.mjs';
-import { assertLoopbackPort, encryptFixture, decryptFixture } from './check-v2-containers.mjs';
+import { assertLoopbackPort, encryptFixture, decryptFixture, prepareCapacityWorkspace } from './check-v2-containers.mjs';
 
 function fixture(run) {
     const workspace = mkdtempSync(resolve(tmpdir(), 'investsmart-release-test-'));
@@ -81,3 +81,17 @@ test('preflight inspects the portable package JAR and rejects bundled local conf
     put('jar-input/BOOT-INF/classes/application-local.properties', 'private-value');
     archive(); assert.match(inspectArtifacts(stage).join('\n'), /local configuration/);
 }));
+
+test('new capacity workspace cannot inherit previous run aggregate files', () => {
+    const root=mkdtempSync(resolve(tmpdir(),'capacity-workspace-'));
+    try {
+        const target=resolve(root,'target'),old=resolve(target,'release-checks','smoke-old'),next=resolve(target,'release-checks','smoke-new');
+        mkdirSync(old,{recursive:true});mkdirSync(next,{recursive:true});
+        const names=['http-capacity-result.json','http-capacity-progress.json','http-capacity-metrics.jsonl','http-capacity-minutes.jsonl','capacity-analysis.json'];
+        for(const name of names){writeFileSync(resolve(target,name),'old');writeFileSync(resolve(old,name),'retained');}
+        writeFileSync(resolve(target,'capacity-workspace.txt'),old+'\n');
+        prepareCapacityWorkspace(root,next);
+        for(const name of names){assert.equal(existsSync(resolve(target,name)),false);assert.equal(readFileSync(resolve(old,name),'utf8'),'retained');}
+        assert.equal(readFileSync(resolve(target,'capacity-workspace.txt'),'utf8'),next+'\n');
+    } finally {rmSync(root,{recursive:true,force:true});}
+});

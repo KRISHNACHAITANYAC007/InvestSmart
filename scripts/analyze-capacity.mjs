@@ -20,12 +20,16 @@ export function analyze(result,samples,minutes,containers){
     const monitoring=samples.length>1&&cool.length>0&&containers.length>1&&containers.every(c=>c.ok&&Number.isFinite(Date.parse(c.at)))&&samples.every(validSample)&&gaps.every(g=>g>=0)&&containerGaps.every(g=>g>=0)&&maxGap<=20&&maxContainerGap<=30&&result.interrupted!==true?'PASS':'BLOCKED';
     const span=phase=>{const phaseSamples=samples.filter(s=>s.phase===phase);return phaseSamples.length>1?(phaseSamples.at(-1).wallMillis-phaseSamples[0].wallMillis)/1000:0;};
     const fullDuration=result.fullDuration===true&&result.completed===true&&monitoring==='PASS'&&result.steady?.seconds===1800&&result.burst?.seconds===300&&result.steady?.scheduled>=54000&&result.burst?.scheduled>=18000&&span('steady')>=1790&&span('burst')>=290&&span('cooldown')>=290;
+    const coverage=result.fullDuration===true&&samples.length>1&&containers.length>1
+        &&Date.parse(containers[0].at)<=samples[0].wallMillis+30_000
+        &&Date.parse(containers.at(-1).at)>=samples.at(-1).wallMillis-30_000;
     const workload=result.completed===true&&result.interrupted!==true&&result.thresholdsPassed===true&&result.financialReconciliation===true?'PASS':'FAIL';
     return {
-        fullDuration,
+        fullDuration:fullDuration&&coverage,
         workload,
-        monitoring,
-        capacityAcceptance:fullDuration&&workload==='PASS'?'PASS':'BLOCKED',
+        monitoring:result.fullDuration===true&&!coverage?'BLOCKED':monitoring,
+        capacityAcceptance:fullDuration&&coverage&&workload==='PASS'?'PASS':'BLOCKED',
+        fullContainerCoverage:coverage,
         maxContainerGapSeconds:maxContainerGap,
         maxSampleGapSeconds:maxGap,
         sampledSeconds:samples.length*5,containerSamples:containers.length,
@@ -34,7 +38,7 @@ export function analyze(result,samples,minutes,containers){
         heapAbove80Seconds:samples.filter(s=>s.heapMax>0&&s.heapUsed/s.heapMax>.8).length*5,
         poolAbove80Seconds:samples.filter(s=>s.hikari&&s.hikari.active/s.hikari.max>.8).length*5,
         maxPendingConnections:Math.max(0,...samples.map(s=>s.hikari?.pending||0)),
-        memory:{assessment:monitoring!=='PASS'||result.completed!==true||!memoryEvidence?'INCONCLUSIVE':growth>.2?'INVESTIGATE':'NO_GROWTH_SIGNAL_IN_THIS_RUN',postGcSamples:changed.length,earlyPostGcBytes:early,latePostGcBytes:late,growthFraction:growth,cooldownFirstHeap:cool[0]?.heapUsed,cooldownLastHeap:cool.at(-1)?.heapUsed,limitation:'Sampled GC cycles include young collections and workload history growth; this finite test cannot prove absence of leaks.'}
+        memory:{assessment:monitoring!=='PASS'||(result.fullDuration===true&&!coverage)||result.completed!==true||!memoryEvidence?'INCONCLUSIVE':growth>.2?'INVESTIGATE':'NO_GROWTH_SIGNAL_IN_THIS_RUN',postGcSamples:changed.length,earlyPostGcBytes:early,latePostGcBytes:late,growthFraction:growth,cooldownFirstHeap:cool[0]?.heapUsed,cooldownLastHeap:cool.at(-1)?.heapUsed,limitation:'Sampled GC cycles include young collections and workload history growth; this finite test cannot prove absence of leaks.'}
     };
 }
 export function analyzeWorkspace(workspace){

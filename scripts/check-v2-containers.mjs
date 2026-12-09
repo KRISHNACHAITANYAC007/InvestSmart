@@ -25,9 +25,15 @@ export function decryptFixture(secret, text) {
     cipher.setAuthTag(bytes.subarray(-16));
     return Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString('utf8');
 }
+export function prepareCapacityWorkspace(sourceRoot,workspace) {
+    for (const file of ['http-capacity-result.json','http-capacity-progress.json','http-capacity-metrics.jsonl','http-capacity-minutes.jsonl','capacity-analysis.json']) rmSync(resolve(sourceRoot,'target',file),{force:true});
+    writeFileSync(resolve(sourceRoot,'target/capacity-workspace.txt'),workspace+'\n');
+}
 export function smoke() {
     const logs = resolve(root, 'target/release-checks'); mkdirSync(logs, { recursive: true });
     const workspace = mkdtempSync(resolve(logs, 'smoke-'));
+    const capacity = process.argv.includes('--capacity');
+    if (capacity) prepareCapacityWorkspace(root,workspace);
     const context = resolve(workspace, 'package'); mkdirSync(context); stageRelease(root, context);
     const project = `investsmart-v2-smoke-${process.pid}-${randomBytes(4).toString('hex')}`;
     const env = { ...process.env, V2_SMOKE_CONTEXT: context.replaceAll('\\', '/'),
@@ -108,7 +114,6 @@ SELECT obligation_id,user_id FROM settlement_checks WHERE user_id=91002 ORDER BY
             const monitorStop=resolve(workspace,'monitor.stop');
             const observer=spawn(process.execPath,[resolve(root,'scripts/monitor-release-containers.mjs'),project,resolve(workspace,'container-metrics.jsonl'),monitorStop],{cwd:root,env,windowsHide:true,stdio:'ignore'});
             observer.on('error',()=>writeFileSync(resolve(workspace,'monitor-error.json'),JSON.stringify({error:'Container observer failed to start'})));
-            for (const file of ['http-capacity-result.json','http-capacity-progress.json']) rmSync(resolve(root,'target',file),{force:true});
             try {
                 if (process.platform === 'win32') command(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'mvnw.cmd -B -Dtest=HttpCapacityTests test'], { environment: loadEnv, timeout: 3300000 });
                 else command('sh', ['./mvnw', '-B', '-Dtest=HttpCapacityTests', 'test'], { environment: loadEnv, timeout: 3300000 });

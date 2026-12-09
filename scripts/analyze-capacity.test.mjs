@@ -14,7 +14,7 @@ test('financial failure remains failed despite good latency and resource data',(
 test('growth across GC observations requests investigation',()=>{
     const samples=Array.from({length:8},(_,i)=>({wallMillis:i*5000,phase:'steady',gc:[{count:i}],memoryPools:[{postGcUsed:100+i*25}],hikari:{active:1,max:12},database:[{Variable_name:'Threads_connected',Value:'2'}],heapUsed:200,heapMax:1000}));
     samples.push({...samples[0],wallMillis:40000,phase:'cooldown'});
-    const a=analyze({completed:true,fullDuration:true,thresholdsPassed:true,financialReconciliation:true},samples,[],[{ok:true,at:new Date(0).toISOString()},{ok:true,at:new Date(5000).toISOString()}]);
+    const a=analyze({completed:true,fullDuration:false,thresholdsPassed:true,financialReconciliation:true},samples,[],[{ok:true,at:new Date(0).toISOString()},{ok:true,at:new Date(5000).toISOString()}]);
     assert.equal(a.monitoring,'PASS');assert.equal(a.memory.assessment,'INVESTIGATE');
     assert.equal(a.fullDuration,false);assert.equal(a.capacityAcceptance,'BLOCKED');
 });
@@ -31,6 +31,12 @@ test('only a complete continuous full workload can certify capacity',()=>{
     const containers=samples.map(s=>({at:new Date(s.wallMillis).toISOString(),ok:true}));
     const result={completed:true,fullDuration:true,thresholdsPassed:true,financialReconciliation:true,steady:{seconds:1800,scheduled:54000},burst:{seconds:300,scheduled:18000}};
     assert.equal(analyze(result,samples,[],containers).capacityAcceptance,'PASS');
+    const short=analyze(result,samples,[],containers.slice(0,2));
+    assert.equal(short.fullContainerCoverage,false);assert.equal(short.monitoring,'BLOCKED');assert.equal(short.capacityAcceptance,'BLOCKED');
+    const late=analyze(result,samples,[],containers.slice(10));
+    assert.equal(late.fullContainerCoverage,false);assert.equal(late.capacityAcceptance,'BLOCKED');
+    const wrongWindow=containers.map(c=>({...c,at:new Date(Date.parse(c.at)+3_600_000).toISOString()}));
+    assert.equal(analyze(result,samples,[],wrongWindow).capacityAcceptance,'BLOCKED');
     const interrupted=[...containers];interrupted[200]={...interrupted[200],at:new Date(1_900_000).toISOString()};
     assert.equal(analyze(result,samples,[],interrupted).capacityAcceptance,'BLOCKED');
 });

@@ -18,7 +18,7 @@ name: Core development regression (isolated)
 on:
   push:
     branches: [work/v3-progress-20261127]
-    paths: ['.github/workflows/core-development-check.yml', 'frontend/package.json', 'frontend/package-lock.json', 'src/test/java/com/example/investsmart/deployment/CapacityContinuity*.java', 'src/test/java/com/example/investsmart/deployment/HttpCapacityTests.java', 'scripts/analyze-capacity*.mjs']
+    paths: ['.github/workflows/core-development-check.yml', 'frontend/package.json', 'frontend/package-lock.json', 'src/test/java/com/example/investsmart/deployment/CapacityContinuity*.java', 'src/test/java/com/example/investsmart/deployment/HttpCapacityTests.java', 'scripts/analyze-capacity*.mjs', 'scripts/check-v2-containers.mjs', 'scripts/build-v2-release.test.mjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -109,7 +109,7 @@ jobs:
           npm run lint
           npm run build
       - name: Verify capacity analysis contracts without executing the benchmark
-        run: node --test scripts/analyze-capacity.test.mjs
+        run: node --test scripts/analyze-capacity.test.mjs scripts/build-v2-release.test.mjs
       - name: Render isolated synthetic core screens and verify browser download
         shell: bash
         run: |

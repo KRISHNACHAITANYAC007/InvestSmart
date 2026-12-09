@@ -37,15 +37,19 @@ jobs:
       - name: Verify the exact candidate before measurement
         run: node scripts/build-v2-release.mjs --require-containers
       - name: Run isolated 30-minute steady and 5-minute burst workload
+        id: workload
         env:
           V2_LOAD_STEADY_SECONDS: '1800'
           V2_LOAD_BURST_SECONDS: '300'
         run: node scripts/check-v2-containers.mjs --capacity
       - name: Analyze complete workload and continuous metrics
+        if: ${{ always() && steps.workload.outcome != 'skipped' }}
         shell: bash
         run: |
-          workspace=$(find target/release-checks -mindepth 1 -maxdepth 1 -type d -name 'smoke-*' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
-          test -n "$workspace"
+          test -f target/capacity-workspace.txt
+          workspace=$(cat target/capacity-workspace.txt)
+          test -d "$workspace"
+          case "$workspace" in "$PWD"/target/release-checks/smoke-*) ;; *) exit 1 ;; esac
           node scripts/analyze-capacity.mjs "$workspace" target/capacity-analysis.json
           node --input-type=module -e "import fs from 'node:fs';const r=JSON.parse(fs.readFileSync('target/capacity-analysis.json'));if(r.capacityAcceptance!=='PASS')process.exit(1)"
       - name: Preserve aggregate evidence only

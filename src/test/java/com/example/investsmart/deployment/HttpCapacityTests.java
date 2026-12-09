@@ -54,6 +54,7 @@ class HttpCapacityTests {
     final long monitorStart=System.nanoTime();
     int minuteReadStart,minuteWriteStart;long minuteScheduled,minuteFailures;
     String monitorPhase="initialization";
+    long lastSampleDurationNanos=-1,lastSampleScheduled=-1;
     long stock;long peakHeap;int peakThreads;int peakConnections;double peakCpu;
     class Actor { long user;String cookie,csrf,ip,pending,position;String requestId=UUID.randomUUID().toString();int step;final AtomicBoolean busy=new AtomicBoolean(); }
     HttpResponse<String> request(Actor a,String method,String path,Object body)throws Exception{
@@ -129,7 +130,7 @@ class HttpCapacityTests {
             Actor a=actors.get(i++%actors.size());scheduled.incrementAndGet();
             if(!a.busy.compareAndSet(false,true)){busyDrops.incrementAndGet();failures.incrementAndGet();continue;}
             pool.submit(()->{try{step(a);}catch(Exception e){failures.incrementAndGet();if(e instanceof java.net.http.HttpTimeoutException)timeouts.incrementAndGet();}finally{a.busy.set(false);}});
-            if(i%(rate*5)==0)sample();
+            if(i%(rate*5)==0){long sampleStart=System.nanoTime();sample();lastSampleDurationNanos=System.nanoTime()-sampleStart;lastSampleScheduled=scheduled.get();}
             if(i%(rate*60)==0)minute();
             if(i%(rate*60)==0)Files.writeString(Path.of("target/http-capacity-progress.json"),json.writeValueAsString(Map.of("phaseTargetRps",rate,"phaseElapsedSeconds",(System.nanoTime()-start)/1_000_000_000L,"scheduled",scheduled.get(),"unexpectedErrors",failures.get(),"busyDrops",busyDrops.get(),"peakHeapBytes",peakHeap)));
         }
@@ -194,6 +195,10 @@ class HttpCapacityTests {
         }catch(Exception|AssertionError failure){
             report.put("interrupted",failure instanceof CapacityContinuity.InterruptedBenchmark);
             report.put("failureKind",failure.getClass().getSimpleName());
+            if(failure instanceof CapacityContinuity.InterruptedBenchmark interrupted){
+                report.put("continuityReason",interrupted.reason.name());report.put("continuityWallGapMillis",interrupted.wallGapMillis);report.put("continuityScheduleLagNanos",interrupted.scheduleLagNanos);
+                report.put("continuityPhase",monitorPhase);report.put("lastSampleDurationNanos",lastSampleDurationNanos);report.put("lastSampleScheduled",lastSampleScheduled);
+            }
             report.put("scheduled",scheduled.get());report.put("unexpectedErrors",failures.get());report.put("busyDrops",busyDrops.get());report.put("timeouts",timeouts.get());
             Files.writeString(Path.of("target/http-capacity-result.json"),json.writeValueAsString(report));throw failure;
         }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(15,TimeUnit.SECONDS));}

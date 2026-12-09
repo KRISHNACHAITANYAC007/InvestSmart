@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 export function analyze(result,samples,minutes,containers){
@@ -37,9 +37,35 @@ export function analyze(result,samples,minutes,containers){
         memory:{assessment:monitoring!=='PASS'||result.completed!==true||!memoryEvidence?'INCONCLUSIVE':growth>.2?'INVESTIGATE':'NO_GROWTH_SIGNAL_IN_THIS_RUN',postGcSamples:changed.length,earlyPostGcBytes:early,latePostGcBytes:late,growthFraction:growth,cooldownFirstHeap:cool[0]?.heapUsed,cooldownLastHeap:cool.at(-1)?.heapUsed,limitation:'Sampled GC cycles include young collections and workload history growth; this finite test cannot prove absence of leaks.'}
     };
 }
+export function analyzeWorkspace(workspace){
+    const missingEvidence=[];
+    const read=(name,parse,fallback)=>{
+        const path=resolve(workspace,name);
+        if(!existsSync(path)){missingEvidence.push(name);return fallback;}
+        return parse(readFileSync(path,'utf8'));
+    };
+    const lines=name=>read(name,raw=>raw.trim().split(/\r?\n/).filter(Boolean).map(JSON.parse),[]);
+    const result=read('http-capacity-result.json',JSON.parse,{});
+    const analysis=analyze(result,lines('http-capacity-metrics.jsonl'),lines('http-capacity-minutes.jsonl'),lines('container-metrics.jsonl'));
+    if(missingEvidence.length){
+        analysis.fullDuration=false;analysis.monitoring='BLOCKED';analysis.capacityAcceptance='BLOCKED';
+        analysis.memory.assessment='INCONCLUSIVE';
+    }
+    analysis.missingEvidence=missingEvidence;
+    if(result.interrupted===true){
+        analysis.interruption={
+            reason:['CLOCK_REVERSED','WALL_GAP_EXCEEDED','SCHEDULER_LAG_EXCEEDED'].includes(result.continuityReason)?result.continuityReason:'UNKNOWN',
+            wallGapMillis:Number.isFinite(result.continuityWallGapMillis)?result.continuityWallGapMillis:null,
+            scheduleLagNanos:Number.isFinite(result.continuityScheduleLagNanos)?result.continuityScheduleLagNanos:null,
+            phase:['initialization','steady','burst','cooldown'].includes(result.continuityPhase)?result.continuityPhase:null,
+            scheduled:Number.isFinite(result.scheduled)?result.scheduled:null,
+            lastSampleDurationNanos:Number.isFinite(result.lastSampleDurationNanos)&&result.lastSampleDurationNanos>=0?result.lastSampleDurationNanos:null,
+            lastSampleScheduled:Number.isFinite(result.lastSampleScheduled)&&result.lastSampleScheduled>=0?result.lastSampleScheduled:null
+        };
+    }
+    return analysis;
+}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     const [workspace,out]=process.argv.slice(2);
-    const lines=name=>readFileSync(resolve(workspace,name),'utf8').trim().split(/\r?\n/).filter(Boolean).map(JSON.parse);
-    const result=analyze(JSON.parse(readFileSync(resolve(workspace,'http-capacity-result.json'),'utf8')),lines('http-capacity-metrics.jsonl'),lines('http-capacity-minutes.jsonl'),lines('container-metrics.jsonl'));
-    writeFileSync(out,JSON.stringify(result,null,2)+'\n');
+    writeFileSync(out,JSON.stringify(analyzeWorkspace(workspace),null,2)+'\n');
 }

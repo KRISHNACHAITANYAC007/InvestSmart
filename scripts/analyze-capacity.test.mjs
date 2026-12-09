@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {analyze} from './analyze-capacity.mjs';
+import {analyze,analyzeWorkspace} from './analyze-capacity.mjs';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 test('missing resource evidence cannot certify monitoring or leak acceptance',()=>{
     const a=analyze({fullDuration:false,thresholdsPassed:true,financialReconciliation:true},[],[],[]);
     assert.equal(a.monitoring,'BLOCKED');assert.equal(a.memory.assessment,'INCONCLUSIVE');assert.equal(a.fullDuration,false);
@@ -35,4 +38,32 @@ test('host suspension gap blocks monitoring acceptance',()=>{
     const base={wallMillis:0,phase:'steady',hikari:{active:1,max:12},database:[],gc:[]};
     const a=analyze({},[base,{...base,phase:'cooldown',wallMillis:90000}],[],[{ok:true}]);
     assert.equal(a.monitoring,'BLOCKED');assert.equal(a.maxSampleGapSeconds,90);
+});
+test('interrupted first-minute run produces blocked analysis rather than missing-file exception',()=>{
+    const workspace=mkdtempSync(join(tmpdir(),'capacity-partial-'));
+    try{
+        writeFileSync(join(workspace,'http-capacity-result.json'),JSON.stringify({completed:false,interrupted:true,scheduled:150,continuityReason:'SCHEDULER_LAG_EXCEEDED',continuityWallGapMillis:2500,continuityScheduleLagNanos:2500000000,continuityPhase:'steady',lastSampleDurationNanos:2480000000,lastSampleScheduled:150}));
+        const a=analyzeWorkspace(workspace);
+        assert.equal(a.capacityAcceptance,'BLOCKED');assert.equal(a.monitoring,'BLOCKED');assert.equal(a.workload,'FAIL');
+        assert.equal(a.fullDuration,false);assert.equal(a.memory.assessment,'INCONCLUSIVE');
+        assert.equal(a.missingEvidence.length,3);assert.ok(a.missingEvidence.includes('http-capacity-minutes.jsonl'));
+        assert.equal(a.interruption.reason,'SCHEDULER_LAG_EXCEEDED');assert.equal(a.interruption.lastSampleScheduled,150);
+    }finally{rmSync(workspace,{recursive:true,force:true});}
+});
+test('historical interruption does not invent a continuity trigger',()=>{
+    const workspace=mkdtempSync(join(tmpdir(),'capacity-legacy-'));
+    try{
+        writeFileSync(join(workspace,'http-capacity-result.json'),JSON.stringify({completed:false,interrupted:true,scheduled:150}));
+        const a=analyzeWorkspace(workspace);
+        assert.equal(a.capacityAcceptance,'BLOCKED');assert.equal(a.interruption.reason,'UNKNOWN');
+        assert.equal(a.interruption.wallGapMillis,null);assert.equal(a.interruption.lastSampleDurationNanos,null);
+    }finally{rmSync(workspace,{recursive:true,force:true});}
+});
+test('missing result is blocked and malformed existing evidence is rejected',()=>{
+    const workspace=mkdtempSync(join(tmpdir(),'capacity-missing-'));
+    try{
+        const a=analyzeWorkspace(workspace);assert.equal(a.capacityAcceptance,'BLOCKED');assert.equal(a.missingEvidence.length,4);
+        writeFileSync(join(workspace,'http-capacity-result.json'),'not json');
+        assert.throws(()=>analyzeWorkspace(workspace),SyntaxError);
+    }finally{rmSync(workspace,{recursive:true,force:true});}
 });

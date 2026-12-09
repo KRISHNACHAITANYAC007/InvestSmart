@@ -1,5 +1,7 @@
 # InvestSmart deployment checklist
 
+**9 December 2026 — Phase 3 source follow-up:** [review](docs/preparation/PHASE3_TRUSTED_SOURCE_FOLLOWUP.md). Existing support correspondence directs tick question to developer forum; targeted read found no technical answer. No private correspondence stored, no new message. Exact NSE_EQ/BSE_EQ tick-unit gate remains open. December NSE F&O monthly schedule text located; primary CM/debt/MF/BSE and complete calendar/contract/fee coverage not established; no activation. Preserve owner session's approved scope, INR 0 current budget and existing canonical external gates.
+
 ## 2026-12-09 — coordinated owner-session outcome / Phase 3 boundary
 
 See [session evidence](docs/preparation/PHASE2_OWNER_SESSION_RESULTS.md) for scoped local results. This section supersedes older descriptions of the same owner inputs, not acceptance gates.

@@ -1,5 +1,16 @@
 # InvestSmart deployment checklist
 
+## 2026-12-09 — coordinated owner-session outcome / Phase 3 boundary
+
+See [session evidence](docs/preparation/PHASE2_OWNER_SESSION_RESULTS.md) for scoped local results. This section supersedes older descriptions of the same owner inputs, not acceptance gates.
+
+- SEC-03: owner attests both scratch passwords dummy and never reused, no scratch accounts in current installation, always-public repository, no known additional sharing. GitHub current public/zero forks observed; no full historical distribution/access audit or production custody certification, no remediation performed. Production secrets reportedly not provisioned. Keep SEC-03 open; no hosting or new full capacity dispatch while unresolved applicable review requirements remain. Do not ask for passwords or repeat established attestations.
+- Data scope/budget decision received: personal first, restricted group later, eventual public subject to permissions; INR 0 now, decide future budget later. Approved provider shortlist is not written authorization, live entitlement or redistribution permission. Upstox Instrument Search NSE_EQ/BSE_EQ unit still UNVERIFIED; owner-supplied docs are not a support reply. No new contact or provider activation. Calendar and supported derivative/fund/listed scope approved for independently verified research/integration only; no reviewed trusted calendar or financial source gaps waived.
+- Browser read access restored during session; not continuously available. Local synthetic desktop login/MFA/passkey/recovery/session, Admin five tabs and basic UI/responsive checks recorded; physical Android/iPhone explicitly deferred until secure authorized staging, not passed. Remaining detailed negative/replay checks and trusted executable-price/financial lifecycle, actual provider/device and production evidence remain pending. No production SMTP or owner access inferred from local Mailpit.
+- CAP/REL: local validated archive after a3d360a dependency patch; Windows AC/scoped probe passed without policy change. Full run interrupted at step 7 after 150 scheduled requests, 0 errors/drops/timeouts; guard trigger not distinguished. No full workload, continuous monitoring, reconciliation or actual-host acceptance. Do not repeat blindly or weaken guard/thresholds. Independent diagnosis allowed; Linux manual workflow already exists on branch, but no dispatch until approved runner/billing and applicable SEC-03/host requirements resolved. No external purchase/launch authorized.
+- Learning readiness not confirmed. Preserve Quant/AI hold and all frozen checklist statuses; no public deployment, merge, credential rotation, force push or unreviewed data activation.
+
+
 ## 2026-11-23 — owner transition decision
 
 **PAUSED BY OWNER DECISION — prioritizing V3 development before public launch.** Production remains NO-GO. Latest documented status: **7 PASS / 2 FAIL / 17 BLOCKED** (focused V2: 7 PASS / 2 FAIL / 15 BLOCKED; two P2 expansion gates remain blocked). These historical results are preserved, not freshly recertified.

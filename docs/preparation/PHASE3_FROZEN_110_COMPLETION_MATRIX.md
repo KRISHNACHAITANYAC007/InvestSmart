@@ -1,5 +1,7 @@
 # Frozen 110 core requirements — permanent completion matrix
 
+**10 December 2026 — C02 residual evidence.** [Local qualification and Admin regression](PHASE3_C02_RESIDUAL_EXECUTION_RESULTS.md) add bounded keyboard navigation evidence to 108. Live differentiated ledgers, saved recovery and authenticated desktop acceptance remain unresolved for the relevant 030/104/108 work. The original rows and tally are preserved.
+
 **10 December 2026 — G06 independent audit COMPLETE.** C01 affected candidate accepted from Codex's published 187 frontend/70 Chromium passing results (257 reported checks); C02 remains partial. Independently verified source ancestry, exact three-file source change, 42 frontend test files, all 70 listed browser checks, and 110 unique frozen IDs. Current Admin is routed, not a modal; historical owner attestation retained without extending scope. No new test execution, no full latest CI claim, no criterion promoted: 77 complete/23 partial/10 open. See [G06 audit](PHASE3_G06_INDEPENDENT_AUDIT.md). Canonical dependencies remain ../../DEPLOYMENT_CHECKLIST.md.
 
 **10 December 2026 — C01/C02 evidence update.** [Local execution results](PHASE3_C01_C02_EXECUTION_RESULTS.md) add exact affected candidate regression for 102/104/108 and scoped local desktop/runtime evidence for 030/104/108. The complete original acceptance criteria are still pending where already partial or open. No ID, wording, status or tally changed. GPT G06 audits next.

@@ -1,5 +1,7 @@
 # Phase 2 owner-session evidence — 9 December 2026
 
+10 December follow-up: M17 autonomous attempt is BLOCKED, not a Phase2 result promotion. See [M17 evidence](M17_DESKTOP_ACCEPTANCE.md); original owner-session outcomes below are unchanged.
+
 Step 18 consolidated handoff. Source for manual testing: bf01a1cefe092da94c68c0d76b3badaf256aa3a0. Subsequent dependency fix and local release/benchmark source: a3d360a69526f1346ef42128582309f5807d2ce0. Evidence is from the owner's session, screenshots and aggregate terminal output, not an independent end-to-end automated certification. No credentials, personal identifiers, recovery codes, tokens, raw logs or private paths retained. Canonical unresolved owner dependencies: [DEPLOYMENT_CHECKLIST.md](../../DEPLOYMENT_CHECKLIST.md).
 
 | Step | Dated outcome | Evidence and scope |

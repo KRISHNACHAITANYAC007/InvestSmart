@@ -1,6 +1,6 @@
 # M17 desktop acceptance checkpoint — 10 December 2026
 
-**Status: BLOCKED overall. 1 PASS, 0 FAIL, 6 BLOCKED.**
+**Status: BLOCKED overall. 6 PASS, 0 FAIL, 1 BLOCKED.**
 
 Source checkout and starting remote HEAD were `f067ea29f9b0ac0e8c1a02dd5028efb35f15240c` on `work/v3-progress-20261127`. Only Markdown differs from the previously verified source `5ab6592`. Tracked paths started clean. Local untracked `node_modules/` was preserved.
 
@@ -22,13 +22,17 @@ Source checkout and starting remote HEAD were `f067ea29f9b0ac0e8c1a02dd5028efb35
 
 | Check | Status | Sanitized observation |
 |---|---|---|
-| 1. Authenticate Account A and establish baseline | BLOCKED | Protected sign-in and fixture totals were not observed. Normal synthetic Account A sign-in is pending. |
+| 1. Authenticate Account A and establish baseline | PASS | Owner completed normal sign-in. Dashboard showed INR 100,000.00 in virtual funds, INR 0.00 holdings and no holdings. Journal returned HTTP 200 for UTC 2026-12-01 through 2026-12-11 exclusive, with zero saved rows and unavailable cash changes because there was no settlement opening record. |
 | 2. Switch from A to B and check isolation | BLOCKED | No authenticated A-to-B transition or distinct account fixture comparison. |
-| 3. Navigate during a delayed report response | BLOCKED | No authenticated report was intercepted. Existing report gate assertions passed in the focused regression run. |
+| 3. Navigate during a delayed report response | PASS | Chrome paused the genuine report XHR at HTTP 200 while the report showed a reading state. In-app navigation to Dashboard canceled the interception; Chrome rejected the later continuation as invalid. No old result appeared on Dashboard or on return to Reports. |
 | 4. Simulate browser-only offline | PASS | Clean Chrome CDP offline set navigator.onLine false and rejected a cache-bypassing browser fetch. During the same window the host received frontend HTTP 200 and backend HTTP 401 on both unauthenticated protected GETs. The backend retained its ten isolated MySQL sockets on recheck. |
-| 5. Show explicit offline error and suppress misleading values | BLOCKED | Browser network failure was induced. Authenticated financial presentation was not observed. |
-| 6. Restore connectivity and recover owned data | BLOCKED | navigator.onLine returned true and browser frontend HTTP 200 recovered. Authenticated financial recovery is outstanding. |
-| 7. Sign out and deny protected access | BLOCKED | In a clean profile, both /portfolio and /reports redirected to rendered Login. Without credentials GET /portfolio/me and GET /reports/combined-financial both returned HTTP 401. Actual sign-out and its resulting session transition remain outstanding. |
+| 5. Show explicit offline error and suppress misleading values | PASS | Tab-scoped CDP failed the authenticated journal GET with InternetDisconnected. The application showed an explicit report-unavailable alert, removed the earlier result and download action, and displayed no currency amounts. |
+| 6. Restore connectivity and recover owned data | PASS | Cleared the CDP interception and retried normally. Account A’s report matched its baseline exactly and the error cleared. No financial writes. |
+| 7. Sign out and deny protected access | PASS | Clicked Sign out in Account A. Chrome observed HTTP 200 and rendered Login. Browser reads of portfolio and journal returned 401. Both /portfolio and /reports redirected to Login in the same tab. |
+
+## Account A browser follow-up
+
+The owner created and verified a fresh synthetic ordinary account in the isolated installation. Chrome UI observation, local CDP response interception, XHR failure injection and status-only same-browser fetches provided the new evidence. Interception was cleared. Check 4 and the 29 regressions were retained without rerunning. No financial mutation fixture was created. Account B registration and sign-in are the remaining owner step.
 
 ## Regression and delayed mutation evidence
 

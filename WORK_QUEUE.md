@@ -7,6 +7,10 @@
 - [~] docs/preparation/M17_DESKTOP_ACCEPTANCE.md records expected/actual/method/BLOCKED for all seven checks, plus pending additional mutation execution and historical verifier evidence scope. M17 not complete, M18 readiness not established; M18/M19 not started.77/23/10, SEC-03 OPEN, production NO-GO, INR0, default-off and Quant/AI hold unchanged.
 - [x] git diff --check, seven-row BLOCKED/status assertion and sanitized-content review passed. No code suites rerun for documentation-only checkpoint. Publication uses a normal fast-forward-only push; containing commit identifies this report, with remote SHA verification returned to the owner. Canonical access/build dependencies in DEPLOYMENT_CHECKLIST.md.
 
+## 10 December 2026 — M17 Account A verified
+
+- [~] M17 Account A follow-up: 6 PASS, 0 FAIL, 1 BLOCKED. Verified baseline, delayed report cancellation, report network-error display, owned report recovery and live sign-out denial. Prior browser-only offline PASS and 29 regressions preserved without reruns. Account switch pending. M18/M19 pending. See [M17 evidence](docs/preparation/M17_DESKTOP_ACCEPTANCE.md).
+
 ## 10 December 2026 — M17 runtime verified
 
 - [~] M17 runtime provenance verified. All 814 recompiled backend classes and 51 tracked resources match; launch settings and live environment support the isolated, default-off configuration. Check 4 PASS and all 29 focused regression passes retained. Six acceptance checks remain blocked pending normal synthetic sign-in. M18/M19 remain pending. See [M17 evidence](docs/preparation/M17_DESKTOP_ACCEPTANCE.md).

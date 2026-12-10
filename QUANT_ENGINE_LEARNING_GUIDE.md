@@ -1,5 +1,7 @@
 # Quant Engine learning guide
 
+**10 December 2026 — current controlling gate:** InvestSmart Quant/AI project development stays locked until the original frozen 110/110 core acceptance and explicit Phase 4 learner-readiness confirmation. Earlier wording about development not waiting for study does not override this gate. Independent personal course study may continue. No topic ID or personal learning completion changed. See [directive](docs/preparation/PHASE3_INDEPENDENT_FIRST_110_DIRECTIVE.md).
+
 Your stated approximately56hours of Quantra study is an independent learning plan, not verified course completion. Development does not wait for study. Stable topic IDs below; only your confirmation can mark personal learning complete. All topics start **Not confirmed**, regardless of software status. Study hours are rough and overlap course material.
 
 | ID | Feature/concept | Maths/CS/algorithm | Review exercise | Hours |

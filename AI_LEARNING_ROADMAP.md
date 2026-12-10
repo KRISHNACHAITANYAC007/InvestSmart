@@ -1,8 +1,10 @@
 # InvestSmart AI learning roadmap
 
-## 2026-12-02 priority change ? current authority
+**10 December 2026 — current controlling learning/development gate:** All frozen original 110 core requirements must reach genuine COMPLETE (current 77/23/10), followed by explicit Phase 4 learner-readiness confirmation, before InvestSmart Quant/AI development resumes. [Current owner directive](docs/preparation/PHASE3_INDEPENDENT_FIRST_110_DIRECTIVE.md). No topic IDs, learning progress, course completion or feature activation changed. Earlier authorization, deferral and nonblocking study language is historical where it conflicts. Independent personal study may continue; software implementation does not certify personal learning.
 
-The user deferred independent trading products, complete reporting and release-wide acceptance until after Quant/AI. Only the three essential checks in [BEFORE_QUANT_AI_CHECKLIST.md](BEFORE_QUANT_AI_CHECKLIST.md) precede the existing resume gate. [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md) preserves unfinished scope and evidence. Older core-first ordering below is historical and superseded. Existing source/default-off settings remain; the learning hold and separate activation/deployment gates remain in force.
+## 2026-12-02 priority change — historical, superseded
+
+The user deferred independent trading products, complete reporting and release-wide acceptance until after Quant/AI. Only the three essential checks in [BEFORE_QUANT_AI_CHECKLIST.md](BEFORE_QUANT_AI_CHECKLIST.md) precede the existing resume gate. [AFTER_QUANT_AI_BACKLOG.md](AFTER_QUANT_AI_BACKLOG.md) preserves unfinished scope and evidence. This December 2 ordering is historical and superseded by the later core-first directive. Existing source/default-off settings remain; the learning hold and separate activation/deployment gates remain in force.
 
 
 ## Quant integration planning review - 2026-11-28

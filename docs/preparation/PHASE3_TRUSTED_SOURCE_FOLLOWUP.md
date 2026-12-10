@@ -1,5 +1,7 @@
 # Phase 3 — dated trusted-source follow-up (9 December 2026)
 
+**10 December 2026 — bounded Phase 3E preparation:** [NSE F&O December 2026 review-only worksheet](PHASE3_NSE_FO_DEC2026_REVIEW_WORKSHEET.md) contains all 22 explicit source trade-to-settlement pairs from visually rechecked official circular CMPT77279; count, uniqueness, ordering and later settlement verified. Not a runtime CSV or approved trusted calendar; source bytes/checksum and amendment/coverage review pending. Direct CMPT77281, DS77280, MFSS77278 retrieval still unavailable, targeted 2027 primary calendar search found no complete authority, incoming Upstox search after Dec 9 returned zero matching messages. No guessed dates, source activation, provider calls, code/tests, or promotion. Do not repeat these searches absent changed evidence.
+
 No provider API, account-data call, quote, order, credential inspection or new external message was sent. Public-source review and targeted read-only support correspondence check only. Existing P01–P05 reviews and canonical [deployment checklist](../../DEPLOYMENT_CHECKLIST.md) remain controlling. Owner authorized the personal-first scope and verified-source research; that is not data redistribution permission or authorization to populate runtime configuration from uncertain facts.
 
 ## AMO tick-unit gate

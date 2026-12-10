@@ -1,4 +1,6 @@
 # P02 — Exchange/clearing calendar review worksheet (REVIEW ONLY)
+
+**10 December 2026 — bounded Phase 3E preparation:** [NSE F&O December 2026 review-only worksheet](PHASE3_NSE_FO_DEC2026_REVIEW_WORKSHEET.md) contains all 22 explicit source trade-to-settlement pairs from visually rechecked official circular CMPT77279; count, uniqueness, ordering and later settlement verified. Not a runtime CSV or approved trusted calendar; source bytes/checksum and amendment/coverage review pending. Direct CMPT77281, DS77280, MFSS77278 retrieval still unavailable, targeted 2027 primary calendar search found no complete authority, incoming Upstox search after Dec 9 returned zero matching messages. No guessed dates, source activation, provider calls, code/tests, or promotion. Do not repeat these searches absent changed evidence.
 Access date 2026-12-09; no runtime CSV generated, checksum not yet computed for a reviewed CSV, no activation or trust attestation. Existing templates at ../../deploy/settlement-calendar.csv.example and ../../deploy/calendar-review.example.json are unchanged (header only; templateOnly true; activationApproved false). Read CalendarImport.java and ReviewedCalendar.java at frozen HEAD.
 
 ## Source register

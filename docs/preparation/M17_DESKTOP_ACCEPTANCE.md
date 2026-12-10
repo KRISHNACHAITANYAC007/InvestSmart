@@ -6,16 +6,23 @@ Source checkout and starting remote HEAD were `f067ea29f9b0ac0e8c1a02dd5028efb35
 
 ## Running candidate and isolation
 
-- Windows listener/process inspection identified Vite Node PID 32996 on IPv4 loopback 5173 and Java PID 14660 on IPv4 loopback 8080. The backend launch argfile points to this checkout's `target/classes`, with 866 files and zero modifications after process start. The SHA-256 of the sorted path/file-hash inventory is `E7D12310948ECE1059E239EA5128F538592025025FBB97DA30BE1D310C08DD83`. This identifies the on-disk runtime classpath content inspected. Build-to-commit provenance remains unverified.
+- Windows listener/process inspection identified Vite Node PID 32996 on IPv4 loopback 5173 and Java PID 14660 on IPv4 loopback 8080. The backend launch argfile points to this checkout's `target/classes`, with 866 files and zero modifications after process start. The SHA-256 of the sorted path/file-hash inventory is `E7D12310948ECE1059E239EA5128F538592025025FBB97DA30BE1D310C08DD83`. This identifies the on-disk runtime classpath content inspected. The follow-up below verifies build provenance.
 - The backend datasource endpoint was IPv4 loopback 13308. Ten active Java sockets reached that endpoint, which Docker maps to MySQL port 3306. No database queries or credential exports were used.
-- The backend launch explicitly selects classpath application properties and the default profile. Upstox points to `http://127.0.0.1:1`. Learning, AMO runtime, alerts runtime, and options, settlement and IPO schedulers were explicitly false. The live transformed Vite App module exposed zero `VITE_*ENABLED` overrides. Remaining inherited backend/provider overrides were not fully attested, so authenticated traffic was held.
+- The backend launch explicitly selects classpath application properties and the default profile. Upstox points to `http://127.0.0.1:1`. Learning, AMO runtime, alerts runtime, and options, settlement and IPO schedulers were explicitly false. The live transformed Vite App module exposed zero `VITE_*ENABLED` overrides. Authenticated traffic was held during the initial pass. The follow-up below verifies the inherited configuration.
 - Chrome CUA discovery succeeded and found InvestSmart tabs. Their session identity was not verified. Independent Node 24/CDP testing used installed Chrome with its normal sandbox and a disposable profile. The browser and profile were cleaned up. Existing Chrome sessions, app processes and databases were preserved.
+
+## Runtime provenance follow-up
+
+- At starting remote HEAD `eb6ea6f6d1fa96411084e2bf539620b70f90ec39`, every commit since historical setup `a282c583e4a8b8e08d3d6065ca2626b868a1a8a2` touched Markdown only. The historical commit is an ancestor.
+- Recompiled all tracked backend Java with the live Adoptium JDK 21.0.12 and the launch argfile's dependency JARs, excluding the running classes from the compilation input. Ran `javac --release 21 -parameters -g -proc:none -encoding UTF-8` into scratch output. All 814 rebuilt classes matched the live classpath byte for byte. All 51 tracked runtime resources matched. The same Java PID 14660 remains bound to loopback 8080.
+- Read-only launch argument and Windows process environment inspection found no inherited Spring, JVM-option, feature, AI or RSS override that enables external traffic or default-off features. The Upstox token is empty and its endpoint is loopback port 1. SMTP arguments override inherited SMTP settings with loopback port 1026, Docker Mailpit, and SMTP authentication and STARTTLS disabled. The datasource command line and established sockets bind to isolated loopback MySQL 13308. The earlier startup log predates this process and was not used as build proof. Only allowlisted status and endpoint evidence was retained.
+- Runtime prerequisites verified for synthetic M17. Normal owner sign-in as Account A is the remaining prerequisite for protected reads. Account B is needed after A's baseline. Check 4 and the 29 focused regression passes were carried forward without rerunning them.
 
 ## Acceptance table
 
 | Check | Status | Sanitized observation |
 |---|---|---|
-| 1. Authenticate Account A and establish baseline | BLOCKED | Protected sign-in and fixture totals were not observed. Runtime provenance and remaining effective provider/default-off state require evidence. |
+| 1. Authenticate Account A and establish baseline | BLOCKED | Protected sign-in and fixture totals were not observed. Normal synthetic Account A sign-in is pending. |
 | 2. Switch from A to B and check isolation | BLOCKED | No authenticated A-to-B transition or distinct account fixture comparison. |
 | 3. Navigate during a delayed report response | BLOCKED | No authenticated report was intercepted. Existing report gate assertions passed in the focused regression run. |
 | 4. Simulate browser-only offline | PASS | Clean Chrome CDP offline set navigator.onLine false and rejected a cache-bypassing browser fetch. During the same window the host received frontend HTTP 200 and backend HTTP 401 on both unauthenticated protected GETs. The backend retained its ten isolated MySQL sockets on recheck. |

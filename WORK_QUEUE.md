@@ -7,6 +7,10 @@
 - [~] docs/preparation/M17_DESKTOP_ACCEPTANCE.md records expected/actual/method/BLOCKED for all seven checks, plus pending additional mutation execution and historical verifier evidence scope. M17 not complete, M18 readiness not established; M18/M19 not started.77/23/10, SEC-03 OPEN, production NO-GO, INR0, default-off and Quant/AI hold unchanged.
 - [x] git diff --check, seven-row BLOCKED/status assertion and sanitized-content review passed. No code suites rerun for documentation-only checkpoint. Publication uses a normal fast-forward-only push; containing commit identifies this report, with remote SHA verification returned to the owner. Canonical access/build dependencies in DEPLOYMENT_CHECKLIST.md.
 
+## 10 December 2026 — M17 runtime verified
+
+- [~] M17 runtime provenance verified. All 814 recompiled backend classes and 51 tracked resources match; launch settings and live environment support the isolated, default-off configuration. Check 4 PASS and all 29 focused regression passes retained. Six acceptance checks remain blocked pending normal synthetic sign-in. M18/M19 remain pending. See [M17 evidence](docs/preparation/M17_DESKTOP_ACCEPTANCE.md).
+
 ## 10 December 2026 — M17 browser follow-up
 
 - [~] 10 December 2026 — Phase 3G D5 M17 follow-up: 1 PASS, 0 FAIL, 6 BLOCKED. Disposable Chrome verified browser-only offline, public frontend transport recovery and clean-profile Login redirects. Two signed-out API reads returned 401. Ten backend sockets reached isolated MySQL on IPv4 loopback 13308. Focused owned-read/report regression: 29 passed. Authenticated checks are pending. No application changes or live mutation. M18 readiness pending. See [M17 evidence](docs/preparation/M17_DESKTOP_ACCEPTANCE.md).

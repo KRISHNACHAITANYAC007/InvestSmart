@@ -12,7 +12,7 @@ Owner directive 10 December 2026, controlling from this checkpoint. [Frozen comp
 | 3D | Frozen ID matrix of all 110 and specific gap mapping for 33 | COMPLETE when persisted and verified |
 | 3E | Exhaust all genuinely actionable independent work, new evidence only | COMPLETE — bounded exhaustion review of all 33 unfinished rows against existing evidence, 110 unique IDs and matching 77/23/10 active checklist recount; zero demonstrated independent closures now. Reopen only on new authority/defect/actionable gap. |
 | 3F | Consolidate remaining owner steps once independent work is exhausted | COMPLETE — existing P09 and canonical D1–D7 updated; removed repeated security attestations, scope/budget choices, request submission and completed synthetic benchmark from current tasks; no sitting initiated. |
-| 3G | Coordinated owner session only when prerequisites allow | CONDITIONAL / NOT STARTED — preparation ready; external evidence and secure context still missing for dependent steps. No owner-only action initiated. |
+| 3G | Coordinated owner session only when prerequisites allow | IN PROGRESS — 10 Dec 12:57 IST owner-session entry; targeted incoming correspondence delta returned no matching new technical reply, originating browser context unavailable; no owner test or criterion acceptance yet. See canonical deployment checklist. |
 | 3H | Post-owner dependent integration/fixes and exact-candidate tests | PENDING |
 | 3I | Evidence-backed 110/110, zero partial/open | LOCKED (77/23/10) |
 | 4 | Explicit learner readiness, after 3I only | LOCKED |

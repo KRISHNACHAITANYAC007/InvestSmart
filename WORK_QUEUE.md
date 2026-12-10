@@ -1,5 +1,9 @@
 # Approved work queue and resume checkpoint
 
+## 10 December 2026 — M17 desktop acceptance
+
+- [x] 10 December 2026 — Phase 3G D5 M17 desktop accepted for the two fresh synthetic accounts: 7 PASS, 0 FAIL, 0 BLOCKED across the seven checks. After Account A sign-out and owner sign-in as Account B in the same tab, no prior report range, result or download action appeared. A new B journal request returned uncached HTTP 200. Both accounts had empty journals and no differentiated financial rows or receipts. Historical mutation fixture evidence retained. No live mutation fixture was used. M18 and M19 were not started. The 110 criteria remain 77 complete, 23 partial and 10 open. SEC-03 OPEN, production NO-GO, INR 0, Quant/AI hold. See [M17 evidence](docs/preparation/M17_DESKTOP_ACCEPTANCE.md).
+
 ## 10 December 2026 ? M17 autonomous attempt blocked at browser/runtime prerequisite
 
 - [x] Resolved remote/current approved source8330adccdb6e33d92d367be15135cfdd2c7d343d and fast-forwarded clean tracked tree, preserving node_modules. Read required source/acceptance instructions; M08/M16 evidence reused, not repeated.

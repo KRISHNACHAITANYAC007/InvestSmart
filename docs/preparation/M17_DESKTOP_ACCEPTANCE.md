@@ -1,6 +1,6 @@
 # M17 desktop acceptance checkpoint — 10 December 2026
 
-**Status: BLOCKED overall. 6 PASS, 0 FAIL, 1 BLOCKED.**
+**Status: PASS for the seven applicable synthetic desktop checks. 7 PASS, 0 FAIL, 0 BLOCKED.**
 
 Source checkout and starting remote HEAD were `f067ea29f9b0ac0e8c1a02dd5028efb35f15240c` on `work/v3-progress-20261127`. Only Markdown differs from the previously verified source `5ab6592`. Tracked paths started clean. Local untracked `node_modules/` was preserved.
 
@@ -23,7 +23,7 @@ Source checkout and starting remote HEAD were `f067ea29f9b0ac0e8c1a02dd5028efb35
 | Check | Status | Sanitized observation |
 |---|---|---|
 | 1. Authenticate Account A and establish baseline | PASS | Owner completed normal sign-in. Dashboard showed INR 100,000.00 in virtual funds, INR 0.00 holdings and no holdings. Journal returned HTTP 200 for UTC 2026-12-01 through 2026-12-11 exclusive, with zero saved rows and unavailable cash changes because there was no settlement opening record. |
-| 2. Switch from A to B and check isolation | BLOCKED | No authenticated A-to-B transition or distinct account fixture comparison. |
+| 2. Switch from A to B and check isolation | PASS | After A sign-out and normal B sign-in in the same Chrome tab, B showed the fresh-account dashboard. Reports had blank dates, no A result and no download action. Submitting the same range generated a new uncached HTTP 200 and B’s empty journal. |
 | 3. Navigate during a delayed report response | PASS | Chrome paused the genuine report XHR at HTTP 200 while the report showed a reading state. In-app navigation to Dashboard canceled the interception; Chrome rejected the later continuation as invalid. No old result appeared on Dashboard or on return to Reports. |
 | 4. Simulate browser-only offline | PASS | Clean Chrome CDP offline set navigator.onLine false and rejected a cache-bypassing browser fetch. During the same window the host received frontend HTTP 200 and backend HTTP 401 on both unauthenticated protected GETs. The backend retained its ten isolated MySQL sockets on recheck. |
 | 5. Show explicit offline error and suppress misleading values | PASS | Tab-scoped CDP failed the authenticated journal GET with InternetDisconnected. The application showed an explicit report-unavailable alert, removed the earlier result and download action, and displayed no currency amounts. |
@@ -32,7 +32,11 @@ Source checkout and starting remote HEAD were `f067ea29f9b0ac0e8c1a02dd5028efb35
 
 ## Account A browser follow-up
 
-The owner created and verified a fresh synthetic ordinary account in the isolated installation. Chrome UI observation, local CDP response interception, XHR failure injection and status-only same-browser fetches provided the new evidence. Interception was cleared. Check 4 and the 29 regressions were retained without rerunning. No financial mutation fixture was created. Account B registration and sign-in are the remaining owner step.
+The owner created and verified a fresh synthetic ordinary account in the isolated installation. Chrome UI observation, local CDP response interception, XHR failure injection and status-only same-browser fetches provided the new evidence. Interception was cleared. Check 4 and the 29 regressions were retained without rerunning. No financial mutation fixture was created. The owner subsequently created, verified and signed in as Account B in the same Chrome tab.
+
+## Account B isolation scope
+
+Chrome Playwright inspected the Dashboard, Account and blank initial Reports state. The browser then submitted the same UTC range, with CDP observing one journal response, HTTP 200, without disk cache or service worker. The Report displayed zero saved rows, no settlement opening record, and unavailable changes. The two fresh fixtures had matching starter values and empty journals. This verifies the account transition and report-state reset. Differentiated balances, saved rows and receipts were outside the fixtures exercised. No account identifiers or session material retained.
 
 ## Regression and delayed mutation evidence
 
@@ -40,4 +44,4 @@ The owner created and verified a fresh synthetic ordinary account in the isolate
 - Reviewed `scripts/verify-core-browser.mjs` for delayed old-owner response refusal, exact fund/SIP/listed saved-outcome recovery, and conditional cancellation recovery with one write. Handoff retains the earlier isolated Chromium results for their recorded candidates, including CI 48101505214 for the protected-account fixture. No authorized recovered-mutation fixture was established for the running services. Additional live mutation acceptance is BLOCKED. Zero financial writes were attempted.
 - Tools used include Git and GitHub branch discovery, PowerShell CIM and TCP inspection, Docker port inventory, curl status-only requests, CUA inventory, Node tests and Chrome CDP (`Page.navigate`, `Runtime.evaluate`, `Network.emulateNetworkConditions`).
 
-No app code or configuration changed. M02–M16 evidence was retained without reruns. M18 readiness is not established. M18/M19 were not started. The 110 criteria remain 77 complete, 23 partial and 10 open. SEC-03 OPEN, production NO-GO, INR 0 and Quant/AI hold continue. The outstanding owner input is listed in the deployment checklist.
+No app code or configuration changed. M02–M16 evidence was retained without reruns. The M17 desktop prerequisite for M18 is satisfied in this scope. M18/M19 were not started. The 110 criteria remain 77 complete, 23 partial and 10 open. SEC-03 OPEN, production NO-GO, INR 0 and Quant/AI hold continue.

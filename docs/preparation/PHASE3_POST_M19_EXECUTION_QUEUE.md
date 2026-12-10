@@ -86,3 +86,7 @@ G01/G02 completed; C01/C02 ready (local safe work, no repetitive owner involveme
 ## Consolidated C01/C02 handoff — 10 December 2026
 
 Independent continuation verified live baseline `2f6a2cdb4d524aa83d40a479fc61b398806e8416` (+1 documentation-only commit after the previous audit, +38 commits over 5ab6592; six unchanged source/test delta paths). Frozen matrix independently recounted 110 unique IDs, 77/23/10; ten active sections agree. No push workflow returned at this baseline. [Codex execution handoff](PHASE3_C01_C02_CODEX_HANDOFF.md) now published; C01/C02 READY, G06 WAITING FOR CODEX. No runtime or new tests executed, no row promoted, external/security/staging gates unchanged. The handoff commit is documentation only; resolve live HEAD before local execution.
+
+## C01/C02 access checkpoint — 10 December 2026
+
+Owner submitted execution prompt in ChatGPT. Remote HEAD verified `d676eed290a22013983eaea1dfc08e0db6d456ed` (+39/-0 versus 5ab6592; six non-Markdown paths). Isolated Linux available but direct GitHub hostname resolution failed, and Windows terminal/native browser access unavailable. No application tests or local acceptance performed. [Access checkpoint](PHASE3_C01_C02_EXECUTION_RESULTS.md) records exact limits; C01/C02 remain READY for actual Codex local work, G06 WAITING FOR CODEX. No criterion or gate changes.

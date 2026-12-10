@@ -1,5 +1,7 @@
 # Deployment requirements catalogue
 
+**10 December 2026 — full Linux synthetic benchmark PASS.** [Verified aggregate report](docs/preparation/PHASE3_LINUX_CAPACITY_ACCEPTANCE.md), run 48454508629, artifact 16360263202 checksum and contents independently checked. 100 sessions, 1800/300/300s, 72,002 HTTP 200, zero errors/drops/timeouts, phase p95 within original thresholds, reconciliation and analyzer PASS. This supersedes historical synthetic-run pending/blocked statements only. Actual-host certification, CAP-04, overall SEC-03, release/device/trusted data and Quant/AI gates remain open. No repeat run or code change required for this snapshot.
+
 ## 2026-11-23 — owner transition decision
 
 **PAUSED BY OWNER DECISION — prioritizing V3 development before public launch.** Production remains NO-GO. Latest documented status: **7 PASS / 2 FAIL / 17 BLOCKED** (focused V2: 7 PASS / 2 FAIL / 15 BLOCKED; two P2 expansion gates remain blocked). These historical results are preserved, not freshly recertified.
@@ -24,11 +26,11 @@ Status: Verified means only the cited snapshot/check; Implemented needs acceptan
 | INF-01 | P0 | Separate development/staging/production origins, databases and secrets; fresh staging synthetic accounts | Hosting/staging template and quiet merged Compose validation passed; actual separate hosts/origins/volumes/secrets unverified. |
 | INF-02 | P0 | Domain/DNS, trusted HTTPS, persistent certificate data, private MySQL/backend ports, SSH/firewall restrictions | Local HTTPS verified; real host acceptance open |
 | INF-03 | P0 | Staging direct-peer allowlist rejects unauthorized/forged forwarded requests | Isolated Caddy checks passed; staged acceptance open |
-| CAP-01 | P1 | 100 sessions,30 API requests/s for30minutes plus60/s for5minutes; representative reads/previews/orders/cancels/exits | Full hkZvM9 interrupted by Windows standby;1396s metrics gap, drops/timeouts. FAIL for continuous acceptance; short2700request run passed. |
-| CAP-02 | P1 | Read p95 <=500ms, mutation p95 <=2s, unexpected errors <1%, no accounting discrepancies | Short2700request run read124ms/write496ms/0errors/reconciled; full attempt invalid with3945 workload errors. No capacity certification. |
-| CAP-03 | P1 | Bounded servlet threads/queue, Hikari connections and container resources; record CPU/heap/DB waits/disk saturation | Fail-closed gap/count/span/completion analysis and interruption guard implemented/tested; continuous actual-host resource evidence remains blocked. |
+| CAP-01 | P1 | 100 sessions,30 API requests/s for30minutes plus60/s for5minutes; representative reads/previews/orders/cancels/exits | PASS for isolated GitHub Linux synthetic scope, run 48454508629: 54,001 + 18,001 requests, full 1800/300s and 300s cooldown. Actual-host certification separate. |
+| CAP-02 | P1 | Read p95 <=500ms, mutation p95 <=2s, unexpected errors <1%, no accounting discrepancies | PASS for isolated Linux synthetic scope: steady read/write 6.644/30.631ms, burst 7.107/31.728ms, zero errors, reconciliation true. Actual-host certification separate. |
+| CAP-03 | P1 | Bounded servlet threads/queue, Hikari connections and container resources; record CPU/heap/DB waits/disk saturation | Continuous monitoring PASS on isolated Linux run; 480 JVM/345 container samples, gaps 5.047/7.156s. Actual-host disk/network/resource certification pending. |
 | CAP-04 | P1 | Listing-aware eligible-read coalescing, pagination and upstream quota protection; never execute using expired cache | Existing partial caching; measured quota review pending |
-| CAP-05 | P1 | Isolated synthetic load data, deterministic prices, no upstream market/mail traffic; don't weaken production limits | Opt-in test-only loopback server and synthetic MySQL guard, mocked quotes/mail, real CSRF/sessions, unchanged limits |
+| CAP-05 | P1 | Isolated synthetic load data, deterministic prices, no upstream market/mail traffic; don't weaken production limits | Verified in exact approved source and successful isolated Linux run 48454508629; opt-in loopback, synthetic MySQL, mocked market/mail, unchanged limits. |
 | SCALE-01 | P0 | One backend worker until distributed mail/order/settlement claims and multi-worker recovery are verified | Single-worker deployment documented |
 | SCALE-02 | P2 | Expand after sustained SLO/resource pressure; first retest larger host, then distributed job claims and replicas | Deferred; no replica capacity claim |
 | OPS-01 | P0 | Persistent job health, quote freshness, mail failures, disk and backup alerts with tested operator response | App health implemented; host alerting open |

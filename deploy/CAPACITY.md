@@ -1,5 +1,7 @@
 # Capacity verification
 
+**10 December 2026 — full Linux synthetic benchmark PASS.** [Verified aggregate report](../docs/preparation/PHASE3_LINUX_CAPACITY_ACCEPTANCE.md), run 48454508629, artifact 16360263202 checksum and contents independently checked. 100 sessions, 1800/300/300s, 72,002 HTTP 200, zero errors/drops/timeouts, phase p95 within original thresholds, reconciliation and analyzer PASS. This supersedes historical synthetic-run pending/blocked statements only. Actual-host certification, CAP-04, overall SEC-03, release/device/trusted data and Quant/AI gates remain open. No repeat run or code change required for this snapshot.
+
 The target is 100 authenticated sessions, 30 requests/s for 1800 seconds followed by 60/s for 300 seconds. This is an acceptance workload, not a statement of supported users. Keep one backend worker. See DEPLOYMENT_REQUIREMENTS.md CAP/SCALE requirements and the single dependency list in DEPLOYMENT_CHECKLIST.md.
 
 ## Local HTTP application measurement

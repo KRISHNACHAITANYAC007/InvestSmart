@@ -6,6 +6,7 @@ import { advanceSessionEpoch, currentSessionEpoch, createSessionReadGuard, recon
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null), [loading, setLoading] = useState(true);
     const guard = useRef(createSessionReadGuard()), identity = useRef(null);
+    const signOutChannel = useRef(null);
     const replaceSession = value => {
         advanceSessionEpoch();
         guard.current.invalidate();
@@ -42,12 +43,26 @@ export function AuthProvider({ children }) {
             setLoading(false);
         };
         window.addEventListener("investsmart-session-ended", ended);
-        return () => { controller.abort(); reads.invalidate(); window.removeEventListener("investsmart-session-ended", ended); };
+        const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("investsmart-session") : null;
+        signOutChannel.current = channel;
+        channel?.addEventListener("message", event => {
+            if (event.data === "signed-out") ended();
+        });
+        return () => {
+            controller.abort();
+            reads.invalidate();
+            window.removeEventListener("investsmart-session-ended", ended);
+            channel?.close();
+            signOutChannel.current = null;
+        };
     }, []);
     const logout = async () => {
         const epoch = currentSessionEpoch();
         await api.post("/auth/logout");
-        if (epoch === currentSessionEpoch()) replaceSession(null);
+        if (epoch === currentSessionEpoch()) {
+            replaceSession(null);
+            signOutChannel.current?.postMessage("signed-out");
+        }
     };
     const login = value => { replaceSession(value); };
     return <AuthContext.Provider value={{ user, loading, isAuthenticated: !!user, login, logout, refresh }}>{children}</AuthContext.Provider>;

@@ -14,7 +14,8 @@ const { createServer } = await import(pathToFileURL(require.resolve('vite')).hre
 const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')).href);
 const closureOnly=process.argv.includes('--derivative-closure');
 const marketLayoutOnly=process.argv.includes('--market-layout');
-const output = path.join(root, 'target/core-browser', ...(marketLayoutOnly?['market-layout']:closureOnly?['derivative-closure']:[]));
+const sessionCleanupOnly=process.argv.includes('--session-cleanup');
+const output = path.join(root, 'target/core-browser', ...(sessionCleanupOnly?['session-cleanup']:marketLayoutOnly?['market-layout']:closureOnly?['derivative-closure']:[]));
 await fs.mkdir(output, { recursive: true });
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'investsmart-core-browser-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -95,7 +96,40 @@ try {
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:origin+'/__core-check'});
     await wait("!!document.querySelector('.reports-page')");
-    if(marketLayoutOnly){
+    if(sessionCleanupOnly){
+        await send('Page.navigate',{url:origin+'/__core-check?shell=signed-in'});
+        await wait("!!document.querySelector('.orders-page')");
+        await evaluate("history.pushState({},'', '/reports');dispatchEvent(new PopStateEvent('popstate'));");
+        await wait("!!document.querySelector('.reports-page')");
+        await evaluate(`(()=>{
+            const values=['2026-11-25T05:00','2026-11-25T06:00'];
+            document.querySelectorAll('input[type=datetime-local]').forEach((input,index)=>{
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,values[index]);
+                input.dispatchEvent(new Event('input',{bubbles:true}));
+                input.dispatchEvent(new Event('change',{bubbles:true}));
+            });
+        })()`);
+        await click('Show report');
+        await wait("document.querySelector('main').innerText.includes('Selected settled-cash change')");
+        await evaluate(`(()=>{
+            const sibling=document.createElement('iframe');
+            sibling.id='sign-out-context';
+            sibling.src='/__core-check?shell=signed-in';
+            document.body.append(sibling);
+        })()`);
+        await wait("!!document.querySelector('#sign-out-context').contentDocument?.querySelector('.navbar-logout')");
+        await evaluate("document.querySelector('#sign-out-context').contentDocument.querySelector('.navbar-logout').click()");
+        await wait("!!document.querySelector('#sign-out-context').contentDocument?.querySelector('.login-page')");
+        assert.equal(await evaluate("document.querySelector('#sign-out-context').contentWindow.coreFixture.calls.filter(call=>call.method==='post'&&call.url==='/auth/logout').length"),1);
+        checks.push('Originating synthetic context completes exactly one normal logout');
+        await wait("location.pathname==='/login'&&!!document.querySelector('.login-page')");
+        assert.equal(await evaluate("!!document.querySelector('.reports-page')||document.body.innerText.includes('Selected settled-cash change')"),false);
+        assert.equal(await evaluate("window.coreFixture.calls.some(call=>call.method==='post'&&call.url==='/auth/logout')"),false);
+        checks.push('Same-origin sibling context drops its rendered report after logout without reload or a second logout request');
+        assert.deepEqual(errors,[]);
+        await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks},null,2));
+        console.log(JSON.stringify({status:'PASS',checks}));
+    }else if(marketLayoutOnly){
         await send('Page.navigate',{url:origin+'/__core-check?shell=signed-in'});
         await wait("!!document.querySelector('.orders-page')");
         await evaluate("window.coreFixture.mode='featured-layout';history.pushState({},'', '/market');dispatchEvent(new PopStateEvent('popstate'));");

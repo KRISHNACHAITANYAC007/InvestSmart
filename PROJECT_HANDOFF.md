@@ -1,5 +1,13 @@
 # InvestSmart Project Handoff
 
+## 10 December 2026 — M19 final desktop checkpoint
+
+- [~] M19 desktop partial. Normal synthetic logout, Back/reload, protected route denial and tested signed-out state passed. Corrected stale sibling report display and passed 2 focused Chromium checks. Live post-fix sibling verification and confirmation of one ambiguous journal export are pending. No further phase started. See [M19 evidence](docs/preparation/M19_DESKTOP_ACCEPTANCE.md).
+
+## 10 December 2026 — M19 final logout checkpoint
+
+- [~] Live local synthetic Admin logout returned HTTP 200. Back, reload and outstanding protected route redirects passed. A previously loaded sibling report still showed rendered synthetic evidence until reload. Cross-tab cleanup correction and focused regression are in progress. One Downloads export has the same date-based name as M16 but its UTC time differs; it was retained pending ownership confirmation.
+
 **10 December 2026 — Phase 3G D5 M18 scoped desktop acceptance:** owner reports all six remaining synthetic Admin desktop checks PASS: forward Tab order, reverse Shift+Tab and visible focus, no whole-page horizontal overflow at 400/320 px, keyboard access and horizontal scrolling within the table region, visible Manage dialog title with initial focus and modal Tab containment, and Escape dismissal with focus restored to Manage. Connected read-only browser inspection independently confirmed the local protected Admin dashboard and its five navigation links; it did not independently observe the six interactions, DOM accessible-name/region semantics, or viewport measurements. No new screenshot, trace or private account data retained. No administrative changes reported or instructed. Combine with existing Codex seven desktop-category passes, three frontend accessibility fixes and 4/4 targeted Chromium plus focused lint evidence on de0d4bf8956a5eed0f5c1c0ebac19aba2ace5cde; the selected desktop scope is accepted with mixed automated and owner-reported evidence, not independent full Admin accessibility certification. Native Chrome zoom, physical Android/iPhone, actual screen-reader checks and remaining trusted/fixture-dependent acceptance stay pending; CDP scaling is not native zoom. No M02–M17 rerun, new regression run, implementation/configuration change or criterion promotion. M19 not started: wait for explicit owner instruction. 77 complete/23 partial/10 open; SEC-03 OPEN, production NO-GO, INR 0, Quant/AI hold unchanged. See docs/preparation/M18_DESKTOP_ACCEPTANCE.md; canonical dependencies: DEPLOYMENT_CHECKLIST.md.
 
 ## 10 December 2026 — M18 desktop checkpoint

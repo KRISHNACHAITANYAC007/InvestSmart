@@ -1,5 +1,7 @@
 # SEC-03 credential-exposure investigation
 
+**10 December 2026 — scoped SEC-03 / Linux readiness:** [New evidence and disposition](docs/preparation/PHASE3_SEC03_CAPACITY_DISPOSITION.md): public main still contains the historical protected scratch file (10 distinct JWT-shaped values with past expiry claims, two distinct password values, loopback-only context); owner dummy/no-reuse/no-current-account confirmations retained; no active compromise established. Reviewed all 225 run metadata records and 11 selected job logs (zero credential-pattern matches), prior 51-artifact inventory unchanged in count/size. Exact 5ab6592 three CI successes confirmed, complete trees have 867 identical non-Markdown blobs and zero protected paths on work branch. Active manual Linux workflow verified, synthetic-only isolation controls reviewed, public standard compute free under existing zero-budget restriction. Production custody not provisioned; overall SEC-03 OPEN, isolated synthetic technical readiness conditional GO, operational HOLD pending scoped owner acknowledgment/approved exact work-branch snapshot; no dispatch tool, no benchmark or new CI. See canonical DEPLOYMENT_CHECKLIST.md. Frozen 77/23/10 of 110, production NO-GO, Quant/AI hold preserved.
+
 Reviewed 2026-11-16. **Local investigation completed within the scope below; SEC-03 remains BLOCKED. Release totals remain 7 PASS / 2 FAIL / 17 BLOCKED.** This is not evidence that an account was compromised, nor clearance that all credentials are safe.
 
 ## Fresh evidence

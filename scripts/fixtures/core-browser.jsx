@@ -68,8 +68,11 @@ let option={id,kind:'SECURED_PUT',state:'OPEN',contractKey:'NSE_FO|123',delivera
 window.coreFixture={mode:'ready',calls:[],pending:[],fundKey,listedKey,sipId,account:'synthetic-a'};
 const cancelledConditional=new Set(), cancelledPaper=new Set();
 const shellMode=new URLSearchParams(window.location.search).get('shell');
-let shellSignedIn=shellMode==='signed-in';
-if(shellMode)window.history.replaceState(null,'','/orders');
+const adminShell=shellMode==='synthetic-admin';
+let shellSignedIn=adminShell||shellMode==='signed-in';
+if(shellMode)window.history.replaceState(null,'',adminShell?'/admin?tab=users':'/orders');
+const adminUser={id:44,name:'Synthetic review account',email:'fixture-user@example.invalid',role:'USER'};
+
 // No network fallback. Only synthetic fixture responses.
 api.defaults.adapter=async config=>{
     const f=window.coreFixture;
@@ -79,12 +82,21 @@ api.defaults.adapter=async config=>{
     if(shellMode){
         if(config.url==='/users/me'&&config.method==='get'){
             if(!shellSignedIn)throw {response:{status:401},config};
-            return ok({id:'synthetic-a',email:'synthetic@example.invalid',role:'USER',name:'Synthetic account'});
+            return ok({id:'synthetic-a',email:'synthetic@example.invalid',role:adminShell?'ADMIN':'USER',name:'Synthetic account'});
         }
         if(config.url==='/auth/lock-status')return ok({locked:false,canUnlock:false});
         if(config.url==='/auth/logout'&&config.method==='post'){shellSignedIn=false;return ok({message:'Signed out'});}
         if(!shellSignedIn&&config.url!=='/auth/lock-status')throw {response:{status:401},config};
         if(f.mode==='shell-expired'&&config.url==='/orders/me'){shellSignedIn=false;throw {response:{status:401},config};}
+    }
+    if(adminShell&&config.method==='get'){
+        if(config.url==='/admin/overview')return ok({users:1});
+        if(config.url==='/admin/users')return ok({items:[adminUser],totalItems:1,totalPages:1});
+        if(config.url==='/admin/users/44')return ok({
+            user:{...adminUser,accountStatus:'ACTIVE',emailVerified:true},
+            portfolio:{balance:100000,holdingsValue:0,holdings:[]},
+            sessions:[],balanceAdjustments:[],activity:[],orders:[],applications:[],alerts:[]
+        });
     }
     if(config.url==='/stocks')return ok([stock]);
     if(shellMode&&f.mode==='featured-layout'&&config.url==='/market/indices')return ok([]);

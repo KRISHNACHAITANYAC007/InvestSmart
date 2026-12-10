@@ -15,7 +15,8 @@ const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/p
 const closureOnly=process.argv.includes('--derivative-closure');
 const marketLayoutOnly=process.argv.includes('--market-layout');
 const sessionCleanupOnly=process.argv.includes('--session-cleanup');
-const output = path.join(root, 'target/core-browser', ...(sessionCleanupOnly?['session-cleanup']:marketLayoutOnly?['market-layout']:closureOnly?['derivative-closure']:[]));
+const adminFocusOnly=process.argv.includes('--admin-focus');
+const output = path.join(root, 'target/core-browser', ...(adminFocusOnly?['admin-focus']:sessionCleanupOnly?['session-cleanup']:marketLayoutOnly?['market-layout']:closureOnly?['derivative-closure']:[]));
 await fs.mkdir(output, { recursive: true });
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'investsmart-core-browser-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -96,7 +97,33 @@ try {
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:origin+'/__core-check'});
     await wait("!!document.querySelector('.reports-page')");
-    if(sessionCleanupOnly){
+    if(adminFocusOnly){
+        await send('Page.navigate',{url:origin+'/__core-check?shell=synthetic-admin'});
+        await wait("!!document.querySelector('.admin-manage-user')");
+        const nodes = async () => (await send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored);
+        const list = await nodes();
+        assert.ok(list.some(node => node.role?.value==='region' && node.name?.value==='Admin records'));
+        assert.ok(list.some(node => node.role?.value==='button' && node.name?.value==='Manage'));
+        assert.equal(await evaluate("document.querySelector('.admin-table-scroll').tabIndex"),0);
+        checks.push('Synthetic Admin list exposes a named keyboard-focusable region and a Manage button');
+
+        await evaluate("document.querySelector('.admin-manage-user').focus();document.activeElement.click()");
+        await wait("document.querySelector('.admin-panel h2')?.textContent==='Synthetic review account'");
+        assert.equal(await evaluate("document.activeElement===document.querySelector('.admin-panel h2')"),true);
+        assert.equal(await evaluate("new URLSearchParams(location.search).get('id')"),'44');
+        assert.ok((await nodes()).some(node => node.role?.value==='heading' && node.name?.value==='Synthetic review account'));
+        checks.push('Opening the routed Admin detail focuses its accessible heading');
+
+        await click('← Back to users');
+        await wait("!!document.querySelector('.admin-manage-user')");
+        assert.equal(await evaluate("document.activeElement.matches('.admin-manage-user')"),true);
+        assert.equal(await evaluate("window.coreFixture.calls.filter(call=>call.url.startsWith('/admin/')&&call.method!=='get').length"),0);
+        checks.push('Back to users returns focus to the original Manage button without an Admin mutation');
+
+        assert.deepEqual(errors,[]);
+        await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks},null,2));
+        console.log(JSON.stringify({status:'PASS',checks}));
+    }else if(sessionCleanupOnly){
         await send('Page.navigate',{url:origin+'/__core-check?shell=signed-in'});
         await wait("!!document.querySelector('.orders-page')");
         await evaluate("history.pushState({},'', '/reports');dispatchEvent(new PopStateEvent('popstate'));");

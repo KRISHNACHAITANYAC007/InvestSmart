@@ -91,7 +91,14 @@ api.defaults.adapter=async config=>{
     }
     if(adminShell&&config.method==='get'){
         if(config.url==='/admin/overview')return ok({users:1});
-        if(config.url==='/admin/users')return ok({items:[adminUser],totalItems:1,totalPages:1});
+        if(config.url==='/admin/users'){
+            if(f.holdAdminList){
+                f.holdAdminList=false;
+                await new Promise(resolve=>{f.releaseAdminList=resolve;});
+                delete f.releaseAdminList;
+            }
+            return ok({items:[adminUser],totalItems:1,totalPages:1});
+        }
         if(config.url==='/admin/users/44')return ok({
             user:{...adminUser,accountStatus:'ACTIVE',emailVerified:true},
             portfolio:{balance:100000,holdingsValue:0,holdings:[]},

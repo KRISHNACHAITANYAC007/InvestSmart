@@ -15,8 +15,9 @@ const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/p
 const closureOnly=process.argv.includes('--derivative-closure');
 const marketLayoutOnly=process.argv.includes('--market-layout');
 const sessionCleanupOnly=process.argv.includes('--session-cleanup');
+const adminResidualOnly=process.argv.includes('--admin-residual');
 const adminFocusOnly=process.argv.includes('--admin-focus');
-const output = path.join(root, 'target/core-browser', ...(adminFocusOnly?['admin-focus']:sessionCleanupOnly?['session-cleanup']:marketLayoutOnly?['market-layout']:closureOnly?['derivative-closure']:[]));
+const output = path.join(root, 'target/core-browser', ...(adminResidualOnly?['admin-residual']:adminFocusOnly?['admin-focus']:sessionCleanupOnly?['session-cleanup']:marketLayoutOnly?['market-layout']:closureOnly?['derivative-closure']:[]));
 await fs.mkdir(output, { recursive: true });
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'investsmart-core-browser-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -97,7 +98,77 @@ try {
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:origin+'/__core-check'});
     await wait("!!document.querySelector('.reports-page')");
-    if(adminFocusOnly){
+    if(adminResidualOnly){
+        await send('Page.navigate',{url:origin+'/__core-check?shell=synthetic-admin'});
+        const manage = "document.querySelector('.admin-manage-user')";
+        const focus = "document.activeElement.matches('.admin-manage-user')";
+        const namedHeading = "document.activeElement.tagName==='H2'&&document.activeElement.textContent==='Synthetic review account'";
+        const listWaiting = "typeof window.coreFixture.releaseAdminList==='function'";
+        const holdList = () => evaluate("window.coreFixture.holdAdminList=true");
+        const releaseList = () => evaluate("window.coreFixture.releaseAdminList()");
+        const waitForPoll = async () => {
+            for (let i=0;i<160;i++) {
+                if (await evaluate(listWaiting)) return;
+                await sleep(250);
+            }
+            throw Error('Admin list polling did not request the next response');
+        };
+        const outcomes = [];
+        const record = (name, actual, expected) => {
+            const passed = JSON.stringify(actual)===JSON.stringify(expected);
+            outcomes.push({name,status:passed?'PASS':'FAIL',actual,expected});
+            if (passed) checks.push(name);
+        };
+
+        await wait("!!"+manage);
+        await evaluate(manage+".focus();document.activeElement.click()");
+        await wait("document.querySelector('.admin-panel h2')?.textContent==='Synthetic review account'");
+        assert.equal(await evaluate(namedHeading),true);
+        await holdList();
+        await evaluate("history.back()");
+        await wait(listWaiting);
+        assert.equal(await evaluate("new URLSearchParams(location.search).has('id')"),false);
+        await releaseList();
+        await wait("!!"+manage);
+        record('Browser Back restores Manage after a deferred users list response',await evaluate(focus),true);
+
+        await evaluate("history.forward()");
+        await wait("document.querySelector('.admin-panel h2')?.textContent==='Synthetic review account'");
+        const forwardHeading = await evaluate(namedHeading);
+        await holdList();
+        await evaluate("history.back()");
+        await wait(listWaiting);
+        await releaseList();
+        await wait("!!"+manage);
+        record('Forward focuses the routed heading and a second Back restores Manage',
+            [forwardHeading,await evaluate(focus)],[true,true]);
+
+        await evaluate(manage+".focus()");
+        await holdList();
+        await waitForPoll();
+        const pollingFocus = await evaluate(focus);
+        await releaseList();
+        await wait("!!"+manage+"&&!document.querySelector('.admin-panel [role=status]')");
+        record('Automatic users list refresh retains the focused row during and after the response',
+            [pollingFocus,await evaluate(focus)],[true,true]);
+
+        await holdList();
+        await evaluate("Array.from(document.querySelectorAll('.admin-toolbar button')).find(b=>b.textContent==='Refresh').focus();document.activeElement.click()");
+        await wait(listWaiting);
+        const refreshFocus = "document.activeElement.textContent==='Refresh'&&document.activeElement.matches('.admin-toolbar button')";
+        const manualFocus = await evaluate(refreshFocus);
+        await releaseList();
+        await wait("!!"+manage+"&&!document.querySelector('.admin-panel [role=status]')");
+        record('Explicit users list refresh retains keyboard focus on Refresh',
+            [manualFocus,await evaluate(refreshFocus)],[true,true]);
+
+        assert.equal(await evaluate("window.coreFixture.calls.filter(call=>call.url.startsWith('/admin/')&&call.method!=='get').length"),0);
+        assert.deepEqual(errors,[]);
+        const status=outcomes.every(outcome=>outcome.status==='PASS')?'PASS':'FAIL';
+        await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status,checks,outcomes},null,2));
+        console.log(JSON.stringify({status,outcomes}));
+        if (status==='FAIL') process.exitCode=1;
+    }else if(adminFocusOnly){
         await send('Page.navigate',{url:origin+'/__core-check?shell=synthetic-admin'});
         await wait("!!document.querySelector('.admin-manage-user')");
         const nodes = async () => (await send('Accessibility.getFullAXTree')).nodes.filter(node => !node.ignored);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import api from "../api/api.js";
 import AdminSettlementCalendar from "../components/AdminSettlementCalendar.jsx";
 import "./Account.css";
@@ -169,27 +169,33 @@ function SettlementManager({ applications, onUpdated }) {
 
 export default function Admin() {
     const [params, setParams] = useSearchParams();
+    const { state: locationState } = useLocation();
     const requestedTab = params.get("tab"), tab = requestedTab === "alerts" ? "security" : tabs.some(([key]) => key === requestedTab) ? requestedTab : "overview", selected = params.get("id");
-    const [overview, setOverview] = useState(null), [result, setResult] = useState(null), [detail, setDetail] = useState(null), [query, setQuery] = useState(""), [filter, setFilter] = useState(() => ["alerts", "security"].includes(requestedTab) ? "OPEN" : "ALL"), [page, setPage] = useState(1), [revision, setRevision] = useState(0), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
+    const [overview, setOverview] = useState(null), [loadedList, setLoadedList] = useState(null), [detail, setDetail] = useState(null), [query, setQuery] = useState(""), [filter, setFilter] = useState(() => ["alerts", "security"].includes(requestedTab) ? "OPEN" : "ALL"), [page, setPage] = useState(1), [revision, setRevision] = useState(0), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
     const [action, setAction] = useState("REVOKE_SESSIONS"), [reason, setReason] = useState(""), [reauth, setReauth] = useState(false), [deleteConfirmation, setDeleteConfirmation] = useState(""), [deleteReason, setDeleteReason] = useState(""), [deleteReauth, setDeleteReauth] = useState(false), [reviewStatus, setReviewStatus] = useState("INVESTIGATING"), [notes, setNotes] = useState(""), [reviewReauth, setReviewReauth] = useState(false);
     const [sessionTarget, setSessionTarget] = useState(""), [sessionReason, setSessionReason] = useState(""), [sessionReauth, setSessionReauth] = useState(false), [balanceReauth, setBalanceReauth] = useState(false);
     const panel = useRef(null), userHeading = useRef(null), usersHeading = useRef(null), userListTrigger = useRef(null);
+    const listScope = JSON.stringify([tab, query, filter, page]);
+    const result = !selected && loadedList?.scope === listScope ? loadedList.data : null;
     const displayedUser = tab === "users" && detail?.user && String(detail.user.id) === selected;
     const detailHasEmail = Boolean(detail?.user?.email?.trim?.());
     const deleteConfirmationMatches = detailHasEmail
         ? deleteConfirmation.trim().toLowerCase() === detail.user.email.toLowerCase()
         : deleteConfirmation.trim().toUpperCase() === `DELETE ${selected}`;
-    function select(id) { const next = new URLSearchParams(params); if (id) next.set("id", id); else next.delete("id"); setParams(next); setMessage(""); setError(""); setAction("REVOKE_SESSIONS"); setReason(""); setReauth(false); setDeleteConfirmation(""); setDeleteReason(""); setDeleteReauth(false); setNotes(""); setReviewReauth(false); setSessionTarget(""); setSessionReauth(false); setBalanceReauth(false); }
+    function select(id, options) { const next = new URLSearchParams(params); if (id) next.set("id", id); else next.delete("id"); setParams(next, options); setMessage(""); setError(""); setAction("REVOKE_SESSIONS"); setReason(""); setReauth(false); setDeleteConfirmation(""); setDeleteReason(""); setDeleteReauth(false); setNotes(""); setReviewReauth(false); setSessionTarget(""); setSessionReauth(false); setBalanceReauth(false); }
 
     function openUser(event, id) {
-        userListTrigger.current = { id: String(id), control: event.currentTarget.dataset.userControl };
-        select(id);
+        const trigger = { id: String(id), control: event.currentTarget.dataset.userControl };
+        select(id, { state: { adminUserListTrigger: trigger } });
     }
 
     useEffect(() => {
         if (tab !== "users") userListTrigger.current = null;
-        if (tab === "users" && selected) userHeading.current?.focus();
-    }, [tab, selected]);
+        if (tab === "users" && selected) {
+            userListTrigger.current = locationState?.adminUserListTrigger ?? null;
+            userHeading.current?.focus();
+        }
+    }, [tab, selected, locationState]);
 
     useEffect(() => {
         if (tab !== "users" || selected || !result || !userListTrigger.current) return;
@@ -215,7 +221,7 @@ export default function Admin() {
             setLoading(true);
             setError("");
             setDetail(null);
-            setResult(null);
+            if (tab !== "users" || selected) setLoadedList(null);
             try {
                 if (tab === "overview") {
                     const { data } = await api.get("/admin/overview", { signal: c.signal });
@@ -231,7 +237,7 @@ export default function Admin() {
                                 setNotes(data.notes || "");
                             }
                         } else {
-                            setResult(data);
+                            setLoadedList({ scope: listScope, data });
                             if (tab === "users" && !query.trim() && filter === "ALL") {
                                 setOverview(current => current ? { ...current, users: data.totalItems } : current);
                             }
@@ -239,13 +245,16 @@ export default function Admin() {
                     }
                 }
             } catch (failure) {
-                if (!c.signal.aborted) setError(failure.response?.data?.message || "Admin information could not be loaded.");
+                if (!c.signal.aborted) {
+                    setLoadedList(null);
+                    setError(failure.response?.data?.message || "Admin information could not be loaded.");
+                }
             } finally {
                 if (!c.signal.aborted) setLoading(false);
             }
         }, 250);
         return () => { c.abort(); clearTimeout(timer); };
-    }, [tab, selected, query, filter, page, revision]);
+    }, [tab, selected, query, filter, page, revision, listScope]);
     async function accountAction(event) { event.preventDefault(); if (busy) return; const form = event.currentTarget; setBusy(true); setError(""); try { if (reauth) { const data = new FormData(form); await api.post("/users/me/reauthenticate", { password: data.get("password"), code: data.get("code") }); form.elements.password.value = ""; form.elements.code.value = ""; } if (action === "REQUIRE_PASSWORD_RESET") { const { data } = await api.post(`/admin/users/${encodeURIComponent(selected)}/password-reset`, { reason }); setMessage(data.message); } else if (action === "RESEND_VERIFICATION") { const { data } = await api.post(`/admin/users/${encodeURIComponent(selected)}/resend-verification`); setMessage(data.message); } else { await api.post(`/admin/users/${encodeURIComponent(selected)}/actions`, { action, reason }); setMessage("Account action recorded. All sessions for this user have been revoked."); } setReauth(false); setReason(""); setRevision(n => n + 1); } catch (failure) { if (failure.response?.status === 428) { setReauth(true); setError("Confirm your password and a fresh authenticator code to continue."); } else setError(failure.response?.data?.message || "Action could not be completed. Refresh the account before retrying."); } finally { setBusy(false); } }
     async function deleteUser(event) { event.preventDefault(); if (busy) return; const form = event.currentTarget; const hadEmail = Boolean(detail?.user?.email?.trim()); setBusy(true); setError(""); try { if (deleteReauth) { const data = new FormData(form); await api.post("/users/me/reauthenticate", { password: data.get("password"), code: data.get("code") }); form.elements.password.value = ""; form.elements.code.value = ""; } const { data } = await api.delete(`/admin/users/${encodeURIComponent(selected)}`, { data: { confirmation: deleteConfirmation, reason: deleteReason.trim() } }); setOverview(data); select(null); setMessage(hadEmail ? "User permanently deleted. Their alerts were resolved and marked reviewed. A notification email was queued; inbox delivery is not confirmed." : "Account permanently deleted. No notification email was sent because the account had no email address."); setRevision(n => n + 1); } catch (failure) { if (failure.response?.status === 428) { setDeleteReauth(true); setError("Confirm your password and a fresh authenticator code to permanently delete this user."); } else setError(failure.response?.data?.message || "User could not be deleted. Refresh the account before retrying."); } finally { setBusy(false); } }
     async function review(event) { event.preventDefault(); if (busy) return; const form = event.currentTarget; setBusy(true); setError(""); try { if (reviewReauth) { const data = new FormData(form); await api.post("/users/me/reauthenticate", { password: data.get("password"), code: data.get("code") }); form.elements.password.value = ""; form.elements.code.value = ""; } await api.post(`/admin/alerts/${encodeURIComponent(selected)}/review`, { status: reviewStatus, notes }); setMessage("Review saved to the audit history."); setReviewReauth(false); setRevision(n => n + 1); } catch (failure) { if (failure.response?.status === 428) { setReviewReauth(true); setError("Confirm your password and a fresh authenticator code to save this review."); } else setError(failure.response?.data?.message || "Review could not be saved."); } finally { setBusy(false); } }
@@ -279,7 +288,7 @@ export default function Admin() {
             </section>
             <p className="admin-overview-footnote">Security alerts are rule-based signals, not proof of misuse; review them before taking action.</p>
         </section>)}
-        {tab !== "overview" && <section className="admin-panel" ref={panel}><div className="admin-toolbar">{selected ? <button className="ui-button" onClick={() => select(null)}>← Back to {tab}</button> : <><h2 ref={tab === "users" ? usersHeading : undefined} tabIndex={tab === "users" ? -1 : undefined}>{tabs.find(([key]) => key === tab)?.[1]}</h2>{tab === "users" && <input type="search" aria-label="Search users" placeholder="Search name or email" value={query} maxLength={100} onChange={e => { setQuery(e.target.value); setPage(1); }} />}{["users", "security", "operations"].includes(tab) && <select aria-label={`Filter ${tab} by status`} value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}>{(tab === "users" ? ["ALL", "ACTIVE", "SUSPENDED"] : tab === "security" ? ["OPEN", "INVESTIGATING", "RESOLVED", "ALL"] : ["ALL", "PENDING", "FAILED", "REJECTED", "COMPLETED"]).map(value => <option key={value} value={value}>{value === "RESOLVED" ? "LOGS / RESOLVED" : value.replaceAll("_", " ")}</option>)}</select>}</>}<button className="ui-button" disabled={loading} onClick={() => setRevision(n => n + 1)}>Refresh</button></div>
+        {tab !== "overview" && <section className="admin-panel" ref={panel}><div className="admin-toolbar">{selected ? <button className="ui-button" onClick={() => select(null)}>← Back to {tab}</button> : <><h2 ref={tab === "users" ? usersHeading : undefined} tabIndex={tab === "users" ? -1 : undefined}>{tabs.find(([key]) => key === tab)?.[1]}</h2>{tab === "users" && <input type="search" aria-label="Search users" placeholder="Search name or email" value={query} maxLength={100} onChange={e => { setQuery(e.target.value); setPage(1); }} />}{["users", "security", "operations"].includes(tab) && <select aria-label={`Filter ${tab} by status`} value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}>{(tab === "users" ? ["ALL", "ACTIVE", "SUSPENDED"] : tab === "security" ? ["OPEN", "INVESTIGATING", "RESOLVED", "ALL"] : ["ALL", "PENDING", "FAILED", "REJECTED", "COMPLETED"]).map(value => <option key={value} value={value}>{value === "RESOLVED" ? "LOGS / RESOLVED" : value.replaceAll("_", " ")}</option>)}</select>}</>}<button className="ui-button" disabled={tab !== "users" && loading} aria-disabled={tab === "users" && loading ? true : undefined} onClick={() => { if (!loading) setRevision(n => n + 1); }}>Refresh</button></div>
             {tab === "security" && !selected && <p className="account-muted">Alerts include repeated login failures, recovery requests, rejected orders, access denials and unusual Admin activity. Stale alerts are auto-resolved after 24 hours and recorded in Audit. This view refreshes every 30 seconds.</p>}
             {loading && <p role="status" className="account-muted">Loading…</p>}
             {!selected && tab === "users" && <Table rows={result?.items} columns={[["name", "User", row => <button data-user-id={row.id} data-user-control="name" onClick={event => openUser(event, row.id)}>{row.name || "Unnamed user"}</button>], ["email", "Email"], ["created_at", "Registered", row => date(row.created_at)], ["role", "Role"], ["account_status", "Status"], ["email_verified", "Verified", row => row.email_verified ? "Yes" : "No"], ["actions", "Manage", row => row.role === "ADMIN" ? "Owner account" : <button className="admin-manage-user" data-user-id={row.id} data-user-control="manage" onClick={event => openUser(event, row.id)}>Manage</button>]]} />}

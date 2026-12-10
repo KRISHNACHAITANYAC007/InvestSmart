@@ -1,34 +1,32 @@
-# M17 autonomous desktop acceptance attempt ? 10 December 2026
+# M17 desktop acceptance checkpoint — 10 December 2026
 
-Status: **BLOCKED; no new M17 browser PASS claimed.**
+**Status: BLOCKED overall. 1 PASS, 0 FAIL, 6 BLOCKED.**
 
-Test source: `8330adccdb6e33d92d367be15135cfdd2c7d343d`, approved branch `work/v3-progress-20261127`. Checkout fast-forwarded from a282c583e4a8b8e08d3d6065ca2626b868a1a8a2 after fetch; tracked tree was clean and untracked node_modules preserved. Subsequent commit contains documentation only.
+Source checkout and starting remote HEAD were `f067ea29f9b0ac0e8c1a02dd5028efb35f15240c` on `work/v3-progress-20261127`. Only Markdown differs from the previously verified source `5ab6592`. Tracked paths started clean. Local untracked `node_modules/` was preserved.
 
-## Executed preflight
+## Running candidate and isolation
 
-- Read AGENTS, handoff, queue, deployment dependencies, P07 and Phase2 results; retained M08/M16 owner-reported scope without repeating checks.
-- Supported CUA inventory returned no connected browsers and `The browser access host is unavailable`. No page/session/offline control was established. Native Chrome presence does not certify browser access.
-- Read-only Windows socket/process inspection: frontend127.0.0.1:5173 and backend127.0.0.1:8080 present; processes reference InvestSmart. Parsed only the backend datasource host/port:127.0.0.1:13308, matching a Docker MySQL container mapping. No database connection or credential read/dump. Running exact artifact and effective provider/default-off configuration were not independently established; no protected application called before that prerequisite.
-- No service restarted/stopped, network changed, account/session modified, provider enabled, DB record changed or new browser launched. No authentication/MFA bypass.
+- Windows listener/process inspection identified Vite Node PID 32996 on IPv4 loopback 5173 and Java PID 14660 on IPv4 loopback 8080. The backend launch argfile points to this checkout's `target/classes`, with 866 files and zero modifications after process start. The SHA-256 of the sorted path/file-hash inventory is `E7D12310948ECE1059E239EA5128F538592025025FBB97DA30BE1D310C08DD83`. This identifies the on-disk runtime classpath content inspected. Build-to-commit provenance remains unverified.
+- The backend datasource endpoint was IPv4 loopback 13308. Ten active Java sockets reached that endpoint, which Docker maps to MySQL port 3306. No database queries or credential exports were used.
+- The backend launch explicitly selects classpath application properties and the default profile. Upstox points to `http://127.0.0.1:1`. Learning, AMO runtime, alerts runtime, and options, settlement and IPO schedulers were explicitly false. The live transformed Vite App module exposed zero `VITE_*ENABLED` overrides. Remaining inherited backend/provider overrides were not fully attested, so authenticated traffic was held.
+- Chrome CUA discovery succeeded and found InvestSmart tabs. Their session identity was not verified. Independent Node 24/CDP testing used installed Chrome with its normal sandbox and a disposable profile. The browser and profile were cleaned up. Existing Chrome sessions, app processes and databases were preserved.
 
 ## Acceptance table
 
-| Check | Expected | Actual | Execution method | Status |
-|---|---|---|---|---|
-| Authenticate A and baseline | Normal real-factor synthetic login; owned portfolio/report totals match authorized fixture. | Not executed: browser connection unavailable; exact running synthetic candidate/provider state unverified. | Browser prerequisite attempted via supported CUA; terminal read-only preflight only. | BLOCKED |
-| Switch A to B | No A private values, rows, receipts or late updates in B. | Not executed: browser connection unavailable; exact running synthetic candidate/provider state unverified. | Browser prerequisite attempted via supported CUA; terminal read-only preflight only. | BLOCKED |
-| Navigate during pending report | Late old-route response discarded; returning shows only current owned evidence. | Not executed: browser connection unavailable; exact running synthetic candidate/provider state unverified. | Browser prerequisite attempted via supported CUA; terminal read-only preflight only. | BLOCKED |
-| Browser offline | Only browser traffic blocked; backend/database remain running. | Not executed: browser connection unavailable; exact running synthetic candidate/provider state unverified. | Browser prerequisite attempted via supported CUA; terminal read-only preflight only. | BLOCKED |
-| Offline error handling | Explicit failure/unavailable state; no fabricated or cross-account financial values. | Not executed: browser connection unavailable; exact running synthetic candidate/provider state unverified. | Browser prerequisite attempted via supported CUA; terminal read-only preflight only. | BLOCKED |
-| Online recovery | Connectivity restored; current owned reads recover normally without automatic financial mutation. | Not executed: browser connection unavailable; exact running synthetic candidate/provider state unverified. | Browser prerequisite attempted via supported CUA; terminal read-only preflight only. | BLOCKED |
-| Sign out | Protected portfolio/report reads denied and protected routes return to Login. | Not executed: browser connection unavailable; exact running synthetic candidate/provider state unverified. | Browser prerequisite attempted via supported CUA; terminal read-only preflight only. | BLOCKED |
+| Check | Status | Sanitized observation |
+|---|---|---|
+| 1. Authenticate Account A and establish baseline | BLOCKED | Protected sign-in and fixture totals were not observed. Runtime provenance and remaining effective provider/default-off state require evidence. |
+| 2. Switch from A to B and check isolation | BLOCKED | No authenticated A-to-B transition or distinct account fixture comparison. |
+| 3. Navigate during a delayed report response | BLOCKED | No authenticated report was intercepted. Existing report gate assertions passed in the focused regression run. |
+| 4. Simulate browser-only offline | PASS | Clean Chrome CDP offline set navigator.onLine false and rejected a cache-bypassing browser fetch. During the same window the host received frontend HTTP 200 and backend HTTP 401 on both unauthenticated protected GETs. The backend retained its ten isolated MySQL sockets on recheck. |
+| 5. Show explicit offline error and suppress misleading values | BLOCKED | Browser network failure was induced. Authenticated financial presentation was not observed. |
+| 6. Restore connectivity and recover owned data | BLOCKED | navigator.onLine returned true and browser frontend HTTP 200 recovered. Authenticated financial recovery is outstanding. |
+| 7. Sign out and deny protected access | BLOCKED | In a clean profile, both /portfolio and /reports redirected to rendered Login. Without credentials GET /portfolio/me and GET /reports/combined-financial both returned HTTP 401. Actual sign-out and its resulting session transition remain outstanding. |
 
-## Delayed mutation and saved-outcome recovery
+## Regression and delayed mutation evidence
 
-Reviewed existing verifier source without executing it: scripts/verify-core-browser.mjs covers fund uncertain-mutation exact recovery, protected-owner stale response refusal, and exact listed saved outcomes. The existing handoff records prior exact-candidate route-write repair and scoped synthetic CI evidence. Reuse those historical results for their recorded source; source inspection is not a new PASS. No supported authenticated mutation fixture for the currently running services was independently established; additional mutation execution remains PENDING. No default-off route enabled or write resubmitted.
+- `node --test frontend/src/api/accountData.test.mjs frontend/src/api/ownedSnapshot.test.mjs frontend/src/api/reportPresentation.test.mjs frontend/src/api/combinedReport.test.mjs` returned 29 pass, 0 fail, 0 skipped. These focused tests cover owned-read guards and report evidence contracts.
+- Reviewed `scripts/verify-core-browser.mjs` for delayed old-owner response refusal, exact fund/SIP/listed saved-outcome recovery, and conditional cancellation recovery with one write. Handoff retains the earlier isolated Chromium results for their recorded candidates, including CI 48101505214 for the protected-account fixture. No authorized recovered-mutation fixture was established for the running services. Additional live mutation acceptance is BLOCKED. Zero financial writes were attempted.
+- Tools used include Git and GitHub branch discovery, PowerShell CIM and TCP inspection, Docker port inventory, curl status-only requests, CUA inventory, Node tests and Chrome CDP (`Page.navigate`, `Runtime.evaluate`, `Network.emulateNetworkConditions`).
 
-## Completion boundary
-
-M17 remains BLOCKED, not complete. M18 readiness is not established; M18/M19 were not started. Restore a supported browser connection in the originating desktop context and provide the already-running synthetic build/config attestation or sanitized startup manifest before protected tests. These open owner dependencies are canonical only in DEPLOYMENT_CHECKLIST.md. This report does not promote any original criterion:77 complete/23 partial/10 open, SEC-03 OPEN, production NO-GO, INR0, Quant/AI held and providers/default-off preserved.
-
-Verification: documentation-only diff and secret-content review; git diff --check passed. Seven-row status assertion and sanitized-content review passed. No runtime tests rerun.
+No app code or configuration changed. M02–M16 evidence was retained without reruns. M18 readiness is not established. M18/M19 were not started. The 110 criteria remain 77 complete, 23 partial and 10 open. SEC-03 OPEN, production NO-GO, INR 0 and Quant/AI hold continue. The outstanding owner input is listed in the deployment checklist.

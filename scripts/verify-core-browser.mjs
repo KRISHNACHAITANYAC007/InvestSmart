@@ -13,7 +13,8 @@ const require = createRequire(path.join(root, 'frontend/package.json'));
 const { createServer } = await import(pathToFileURL(require.resolve('vite')).href);
 const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')).href);
 const closureOnly=process.argv.includes('--derivative-closure');
-const output = path.join(root, 'target/core-browser', ...(closureOnly?['derivative-closure']:[]));
+const marketLayoutOnly=process.argv.includes('--market-layout');
+const output = path.join(root, 'target/core-browser', ...(marketLayoutOnly?['market-layout']:closureOnly?['derivative-closure']:[]));
 await fs.mkdir(output, { recursive: true });
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'investsmart-core-browser-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -94,7 +95,44 @@ try {
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:origin+'/__core-check'});
     await wait("!!document.querySelector('.reports-page')");
-    if(closureOnly){
+    if(marketLayoutOnly){
+        await send('Page.navigate',{url:origin+'/__core-check?shell=signed-in'});
+        await wait("!!document.querySelector('.orders-page')");
+        await evaluate("window.coreFixture.mode='featured-layout';history.pushState({},'', '/market');dispatchEvent(new PopStateEvent('popstate'));");
+        await wait("!!document.querySelector('.market-equities-table tbody tr')");
+        for(const width of [400,320]){
+            await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+            const layout=await evaluate("(()=>{const region=document.querySelector('.market-table-scroll');const pageFits=document.documentElement.scrollWidth===document.documentElement.clientWidth;const header=region.querySelector('.market-visually-hidden');region.focus();return {pageFits,headerContained:header.offsetParent===region,tableScrolls:region.scrollWidth>region.clientWidth,labelled:region.getAttribute('aria-label')==='Market equity quotes',focused:document.activeElement===region};})()");
+            assert.deepEqual(layout,{pageFits:true,headerContained:true,tableScrolls:true,labelled:true,focused:true},'Featured equity table at '+width+' px');
+            checks.push('Featured equity table at '+width+' px stays inside a labelled, focusable scroll region');
+        }
+        const escape = async () => {
+            const key = {key:'Escape',code:'Escape',windowsVirtualKeyCode:27};
+            await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...key});
+            await send('Input.dispatchKeyEvent',{type:'keyUp',...key});
+        };
+        await evaluate("document.querySelector('.menu-button').click()");
+        await wait("!document.querySelector('#main-navigation').inert");
+        await evaluate("document.querySelector('#main-navigation a').focus()");
+        await escape();
+        await wait("document.querySelector('#main-navigation').inert");
+        assert.equal(await evaluate("document.activeElement.matches('.menu-button')"),true);
+        checks.push('Escape closes app navigation and returns visible keyboard focus to its toggle');
+
+        await evaluate("document.querySelector('.market-equities-table tbody a').click()");
+        await wait("!!document.querySelector('.terminal-add-stock')");
+        await evaluate("document.querySelector('.terminal-add-stock').focus();document.activeElement.click()");
+        await wait("!!document.querySelector('.terminal-search-dialog[open]')");
+        assert.equal(await evaluate("!!document.querySelector('.terminal-search-dialog[open] #chart-stock-search-title') && document.querySelector('.terminal-search-dialog').getAttribute('aria-labelledby')==='chart-stock-search-title' && !!document.activeElement.closest('.terminal-search-dialog')"),true);
+        await escape();
+        await wait("!document.querySelector('.terminal-search-dialog')");
+        assert.equal(await evaluate("document.activeElement.matches('.terminal-add-stock')"),true);
+        checks.push('Named chart search dialog receives focus and Escape restores it to Add stock');
+
+        assert.deepEqual(errors,[]);
+        await fs.writeFile(path.join(output,'results.json'),JSON.stringify({status:'PASS',checks},null,2));
+        console.log(JSON.stringify({status:'PASS',checks}));
+    }else if(closureOnly){
         await click('Fixture derivatives');
         await wait("!!document.querySelector('[aria-label=\"Saved positions\"]')");
         await click('Fixture change derivative kind');

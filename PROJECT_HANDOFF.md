@@ -1,5 +1,17 @@
 # InvestSmart Project Handoff
 
+## 10 December 2026 — M18 desktop checkpoint
+
+- [~] Phase 3G D5 M18 desktop partial. Ordinary-account keyboard and viewport checks passed after fixing loaded Markets page overflow, menu Escape focus, and chart stock-search dialog name and focus. Four targeted Chromium assertions and focused lint passed. Protected Admin desktop, physical devices and actual screen-reader coverage remain pending. M19 not started. See [M18 evidence](docs/preparation/M18_DESKTOP_ACCEPTANCE.md).
+
+## 10 December 2026 — M18 accessibility fixes under verification
+
+- [~] Narrow Markets overflow, menu Escape focus, and chart search dialog name and Escape focus were reproduced. Applied local containing block and focus restoration fixes, with targeted browser assertions. Verification is in progress. M19 has not started.
+
+## 10 December 2026 — M18 narrow Markets defect
+
+- [~] On the isolated desktop candidate, loaded Markets showed document overflow at 400 and 320 px. The featured quotes table has an absolutely positioned screen-reader header without a positioned local ancestor. A targeted Chromium regression is being added. M19 has not started.
+
 ## 10 December 2026 — M17 desktop acceptance
 
 - [x] 10 December 2026 — Phase 3G D5 M17 desktop accepted for the two fresh synthetic accounts: 7 PASS, 0 FAIL, 0 BLOCKED across the seven checks. After Account A sign-out and owner sign-in as Account B in the same tab, no prior report range, result or download action appeared. A new B journal request returned uncached HTTP 200. Both accounts had empty journals and no differentiated financial rows or receipts. Historical mutation fixture evidence retained. No live mutation fixture was used. M18 and M19 were not started. The 110 criteria remain 77 complete, 23 partial and 10 open. SEC-03 OPEN, production NO-GO, INR 0, Quant/AI hold. See [M17 evidence](docs/preparation/M17_DESKTOP_ACCEPTANCE.md).

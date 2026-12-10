@@ -87,7 +87,8 @@ api.defaults.adapter=async config=>{
         if(f.mode==='shell-expired'&&config.url==='/orders/me'){shellSignedIn=false;throw {response:{status:401},config};}
     }
     if(config.url==='/stocks')return ok([stock]);
-    if(shellMode&&config.url==='/market/featured')return ok({items:[],stale:false});
+    if(shellMode&&f.mode==='featured-layout'&&config.url==='/market/indices')return ok([]);
+    if(shellMode&&config.url==='/market/featured')return ok({items:f.mode==='featured-layout'?[{...watchlistListings[0],currentPrice:100,previousClose:99}]:[],stale:false});
     if(shellMode&&config.method==='get'&&config.url==='/watchlist/me'){
         const {id,...listing}=savedListing;
         return ok([{...listing,id:101,stockId:id,currentPrice:100,previousClose:99,dayLow:98,dayHigh:102}]);

@@ -234,7 +234,7 @@
 .market-result-count { color:#6b7b90; font-size:11px; white-space:nowrap; }
 .market-starter-section { min-width:0; overflow:hidden; padding:19px 0 0; }
 .market-starter-section > .market-section-heading { padding:0 20px; }
-.market-table-scroll { width:100%; overflow-x:auto; }
+.market-table-scroll { position:relative; width:100%; overflow-x:auto; }
 .market-equities-table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums; }
 .market-equities-table thead { background:#f7f9fc; }
 .market-equities-table th { padding:10px 15px; border-top:1px solid #edf1f5; border-bottom:1px solid #e8edf3; color:#738197; font-size:10px; font-weight:650; letter-spacing:.045em; text-transform:uppercase; white-space:nowrap; }

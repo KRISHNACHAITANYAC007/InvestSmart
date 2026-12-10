@@ -4,9 +4,22 @@ import "./Sidebar.css";
 import { useEffect } from "react";
 import { useAuth } from "../context/useAuth.js";
 
+function focusNavigationToggle() {
+    document.querySelector('button[aria-controls="main-navigation"]')?.focus();
+}
+
 function Sidebar({ menuOpen, setMenuOpen }) {
     const { user } = useAuth();
-    useEffect(() => { if (!menuOpen) return; const close = event => { if (event.key === "Escape") setMenuOpen(false); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, [menuOpen, setMenuOpen]);
+    useEffect(() => {
+        if (!menuOpen) return;
+        const close = event => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            focusNavigationToggle();
+            setMenuOpen(false);
+        };
+        window.addEventListener("keydown", close);
+        return () => window.removeEventListener("keydown", close);
+    }, [menuOpen, setMenuOpen]);
 
     function handleLinkClick() {
         setMenuOpen(false);
@@ -18,7 +31,10 @@ function Sidebar({ menuOpen, setMenuOpen }) {
                 <button
                     className="sidebar-overlay"
                     aria-label="Close navigation"
-                    onClick={() => setMenuOpen(false)}
+                    onClick={() => {
+                        focusNavigationToggle();
+                        setMenuOpen(false);
+                    }}
                 />
             )}
 

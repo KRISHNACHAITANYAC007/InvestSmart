@@ -12,7 +12,14 @@ export default function GraphSidebar({ indices, watchlist, loading, refreshing, 
     const location = useLocation();
     const [searchOpen, setSearchOpen] = useState(false);
     const searchDialog = useRef(null);
+    const searchTrigger = useRef(null);
     useEffect(() => { if (searchOpen) searchDialog.current.showModal(); }, [searchOpen]);
+
+    function closeSearch() {
+        searchDialog.current.close();
+        setSearchOpen(false);
+        searchTrigger.current?.focus();
+    }
     function rows(items) {
         return <table className="terminal-market-table"><thead><tr><th>Company / Symbol</th><th>Last</th><th>Change</th><th>Chg %</th></tr></thead>
             <tbody>{items.map(item => {
@@ -33,7 +40,7 @@ export default function GraphSidebar({ indices, watchlist, loading, refreshing, 
     const low = Number(quote?.dayLow), high = Number(quote?.dayHigh);
     return <aside className="terminal-watchlist-panel" aria-label="Market watchlist and instrument details">
         <div className="terminal-panel-title"><div><small>YOUR MARKET WORKSPACE</small><h2>Watchlist</h2></div>
-            <button className="terminal-add-stock" onClick={() => setSearchOpen(true)}>+ Add stock</button></div>
+            <button ref={searchTrigger} className="terminal-add-stock" onClick={() => setSearchOpen(true)}>+ Add stock</button></div>
         <div className="terminal-sidebar-content">
             <h3 className="terminal-section-title">Indices <span>4</span></h3>
             {rows(INDEX_NAMES.map(name => indices.find(i => i.symbol === name) || { symbol: name }))}
@@ -53,8 +60,9 @@ export default function GraphSidebar({ indices, watchlist, loading, refreshing, 
             </section>
         </div>
         <button className="terminal-manage-watchlist" onClick={() => navigate("/heatmaps")}>Explore Heatmaps <span>↗</span></button>
-        {searchOpen && <dialog ref={searchDialog} className="terminal-search-dialog" onCancel={() => setSearchOpen(false)}>
-            <header><h2>Add stocks</h2><button onClick={() => setSearchOpen(false)} aria-label="Close stock search">×</button></header>
+        {searchOpen && <dialog ref={searchDialog} className="terminal-search-dialog" aria-labelledby="chart-stock-search-title"
+            onCancel={event => { event.preventDefault(); closeSearch(); }}>
+            <header><h2 id="chart-stock-search-title">Add stocks</h2><button onClick={closeSearch} aria-label="Close stock search">×</button></header>
             <ChartStockSearch watchlist={watchlist} onNavigate={() => setSearchOpen(false)} />
         </dialog>}
     </aside>;

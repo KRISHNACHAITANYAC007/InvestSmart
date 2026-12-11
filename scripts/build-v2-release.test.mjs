@@ -80,6 +80,9 @@ test('preflight inspects the portable package JAR and rejects bundled local conf
     archive(); assert.deepEqual(inspectArtifacts(stage), []);
     put('jar-input/BOOT-INF/classes/application-local.properties', 'private-value');
     archive(); assert.match(inspectArtifacts(stage).join('\n'), /local configuration/);
+    rmSync(resolve(root, 'jar-input/BOOT-INF/classes/application-local.properties'));
+    put('jar-input/BOOT-INF/classes/.c03-private/synthetic.key', 'synthetic-private');
+    archive(); assert.match(inspectArtifacts(stage).join('\n'), /private key material/);
 }));
 
 test('new capacity workspace cannot inherit previous run aggregate files', () => {
@@ -95,3 +98,11 @@ test('new capacity workspace cannot inherit previous run aggregate files', () =>
         assert.equal(readFileSync(resolve(target,'capacity-workspace.txt'),'utf8'),next+'\n');
     } finally {rmSync(root,{recursive:true,force:true});}
 });
+
+test('private lab data inside frontend and release inputs fails closed', () => fixture(({ root, stage, put }) => {
+    for (const name of ['index.html','package.json','package-lock.json','vite.config.js','eslint.config.js','src/App.jsx']) put(`frontend/${name}`, 'source');
+    put('frontend/public/.c03-private/state.json', 'synthetic-private');
+    assert.throws(() => prepareFrontend(root), /Private configuration/);
+    put('frontend/dist/assets/fixture.p12', 'synthetic-private');
+    assert.throws(() => stageRelease(root, stage), /Private configuration/);
+}));

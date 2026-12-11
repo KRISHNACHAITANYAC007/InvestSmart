@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { privateReleasePath } from "./private-release-paths.mjs";
 
 const required = ["DB_URL", "DB_USERNAME", "DB_PASSWORD", "JWT_SECRET", "SECURITY_ENCRYPTION_KEY", "UPSTOX_API_TOKEN", "PUBLIC_URL", "CORS_ORIGINS", "SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "MAIL_FROM"];
 const origin = value => {
@@ -51,7 +52,7 @@ export function inspectArtifacts(root) {
         if (result.error || result.status !== 0) errors.push("Cannot inspect the JAR; make the JDK jar tool available");
         else {
             const entries = result.stdout.split(/\r?\n/);
-            if (entries.some(path => /(^|\/)application-local\.(properties|ya?ml)$/.test(path))) errors.push("Release JAR contains local configuration");
+            if (entries.some(privateReleasePath)) errors.push("Release JAR contains local configuration or private key material");
             for (const path of ["BOOT-INF/classes/com/example/investsmart/trading/PaperTrading.class", "BOOT-INF/classes/db/migrations/20261111_paper_ticket.sql", "BOOT-INF/classes/application-prod.properties", "BOOT-INF/classes/com/example/investsmart/security/AdminBootstrap.class", "BOOT-INF/classes/com/example/investsmart/security/PhoneVerification.class", "BOOT-INF/classes/db/migrations/20261110_phone_verification.sql"]) if (!entries.includes(path)) errors.push("Release JAR is missing production configuration or owner bootstrap code");
         }
     }

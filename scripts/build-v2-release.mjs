@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { inspectArtifacts } from "./check-v2-release.mjs";
 import { dockerReadiness } from "./docker-readiness.mjs";
+import { assertPublicReleasePaths } from "./private-release-paths.mjs";
 
 export const releaseInputs = [
     ["target/InvestSmart-0.0.1-SNAPSHOT.jar", "backend/app.jar"],
@@ -12,6 +13,7 @@ export const releaseInputs = [
     ...["Caddyfile", "Caddyfile.staging", "compose.yaml", "compose.staging.yaml", "STAGING.md", "Dockerfile.backend.release", "Dockerfile.web.release", "production.env.example", "V2_ACCEPTANCE.md", "RELEASE.md", "PAPER_TRADING.md", "SETTLEMENT.md", "KITE_RELEASE_AUDIT.md", "mysql-init"].map(name => [`deploy/${name}`, `deploy/${name}`]),
     ["src/main/resources/db", "src/main/resources/db"],
     ["scripts/check-v2-release.mjs", "scripts/check-v2-release.mjs"],
+    ["scripts/private-release-paths.mjs", "scripts/private-release-paths.mjs"],
     ["scripts/check-v2-staging.mjs", "scripts/check-v2-staging.mjs"],
     ["DEPLOYMENT.md", "DEPLOYMENT.md"], ["README.md", "README.md"],
     ["DEPLOYMENT_CHECKLIST.md", "DEPLOYMENT_CHECKLIST.md"],
@@ -38,7 +40,7 @@ export function stageRelease(root, staging) {
         const source = resolve(root, from);
         if (lstatSync(source).isSymbolicLink()) throw new Error("Symbolic links are not allowed in release inputs");
         const sources = lstatSync(source).isDirectory() ? filesUnder(source) : [source];
-        if (sources.some(path => /(?:^|[\\/])(?:\.env[^\\/]*|production\.env|application-local\.[^\\/]+)$/.test(path))) throw new Error("Private configuration was found in release inputs");
+        assertPublicReleasePaths(sources.map(path => relative(root, path)));
         mkdirSync(dirname(resolve(staging, to)), { recursive: true });
         cpSync(source, resolve(staging, to), { recursive: true });
     }
@@ -65,7 +67,7 @@ export function prepareFrontend(root) {
         if (name === "public" && !existsSync(source)) continue;
         if (lstatSync(source).isSymbolicLink()) throw new Error("Symbolic frontend build input is forbidden");
         const inputs = lstatSync(source).isDirectory() ? filesUnder(source) : [source];
-        if (inputs.some(path => /(?:^|[\\/])(?:\.env[^\\/]*|production\.env|application-local\.[^\\/]+)$/.test(path))) throw new Error("Private frontend build input is forbidden");
+        assertPublicReleasePaths(inputs.map(path => relative(root, path)));
         cpSync(source, resolve(workspace, name), { recursive: true });
     }
     return workspace;

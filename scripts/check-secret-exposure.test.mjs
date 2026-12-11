@@ -1,6 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {scanText} from './check-secret-exposure.mjs';
+import {scanText,scanCurrentFiles} from './check-secret-exposure.mjs';
+import {mkdtempSync,mkdirSync,writeFileSync,symlinkSync,linkSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {resolve} from 'node:path';
 test('credential findings never reproduce values',()=>{
     const value='sensitive-fixture-not-a-real-credential';
     const result=scanText(`jwt.secret=${value}\n{"password":"${value}"}`,'scratch.http');
@@ -39,4 +42,24 @@ test('encrypted and DSA PEM private-key headers are indicators',()=>{
 test('quoted hash-prefixed literals are not mistaken for comments',()=>{
     const result=scanText('C03_DB_PASSWORD="#synthetic-only"\nC03_DB_ROOT_PASSWORD=# comment','sample.env');
     assert.equal(result.length,1);assert.equal(result[0].line,1);assert.equal(JSON.stringify(result).includes('synthetic-only'),false);
+});
+test('working-tree scan never reads through linked files or ancestor directories',()=>{
+    const workspace=mkdtempSync(resolve(tmpdir(),'investsmart-synthetic-scan-'));
+    try{
+        const root=resolve(workspace,'repo'),outside=resolve(workspace,'outside');mkdirSync(root);mkdirSync(outside);
+        const value='synthetic-linked-value';writeFileSync(resolve(outside,'fixture.txt'),'DB_PASSWORD='+value);
+        writeFileSync(resolve(root,'plain.txt'),'DB_PASSWORD=synthetic-direct-value');
+        symlinkSync(outside,resolve(root,'linked'),process.platform==='win32'?'junction':'dir');
+        const paths=['plain.txt','linked/fixture.txt','../outside/fixture.txt','missing.txt'];
+        if(process.platform!=='win32'){symlinkSync(resolve(outside,'fixture.txt'),resolve(root,'direct.txt'),'file');paths.push('direct.txt');}
+        linkSync(resolve(outside,'fixture.txt'),resolve(root,'shared.txt'));paths.push('shared.txt');
+        const result=scanCurrentFiles(paths,root);
+        assert.deepEqual(result.current.map(f=>f.path),['plain.txt']);
+        assert.equal(result.skipped.find(f=>f.path==='linked/fixture.txt').reason,'symbolic-link');
+        assert.equal(result.skipped.find(f=>f.path==='shared.txt').reason,'shared-hard-link');
+        assert.equal(result.skipped.find(f=>f.path==='../outside/fixture.txt').reason,'unsafe-path');
+        assert.equal(result.skipped.find(f=>f.path==='missing.txt').reason,'missing');
+        if(process.platform!=='win32')assert.equal(result.skipped.find(f=>f.path==='direct.txt').reason,'symbolic-link');
+        assert.equal(JSON.stringify(result).includes(value),false);
+    }finally{rmSync(workspace,{recursive:true,force:true});}
 });

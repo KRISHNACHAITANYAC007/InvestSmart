@@ -1,6 +1,6 @@
 import {spawnSync} from 'node:child_process';
-import {readFileSync,writeFileSync,existsSync,statSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {readFileSync,writeFileSync,lstatSync,realpathSync} from 'node:fs';
+import {resolve,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 // Never return matching text, credentials, identities, or raw Git diagnostics.
@@ -30,15 +30,33 @@ function git(args,input){
     if(r.error||r.status!==0)throw Error('Git exposure scan failed; no raw diagnostics reproduced');
     return r.stdout;
 }
-export function review(){
-    const paths=git(['ls-files','--cached','--others','--exclude-standard','-z']).toString().split('\0').filter(Boolean);
-    const current=[],skipped=[];
+/** Static working-tree scan only. Never traverse symlinks/junctions or shared hard links. */
+export function scanCurrentFiles(paths,root=process.cwd()){
+    const current=[],skipped=[],base=realpathSync(root);
     for(const path of new Set(paths)){
-        if(!existsSync(path)||!statSync(path).isFile())continue;
-        if(statSync(path).size>2*1024*1024){skipped.push({path,reason:'size-limit'});continue;}
-        const bytes=readFileSync(path);if(bytes.includes(0)){skipped.push({path,reason:'binary'});continue;}
+        const parts=path.split('/');
+        if(isAbsolute(path)||path.includes('\\')||parts.some(part=>!part||part==='.'||part==='..')){skipped.push({path,reason:'unsafe-path'});continue;}
+        let file=base,stat,reason=null;
+        for(const part of parts){
+            file=resolve(file,part);
+            try{stat=lstatSync(file);}catch(error){
+                if(error.code==='ENOENT'||error.code==='ENOTDIR'){reason='missing';break;}
+                throw Error('Working-tree path inspection failed; no raw diagnostics reproduced');
+            }
+            if(stat.isSymbolicLink()){reason='symbolic-link';break;}
+        }
+        if(reason){skipped.push({path,reason});continue;}
+        if(!stat.isFile()){skipped.push({path,reason:'not-regular-file'});continue;}
+        if(stat.nlink>1){skipped.push({path,reason:'shared-hard-link'});continue;}
+        if(stat.size>2*1024*1024){skipped.push({path,reason:'size-limit'});continue;}
+        const bytes=readFileSync(file);if(bytes.includes(0)){skipped.push({path,reason:'binary'});continue;}
         current.push(...scanText(bytes.toString('utf8'),path));
     }
+    return {current,skipped};
+}
+export function review(){
+    const paths=git(['ls-files','--cached','--others','--exclude-standard','-z']).toString().split('\0').filter(Boolean);
+    const {current,skipped}=scanCurrentFiles(paths);
     const objects=git(['rev-list','--objects','--all']).toString().trim().split('\n').map(line=>{const at=line.indexOf(' ');return {id:at<0?line:line.slice(0,at),path:at<0?'':line.slice(at+1)};});
     const inventory=git(['cat-file','--batch-check=%(objectname) %(objecttype) %(objectsize)'],Buffer.from(objects.map(o=>o.id).join('\n')+'\n')).toString().trim().split('\n');
     const blobs=[];
@@ -47,7 +65,7 @@ export function review(){
     if(blobs.length){const batch=git(['cat-file','--batch'],Buffer.from(blobs.map(o=>o.id).join('\n')+'\n'));let offset=0;
         for(const blob of blobs){const end=batch.indexOf(10,offset);if(end<0)throw Error('Incomplete Git blob response');const header=batch.subarray(offset,end).toString().split(' ');if(header[0]!==blob.id||header[1]!=='blob'||Number(header[2])!==blob.size)throw Error('Unexpected Git blob response');const bytes=batch.subarray(end+1,end+1+blob.size);if(bytes.length!==blob.size)throw Error('Truncated Git blob');offset=end+1+blob.size+1;if(bytes.includes(0)){binaryHistory++;continue;}history.push(...scanText(bytes.toString('utf8'),blob.path).map(f=>({...f,blob:blob.id})));}
     }
-    return {at:new Date().toISOString(),reachableCommits:Number(git(['rev-list','--all','--count']).toString()),historyBlobs:blobs.length,binaryHistory,current,history,skipped,scope:'Current tracked/nonignored text and all locally reachable Git blobs up to2MiB; no remote fetch, unreachable objects, Git-LFS contents or unknown-secret guarantee. Findings require private review; fixtures are not automatically waived.'};
+    return {at:new Date().toISOString(),reachableCommits:Number(git(['rev-list','--all','--count']).toString()),historyBlobs:blobs.length,binaryHistory,current,history,skipped,scope:'Current tracked/nonignored regular text (excluding links) and all locally reachable Git blobs up to2MiB; static workspace only, not race-safe against concurrent path replacement; no remote fetch, unreachable objects, Git-LFS contents or unknown-secret guarantee. Findings require private review; fixtures are not automatically waived.'};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     try {const report=review();writeFileSync(process.argv[2]||'target/secret-exposure-review.json',JSON.stringify(report,null,2));console.log(JSON.stringify({reachableCommits:report.reachableCommits,historyBlobs:report.historyBlobs,currentFindings:report.current.length,historyFindings:report.history.length}));}

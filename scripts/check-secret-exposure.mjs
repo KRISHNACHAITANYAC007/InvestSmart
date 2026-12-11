@@ -8,14 +8,19 @@ export function scanText(text,path){
     const findings=[];
     const patterns=[
         ['jwt',/\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}/g],
-        ['private-key',/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g],
+        ['private-key',/-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED |DSA )?PRIVATE KEY-----/g],
         ['provider-token',/\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35}|sk-(?:proj-)?[A-Za-z0-9_-]{32,})/g],
         ['password-field',/["'](?:password|currentPassword|newPassword)["']\s*:\s*["']([^"'\r\n]+)["']/gi],
-        ['secret-property',/^(?:spring\.datasource\.password|jwt\.secret|upstox\.api\.token|(?:DB|SMTP)_PASSWORD|JWT_SECRET|SECURITY_ENCRYPTION_KEY)[ \t]*=[ \t]*([^\r\n]+)/gmi]
+        ['secret-property',/^[ \t]*(?:export[ \t]+)?(?:spring\.datasource\.password|spring\.mail\.password|jwt\.secret|upstox\.api\.token|investsmart\.security\.encryption-key|investsmart\.ai\.api-key|(?:DB|SMTP|MYSQL|MYSQL_ROOT)_PASSWORD|JWT_SECRET|SECURITY_ENCRYPTION_KEY|UPSTOX_API_TOKEN|AI_CHAT_API_KEY|C03_(?:DB_PASSWORD|DB_ROOT_PASSWORD|JWT_SECRET|ENCRYPTION_KEY))[ \t]*[=:][ \t]*([^\r\n]+)/gmi]
     ];
     for(const [kind,pattern] of patterns)for(const match of text.matchAll(pattern)){
         const value=match[1]||match[0];
-        if(value.includes('${')||value.includes('{{')||value.trim().startsWith('$(')||/^\s*(?:#|$)/.test(value))continue;
+        if(kind==='secret-property'){
+            const trimmed=value.trim();
+            const quoted=/^(["'])(.*)\1$/.exec(trimmed);
+            const literal=quoted?.[2]??trimmed;
+            if(!literal||(!quoted&&literal.startsWith('#'))||/^(?:\$\{[^{}]*\}|\{\{[^{}]*\}\}|\$\([^()]*\))$/.test(literal))continue;
+        }else if(value.includes('${')||value.includes('{{')||value.trim().startsWith('$(')||/^\s*(?:#|$)/.test(value))continue;
         findings.push({path,line:text.slice(0,match.index).split('\n').length,kind,context:/src\/test\/|\.test\.|\.example$/.test(path)?'fixture-or-template-review':'review-required'});
     }
     return findings;

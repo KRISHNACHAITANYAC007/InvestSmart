@@ -1,5 +1,7 @@
 # Approved work queue and resume checkpoint
 
+**11 December 2026 — C02 consolidated owner-acceptance preflight.** [x] Verify branch, loopback infrastructure, aggregate fixture baseline, exact frontend build and backend artifact. [~] Backend and protected acceptance pending original key entry and synthetic sign-ins. See [actual checkpoint](docs/preparation/PHASE3_C02_OWNER_ACCEPTANCE_RESULTS.md).
+
 **10 December 2026 — C02 residual local checkpoint.** [x] Fixture qualification and seven affected Chromium checks. [~] Live Admin and financial execution pending qualified access and fixture. [ ] Independent GPT audit of the residual publication. See [residual execution evidence](docs/preparation/PHASE3_C02_RESIDUAL_EXECUTION_RESULTS.md) and the canonical deployment register.
 
 **10 December 2026 — G06 follow-up.** Targeted incoming Upstox technical correspondence delta after 09:43 IST returned zero matching non-OTP messages; no new authority established, forum not independently checked, no resend or provider call. Prior D3 source worksheet and source-boundary evidence reviewed; no changed primary source supplied and no repeated search/activation. C02 residual local fixture qualification and any already authorized checks are the next bounded Codex unit; C01/M02/scoped native zoom retained without reruns. See [residual handoff](docs/preparation/PHASE3_C02_RESIDUAL_CODEX_HANDOFF.md). No criterion promoted (77/23/10); canonical dependencies remain DEPLOYMENT_CHECKLIST.md.

@@ -22,6 +22,8 @@ References for network alternatives and device trust. [Tailscale Serve](https://
 
 ## Exact proposed configuration
 
+**G05 private-state safeguard:** Keep the C03 CA storage, mail/database evidence and private environment outside the checkout whenever possible; if a project-local location is necessary, use the ignored `.c03-private/` directory and private `.env` files. Keep private-key containers out of Git and Docker build context. Do not rely on ignore rules as access control or protection of already tracked files. Check the staged path list without reading credentials before committing. Docker-context exclusions require live Docker validation in the approved isolated context; no C03 runtime has been started by this change.
+
 | Component | Approved-stage configuration |
 | --- | --- |
 | Private DNS and origin | One LAN-local A record, `investsmart-c03.home.arpa` → actual Windows private Wi-Fi IPv4. Use `https://investsmart-c03.home.arpa:18445` end to end. Match `PUBLIC_URL` and `CORS_ORIGINS` exactly and keep `VITE_API_URL=/api`. Preserve device private MAC settings where supported and use stable per-network IPs or DHCP reservations. Recheck both approved addresses before opening access. |

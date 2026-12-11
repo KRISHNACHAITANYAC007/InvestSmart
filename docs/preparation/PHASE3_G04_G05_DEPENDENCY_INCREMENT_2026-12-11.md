@@ -1,0 +1,21 @@
+# G04/G05 focused dependency increment — 11 December 2026
+
+Base a6f9dedf8f5f877b91168e637df8d20767ab5001. Prior G04 authority report retained. No real data downloads, credentials, provider activation, calendar activation, network change, payments or runtime services.
+
+## G04.1 and derivatives session dependency
+New official NSE closing-auction product page updated 7 December 2026: https://betanseapi.nseindia.com/static/products-services/closing-auction-session . Phase 1 applies only to cash stocks with derivatives. Reference calculation 15:30–15:31, market/limit collection 15:31–15:36, limit-only collection 15:36–15:40 with random closure in the final two minutes, matching/confirmation to 15:45, transition to 15:50, post-close to 16:00. Distinguish these phases from ordinary continuous trading. Stock derivatives until 15:45; expiring index contracts cease at 15:30. This clarifies the previously noted phase-timing uncertainty for the published ordinary phase-1 scope; source was accessible through indexed primary-page text, direct page open failed. Do not apply to special sessions, other exchanges or unsupported instruments. No complete 2027 official exchange/clearing calendars found. No change to C02 cutoff.
+
+## G04.2/G04.3
+Official derivative reports locator https://betanseapi.nseindia.com/all-reports-derivatives lists daily settlement prices, SPAN files and current UDiFF bhavcopy rather than discontinued old CSV. Official individual-security and NIFTY product pages identify NSE_FO_contract_ddmmyyyy.csv.gz as applicable lot/freeze authority. These are acquisition routes, not verified dated files, owner-specific margin, assignment or postings. Do not make up execution receipts. NCL/CMPT/77212 SOP retrieval still unresolved. Public availability does not establish software ingestion rights.
+
+## G04.4
+AMFI https://www.amfiindia.com/terms-of-use permits limited personal/noncommercial website use, restricts public transmission, derivative works and substantial electronic storage, and requires written agreement for other uses. Official https://www.amfiindia.com/net-asset-value/nav-download offers historical downloads up to 90 days at a time; https://www.amfiindia.com/uploads/Uniformityin_NA_Vapplicability_b8ade2a39e.html explains SIP allotment depends on realization of funds. No blanket NAV feed integration permission inferred; scheme/plan, applicable cutoff, actual NAV and simulation/posting policy still needed.
+
+## G04.5
+NSE CBRICS public landing page https://bricsonline.nseindia.com/bondsnew/rest/login last updated 11 December 2026 15:00 lists December corporate-bond settlement calendar and change-in-holiday notice. Public rendered view did not expose a retrievable direct calendar file. CBRICS/RFQ settlement must not be conflated with retail exchange EQ debt trades. Issuer/ISIN and actual posted coupon/maturity facts still required.
+
+## G05 actual preventive change
+Tracked tree inspection showed no .c03-private or .key/.p12/.pfx/.pem paths. Added Git ignore rules for the designated lab private-state directory and private-key container extensions; added Docker build-context exclusions for the same and test.http scratch (previous src/main allowlist could include this file). Prefer private state outside source checkout; no claim that ignore rules remove tracked exposure, secure files by themselves or catch every secret format. Synthetic temporary Git repo used byte-identical original .gitignore blob d6e59c03faca354185f9fc0ec450ebe8853fdc99. Baseline missed 7/9 proposed private paths. Updated exact blob b9a20696b36624eacfd75ad34f2e2222ea65c586: 9/9 private paths excluded and 5/5 public source/template/certificate paths preserved (14 assertions). Docker executable not available here; Docker-specific matching/build validation pending. No repository historical secret content or private files inspected.
+
+## Disposition
+G04.1 partial, G04.2–5 live blocked, G05 OPEN. No original acceptance promotion (77/23/10, 4/16), production NO-GO, Quant/AI HOLD, INR 0. C02 preserved. C03.1 previously complete; O02 pending. No change to financial runtime. Further progress requires actual authorized source or explicit simulator-only scope decision and full acceptance reconciliation, not silently substituting invented evidence.

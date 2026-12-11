@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { protectedTrackedPaths } from './check-protected-tracked-paths.mjs';
+
+const repoIgnore = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8');
 
 function fixture(run) {
     const root = mkdtempSync(resolve(tmpdir(), 'investsmart-path-guard-'));
@@ -32,3 +34,15 @@ test('inventory failure is not reported as a clean scan', () => {
     try { assert.throws(() => protectedTrackedPaths(root), /Tracked-path inventory failed/); }
     finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('Git ignore rejects case variants of private paths and preserves ordinary files', () => fixture((root, put) => {
+    writeFileSync(resolve(root, '.gitignore'), repoIgnore);
+    for (const path of ['src/main/.C03-PRIVATE/state.json', 'src/main/PRIVATE.ENV', 'src/main/TEST.HTTP', 'src/main/APPLICATION-LOCAL.YML', 'frontend/public/.ENV.local', 'src/main/test.http', 'src/main/ROOT.PEM']) {
+        put(path, false);
+        assert.equal(spawnSync('git', ['check-ignore', '-q', '--', path], { cwd: root }).status, 0, path);
+    }
+    for (const path of ['src/main/ordinary.js', 'deploy/production.env.example', 'frontend/public/icon.svg']) {
+        put(path, false);
+        assert.equal(spawnSync('git', ['check-ignore', '-q', '--', path], { cwd: root }).status, 1, path);
+    }
+}));

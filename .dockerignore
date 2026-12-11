@@ -20,15 +20,15 @@
 !deploy/Dockerfile.backend
 !deploy/Dockerfile.web
 !deploy/Caddyfile
-**/application-local.*
-**/*.env
-**/.env*
+**/[aA][pP][pP][lL][iI][cC][aA][tT][iI][oO][nN]-[lL][oO][cC][aA][lL].*
+**/*.[eE][nN][vV]
+**/.[eE][nN][vV]*
 
 # Never send private lab state or credential-bearing request scratch to the build context.
-**/.c03-private
-**/.c03-private/**
+**/.[cC]03-[pP][rR][iI][vV][aA][tT][eE]
+**/.[cC]03-[pP][rR][iI][vV][aA][tT][eE]/**
 **/*.[kK][eE][yY]
 **/*.[pP]12
 **/*.[pP][fF][xX]
 **/*.[pP][eE][mM]
-**/test.http
+**/[tT][eE][sS][tT].[hH][tT][tT][pP]

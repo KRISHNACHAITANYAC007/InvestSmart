@@ -33,23 +33,20 @@ build/
 .vscode/
 
 # Environment / secrets
-src/main/resources/application-local.properties
-src/main/resources/application-local.yml
-src/main/resources/application-local.yaml
+[aA][pP][pP][lL][iI][cC][aA][tT][iI][oO][nN]-[lL][oO][cC][aA][lL].*
 
 # Private runtime environment files; commit templates only.
-.env
-.env.*
-*.env
+.[eE][nN][vV]*
+*.[eE][nN][vV]
 !.env.example
 !*.env.example
 
 # Local agent configuration and credential-bearing manual request scratch.
 .codex/
-src/main/java/com/example/investsmart/test.http
+[tT][eE][sS][tT].[hH][tT][tT][pP]
 
 # Restricted lab state and private-key containers; keep outside Git.
-.c03-private/
+.[cC]03-[pP][rR][iI][vV][aA][tT][eE]/
 *.[kK][eE][yY]
 *.[pP]12
 *.[pP][fF][xX]

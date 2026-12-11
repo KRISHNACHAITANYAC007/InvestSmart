@@ -9,7 +9,7 @@ output="$workspace/output"
 mkdir -p "$context"
 cp "$repo/.dockerignore" "$context/.dockerignore"
 public=(pom.xml src/main/java/Example.java frontend/public/icon.svg frontend/src/App.jsx)
-private=(src/main/.c03-private/state.json frontend/public/.c03-private/key.txt src/main/test.http src/main/application-local.yml src/main/private.env frontend/public/.env.local src/main/root.key frontend/public/root.p12 src/main/root.pfx frontend/public/private.pem frontend/public/ROOT.PEM src/main/ROOT.KEY frontend/public/ROOT.P12 src/main/ROOT.PFX)
+private=(src/main/.c03-private/state.json frontend/public/.c03-private/key.txt src/main/test.http src/main/application-local.yml src/main/private.env frontend/public/.env.local src/main/root.key frontend/public/root.p12 src/main/root.pfx frontend/public/private.pem frontend/public/ROOT.PEM src/main/ROOT.KEY frontend/public/ROOT.P12 src/main/ROOT.PFX src/main/.C03-PRIVATE/state.json src/main/PRIVATE.ENV src/main/TEST.HTTP src/main/APPLICATION-LOCAL.YML frontend/public/.ENV.local)
 for path in "${public[@]}" "${private[@]}"; do
     mkdir -p "$(dirname "$context/$path")"
     printf '%s\n' 'synthetic fixture only' > "$context/$path"

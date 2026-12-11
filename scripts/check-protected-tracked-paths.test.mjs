@@ -61,3 +61,13 @@ test('Git ignores private directory descendants and case variants of agent confi
     put('src/main/codex/fixture.json', false);
     assert.equal(spawnSync('git', ['check-ignore', '-q', '--', 'src/main/codex/fixture.json'], { cwd: root }).status, 1);
 }));
+
+test('every automated acceptance, capacity and release workflow uses the shared tracked-path guard', () => {
+    for (const name of ['core-development-check.yml', 'core-final-database-acceptance.yml', 'core-full-schema-retention.yml', 'capacity.yml', 'v2-release.yml']) {
+        const workflow = readFileSync(new URL('../.github/workflows/' + name, import.meta.url), 'utf8');
+        const guard = 'run: node scripts/check-protected-tracked-paths.mjs';
+        assert.equal(workflow.split(guard).length, 2, name);
+        assert.ok(workflow.indexOf('actions/setup-node@v4') < workflow.indexOf(guard), name);
+        assert.ok(!workflow.includes('forbidden = re.compile') && !workflow.includes('const forbidden=paths.some'), name);
+    }
+});

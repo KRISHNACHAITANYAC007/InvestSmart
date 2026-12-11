@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -22,6 +24,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Reject protected local configuration paths
+        run: node scripts/check-protected-tracked-paths.mjs
       - name: Validate and package with isolated containers
         run: node scripts/build-v2-release.mjs --require-containers
       - uses: actions/upload-artifact@v4

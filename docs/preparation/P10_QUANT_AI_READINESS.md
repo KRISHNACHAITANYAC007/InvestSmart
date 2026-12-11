@@ -1,4 +1,6 @@
 # P10 — Quant/AI readiness review
+
+**11 December 2026 — independent implementation and proposed readiness separation.** Release path guard c952d3d (4/4 Node), linked-file scanner fix 105ad926 (8/8 Node plus disposable Git before/after proof), synthetic financial invariants 8072527 (31,000 assertions in 1,000 deterministic iterations, four exact policy classes). Full integration and Windows/Docker/Maven validation remain pending. Separate [110-row S0/S1/L/P proposal](PHASE3_PROPOSED_QUANT_SYNTHETIC_READINESS_110.md) is NOT approved; no frozen criterion changed. Original 77/23/10 and 4/16 unchanged, SEC-03 OPEN, production NO-GO, Quant/AI HOLD, INR 0, C02/O02 preserved. [Evidence](PHASE3_MAX_INDEPENDENT_CHECKPOINT_2026-12-11.md).
 Prepared 9 December 2026; no learner completion, implementation, live API or activation. Sources: [Quant learning guide](../../QUANT_ENGINE_LEARNING_GUIDE.md), [AI roadmap](../../AI_LEARNING_ROADMAP.md), [foundation review](../../PRE_QUANT_AI_FOUNDATION_REVIEW.md), [integration design](../../QUANT_ENGINE_AI_INTEGRATION.md), [current core checklist](../../BEFORE_QUANT_AI_CHECKLIST.md), [canonical resume gate](../../DEPLOYMENT_CHECKLIST.md). Earlier 2 December deferral text is historical under 7 December core-first steering in AGENTS.md.
 
 ## What is actually required before resumption

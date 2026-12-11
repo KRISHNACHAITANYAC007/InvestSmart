@@ -1,4 +1,6 @@
 # P04 — Mutual fund, SIP, ETF and eligible bond authority review
+
+> **2026-12-11:** G04.4–G04.5: SEBI March 2026 NAV cutoffs vary by category/channel; scheme-specific SIP holiday behavior requires exact SID version and plan. Earlier T+2 retail debt page is historical relative to NSE January 2023 and NCL March 2024 T+1 platform documents; do not generalize across instruments/venues. No source activation. [Detailed bounded authority investigation](PHASE3_G04_AUTHORITY_INCREMENT_2026-12-11.md).
 9 December 2026; repository HEAD adb1421b97ab1221bffd659557b49982ccf1e615. Research and review worksheet only. No market quote, NAV download, brokerage call, purchase, payment, order or runtime action. Public availability of NAV/listing data is not an authorization to display or reuse it; P01 rights and P02 calendars apply.
 
 ## Primary-source register

@@ -1,4 +1,6 @@
 # P03 — Futures and secured options: authority review
+
+> **2026-12-11:** G04.2–G04.3: NCL/CMPT/77603 distinguishes EOD report fields (CAS versus CTS versus contract settlement); NSE Clearing settlement FAQ confirms assigned short stock call/put delivery direction and discontinued DNE. No inferred assignment, auto-liquidation, or new source. [Detailed bounded authority investigation](PHASE3_G04_AUTHORITY_INCREMENT_2026-12-11.md).
 Reviewed 9 December 2026 against repository HEAD adb1421b97ab1221bffd659557b49982ccf1e615. Documentation only; paper simulation, no order, quote, provider call, configuration or activation. Public rules are not a licensed data feed, margin snapshot, execution receipt or owner approval. P01/P02/P05 and DEPLOYMENT_CHECKLIST.md govern existing gates.
 
 ## Primary-source register and effective-date precedence

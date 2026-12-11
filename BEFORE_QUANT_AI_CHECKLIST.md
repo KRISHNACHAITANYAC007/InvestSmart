@@ -1,5 +1,7 @@
 # Before Quant and AI - active work
 
+**11 December 2026 — C02 owner-reported sign-ins and Admin checks.** Owner reports replacement disposable ordinary accounts A/B and existing Admin portal opened; all six guided read-only Admin navigation/focus checks passed. Independent authenticated session, AX and fixture verification remain pending. Previous ordinary-account login failed; preserve old accounts and qualify the replacement pair and applicable authorization before any financial writes. No reservation/cancellation or new independent test execution in this checkpoint. C02 PARTIAL; 77 complete/23 partial/10 open. See [owner acceptance evidence](docs/preparation/PHASE3_C02_OWNER_ACCEPTANCE_RESULTS.md).
+
 **11 December 2026 — C02 original configuration recovered and runtime verified.** Current-user DPAPI, exact isolated MySQL credential match and existing synthetic Admin encryption verification passed. Backend and frontend healthy on loopback. Three isolated Chrome sign-in windows are ready. Private authentication is the remaining gate before live acceptance. [Execution evidence](docs/preparation/PHASE3_C02_OWNER_ACCEPTANCE_RESULTS.md).
 
 **11 December 2026 — C02 owner acceptance.** Local preflight passed. Protected Admin and the approved synthetic reserve/cancel tests are pending private runtime access. Core acceptance is 77 complete, 23 partial and 10 open. See [checkpoint](docs/preparation/PHASE3_C02_OWNER_ACCEPTANCE_RESULTS.md).

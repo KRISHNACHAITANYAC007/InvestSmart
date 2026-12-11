@@ -27,7 +27,8 @@
 # Never send private lab state or credential-bearing request scratch to the build context.
 **/.c03-private
 **/.c03-private/**
-**/*.key
-**/*.p12
-**/*.pfx
+**/*.[kK][eE][yY]
+**/*.[pP]12
+**/*.[pP][fF][xX]
+**/*.[pP][eE][mM]
 **/test.http

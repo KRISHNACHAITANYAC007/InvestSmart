@@ -50,6 +50,7 @@ src/main/java/com/example/investsmart/test.http
 
 # Restricted lab state and private-key containers; keep outside Git.
 .c03-private/
-*.key
-*.p12
-*.pfx
+*.[kK][eE][yY]
+*.[pP]12
+*.[pP][fF][xX]
+*.[pP][eE][mM]

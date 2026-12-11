@@ -18,7 +18,7 @@ name: Core development regression (isolated)
 on:
   push:
     branches: [work/v3-progress-20261127]
-    paths: ['.github/workflows/core-development-check.yml', 'frontend/package.json', 'frontend/package-lock.json', 'src/test/java/com/example/investsmart/deployment/CapacityContinuity*.java', 'src/test/java/com/example/investsmart/deployment/HttpCapacityTests.java', 'scripts/analyze-capacity*.mjs', 'scripts/check-v2-containers.mjs', 'scripts/build-v2-release.test.mjs']
+    paths: ['.github/workflows/core-development-check.yml', 'frontend/package.json', 'frontend/package-lock.json', 'src/test/java/com/example/investsmart/deployment/CapacityContinuity*.java', 'src/test/java/com/example/investsmart/deployment/HttpCapacityTests.java', 'scripts/analyze-capacity*.mjs', 'scripts/check-v2-containers.mjs', 'scripts/build-v2-release*.mjs', 'scripts/check-v2-release.mjs', 'scripts/private-release-paths*.mjs', 'scripts/check-secret-exposure*.mjs', 'scripts/check-protected-tracked-paths*.mjs', 'scripts/check-docker-private-context.sh', 'scripts/SyntheticFinancialInvariantChecks.java', 'scripts/CalendarImportReviewChecks.java', 'src/main/java/com/example/investsmart/settlement/CalendarImport*.java', 'src/main/java/com/example/investsmart/settlement/ReviewedCalendar.java', 'src/test/java/com/example/investsmart/settlement/SettlementCalendarTests.java', '.gitignore', '.dockerignore']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,16 +34,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Reject protected local configuration paths
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import re, subprocess
-          paths = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
-          forbidden = re.compile(r'(?:^|/)(?:test\.http|production\.env|\.env(?:\..*)?|application-local\.(?:properties|ya?ml))$')
-          if any(forbidden.search(p) and not p.endswith('.example') for p in paths):
-              raise SystemExit('Protected local configuration detected; no file contents printed.')
-          PY
+        run: node scripts/check-protected-tracked-paths.mjs
+      - name: Verify private path and scanner contracts using synthetic fixtures only
+        run: node --test scripts/check-protected-tracked-paths.test.mjs scripts/private-release-paths.test.mjs scripts/check-secret-exposure.test.mjs
+      - name: Verify Docker ignore rules with an isolated synthetic scratch context
+        run: bash scripts/check-docker-private-context.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -92,13 +91,18 @@ jobs:
           trading=src/main/java/com/example/investsmart/trading
           investment=src/main/java/com/example/investsmart/investment
           market=src/main/java/com/example/investsmart/market
-          javac -d "$classes" "$trading"/{PaperBasketPreview,BasketPreviewAdapter,BasketSubmission,PriceAlertPolicy,PriceAlertTransition,FuturesMarkPolicy,SecuredOptionCoverage}.java "$investment"/{FundPurchasePolicy,ListedInvestmentPreview}.java "$market/EquityDepthPolicy.java" scripts/{CoreOfflineContractChecks,CoreLifecycleChecks,EquityDepthChecks,DerivativeOfflineChecks,InvestmentOfflineChecks,BasketSubmissionChecks}.java
-          for suite in CoreOfflineContractChecks CoreLifecycleChecks EquityDepthChecks DerivativeOfflineChecks InvestmentOfflineChecks BasketSubmissionChecks; do
+          javac -d "$classes" "$trading"/{PaperBasketPreview,BasketPreviewAdapter,BasketSubmission,PriceAlertPolicy,PriceAlertTransition,FuturesMarkPolicy,SecuredOptionCoverage}.java "$investment"/{FundPurchasePolicy,ListedInvestmentPreview}.java "$market/EquityDepthPolicy.java" scripts/{CoreOfflineContractChecks,CoreLifecycleChecks,EquityDepthChecks,DerivativeOfflineChecks,InvestmentOfflineChecks,BasketSubmissionChecks,SyntheticFinancialInvariantChecks}.java
+          for suite in CoreOfflineContractChecks CoreLifecycleChecks EquityDepthChecks DerivativeOfflineChecks InvestmentOfflineChecks BasketSubmissionChecks SyntheticFinancialInvariantChecks; do
             java -cp "$classes" "$suite"
           done
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
+      - name: Verify offline reviewed calendar byte binding
+        shell: bash
+        run: |
+          classes=$(mktemp -d)
+          trap 'rm -rf "$classes"' EXIT
+          settlement=src/main/java/com/example/investsmart/settlement
+          javac -d "$classes" "$settlement"/{ReviewedCalendar,CalendarImportReview}.java scripts/CalendarImportReviewChecks.java
+          java -cp "$classes" com.example.investsmart.settlement.CalendarImportReviewChecks
       - name: Run frontend regression, lint and build
         working-directory: frontend
         shell: bash

@@ -1,5 +1,15 @@
 # Phase 3G C02 independent acceptance checkpoint
 
+## Replacement approval and NSE equity date check
+
+**11 December 2026 follow-up.** The owner explicitly confirmed that the existing bounded paper-only fixture approval covers the independently verified replacement A and B. Scope remains one guarded synthetic catalog entry if needed, one INR 100.00 conditional BUY LIMIT reservation on A, and one tested cancellation with a fresh owned read. No previous account or database can be replaced, reset or removed.
+
+**Calendar evidence.** The official November 4 NSE Clearing circular was recovered. Annexure A explicitly lists Monday, 14 December 2026 as a normal rolling T+1 trade date, settlement number 2026235, with settlement on Tuesday, 15 December. The NSE 2026 capital-market holiday notice and the checked January addendum contain no closure for that date. A focused search turned up no amendment affecting that date at this checkpoint. This identifies the next documented candidate. Confirm the session against current notices before submitting. [NSE Clearing December schedule CMPT77281](https://nsearchives.nseindia.com/content/circulars/CMPT77281.pdf#page=2), [NSE capital-market holiday circular CMTR71775](https://nsearchives.nseindia.com/content/circulars/CMTR71775.pdf), [NSE trading-holiday addendum CMTR72260](https://nsearchives.nseindia.com/content/circulars/CMTR72260.pdf).
+
+**Runtime calendar.** A read-only MySQL query returned zero calendar versions, zero active calendars and zero active NSE/EQUITY rows covering 12–18 December. Catalog, holdings, conditional-order and settlement-journal row counts were still zero. Source inspection distinguished the reservation/cancellation of existing settled cash from fill and settlement processing. The bounded reserve and release paths do not look up an active settlement calendar. Keep fill/settlement paths outside this test. The absence of a runtime calendar remains a limitation for broader acceptance. Verify any applicable project review prerequisite before proceeding. No CSV, calendar import or activation was performed. See [calendar review](P02_CALENDAR_REVIEW.md).
+
+**Execution.** Today's check was at 17:56 IST, after cutoff. No catalog write, reservation, cancellation or ledger mutation occurred. The owner will reopen Admin privately. Recheck A/B's live sessions and starter ledgers before the first write, and obtain recent guarded Admin authentication for the catalog only if required. C02.15–C02.18 remain pending execution and C02.20's final audit awaits that evidence. The original read-only and owner evidence below retain their original scope.
+
 11 December 2026, approximately 17:45–17:54 IST. Branch `work/v3-progress-20261127`. **C02 PARTIAL.** The isolated runtime, both replacement ordinary Chrome sessions and their clean starting ledgers passed independent read-only verification. The Admin session issuance was independently corroborated in MySQL. The owner's six live Admin accessibility passes retain their attested status.
 
 ## Source and runtime

@@ -26,3 +26,11 @@ test('rejection diagnostics never reveal the offending path', () => {
         return true;
     });
 });
+
+test('private directory ancestors and local agent configuration fail closed', () => {
+    for (const path of ['src/main/.env.local/fixture.json', 'frontend/public/cache.PEM/fixture.json', 'src/main/.CODEX/config.json', 'src/main/application-local.yml/fixture.json', 'src/main/test.http/fixture.json', 'assets/cache.env/fixture.json', 'src\\main\\.CoDeX\\fixture.json']) {
+        assert.equal(privateReleasePath(path), true);
+        assert.throws(() => assertPublicReleasePaths([path]), error => !error.message.includes(path));
+    }
+    assert.equal(privateReleasePath('assets/codex/fixture.json'), false);
+});

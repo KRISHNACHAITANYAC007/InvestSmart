@@ -24,7 +24,9 @@
 **/*.[eE][nN][vV]
 **/.[eE][nN][vV]*
 
-# Never send private lab state or credential-bearing request scratch to the build context.
+# Never send private lab state, local agent configuration or credential-bearing request scratch to the build context.
+**/.[cC][oO][dD][eE][xX]
+**/.[cC][oO][dD][eE][xX]/**
 **/.[cC]03-[pP][rR][iI][vV][aA][tT][eE]
 **/.[cC]03-[pP][rR][iI][vV][aA][tT][eE]/**
 **/*.[kK][eE][yY]

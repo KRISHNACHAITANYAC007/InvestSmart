@@ -46,3 +46,18 @@ test('Git ignore rejects case variants of private paths and preserves ordinary f
         assert.equal(spawnSync('git', ['check-ignore', '-q', '--', path], { cwd: root }).status, 1, path);
     }
 }));
+
+test('force-tracked descendants of protected directories and local agent paths are rejected', () => {
+    for (const path of ['src/main/.env.local/fixture.json', 'src/main/cache.PEM/fixture.json', 'src/main/.CODEX/config.json', 'src/main/application-local.yml/fixture.json', 'src/main/test.http/fixture.json', 'src/main/cache.env/fixture.json']) {
+        fixture((root, put) => { put(path); assert.throws(() => protectedTrackedPaths(root), /Protected local configuration/); });
+    }
+});
+test('Git ignores private directory descendants and case variants of agent configuration', () => fixture((root, put) => {
+    writeFileSync(resolve(root, '.gitignore'), repoIgnore);
+    for (const path of ['src/main/.CODEX/config.json', 'src/main/.C03-PRIVATE', 'src/main/.env.local/fixture.json', 'src/main/cache.PEM/fixture.json', 'src/main/test.http/fixture.json']) {
+        put(path, false);
+        assert.equal(spawnSync('git', ['check-ignore', '-q', '--', path], { cwd: root }).status, 0, path);
+    }
+    put('src/main/codex/fixture.json', false);
+    assert.equal(spawnSync('git', ['check-ignore', '-q', '--', 'src/main/codex/fixture.json'], { cwd: root }).status, 1);
+}));

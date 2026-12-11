@@ -44,5 +44,18 @@ class SettlementCalendarTests {
     @Test void importedRowsAreImmutableSnapshots()throws Exception{var data=file(CSV);assertThrows(UnsupportedOperationException.class,()->data.days().clear());activate(data);assertEquals(data.checksum(),calendar.coverage("NSE","EQUITY").orElseThrow().checksum());}
     @Test void reviewReasonIsRequiredBeforeAnyDatabaseWrite()throws Exception{var data=file(CSV);assertThrows(IllegalArgumentException.class,()->tx.execute(status->calendar.activate(data,"OPERATOR_CLI","")));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_calendar_versions",Integer.class));}
     @Test void cliCannotImportWithoutAnExplicitReviewedMode(){String[] base={"--file","fixture.csv","--exchange","NSE","--segment","EQUITY","--source","https://example.invalid/calendar.csv"};assertThrows(IllegalArgumentException.class,()->CalendarImport.options(base));var args=new ArrayList<>(Arrays.asList(base));args.add("--validate");assertTrue(CalendarImport.options(args.toArray(String[]::new)).containsKey("--validate"));args.add("--reviewed");assertThrows(IllegalArgumentException.class,()->CalendarImport.options(args.toArray(String[]::new)));}
+    @Test void cliRequiresReviewedDigestAndRejectsChangedBytesBeforeActivation()throws Exception{
+        Path path=directory.resolve("reviewed.csv");Files.writeString(path,CSV);
+        String sourceUrl="https://example.invalid/synthetic.csv";
+        var reviewed=ReviewedCalendar.read(path,"NSE","EQUITY",sourceUrl);
+        var args=new ArrayList<>(List.of("--file",path.toString(),"--exchange","NSE","--segment","EQUITY","--source",sourceUrl,"--reviewed","--reason","Synthetic test only"));
+        assertThrows(IllegalArgumentException.class,()->CalendarImport.options(args.toArray(String[]::new)));
+        args.addAll(List.of("--sha256",reviewed.checksum()));
+        var options=CalendarImport.options(args.toArray(String[]::new));
+        assertEquals(reviewed,CalendarImportReview.read(options));
+        Files.writeString(path,CSV.replace("\n","\r\n"));
+        assertThrows(IllegalArgumentException.class,()->CalendarImportReview.read(options));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_calendar_versions",Integer.class));
+    }
     @Test void duplicateOrUnknownCliOptionsAreRejected(){assertThrows(IllegalArgumentException.class,()->CalendarImport.options(new String[]{"--file","a","--file","b"}));assertThrows(IllegalArgumentException.class,()->CalendarImport.options(new String[]{"--unknown"}));}
 }

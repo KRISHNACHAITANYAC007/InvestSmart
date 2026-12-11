@@ -1,5 +1,7 @@
 # V3 work checklist - simple words
 
+**11 December 2026 — C02 original configuration recovered and runtime verified.** Current-user DPAPI, exact isolated MySQL credential match and existing synthetic Admin encryption verification passed. Backend and frontend healthy on loopback. Three isolated Chrome sign-in windows are ready. Private authentication is the remaining gate before live acceptance. [Execution evidence](docs/preparation/PHASE3_C02_OWNER_ACCEPTANCE_RESULTS.md).
+
 **11 December 2026 — C02 owner acceptance.** The isolated database and frontend are ready. Live checks await the original private runtime configuration and the existing synthetic sign-ins. See [checkpoint](docs/preparation/PHASE3_C02_OWNER_ACCEPTANCE_RESULTS.md).
 
 **10 December 2026 — C02 residual.** Admin now keeps keyboard focus through browser Back and list refresh in the Chromium fixture. Live protected checks still depend on the isolated Admin and financial fixtures. See [residual evidence](docs/preparation/PHASE3_C02_RESIDUAL_EXECUTION_RESULTS.md).

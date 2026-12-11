@@ -1,6 +1,22 @@
 # C02 consolidated owner acceptance — 11 December 2026
 
-**Owner authorization received. Independent preflight PASS. Protected execution awaits private original configuration. C02 remains PARTIAL.** This is the checkpoint before backend startup, sign-in and the authorized synthetic writes.
+**C02 remains PARTIAL. Original configuration recovery and live runtime qualification passed. Private sign-ins are pending.** Earlier preflight is preserved below.
+
+
+## Original configuration recovered and runtime verified — 11 December 2026
+
+**PASS for original configuration recovery and live runtime qualification. Private sign-ins pending.** The current Windows user could open the existing DPAPI-protected Phase 3G bundle. Its stored database credential matched the credential in the designated container on IPv4 loopback 13308. The bundle's encryption key authenticated the existing synthetic Admin encrypted record under the application's AES-GCM format. The check emitted only pass/fail fields. The signing secret is paired in the same bundle. Normal authenticated use is the remaining verification of session issuance and the personal factors.
+
+Verified and reused the archive with the previously tested backend JAR digest. A scratch PowerShell wrapper loaded the preserved DPAPI bundle into the existing bounded launcher process. The stored file, original keys, accounts and Docker volumes were preserved. The wrapper accepts only the verified bundle and uses process-local configuration. The earlier masked-prompt launcher was retained.
+
+The frontend returned HTTP 200 at loopback 5173. The verified Java process bound only to `127.0.0.1:8080`, returned HTTP 200 on `/health` and HTTP 401 on signed-out `/users/me`, and maintained ten established MySQL connections to `127.0.0.1:13308`. The launcher supplied the 26 explicit false flags, blank provider token, loopback provider sink and loopback mail settings from the preflight. Existing Mailpit stayed on SMTP 1026 and HTTP 8026. No external provider activation or production setting used.
+
+Three separate local Chrome incognito test windows are ready for the existing disposable Admin, Account A and Account B. At 07:05 IST the browser readiness probe confirmed zero completed sign-ins. Protected Admin interaction and the approved catalog, reservation and cancellation remain pending private authentication. Zero protected acceptance tests and zero fixture writes were executed in this checkpoint. C02 is partial. The previous fixture approval remains valid.
+
+Commands include a filename-only scoped lookup, `Import-Clixml` under the current Windows user, `node --check verify-vault-pair.mjs`, `pwsh -NoProfile -File ./use-verified-vault.ps1` and its `-Launch` mode, read-only in-container binding verification, `Get-NetTCPConnection`, status-only `curl.exe`, and local Chrome test-window/session readiness checks. Credentials and decrypted content are omitted. Next, perform the existing synthetic sign-ins privately and recheck the 15:30 IST reservation deadline before any financial write.
+
+
+## Earlier preflight
 
 | Item | Expected | Actual |
 |---|---|---|

@@ -1,5 +1,7 @@
 # InvestSmart deployment checklist
 
+**11 December 2026 — C03.1 restricted testing preparation complete.** A provider-free private-LAN plan reuses Windows and Docker Desktop with a dedicated C03 Compose project, local HTTPS, temporary device trust, isolated MySQL and host-only Mailpit. Offline Compose and Caddy validation passed. O02 remains open before any network or device changes. Existing C02 runtime and fixtures were preserved. No original criterion promoted. [C03 preparation and configuration](docs/preparation/PHASE3_C03_RESTRICTED_TEST_PREPARATION.md).
+
 > **2026-12-11 — G04 authority checkpoint:** [Five bounded investigations](docs/preparation/PHASE3_G04_AUTHORITY_INCREMENT_2026-12-11.md): updated session/clearing fields, assignment, NAV/SIP and debt rules. G04.1 remains partial; G04.2–G04.5 and G07 remain blocked for trusted integration. No runtime test, source activation or implementation change. Acceptance unchanged: 77/110, 23 partial, 10 open; major 4/16. C02/C03 unaffected. SEC-03 OPEN; production NO-GO; Quant/AI HOLD; INR 0.
 
 **11 December 2026 — G03.3/G03.2 authority increment.** Free V3 five-level depth and Analytics Token documented; actual entitlement, precise units, exchange-book freshness, normal session and shared quota remain unresolved. NSE BL/TL block tick change effective 12 Oct verified; BSE historical text only (image unavailable). INR 0.05 synthetic-only; existing default-off gates preserved. No source/runtime changes, provider calls or original criterion promotion (77/23/10); major 4/16, SEC-03 OPEN, production NO-GO, INR 0, Quant/AI HOLD. [Evidence](docs/preparation/PHASE3_G03_DEPTH_TICK_AUTHORITY_2026-12-11.md).
@@ -22,6 +24,12 @@ Current D5: owner sign-in and guided Admin checks reported complete; independent
 **11 December 2026 — C02 owner authorization recorded.** The isolated accounts, one guarded synthetic listing if required, one INR 100.00 reservation and one tested cancellation are authorized. Original isolated configuration and private synthetic authentication remain the current dependencies. See [preflight evidence](docs/preparation/PHASE3_C02_OWNER_ACCEPTANCE_RESULTS.md).
 
 **10 December 2026 — Current C02 residual D5 dependencies.** The local database and mail fixture are available. Live Admin and financial execution depend on the [single D5 owner session below](#c02-residual-single-d5-owner-session). The navigation and refresh repair passed seven affected Chromium checks. See [residual execution evidence](docs/preparation/PHASE3_C02_RESIDUAL_EXECUTION_RESULTS.md).
+
+## C03 O02 approval for a private device lab
+
+**Approval pending.** Approve the zero-cost provider-free C03 lab on an owner-controlled private Wi-Fi/LAN. Scope is one Windows IPv4 TCP 18445 listener, an exact two-phone ingress firewall rule, one LAN-local DNS record, the separate C03 data and mailbox volumes, one temporary C03 trust root on participating devices, and fresh C03-only synthetic accounts with the supported private Admin bootstrap. If the router cannot serve a local DNS record, approval may also cover TCP/UDP 53 on that same IPv4 for only the two test phones, using a local authoritative one-name resolver and reversible per-network client DNS settings. All actual addresses, certificate keys, mailbox tokens and factors stay private.
+
+Confirm the authorized Android and iPhone are available on a controlled LAN. Where Windows elevation or router administration is required, the owner grants the specific local permission. The owner personally trusts the C03 public root and operates device credentials, native MFA/passkeys, TalkBack and VoiceOver. The Windows firewall profile stays in force. This setting authorizes no public route, external provider, spending, C02 change, real order, financial authority change or criterion promotion. Full proposal and expected validation are in [C03 preparation and configuration](docs/preparation/PHASE3_C03_RESTRICTED_TEST_PREPARATION.md).
 
 ## C02 residual single D5 owner session
 

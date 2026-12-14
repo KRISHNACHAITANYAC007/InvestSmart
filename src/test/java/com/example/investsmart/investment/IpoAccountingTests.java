@@ -47,6 +47,52 @@ class IpoAccountingTests {
         var p=portfolio.getPortfolio(user.getId());assertFalse(p.isValuationAvailable());assertNull(p.getTotalValue());assertNull(p.getUnrealizedPnl());assertEquals(0,p.getInvestedAmount().compareTo(new BigDecimal("950")));
         tx.settle(a.getId(),user.getId(),ipo("closed","1000","90",false));cash("9050");assertEquals(result.getDraw(),apps.findById(a.getId()).orElseThrow().getDraw());
     }
+    IpoMarketService.Ipo observation(String status,Instant at,boolean stale,boolean available,LocalDate allotment,LocalDate listing){
+        var p=ipo(status,"1","95",stale);
+        return new IpoMarketService.Ipo(p.id(),p.symbol(),p.name(),p.isin(),p.status(),p.issueType(),
+                p.minimumPrice(),p.maximumPrice(),p.lotSize(),p.minimumQuantity(),p.openDate(),p.closeDate(),p.dailyStart(),p.dailyEnd(),
+                allotment,listing,p.cutoffPrice(),p.subscription(),"BSE",p.rhpUrl(),p.drhpUrl(),at,stale,available,false);
+    }
+    @Test void staleAndOutOfOrderObservationsCannotReplaceSavedMetadataOrSpend(){
+        var a=apply(3);due();
+        var badDate=LocalDate.of(2026,11,1);
+        var stale=observation("closed",clock.instant(),true,true,badDate,badDate);
+        var older=observation("closed",a.getSourceUpdatedAt().minusSeconds(1),false,true,badDate,badDate);
+        var future=observation("closed",clock.instant().plusSeconds(1),false,true,badDate,badDate);
+        var missing=observation("closed",null,false,true,badDate,badDate);
+        var unavailable=observation("closed",clock.instant(),false,false,badDate,badDate);
+        for(var invalid:List.of(stale,older,future,missing,unavailable)){
+            tx.settle(a.getId(),user.getId(),invalid);cash("7000");
+            var saved=apps.findById(a.getId()).orElseThrow();
+            assertEquals("AWAITING_DATA",saved.getStatus());
+            assertEquals(a.getAllotmentDate(),saved.getAllotmentDate());
+            assertEquals(a.getListingDate(),saved.getListingDate());
+            assertEquals(a.getSourceUpdatedAt(),saved.getSourceUpdatedAt());
+            assertEquals(a.getExchange(),saved.getExchange());
+            assertEquals(0,new BigDecimal("3000").compareTo(saved.getReservedAmount()));
+            assertEquals(0,saved.getAllocatedCost().signum());
+            assertEquals(a.getDraw(),saved.getDraw());
+        }
+        tx.settle(a.getId(),user.getId(),ipo("closed","1","95",false));cash("9050");
+        assertEquals("ALLOTTED",apps.findById(a.getId()).orElseThrow().getStatus());
+    }
+    @Test void invalidObservationCannotAdvanceSavedFutureAllotment(){
+        var a=apply(1);var badDate=LocalDate.of(2026,11,1);
+        tx.settle(a.getId(),user.getId(),observation("closed",clock.instant(),true,true,badDate,badDate));
+        var saved=apps.findById(a.getId()).orElseThrow();
+        assertEquals("PENDING",saved.getStatus());assertEquals(a.getAllotmentDate(),saved.getAllotmentDate());cash("9000");
+    }
+    @Test void olderListingCannotCreateHoldingsOrOrder(){
+        var a=apply(1);due();tx.settle(a.getId(),user.getId(),ipo("closed","1","95",false));
+        var saved=apps.findById(a.getId()).orElseThrow();
+        clock.now=Instant.parse("2026-11-08T05:00:00Z");
+        var older=observation("listed",saved.getSourceUpdatedAt().minusSeconds(1),false,true,saved.getAllotmentDate(),saved.getListingDate());
+        assertThrows(BadRequestException.class,()->tx.promote(a.getId(),user.getId(),-1L,older));
+        var after=apps.findById(a.getId()).orElseThrow();
+        assertEquals("ALLOTTED",after.getStatus());assertNull(after.getListingOrderId());
+        assertEquals(saved.getSourceUpdatedAt(),after.getSourceUpdatedAt());cash("9050");
+        assertTrue(holdings.findByUserId(user.getId()).isEmpty());assertTrue(orders.findByUserId(user.getId()).isEmpty());
+    }
     @Test void missingDataWaitsAndCancellationReleasesAllCash(){var a=apply(1);due();tx.settle(a.getId(),user.getId(),ipo("closed",null,null,false));assertEquals("AWAITING_DATA",apps.findById(a.getId()).orElseThrow().getStatus());cash("9000");tx.cancel(user.getEmail(),a.getId());cash("10000");}
     @Test void higherThanReservedCutoffDoesNotDebitExtra(){var a=apply(1);due();tx.settle(a.getId(),user.getId(),ipo("closed","1","101",false));assertEquals("AWAITING_DATA",apps.findById(a.getId()).orElseThrow().getStatus());cash("9000");}
     @Test void savedLosingDrawRefundsAndNeverRerolls(){var a=apply(1);a.setDraw(new BigDecimal("0.9"));apps.save(a);due();tx.settle(a.getId(),user.getId(),ipo("closed","10",null,false));cash("10000");assertEquals("NOT_ALLOTTED",apps.findById(a.getId()).orElseThrow().getStatus());tx.settle(a.getId(),user.getId(),ipo("closed","1",null,false));cash("10000");assertEquals("NOT_ALLOTTED",apps.findById(a.getId()).orElseThrow().getStatus());}

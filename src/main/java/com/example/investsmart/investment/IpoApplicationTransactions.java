@@ -66,12 +66,19 @@ public class IpoApplicationTransactions {
         User user=users.findByIdForUpdate(userId).orElseThrow(()->new ResourceNotFoundException("User not found"));
         var a=applications.findById(id).orElseThrow();if(!a.getUserId().equals(userId)||!a.getIpoId().equals(ipo.id())||!pending(a))return;
         if(a.getIsin()!=null&&ipo.isin()!=null&&!a.getIsin().equals(ipo.isin()))throw new BadRequestException("IPO allotment identity does not match.");
+        var now=ZonedDateTime.now(clock).withZoneSameInstant(INDIA);
+        if(!IpoObservationOrder.acceptable(ipo.available(),ipo.stale(),ipo.updatedAt(),a.getSourceUpdatedAt(),now.toInstant())){
+            // An unusable observation cannot overwrite the last accepted dates or identity.
+            if(a.getAllotmentDate()!=null&&!now.isBefore(a.getAllotmentDate().atTime(18,0).atZone(INDIA))){
+                a.setStatus("AWAITING_DATA");a.setReason("A current IPO observation is unavailable. No draw or debit was made; cancellation can release the reservation.");applications.save(a);
+            }
+            return;
+        }
         a.setAllotmentDate(ipo.allotmentDate());a.setListingDate(ipo.listingDate());a.setSourceUpdatedAt(ipo.updatedAt());
         if(ipo.isin()!=null)a.setIsin(ipo.isin());if(ipo.exchange()!=null)a.setExchange(ipo.exchange());
-        var now=ZonedDateTime.now(clock).withZoneSameInstant(INDIA);
         if(a.getAllotmentDate()==null||now.isBefore(a.getAllotmentDate().atTime(18,0).atZone(INDIA)))return;
         BigDecimal demand=ipo.subscription();
-        if(ipo.stale()||demand==null||demand.signum()<=0){a.setStatus("AWAITING_DATA");a.setReason("The allotment date has arrived, but positive subscription data is unavailable. No draw or debit was made; cancellation can release the reservation.");applications.save(a);return;}
+        if(demand==null||demand.signum()<=0){a.setStatus("AWAITING_DATA");a.setReason("The allotment date has arrived, but positive subscription data is unavailable. No draw or debit was made; cancellation can release the reservation.");applications.save(a);return;}
         BigDecimal probability=modelProbability(demand);
         BigDecimal price=ipo.cutoffPrice()!=null&&ipo.cutoffPrice().signum()>0?ipo.cutoffPrice():a.getMaximumPrice();
         if(price.compareTo(a.getMaximumPrice())>0){a.setStatus("AWAITING_DATA");a.setReason("Published cut-off exceeds the reserved price band. Settlement is paused; no additional cash was charged.");applications.save(a);return;}
@@ -89,7 +96,7 @@ public class IpoApplicationTransactions {
     @Transactional public void promote(Long id,Long userId,Long stockId,IpoMarketService.Ipo ipo){
         User user=users.findByIdForUpdate(userId).orElseThrow();var a=applications.findById(id).orElseThrow();
         if(!a.getUserId().equals(userId)||!"ALLOTTED".equals(a.getStatus())||a.getListingOrderId()!=null)return;
-        if(ipo.stale()||!a.getIpoId().equals(ipo.id())||!"listed".equals(ipo.status())||ipo.listingDate()==null
+        if(!IpoObservationOrder.acceptable(ipo.available(),ipo.stale(),ipo.updatedAt(),a.getSourceUpdatedAt(),clock.instant())||!a.getIpoId().equals(ipo.id())||!"listed".equals(ipo.status())||ipo.listingDate()==null
                 ||LocalDate.now(clock.withZone(INDIA)).isBefore(ipo.listingDate()))throw new BadRequestException("A fresh, listed IPO is required before transferring shares.");
         if(ipo.isin()==null||(a.getIsin()!=null&&!a.getIsin().equals(ipo.isin())))throw new BadRequestException("IPO listing identity does not match.");
         identity.requireIpoDelivery(stockId,ipo.isin());

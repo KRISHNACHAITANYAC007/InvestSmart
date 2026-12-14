@@ -8,6 +8,17 @@ import java.math.BigDecimal;
 import java.util.*;
 import static org.mockito.Mockito.*;
 class IpoSettlementJobTests {
+    @Test void staleOrOlderListingDoesNotImportCatalogOrPromote(){
+        var apps=mock(IpoApplicationRepository.class);var market=mock(IpoMarketService.class);var tx=mock(IpoApplicationTransactions.class);var catalog=mock(EquityCatalogService.class);var stocks=mock(StockService.class);
+        var a=new IpoApplication();a.setId(1L);a.setUserId(2L);a.setIpoId("bse-ipo");a.setStatus("ALLOTTED");
+        var now=Instant.parse("2026-11-03T00:00:00Z");a.setSourceUpdatedAt(now);
+        when(apps.findByStatusIn(anyList())).thenReturn(List.of(a));when(apps.findById(1L)).thenReturn(Optional.of(a));
+        var stale=new IpoMarketService.Ipo("bse-ipo","TEST","Test","INE009A01021","listed","sme",BigDecimal.TEN,BigDecimal.TEN,100,200,null,null,null,null,LocalDate.of(2026,11,1),LocalDate.of(2026,11,2),BigDecimal.TEN,BigDecimal.ONE,"BSE",null,null,now,true,true,false);
+        var older=new IpoMarketService.Ipo("bse-ipo","TEST","Test","INE009A01021","listed","sme",BigDecimal.TEN,BigDecimal.TEN,100,200,null,null,null,null,LocalDate.of(2026,11,1),LocalDate.of(2026,11,2),BigDecimal.TEN,BigDecimal.ONE,"BSE",null,null,now.minusSeconds(1),false,true,false);
+        when(market.detail("bse-ipo",true)).thenReturn(stale,older);
+        var job=new IpoSettlementJob(apps,market,tx,catalog,stocks,Clock.fixed(now,ZoneOffset.UTC),true);
+        job.run();job.run();verifyNoInteractions(catalog,stocks,tx);
+    }
     @Test void startupCatchupPromotesVerifiedBseOnlyListingOnce(){
         var apps=mock(IpoApplicationRepository.class);var market=mock(IpoMarketService.class);var tx=mock(IpoApplicationTransactions.class);var catalog=mock(EquityCatalogService.class);var stocks=mock(StockService.class);
         var a=new IpoApplication();a.setId(1L);a.setUserId(2L);a.setIpoId("bse-ipo");a.setStatus("PENDING");

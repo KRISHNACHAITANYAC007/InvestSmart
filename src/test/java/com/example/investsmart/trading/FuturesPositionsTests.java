@@ -284,6 +284,32 @@ class FuturesPositionsTests {
         assertEquals(p,positions.inspect(owner.getEmail(),p.id()));assertEquals(money("398.00"),settlement.summary(owner.getId()).settled());
         assertEquals(money("100.00"),marking.apply(owner.getId(),p.id(),DATE).variation());
     }
+    @Test void orphanFuturesOpeningAndJournalCannotCertifyEmptyCombinedTotals(){
+        var p=positions.open(owner.getEmail(),req("futures-orphan-0001",10));
+        var from=NOW.minusSeconds(1);var to=NOW.plusSeconds(60);
+        assertEquals(1,combinedFinancial.read(owner.getEmail(),from,to).futures().positionCount());
+        // No foreign key connects the cash ledger to the position. Simulate a missing saved position.
+        db.update("DELETE FROM paper_futures_positions WHERE user_id=? AND id=?",owner.getId(),p.id());
+        var before=settlement.summary(owner.getId());
+        assertTrue(FuturesPositionReport.hasOrphanFinancialEvidence(db,owner.getId()));
+        var invalid=combinedFinancial.read(owner.getEmail(),from,to).futures();
+        assertEquals("INCOMPLETE_EVIDENCE",invalid.status().name());
+        assertNull(invalid.postedVariation());assertNull(invalid.recordedFees());assertNull(invalid.reservedMargin());
+        assertEquals(0,combinedFinancial.read(other.getEmail(),from,to).futures().positionCount());
+        assertEquals(before,settlement.summary(owner.getId()));
+    }
+
+    @Test void orphanFuturesVariationEventCannotCertifyEmptyCombinedTotals(){
+        String key="CREDIT:FUTURES:"+UUID.randomUUID()+":"+DATE+":GAIN";
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            var u=users.findByIdForUpdate(owner.getId()).orElseThrow();
+            accounting.credit(u,key.substring("CREDIT:".length()),money("1.00"));
+        });
+        var invalid=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(60)).futures();
+        assertEquals("INCOMPLETE_EVIDENCE",invalid.status().name());assertNull(invalid.postedVariation());
+        assertEquals(0,combinedFinancial.read(other.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(60)).futures().positionCount());
+    }
+
     @Test void selectedPositionReportReconcilesRecordedVariationFeesAndRejectsMissingEvidence(){
         String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-report-0001",10));
         var opening=futuresReport.read(owner.getEmail(),p.id());assertEquals(money("-2.00"),opening.postedVariationLessFees());assertEquals(money("600.00"),opening.reservedMargin());assertTrue(opening.marks().isEmpty());

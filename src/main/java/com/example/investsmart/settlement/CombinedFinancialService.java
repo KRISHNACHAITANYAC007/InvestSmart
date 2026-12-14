@@ -122,6 +122,7 @@ public class CombinedFinancialService {
     }
     private static OptionTerminalSummary unavailableOptions(OptionTerminalStatus status){return new OptionTerminalSummary(status,null,null,null,null,null,null,null);}
     private FuturesSummary futures(long uid,String email){
+        if(FuturesPositionReport.hasOrphanFinancialEvidence(db,uid))return unavailable(FuturesStatus.INCOMPLETE_EVIDENCE);
         var ids=db.queryForList("SELECT id FROM paper_futures_positions WHERE user_id=? ORDER BY id LIMIT "+(MAX_POSITIONS+1),String.class,uid);
         if(ids.size()>MAX_POSITIONS)return unavailable(FuturesStatus.POSITION_LIMIT_EXCEEDED);
         int marks=0;BigDecimal variation=ZERO,fees=ZERO,margin=ZERO;

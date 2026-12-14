@@ -51,6 +51,32 @@ public class FuturesPositionReport {
             SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,reference);
         require(fingerprint.equals(actual.fingerprint()));
     }
+    /** Shared owner-wide preflight for bounded futures summaries. Closed funding is still financial evidence. */
+    public static boolean hasOrphanFinancialEvidence(JdbcTemplate db,long owner){
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT CASE WHEN EXISTS(
+                SELECT 1 FROM settlement_allocations a WHERE a.user_id=? AND (
+                    (a.reference_kind='PAPER_FUTURES' AND NOT EXISTS(
+                        SELECT 1 FROM paper_futures_positions p WHERE p.user_id=a.user_id AND p.id=a.reference_id))
+                    OR (a.reference_kind='PAYMENT' AND LEFT(a.reference_id,13)='FUTURES_OPEN:' AND NOT EXISTS(
+                        SELECT 1 FROM paper_futures_positions p WHERE p.user_id=a.user_id AND p.id=SUBSTRING(a.reference_id,14)))
+                )
+            ) OR EXISTS(
+                SELECT 1 FROM settlement_journal j WHERE j.user_id=? AND (
+                    (j.reference_kind='PAPER_FUTURES' AND NOT EXISTS(
+                        SELECT 1 FROM paper_futures_positions p WHERE p.user_id=j.user_id AND p.id=j.reference_id))
+                    OR (j.reference_kind='PAYMENT' AND LEFT(j.reference_id,13)='FUTURES_OPEN:' AND NOT EXISTS(
+                        SELECT 1 FROM paper_futures_positions p WHERE p.user_id=j.user_id AND p.id=SUBSTRING(j.reference_id,14)))
+                    OR ((LEFT(j.event_key,15) IN ('CHARGE:FUTURES:','CREDIT:FUTURES:')) AND
+                        (SUBSTRING(j.event_key,52,1)<>':' OR NOT EXISTS(
+                            SELECT 1 FROM paper_futures_positions p WHERE p.user_id=j.user_id AND p.id=SUBSTRING(j.event_key,16,36))))
+                    OR (LEFT(j.event_key,16)='RESERVE:FUTURES:' AND
+                        (SUBSTRING(j.event_key,53,1)<>':' OR NOT EXISTS(
+                            SELECT 1 FROM paper_futures_positions p WHERE p.user_id=j.user_id AND p.id=SUBSTRING(j.event_key,17,36))))
+                )
+            ) THEN TRUE ELSE FALSE END
+            """,Boolean.class,owner,owner));
+    }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
     public Report read(String email,String id){
         if(email==null||email.isBlank()||id==null||!id.matches("[0-9a-f-]{36}"))throw missing();

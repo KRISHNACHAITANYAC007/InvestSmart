@@ -19,6 +19,7 @@ public record SavedFuturesPortfolioEvidence(String status,int positionLimit,int 
         return new SavedFuturesPortfolioEvidence(status,10,1000,List.of());
     }
     static SavedFuturesPortfolioEvidence read(JdbcTemplate db,UserRepository users,long owner,String email){
+        if(FuturesPositionReport.hasOrphanFinancialEvidence(db,owner))return unavailable("INCOMPLETE_EVIDENCE");
         var ids=db.query("""
             SELECT id,contract_key,side_code,units,expiry_date FROM paper_futures_positions
             WHERE user_id=? ORDER BY contract_key,side_code,id LIMIT 11

@@ -1,3 +1,5 @@
+> **2026-12-14 — Financial integrity continuation (interim):** Source `28b9cbc891a2baa3173922e51e7d10a0bfe8ae45`; 27 changed application source files and 32 newly authored application regression tests (not run). Standalone checks are documented in [financial handoff](docs/preparation/PHASE3_FINAL_FINANCIAL_CODEX_HANDOFF_2026-12-14.md). Independent work is not exhausted; legacy allocation, receipt/fee/event and cross-product reconciliation review remain. No acceptance promotion: 77/110 complete, 23 partial, 10 open. Stage 5 remains separate; SEC03 OPEN, production NO-GO, Quant/AI HOLD. INR 0.
+
 # InvestSmart
 
 For a plain-language explanation of the project, planned AI experience and completed/upcoming work, start with [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).

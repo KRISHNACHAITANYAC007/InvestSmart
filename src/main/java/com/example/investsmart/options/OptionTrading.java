@@ -95,7 +95,7 @@ public class OptionTrading {
             accounting.prepare(user);accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),reserved);accounting.spend(user,"OPTION_ORDER",(String)order.get("id"),amount,"FILL");accounting.release(user,"OPTION_ORDER",(String)order.get("id"),reserved.subtract(amount),"PRICE");accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),BigDecimal.ZERO);held+=count;cost=cost.add(amount);
         }else{
             if(held<count)throw bad("Option position no longer covers this order.");
-            BigDecimal removed=count==held?cost:cost.multiply(BigDecimal.valueOf(count)).divide(BigDecimal.valueOf(held),2,RoundingMode.HALF_UP);
+            BigDecimal removed=removedCost(cost,held,count);
             realized=amount.subtract(removed);held-=count;cost=cost.subtract(removed);accounting.prepare(user);if(decimal(order,"reserved_cash").signum()!=0)throw bad("Saved sell reservation evidence unavailable.");accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),BigDecimal.ZERO);accounting.pending(user,"OPTION_SELL:"+order.get("id"),"NSE","FNO",accounting.tradeDate(),amount,true);
         }
         users.save(user);
@@ -103,6 +103,10 @@ public class OptionTrading {
         if(position==null)db.update("INSERT INTO option_positions(user_id,instrument_key,symbol,expiry,strike_price,option_type,lot_size,units,cost_amount,last_price,mark_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",user.getId(),order.get("instrument_key"),order.get("symbol"),expiry(order),order.get("strike_price"),order.get("option_type"),order.get("lot_size"),held,cost,mark,Timestamp.from(clock.instant()));
         else db.update("UPDATE option_positions SET units=?,cost_amount=?,last_price=?,mark_at=? WHERE user_id=? AND instrument_key=? AND expiry=?",held,cost,mark,Timestamp.from(clock.instant()),user.getId(),order.get("instrument_key"),expiry(order));
         db.update("UPDATE option_orders SET status='FILLED',fill_price=?,realized_pnl=?,reserved_cash=0,filled_at=? WHERE id=? AND status='PENDING'",price,realized,Timestamp.from(clock.instant()),order.get("id"));
+    }
+    // Round once to the ledger money scale, not via an intermediate fractional scale.
+    static BigDecimal removedCost(BigDecimal cost,int held,int count){
+        return count==held?cost:cost.multiply(BigDecimal.valueOf(count)).divide(BigDecimal.valueOf(held),2,RoundingMode.HALF_UP);
     }
     @Transactional public void cancel(String email,String id){var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();var rows=db.queryForList("SELECT * FROM option_orders WHERE id=? AND user_id=?",id,user.getId());if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Option order not found.");release(user,rows.getFirst(),"CANCELLED");}
     private void release(com.example.investsmart.entity.User user,Map<String,Object> order,String status){if(!"PENDING".equals(order.get("status")))return;accounting.prepare(user);String id=(String)order.get("id");BigDecimal reserve=decimal(order,"reserved_cash");accounting.requireReserved(user,"OPTION_ORDER",id,reserve);if("SELL".equals(order.get("side"))&&reserve.signum()!=0)throw bad("Saved sell reservation evidence unavailable.");accounting.release(user,"OPTION_ORDER",id,reserve,status);accounting.requireReserved(user,"OPTION_ORDER",id,BigDecimal.ZERO);db.update("UPDATE option_orders SET status=?,reserved_cash=0 WHERE id=?",status,order.get("id"));}

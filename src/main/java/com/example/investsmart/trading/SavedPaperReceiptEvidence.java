@@ -36,7 +36,7 @@ final class SavedPaperReceiptEvidence {
         boolean partial=t.filledUnits()>0&&t.filledUnits()<t.quantity()&&t.filledLegs()>0&&t.filledLegs()<t.legs();
         switch(t.status()){
             case "FILLED" -> {if(!complete)return false;}
-            case "PENDING","TRIGGERED" -> {if(!empty)return false;}
+            case "PENDING","TRIGGERED","REPLACED" -> {if(!empty)return false;}
             case "PART_FILLED" -> {if(!partial)return false;}
             case "CANCELLED","EXPIRED","OCO_CANCELLED","POLICY_CHANGED" -> {if(!empty&&!partial)return false;}
             default -> {return false;}

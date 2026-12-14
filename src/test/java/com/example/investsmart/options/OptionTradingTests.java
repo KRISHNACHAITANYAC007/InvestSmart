@@ -115,4 +115,12 @@ class OptionTradingTests {
         } finally {db.update("UPDATE option_orders SET reserved_cash=400 WHERE id=? AND user_id=?",id,user.getId());}
         trading.cancel(user.getEmail(),id);trading.cancel(user.getEmail(),id);cash("10000");
     }
+    @Test void optionDisposalRoundsProportionalCostExactlyOnce(){
+        BigDecimal cost=new BigDecimal("10000.02");
+        var removed=OptionTrading.removedCost(cost,1000001,500000);
+        assertEquals(new BigDecimal("5000.00"),removed);
+        var remaining=cost.subtract(removed);
+        assertEquals(new BigDecimal("5000.02"),remaining);
+        assertEquals(cost,removed.add(OptionTrading.removedCost(remaining,500001,500001)));
+    }
 }

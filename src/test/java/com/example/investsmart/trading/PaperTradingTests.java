@@ -215,4 +215,17 @@ class PaperTradingTests {
         assertEquals(before,cash());paper.cancel(user.getEmail(),id);cash("10000");
     }
 
+    @Test void replacedUnfilledTicketRetainsSourceFreeRecovery(){
+        var original=ticket("CASH","LIMIT",10,"90",null,null);
+        String id=submit(original);
+        var replacement=ticket("CASH","LIMIT",10,"85",null,null);
+        var next=paper.edit(user.getEmail(),id,replacement);
+        BigDecimal before=cash();
+        assertEquals("REPLACED",order(id).get("status"));
+        assertEquals("REPLACED",paper.submit(user.getEmail(),original).get("status"));
+        assertEquals(id,paper.submit(user.getEmail(),original).get("id"));
+        assertEquals(next.get("id"),paper.submit(user.getEmail(),replacement).get("id"));
+        assertEquals(before,cash());
+        paper.cancel(user.getEmail(),(String)next.get("id"));cash("10000");
+    }
 }

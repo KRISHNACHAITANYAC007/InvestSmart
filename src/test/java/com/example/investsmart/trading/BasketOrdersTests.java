@@ -371,6 +371,28 @@ class BasketOrdersTests {
         assertEquals(cancelled,orders.cancel(owner.getEmail(),basket.id()));
         assertEquals(journal,count("settlement_journal",uid));
     }
+    @Test void savedBasketRejectsWrongTicketSideAndResidualReservation(){
+        reviewedCalendar();var input=request("basket-saved-receipt-0001",2);
+        var basket=orders.submit(owner.getEmail(),input);String leg=basket.legs().getFirst().id();long uid=owner.getId();
+        assertEquals("FILLED",execution.execute(uid,basket.id(),leg,quote(first,"90.00")).status());
+        var before=settlement.summary(uid);int journal=count("settlement_journal",uid);
+        db.update("UPDATE paper_tickets SET side='SELL' WHERE id=?",leg);
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),basket.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),input)).getStatusCode().value());
+            assertEquals(before,settlement.summary(uid));assertEquals(journal,count("settlement_journal",uid));
+        }finally{db.update("UPDATE paper_tickets SET side='BUY' WHERE id=?",leg);}
+        var pending=basket.legs().getLast();
+        db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash-1 WHERE id=?",pending.id());
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),basket.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),input)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.cancel(owner.getEmail(),basket.id())).getStatusCode().value());
+            assertEquals(before,settlement.summary(uid));assertEquals(journal,count("settlement_journal",uid));
+        }finally{db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash+1 WHERE id=?",pending.id());}
+        source.unavailable=true;assertEquals("PARTIAL_SUCCESS",orders.cancel(owner.getEmail(),basket.id()).status());
+        assertEquals(new BigDecimal("819.95"),settlement.summary(uid).purchasable());assertEquals(0,settlement.summary(uid).reserved().signum());
+    }
     @Test void changedBasketFingerprintCannotFillButExpiryStillRefunds(){
         var basket=orders.submit(owner.getEmail(),request("basket-worker-fingerprint-01",2));
         long uid=owner.getId();String leg=basket.legs().getFirst().id();

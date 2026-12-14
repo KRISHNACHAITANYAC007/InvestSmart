@@ -86,11 +86,16 @@ public class BasketOrders {
             SELECT b.id,b.request_id,b.leg_count,l.id,l.leg_number,l.stock_id,l.instrument_key,l.quantity,l.limit_price,l.reserved_cash,l.status,b.payload_sha256,
                 l.execution_ticket_id,l.fee_rate,l.fee_cap,t.id AS ticket_id,t.stock_id AS ticket_stock,t.instrument_key AS ticket_key,
                 t.status AS ticket_status,t.variety AS ticket_variety,t.request_id AS ticket_request,t.filled_units,t.fill_value,t.fees,
-                f.id AS fill_id,f.leg_number AS fill_leg,f.quantity AS fill_quantity,f.price AS fill_price,f.fee AS fill_fee
+                f.id AS fill_id,f.leg_number AS fill_leg,f.quantity AS fill_quantity,f.price AS fill_price,f.fee AS fill_fee,
+                (SELECT COUNT(*) FROM paper_tickets x WHERE x.id=l.id) AS ticket_count,
+                (SELECT COUNT(*) FROM paper_fills x WHERE x.ticket_id=l.id) AS receipt_count,
+                (SELECT COALESCE(SUM(a.remaining_amount),0) FROM settlement_allocations a WHERE a.user_id=l.user_id AND a.reference_kind='PAPER_BASKET' AND a.reference_id=l.id) AS funding_remaining
             FROM (
             """+selection+"""
             ) b LEFT JOIN paper_basket_legs l ON l.basket_id=b.id AND l.user_id=?
             LEFT JOIN paper_tickets t ON t.id=l.id AND t.user_id=l.user_id
+                AND t.side='BUY' AND t.product='CASH' AND t.order_kind='LIMIT' AND t.validity='DAY'
+                AND t.quantity=l.quantity AND t.legs=1 AND t.filled_legs=1 AND t.position_id IS NULL
             LEFT JOIN paper_fills f ON f.ticket_id=t.id AND f.user_id=l.user_id
             ORDER BY b.created_at DESC,b.id DESC,l.leg_number LIMIT 251
             """,(rs,n)->new SavedRow(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getString(12),
@@ -130,17 +135,24 @@ public class BasketOrders {
         String ticket=rs.getString("ticket_id"),fill=rs.getString("fill_id");
         BigDecimal limit=rs.getBigDecimal(9),price=rs.getBigDecimal("fill_price"),fee=rs.getBigDecimal("fill_fee"),value=rs.getBigDecimal("fill_value");
         int quantity=rs.getInt(8);
+        long tickets=rs.getLong("ticket_count"),receipts=rs.getLong("receipt_count");
+        var funding=rs.getBigDecimal("funding_remaining");
+        var reserve=rs.getBigDecimal(10);
+        if(reserve==null||funding==null||reserve.compareTo(funding)!=0)
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket reservation evidence unavailable.");
         if("FILLED".equals(state)){
-            if(!id.equals(execution)||!id.equals(ticket)||fill==null||rs.getLong("ticket_stock")!=rs.getLong(6)||
+            var rate=rs.getBigDecimal("fee_rate");var cap=rs.getBigDecimal("fee_cap");var fees=rs.getBigDecimal("fees");
+            if(!id.equals(execution)||!id.equals(ticket)||tickets!=1||receipts!=1||fill==null||rs.getLong("ticket_stock")!=rs.getLong(6)||
                 !Objects.equals(rs.getString("ticket_key"),rs.getString(7))||!"FILLED".equals(rs.getString("ticket_status"))||
                 !"REGULAR".equals(rs.getString("ticket_variety"))||!("BASKET:"+id).equals(rs.getString("ticket_request"))||
                 rs.getInt("filled_units")!=quantity||rs.getInt("fill_leg")!=0||rs.getInt("fill_quantity")!=quantity||
                 price==null||price.signum()<=0||price.compareTo(limit)>0||fee==null||fee.signum()<0||value==null||
+                rate==null||rate.signum()<0||cap==null||cap.signum()<0||fees==null||
                 value.compareTo(PaperPolicy.money(price.multiply(BigDecimal.valueOf(quantity))))!=0||
-                fee.compareTo(PaperPolicy.money(value.multiply(rs.getBigDecimal("fee_rate")).min(rs.getBigDecimal("fee_cap"))))!=0||
-                fee.compareTo(rs.getBigDecimal("fees"))!=0)
+                fee.compareTo(PaperPolicy.money(value.multiply(rate).min(cap)))!=0||
+                fee.compareTo(fees)!=0)
                 throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved basket fill evidence unavailable.");
-        }else if(execution!=null||ticket!=null||fill!=null){
+        }else if(execution!=null||ticket!=null||fill!=null||tickets!=0||receipts!=0){
             throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Unexpected basket fill evidence.");
         }
         return new SavedLeg(id,rs.getInt(5),rs.getLong(6),rs.getString(7),quantity,limit.toPlainString(),rs.getBigDecimal(10).toPlainString(),state,
@@ -241,7 +253,10 @@ public class BasketOrders {
     }
     private void finish(User user,String basket,LegView leg,String status,String event){
         var funding=db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",BigDecimal.class,user.getId(),KIND,leg.id());
-        if(leg.reservedCash().signum()<=0||funding==null||funding.compareTo(leg.reservedCash())!=0)
+        if(leg.reservedCash().signum()<=0||funding==null||funding.compareTo(leg.reservedCash())!=0
+                ||db.queryForObject("SELECT execution_ticket_id FROM paper_basket_legs WHERE id=? AND basket_id=? AND user_id=?",String.class,leg.id(),basket,user.getId())!=null
+                ||db.queryForObject("SELECT COUNT(*) FROM paper_tickets WHERE id=?",Long.class,leg.id())!=0L
+                ||db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE ticket_id=?",Long.class,leg.id())!=0L)
             throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Basket reservation evidence unavailable.");
         accounting.prepare(user);
         accounting.release(user,KIND,leg.id(),leg.reservedCash(),event);

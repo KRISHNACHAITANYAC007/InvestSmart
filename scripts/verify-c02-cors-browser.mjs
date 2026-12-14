@@ -27,6 +27,9 @@ const api=http.createServer((req,res)=>{
     res.setHeader('Access-Control-Allow-Headers','Content-Type,X-XSRF-TOKEN');
     res.setHeader('Access-Control-Max-Age','0');
     res.setHeader('Cache-Control','no-store');
+    // Axios also attaches the XSRF header to a subsequent safe token GET, so
+    // its cross-origin preflight must be served by the inert fixture, not 404.
+    if(req.method==='OPTIONS'&&url.pathname==='/auth/csrf'){res.writeHead(200).end();return;}
     if(req.method==='GET'&&url.pathname==='/auth/csrf'){
         const token=cookie||randomUUID();
         if(!cookie)res.setHeader('Set-Cookie','XSRF-TOKEN='+token+'; Path=/; SameSite=Lax');

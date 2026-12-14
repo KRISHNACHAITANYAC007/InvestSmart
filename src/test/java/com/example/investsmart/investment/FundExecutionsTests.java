@@ -136,6 +136,22 @@ class FundExecutionsTests {
         assertEquals(n("8.019000"),funds.holding(owner.getEmail(),buy.scheme()));
         cash(owner,"900.00");cash(other,"1000.00");
     }
+    @Test void orphanFundAllocationBlocksDifferentSchemeButNotOtherOwner(){
+        var buy=buy("fund-orphan-buy-001","100.00");review(owner,buy,"orphan-buy","8.019","99.00","1.00");
+        var p=funds.apply(owner.getEmail(),buy);source.value=null;
+        long uid=owner.getId();String ref="FUND:"+p.id(),hidden="FUND:synthetic-orphan-"+p.id();
+        String where=" WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id=?";
+        assertEquals(n("0.000000"),funds.holding(owner.getEmail(),"synthetic-2"));
+        assertEquals(1,db.update("UPDATE settlement_allocations SET reference_id=?"+where,hidden,uid,ref));
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.holding(owner.getEmail(),"synthetic-2")).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.history(owner.getEmail(),"synthetic-2",0,10)).getStatusCode().value());
+            assertEquals(n("0.000000"),funds.holding(other.getEmail(),"synthetic-2"));
+        }finally{db.update("UPDATE settlement_allocations SET reference_id=?"+where,ref,uid,hidden);}
+        assertEquals(n("0.000000"),funds.holding(owner.getEmail(),"synthetic-2"));
+        assertEquals(p,funds.apply(owner.getEmail(),buy));assertEquals(1,count(owner));
+        cash(owner,"900.00");cash(other,"1000.00");
+    }
     @Test void boundedSavedHistoryIsOwnedReconciledAndSourceIndependent(){
         var buy=buy("fund-history-buy-01","100.00");review(owner,buy,"history-buy","8.019","99.00","1.00");
         var p=funds.apply(owner.getEmail(),buy);

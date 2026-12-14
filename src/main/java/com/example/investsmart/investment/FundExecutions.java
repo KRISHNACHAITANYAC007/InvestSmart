@@ -131,6 +131,14 @@ public class FundExecutions {
                 OR (f.action_code='REDEMPTION' AND j.event_key=CONCAT('CREDIT:FUND:',f.id))))
             """,Integer.class,uid);
         if(orphan!=0)throw unavailable();
+        // A closed payment allocation with no matching purchase is still inconsistent,
+        // even when the selected scheme has no history. Match only this owner's fund namespace.
+        int orphanAllocation=db.queryForObject("""
+            SELECT COUNT(*) FROM settlement_allocations a WHERE a.user_id=? AND a.reference_kind='PAYMENT' AND a.reference_id LIKE 'FUND:%'
+              AND NOT EXISTS(SELECT 1 FROM paper_fund_executions f WHERE f.user_id=a.user_id
+                AND f.action_code='PURCHASE' AND a.reference_id=CONCAT('FUND:',f.id))
+            """,Integer.class,uid);
+        if(orphanAllocation!=0)throw unavailable();
         // The forward FK does not prove a SIP fund row has its owning occurrence.
         // A reserved-namespace execution is never a standalone purchase.
         int unlinked=db.queryForObject("""

@@ -440,6 +440,20 @@ class FundExecutionsTests {
             assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
         }
     }
+    @Test void orphanIntradayReturnCannotCertifyCashEvenWhenWalletAndJournalAgree(){
+        long uid=owner.getId();
+        assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            var u=users.findByIdForUpdate(uid).orElseThrow();
+            accounting.credit(u,"MIS_RETURN:"+UUID.randomUUID(),n("50.00"));
+        });
+        cash(owner,"1050.00");
+        assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+        assertNull(SavedCashPortfolioEvidence.read(db,uid).amounts());
+        assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
+        cash(owner,"1050.00");
+    }
+
     @Test void closedNamedPaymentWithoutProductCannotCertifySavedCash(){
         long uid=owner.getId();
         for(String prefix:List.of("FINANCE_OPEN:","MIS_OPEN:","FUTURES_OPEN:","SECURED_PUT_OPEN:",

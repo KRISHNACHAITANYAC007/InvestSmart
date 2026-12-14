@@ -145,6 +145,10 @@ public class BondCoupons {
                 c.paidAt().isBefore(c.recordCutoff())||day(c.paidAt()).isBefore(c.paymentDate())||c.postedAt().isBefore(c.paidAt())||
                 c.postedAt().isBefore(c.createdAt())||c.postedAt().isAfter(now)||
                 !paymentFingerprint(owner,c).equals(stored.paymentFingerprint())||cash.size()!=1)throw unavailable();
+            // A payment identity must remain unique across coupon and redemption receipts
+            // for this owner even when inspecting saved evidence.
+            if(!db.queryForList("SELECT id FROM paper_bond_redemptions WHERE user_id=? AND payment_id=?",String.class,owner,c.paymentId()).isEmpty())
+                throw unavailable();
             var j=cash.getFirst();
             // A case/accent-insensitive SQL match is not an exact durable event identity.
             if(!eventKey.equals(j.eventKey())||!"SETTLED_CREDIT".equals(j.action())||j.amount().compareTo(c.amount())!=0||j.kind()!=null||j.reference()!=null||

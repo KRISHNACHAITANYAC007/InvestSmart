@@ -480,6 +480,45 @@ class ListedExecutionsTests {
         
     }
 
+    @Test void savedCouponRejectsCrossBondRedemptionPaymentIdentityConflict(){
+        var owner=user();var foreign=user();
+        var buy=req("coupon-cross-payment-buy",true,ListedExecutions.Side.BUY,2);
+        review(owner,buy,"coupon-cross-buy","100.00","1.00",true);listed.apply(owner.getEmail(),buy);
+        var coupon=new BondCoupons.Request(BOND.substring(7),"cross-payment-coupon");
+        couponSource.entitlement=new BondCoupons.EntitlementReview(owner.getId(),coupon,NOW,SETTLED,2,n("5.25"),"terms","record",true);
+        coupons.record(owner.getEmail(),coupon);
+        couponSource.payment=new BondCoupons.PaymentReview(owner.getId(),coupon,"cross-coupon-payment","payment",NOW,n("10.50"),true);
+        var paid=coupons.pay(owner.getEmail(),coupon);
+        String isin="INE000000081",key="NSE_EQ|"+isin;
+        var maturityBuy=new ListedExecutions.Request("cross-maturity-seed-buy",ListedInvestmentPreview.Product.BOND,key,ListedExecutions.Side.BUY,2);
+        var evidence=new ListedInvestmentPreview.Evidence(maturityBuy.product(),key,isin,true,2,100,
+            ListedInvestmentPreview.Basis.DIRTY_INR_PER_UNIT,n("100.00"),TRADE.minusDays(3),SETTLED.minusDays(3),SETTLED);
+        source.review=new ListedExecutions.Review(owner.getId(),maturityBuy,"cross-maturity-buy",evidence,n("1.00"),
+            "terms","execution","calendar",NOW.minusSeconds(5*86400),NOW.minusSeconds(3*86400),true);
+        listed.apply(owner.getEmail(),maturityBuy);
+        var request=new BondRedemptions.Request(isin,"cross-maturity-event");
+        redemptionSource.review=new BondRedemptions.Review(owner.getId(),request,SETTLED,2,n("100"),n("200.00"),
+            "terms","review","cross-maturity-payment",NOW,true,true,List.of());
+        var receipt=redemptions.apply(owner.getEmail(),request);
+        assertEquals(paid,coupons.inspect(owner.getEmail(),coupon));cash(owner,"808.50");
+        couponSource.entitlement=null;couponSource.payment=null;redemptionSource.review=null;source.review=null;
+        assertEquals(1,db.update("UPDATE paper_bond_redemptions SET payment_id=? WHERE id=? AND user_id=?",paid.paymentId(),receipt.id(),owner.getId()));
+        try{
+            assertEquals(503,rejected(()->coupons.inspect(owner.getEmail(),coupon)));
+            assertEquals(503,rejected(()->coupons.pay(owner.getEmail(),coupon)));
+            var invalid=combinedFinancial.read(owner.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons();
+            assertEquals(com.example.investsmart.dto.CombinedFinancialEvidence.CouponStatus.INCOMPLETE_EVIDENCE,invalid.status());
+            assertNull(invalid.postedIncome());
+            assertEquals(n("0.00"),combinedFinancial.read(foreign.getEmail(),NOW.minusSeconds(1),NOW.plusSeconds(1)).coupons().postedIncome());
+            cash(owner,"808.50");cash(foreign,"1000.00");
+        }finally{
+            db.update("UPDATE paper_bond_redemptions SET payment_id=? WHERE id=? AND user_id=?",receipt.paymentId(),receipt.id(),owner.getId());
+        }
+        assertEquals(paid,coupons.inspect(owner.getEmail(),coupon));
+        assertEquals(receipt,redemptions.inspect(owner.getEmail(),request));
+        cash(owner,"808.50");
+    }
+
     @Test void orphanBondJournalCreditsFailClosedOnlyForTheirOwner(){
         var owner=user();var foreign=user();
         new TransactionTemplate(transactions).executeWithoutResult(tx->{accounting.prepare(users.findByIdForUpdate(owner.getId()).orElseThrow());accounting.prepare(users.findByIdForUpdate(foreign.getId()).orElseThrow());});

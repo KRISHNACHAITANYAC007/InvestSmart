@@ -1,0 +1,34 @@
+name: C02 non-financial browser diagnostic
+on:
+  push:
+    branches: [work/v3-progress-20261127]
+    paths:
+      - '.github/workflows/c02-browser-diagnostic.yml'
+      - 'scripts/verify-c02-cors-browser.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/work/v3-progress-20261127'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Reject protected local configuration paths
+        run: node scripts/check-protected-tracked-paths.mjs
+      - name: Install pinned frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Exercise real API client with inert cross-origin synthetic endpoint
+        shell: bash
+        run: |
+          chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -n "$chrome"
+          "$chrome" --version
+          node scripts/verify-c02-cors-browser.mjs "$chrome"

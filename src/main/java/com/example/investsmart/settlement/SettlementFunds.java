@@ -126,6 +126,35 @@ public class SettlementFunds {
             throw unavailable("Saved reservation evidence unavailable.");
     }
 
+    /** Positive saved spend and its complete allocation slices must agree before delivery. */
+    public void requireSpent(long userId,String kind,String reference,BigDecimal expected,String part){
+        reference(kind,reference);expected=money(expected);lock(userId);
+        String event="SPEND:"+kind+":"+reference+":"+part;
+        var journal=db.queryForList("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",userId,event);
+        if(journal.size()!=1)throw unavailable("Saved spend evidence unavailable.");
+        var j=journal.getFirst();
+        if(!"SPEND".equals(j.get("action"))||!kind.equals(j.get("reference_kind"))||!reference.equals(j.get("reference_id"))||
+            !(j.get("amount") instanceof BigDecimal amount)||amount.compareTo(expected)!=0||
+            !journalFingerprint("SPEND",expected,kind,reference).equals(j.get("fingerprint")))
+            throw unavailable("Saved spend evidence unavailable.");
+        var slices=db.queryForList("""
+            SELECT e.action,e.amount,a.reference_kind,a.reference_id,a.id AS owned_id
+            FROM settlement_allocation_events e
+            LEFT JOIN settlement_allocations a ON a.id=e.allocation_id AND a.user_id=e.user_id
+            WHERE e.user_id=? AND e.event_key=? LIMIT 1001
+            """,userId,event);
+        if(slices.isEmpty()||slices.size()>1000)throw unavailable("Saved spend evidence unavailable.");
+        BigDecimal sum=ZERO;
+        for(var slice:slices){
+            if(slice.get("owned_id")==null||!"SPEND".equals(slice.get("action"))||
+                !kind.equals(slice.get("reference_kind"))||!reference.equals(slice.get("reference_id"))||
+                !(slice.get("amount") instanceof BigDecimal sliceAmount)||sliceAmount.signum()<=0)
+                throw unavailable("Saved spend evidence unavailable.");
+            sum=sum.add(sliceAmount);
+        }
+        if(sum.compareTo(expected)!=0)throw unavailable("Saved spend evidence unavailable.");
+    }
+
     /** A stable event key is required for each partial fill or refund, including retries. */
     public void spend(long userId, String event, String kind, String reference, BigDecimal amount) {
         resolve(userId, event, kind, reference, amount, false);

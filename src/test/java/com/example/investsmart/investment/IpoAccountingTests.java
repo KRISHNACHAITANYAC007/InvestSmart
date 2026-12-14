@@ -167,4 +167,29 @@ class IpoAccountingTests {
         try{var ipo=executor.submit(()->{start.await();try{apply(1);return true;}catch(BadRequestException e){return false;}});var buy=executor.submit(()->{start.await();var r=new com.example.investsmart.dto.OrderRequest();r.setStockId(selectedStock.getId());r.setQuantity(1);try{orderService.buyStock(user.getEmail(),r);return true;}catch(BadRequestException e){return false;}});start.countDown();assertEquals(1,(ipo.get(15,TimeUnit.SECONDS)?1:0)+(buy.get(15,TimeUnit.SECONDS)?1:0));cash("500");}
         finally{executor.shutdownNow();orders.deleteAll(orders.findByUserId(user.getId()));holdings.deleteAll(holdings.findByUserId(user.getId()));stocks.deleteById(stock.getId());}
     }
+    @Test void corruptIpoReservationCannotCancelReplayOrSettle(){
+        var a=apply(2);cash("8000");a.setReservedAmount(new BigDecimal("1999"));apps.saveAndFlush(a);
+        try{
+            assertThrows(BadRequestException.class,()->tx.cancel(user.getEmail(),a.getId()));
+            assertThrows(BadRequestException.class,()->tx.apply(user.getEmail(),ipo("open","1",null,false),2));
+            due();assertThrows(BadRequestException.class,()->tx.settle(a.getId(),user.getId(),ipo("closed","1","95",false)));
+            cash("8000");assertEquals("PENDING",apps.findById(a.getId()).orElseThrow().getStatus());
+        }finally{var restored=apps.findById(a.getId()).orElseThrow();restored.setReservedAmount(new BigDecimal("2000"));apps.saveAndFlush(restored);}
+        tx.settle(a.getId(),user.getId(),ipo("closed","1","95",false));cash("9050");
+    }
+    @Test void corruptedAllottedCostCannotCreateUnpaidHoldings(){
+        var a=apply(2);due();tx.settle(a.getId(),user.getId(),ipo("closed","1","95",false));cash("9050");
+        var settled=apps.findById(a.getId()).orElseThrow();
+        settled.setIssuePrice(new BigDecimal("94"));settled.setAllocatedCost(new BigDecimal("940"));apps.saveAndFlush(settled);
+        var stock=new Stock();stock.setSymbol("IPO-COST-GUARD");stock.setInstrumentKey("NSE_EQ|IPO_COST_"+user.getId());
+        stock.setIsin("INE009A01021");stock.setCurrentPrice(new BigDecimal("120"));
+        long sid=stocks.saveAndFlush(stock).getId();clock.now=Instant.parse("2026-11-08T05:00:00Z");
+        try{
+            assertThrows(BadRequestException.class,()->tx.promote(a.getId(),user.getId(),sid,ipo("listed","1","95",false)));
+            cash("9050");assertTrue(holdings.findByUserId(user.getId()).isEmpty());assertTrue(orders.findByUserId(user.getId()).isEmpty());
+            var restored=apps.findById(a.getId()).orElseThrow();restored.setIssuePrice(new BigDecimal("95"));restored.setAllocatedCost(new BigDecimal("950"));apps.saveAndFlush(restored);
+            tx.promote(a.getId(),user.getId(),sid,ipo("listed","1","95",false));cash("9050");
+            assertEquals(10,holdings.findByUserIdAndStockId(user.getId(),sid).orElseThrow().getQuantity());
+        }finally{orders.deleteAll(orders.findByUserId(user.getId()));holdings.deleteAll(holdings.findByUserId(user.getId()));stocks.deleteById(sid);}
+    }
 }

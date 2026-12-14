@@ -110,6 +110,24 @@ final class SavedOrderReservationEvidence {
                 OR (r.kind='PAYMENT' AND r.ref LIKE 'LISTED:%' AND NOT EXISTS(
                     SELECT 1 FROM paper_listed_pending p WHERE p.user_id=? AND p.side_code='BUY' AND CONCAT('LISTED:',p.id)=r.ref)
                     AND NOT EXISTS(SELECT 1 FROM paper_listed_executions p WHERE p.user_id=? AND p.side_code='BUY' AND CONCAT('LISTED:',p.id)=r.ref))
-            """,Long.class,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner),0L);
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'FINANCE!_OPEN:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_financing p WHERE p.user_id=? AND CONCAT('FINANCE_OPEN:',p.id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'MIS!_OPEN:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_tickets p WHERE p.user_id=? AND p.product='MIS'
+                        AND p.status='FILLED' AND CONCAT('MIS_OPEN:',p.id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'FUTURES!_OPEN:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_futures_positions p WHERE p.user_id=? AND CONCAT('FUTURES_OPEN:',p.id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'SECURED!_PUT!_OPEN:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_secured_put_openings p WHERE p.user_id=? AND CONCAT('SECURED_PUT_OPEN:',p.id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'COVERED!_CALL!_OPEN:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_covered_call_openings p WHERE p.user_id=? AND CONCAT('COVERED_CALL_OPEN:',p.id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'SECURED!_CLOSE:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_secured_option_closures p WHERE p.user_id=? AND CONCAT('SECURED_CLOSE:',p.position_id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'SECURED!_EXPIRY:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_secured_option_expiries p WHERE p.user_id=? AND CONCAT('SECURED_EXPIRY:',p.position_id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'SECURED!_ASSIGN:%' ESCAPE '!' AND NOT EXISTS(
+                    SELECT 1 FROM paper_secured_option_assignments p WHERE p.user_id=? AND CONCAT('SECURED_ASSIGN:',p.position_id)=r.ref))
+            """,Long.class,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,
+                owner,owner,owner,owner,owner,owner,owner,owner),0L);
     }
 }

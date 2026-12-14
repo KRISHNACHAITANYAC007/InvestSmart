@@ -440,6 +440,24 @@ class FundExecutionsTests {
             assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
         }
     }
+    @Test void closedNamedPaymentWithoutProductCannotCertifySavedCash(){
+        long uid=owner.getId();
+        for(String prefix:List.of("FINANCE_OPEN:","MIS_OPEN:","FUTURES_OPEN:","SECURED_PUT_OPEN:",
+                "COVERED_CALL_OPEN:","SECURED_CLOSE:","SECURED_EXPIRY:","SECURED_ASSIGN:")){
+            String ref=prefix+UUID.randomUUID();
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.reserve(u,"PAYMENT",ref,n("50.00"),false);
+                accounting.release(u,"PAYMENT",ref,n("50.00"),"SYNTHETIC_RESTORE");
+            });
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status(),prefix);
+            assertNull(SavedCashPortfolioEvidence.read(db,uid).amounts());
+            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
+            cash(owner,"1000.00");
+            removeSyntheticReleasedReference(uid,"PAYMENT",ref);
+            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
+        }
+    }
     // Remove only the deliberately fabricated, fully refunded fixture history, not real ledger rows.
     private void removeSyntheticReleasedReference(long uid,String kind,String ref){
         db.update("DELETE FROM settlement_allocation_events WHERE user_id=? AND allocation_id IN (SELECT id FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?)",uid,uid,kind,ref);

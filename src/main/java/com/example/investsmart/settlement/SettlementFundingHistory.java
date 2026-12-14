@@ -57,6 +57,57 @@ final class SettlementFundingHistory {
         var rows=allocations(owner,id,false);
         if(rows.size()!=1)throw SettlementFundingInvariant.invalid();
         check(rows.getFirst());
+        if("OPENING_SETTLED".equals(rows.getFirst().source())&&!Objects.equals(db.queryForObject("""
+            SELECT COUNT(*) FROM settlement_allocations a JOIN settlement_accounts o ON o.user_id=a.user_id
+            WHERE a.user_id=? AND a.id=? AND a.created_at=o.initialized_at
+            AND a.reference_kind IN ('EQUITY_ORDER','OPTION_ORDER','PAPER_TICKET','IPO_APPLICATION')
+            """,Long.class,owner,id),1L))throw SettlementFundingInvariant.invalid();
+        requireJournals(owner,id,false);
+    }
+
+    private record FundingJournal(String action,BigDecimal amount,String kind,String reference,String fingerprint,
+                                  BigDecimal slices,long invalid,long creditSlices) {}
+
+    /** Validate complete sibling slices and instruction digests, not only the selected allocation's share. */
+    private void requireJournals(long owner,String key,boolean source) {
+        var rows=db.query("""
+            SELECT j.action,j.amount,j.reference_kind,j.reference_id,j.fingerprint,
+                COALESCE(SUM(e.amount),0),
+                COALESCE(SUM(CASE WHEN e.event_key IS NULL OR a.id IS NULL OR e.amount<=0
+                    OR e.action<>j.action OR a.reference_kind<>j.reference_kind OR a.reference_id<>j.reference_id
+                    OR a.source_key IS NULL
+                    OR (a.source_key NOT IN ('SETTLED','OPENING_SETTLED') AND
+                        (o.id IS NULL OR o.obligation_kind<>'CASH_CREDIT' OR o.credit_policy<>'REUSABLE'
+                         OR o.status NOT IN ('PENDING','SETTLED')))
+                    THEN 1 ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN a.source_key NOT IN ('SETTLED','OPENING_SETTLED') THEN 1 ELSE 0 END),0)
+            FROM settlement_journal j
+            JOIN (
+                SELECT DISTINCT x.user_id,x.event_key
+                FROM settlement_allocations target
+                JOIN settlement_allocation_events x ON x.user_id=target.user_id AND x.allocation_id=target.id
+                WHERE target.user_id=? AND
+                """ + (source ? " target.source_key=? " : " target.id=? ") + """
+            ) touched ON touched.user_id=j.user_id AND touched.event_key=j.event_key
+            LEFT JOIN settlement_allocation_events e ON e.user_id=j.user_id AND e.event_key=j.event_key
+            LEFT JOIN settlement_allocations a ON a.user_id=e.user_id AND a.id=e.allocation_id
+            LEFT JOIN settlement_obligations o ON o.user_id=a.user_id AND o.id=a.source_key
+            GROUP BY j.event_key,j.action,j.amount,j.reference_kind,j.reference_id,j.fingerprint
+            LIMIT 1001
+            """,(rs,n)->new FundingJournal(rs.getString(1),rs.getBigDecimal(2),rs.getString(3),rs.getString(4),
+                rs.getString(5),rs.getBigDecimal(6),rs.getLong(7),rs.getLong(8)),owner,key);
+        if(rows.size()>1000)throw SettlementFundingInvariant.invalid();
+        for(var j:rows){
+            if(j.invalid()!=0||j.amount()==null||j.amount().signum()<=0||j.kind()==null||j.reference()==null
+                    ||j.amount().compareTo(j.slices())!=0)throw SettlementFundingInvariant.invalid();
+            if("RESERVE".equals(j.action())){
+                boolean reusable=SettlementFunds.journalFingerprint("RESERVE",j.amount(),j.kind(),j.reference(),"true").equals(j.fingerprint());
+                boolean settledOnly=j.creditSlices()==0&&SettlementFunds.journalFingerprint("RESERVE",j.amount(),j.kind(),j.reference(),"false").equals(j.fingerprint());
+                if(!reusable&&!settledOnly)throw SettlementFundingInvariant.invalid();
+            }else if(!Set.of("SPEND","RELEASE").contains(j.action())
+                    ||!SettlementFunds.journalFingerprint(j.action(),j.amount(),j.kind(),j.reference()).equals(j.fingerprint()))
+                throw SettlementFundingInvariant.invalid();
+        }
     }
 
     void requireSource(long owner,String id) {
@@ -92,6 +143,7 @@ final class SettlementFundingHistory {
             check(a);reserved=reserved.add(a.reserved());spent=spent.add(a.spent());released=released.add(a.released());
             active=active.add(a.remaining());before=before.add(a.before());tied=tied.add(a.tied());after=after.add(a.after());
         }
+        if(!allocations.isEmpty())requireJournals(owner,id,true);
         var journals=db.queryForList("SELECT * FROM settlement_journal WHERE user_id=? AND event_key=?",owner,"SETTLE:"+id);
         if(pending){
             if(row.get("settled_at")!=null||!journals.isEmpty())throw SettlementFundingInvariant.invalid();

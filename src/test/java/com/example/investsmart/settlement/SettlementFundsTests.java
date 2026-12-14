@@ -320,6 +320,25 @@ class SettlementFundsTests {
         assertEquals(2,journals()); assertEquals(n("40"),balances().settled()); assertEquals(n("60"),balances().reserved());
     }
 
+    @Test void wrongFundingJournalFingerprintBlocksResolutionAndReplay() {
+        cash("deposit","100");reserve("reserve","60");
+        db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=1 AND event_key='reserve'","0".repeat(64));
+        assertThrows(IllegalStateException.class,()->spend("fill","10"));
+        assertThrows(IllegalStateException.class,()->release("refund","10"));
+        assertThrows(IllegalArgumentException.class,()->reserve("reserve","60"));
+        assertEquals(2,journals()); assertEquals(n("60"),balances().reserved());
+    }
+
+    @Test void settledOnlyFundingFingerprintCannotAuthorizePendingCreditSlices() {
+        String id=pending("sale","100",REUSABLE);reserve("reserve","60");
+        db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=1 AND event_key='reserve'",
+                SettlementFunds.journalFingerprint("RESERVE",n("60"),"ORDER","order-1","false"));
+        assertThrows(IllegalStateException.class,()->spend("fill","10"));
+        assertThrows(IllegalStateException.class,()->release("refund","10"));
+        time(CUTOFF);assertThrows(IllegalStateException.class,()->get(()->funds.settle(1,id)));
+        assertEquals(2,journals());assertEquals(n("0"),balances().settled());
+    }
+
     @Test void reserveJournalMayPrecedeNewAllocationCreationAcrossTimestampBoundary() {
         pending("sale","100",REUSABLE); reserve("reserve","60");
         db.update("UPDATE settlement_allocations SET created_at=? WHERE user_id=1",java.sql.Timestamp.from(CUTOFF));

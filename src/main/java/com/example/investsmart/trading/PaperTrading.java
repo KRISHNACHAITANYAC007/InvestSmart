@@ -155,6 +155,7 @@ public class PaperTrading {
         var candidate=row(id);if(!active(candidate)||Boolean.TRUE.equals(candidate.get("triggered")))return;
         if(!((String)candidate.get("order_kind")).startsWith("STOP")&&!"GTT".equals(candidate.get("validity")))return;
         var user=users.findByIdForUpdate(userId(candidate)).orElseThrow();var r=row(id);if(!active(r)||Boolean.TRUE.equals(r.get("triggered"))||!"ACTIVE".equals(user.getAccountStatus())||!((Timestamp)r.get("expires_at")).toInstant().isAfter(now())||!policy.version().equals(r.get("policy_version")))return;
+        SavedPaperReceiptEvidence.require(db,user.getId(),r);
         var t=ticket(r);var q=quote(t);sessions.requireOpenSession(q.key().startsWith("BSE")?"BSE":"NSE");
         boolean buy=t.side().equals("BUY"),stop=t.orderType().startsWith("STOP");BigDecimal threshold=stop?t.triggerPrice():t.limitPrice();if(threshold==null)return;
         boolean hit=stop?(buy?q.price().compareTo(threshold)>=0:q.price().compareTo(threshold)<=0):(buy?q.price().compareTo(threshold)<=0:q.price().compareTo(threshold)>=0);
@@ -164,8 +165,9 @@ public class PaperTrading {
     }
     public void failure(String id){db.update("UPDATE paper_tickets SET last_error=?,last_checked_at=? WHERE id=? AND status IN ('PENDING','TRIGGERED','PART_FILLED')","Current executable market data unavailable; order remains reserved and retryable.",Timestamp.from(now()),id);}
     private void processLocked(User user,Map<String,Object> r){
-        if(!active(r))return;SavedPaperReceiptEvidence.require(db,user.getId(),r);accounting.prepare(user);String id=(String)r.get("id");if(!policy.version().equals(r.get("policy_version"))){release(user,r,"POLICY_CHANGED");return;}if(!((Timestamp)r.get("expires_at")).toInstant().isAfter(now())){release(user,r,"EXPIRED");return;}if(!"ACTIVE".equals(user.getAccountStatus())){release(user,r,"CANCELLED");return;}
+        if(!active(r))return;accounting.prepare(user);String id=(String)r.get("id");if(!policy.version().equals(r.get("policy_version"))){release(user,r,"POLICY_CHANGED");return;}if(!((Timestamp)r.get("expires_at")).toInstant().isAfter(now())){release(user,r,"EXPIRED");return;}if(!"ACTIVE".equals(user.getAccountStatus())){release(user,r,"CANCELLED");return;}
         if("COVER".equals(r.get("product"))&&"BUY".equals(r.get("side"))&&!india().toLocalTime().isBefore(LocalTime.of(15,20))){release(user,r,"EXPIRED");return;}
+        SavedPaperReceiptEvidence.require(db,user.getId(),r);
         var t=ticket(r);Quote q=quote(t);if(q.lot()!=number(r,"lot_size")||!q.key().equals(r.get("instrument_key")))throw bad("Contract sizing changed; cancel and replace.");sessions.requireOpenSession(q.key().startsWith("BSE")?"BSE":"NSE");
         boolean buy=t.side().equals("BUY"),stop=t.orderType().startsWith("STOP"),triggered=Boolean.TRUE.equals(r.get("triggered"));
         if(stop&&!triggered){boolean hit=buy?q.price().compareTo(t.triggerPrice())>=0:q.price().compareTo(t.triggerPrice())<=0;if(!hit){ioc(user,r);return;}triggered=true;db.update("UPDATE paper_tickets SET triggered=TRUE,status='TRIGGERED' WHERE id=?",id);if("GTT".equals(r.get("validity")))db.update("UPDATE paper_tickets SET validity='DAY',expires_at=? WHERE id=?",Timestamp.from(india().toLocalDate().atTime(15,30).atZone(OptionMarket.INDIA).toInstant()),id);claimGroup(user,r);}

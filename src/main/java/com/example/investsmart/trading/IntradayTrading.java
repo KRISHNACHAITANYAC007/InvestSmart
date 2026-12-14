@@ -122,8 +122,9 @@ public class IntradayTrading {
     }
     @Transactional public void process(String id){var candidate=row(id);var u=users.findByIdForUpdate(owner(candidate)).orElseThrow();db.update("UPDATE paper_tickets SET last_checked_at=? WHERE id=?",stamp(),id);processLocked(u,row(id));}
     private void processLocked(User u,Map<String,Object> r){
-        if(!active(r))return;SavedPaperReceiptEvidence.require(db,u.getId(),r);accounting.prepare(u);
+        if(!active(r))return;accounting.prepare(u);
         if(!version().equals(r.get("policy_version"))||!"ACTIVE".equals(u.getAccountStatus())||!((Timestamp)r.get("expires_at")).toInstant().isAfter(now())){release(u,r,"CANCELLED");return;}
+        SavedPaperReceiptEvidence.require(db,u.getId(),r);
         boolean entry=r.get("position_id")==null;Stock stock=stocks.findById(((Number)r.get("stock_id")).longValue()).orElseThrow();sessions.requireOpenSession(stock.getExchange());BigDecimal price=price(stock);
         String kind=(String)r.get("order_kind");boolean buy="BUY".equals(r.get("side"));
         if(kind.startsWith("STOP")&&!Boolean.TRUE.equals(r.get("triggered"))){boolean hit=buy?price.compareTo(amount(r,"trigger_price"))>=0:price.compareTo(amount(r,"trigger_price"))<=0;if(!hit){ioc(u,r);return;}db.update("UPDATE paper_tickets SET triggered=TRUE,status='TRIGGERED' WHERE id=?",r.get("id"));}

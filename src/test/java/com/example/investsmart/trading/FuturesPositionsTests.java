@@ -214,6 +214,30 @@ class FuturesPositionsTests {
         assertThrows(ResponseStatusException.class,()->marking.apply(other.getId(),p.id(),DATE.plusDays(10)));
         assertEquals(3,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=?",Integer.class,owner.getId()));
     }
+    @Test void futuresMarginRequiresExactSettledAllocationForMarkCloseAndReport(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-margin-source-01",10));
+        String update="UPDATE settlement_allocations SET source_key=? WHERE user_id=? AND reference_kind=? AND reference_id=?";
+        assertEquals(1,db.update(update,"OPENING_SETTLED",owner.getId(),FuturesPositions.KIND,p.id()));
+        try{
+            markEvidence(version,DATE,"110.00","600.00","0.00",false);
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE)).getStatusCode().value());
+            source.mark=null;
+            closureEvidence(version,p.id(),DATE,"110.00","3.00",10);
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,owner.getId(),p.id()));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=? AND position_id=?",Integer.class,owner.getId(),p.id()));
+            assertEquals(money("398.00"),settlement.summary(owner.getId()).settled());
+            assertEquals(money("600.00"),settlement.summary(owner.getId()).reserved());
+        }finally{
+            db.update(update,"SETTLED",owner.getId(),FuturesPositions.KIND,p.id());
+        }
+        source.closure=null;
+        assertEquals(money("600.00"),futuresReport.read(owner.getEmail(),p.id()).reservedMargin());
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        assertEquals(money("100.00"),marking.apply(owner.getId(),p.id(),DATE).variation());
+        assertEquals(money("498.00"),settlement.summary(owner.getId()).settled());
+    }
     @Test void markHistoryFailureRollsBackAndRetries(){
         String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-mark-retry1",10));
         markEvidence(version,DATE,"110.00","600.00","0.00",false);

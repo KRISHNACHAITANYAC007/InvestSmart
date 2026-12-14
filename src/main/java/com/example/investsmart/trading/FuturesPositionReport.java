@@ -122,7 +122,7 @@ public class FuturesPositionReport {
             variation=variation.add(change);fees=fees.add(c.fee());margin=ZERO;status="CLOSED";
         }
         require(events.isEmpty());
-        BigDecimal allocation=db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",BigDecimal.class,uid,kind,id);
+        BigDecimal allocation=FuturesMarginAllocation.read(db,uid,id);
         require(eq(allocation,margin));
         return new Report(id,status,p.openingFee(),result,closure,variation,fees,variation.subtract(fees),margin,false,
             "Selected posted futures variation and recorded fee magnitudes only. Not complete account history, cash movement totals, unrealized P&L, tax, or attribution of composite-charge cash versus debt."+provenance.finish());

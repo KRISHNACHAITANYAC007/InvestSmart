@@ -90,8 +90,7 @@ public class FuturesEarlyClosure {
         return history(owner,id).orElseThrow();
     }
     private BigDecimal allocation(long owner,String id){
-        return db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",
-            BigDecimal.class,owner,FuturesPositions.KIND,id).setScale(2);
+        return FuturesMarginAllocation.read(db,owner,id);
     }
     private static void validate(String id,Position p,Evidence e,String calendar,Instant now){
         if(!id.equals(e.positionId())||!p.key().equals(e.contractKey())||!p.version().equals(e.contractVersion())||

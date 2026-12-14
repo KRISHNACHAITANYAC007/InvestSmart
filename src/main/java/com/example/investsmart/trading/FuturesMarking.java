@@ -114,8 +114,7 @@ public class FuturesMarking {
         return history(owner,id,date).orElseThrow();
     }
     private BigDecimal allocation(long owner,String id){
-        return db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",
-            BigDecimal.class,owner,FuturesPositions.KIND,id).setScale(2);
+        return FuturesMarginAllocation.read(db,owner,id);
     }
     private static boolean exact(BigDecimal x,boolean positive){return x!=null&&x.scale()>=0&&x.scale()<=2&&x.setScale(2).precision()<=19&&(positive?x.signum()>0:x.signum()>=0);}
     private static boolean version(String v){return v!=null&&v.matches("[A-Za-z0-9_.:-]{1,120}");}

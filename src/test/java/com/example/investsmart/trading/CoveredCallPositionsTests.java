@@ -143,6 +143,15 @@ class CoveredCallPositionsTests {
     CoveredCallPositions.Request req(String id,int units){return new CoveredCallPositions.Request(id,"NSE_FO|12345",units);}
     int count(){return db.queryForObject("SELECT COUNT(*) FROM paper_covered_call_openings WHERE user_id=?",Integer.class,owner.getId());}
     long pledged(){return new TransactionTemplate(transactions).execute(s->lots.protectedUnits(owner.getId(),stock.getId()));}
+    @Test void missingCoveredOpeningLeavesDetectableOwnedCollateralAndPremiumEvidence(){
+        var p=calls.open(owner.getEmail(),req("orphan-covered-opening-01",10));
+        assertFalse(SecuredOptionOrphanEvidence.exists(db,owner.getId()));
+        db.update("DELETE FROM paper_covered_call_openings WHERE user_id=? AND id=?",owner.getId(),p.id());
+        var balance=settlement.summary(owner.getId());
+        assertTrue(SecuredOptionOrphanEvidence.exists(db,owner.getId()));
+        assertFalse(SecuredOptionOrphanEvidence.exists(db,other.getId()));
+        assertEquals(balance,settlement.summary(owner.getId()));
+    }
     @Test void reviewedOptionOpeningsHttpPreservesCashSharesAndSourceFreeRecovery()throws Exception{
         String path="/portfolio/saved-derivatives/options/openings",callKey="covered-http-open-01",putKey="secured-http-open-01";
         String callBody="{\"requestId\":\""+callKey+"\",\"contractKey\":\"NSE_FO|12345\",\"kind\":\"COVERED_CALL\",\"units\":\"10\"}";

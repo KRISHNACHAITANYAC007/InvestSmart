@@ -71,6 +71,7 @@ public class CombinedFinancialService {
     }
     private record OptionTerminal(String id,String kind,SecuredOptionStatus.State state){}
     private OptionTerminalSummary optionTerminals(long uid,String email){
+        if(com.example.investsmart.trading.SecuredOptionOrphanEvidence.exists(db,uid))return unavailableOptions(OptionTerminalStatus.INCOMPLETE_EVIDENCE);
         // A single bounded identity query; no source calls or nested transaction.
         var ids=db.query("""
             SELECT position_id,kind,terminal_state FROM (

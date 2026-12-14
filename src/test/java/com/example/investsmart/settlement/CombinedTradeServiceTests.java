@@ -20,6 +20,9 @@ class CombinedTradeServiceTests {
         f.db.execute("CREATE TABLE paper_secured_option_assignments(position_id VARCHAR(36) PRIMARY KEY,user_id BIGINT,kind VARCHAR(20),equity_order_id BIGINT UNIQUE)");
         f.db.execute("CREATE TABLE option_orders(id VARCHAR(36) PRIMARY KEY,user_id BIGINT,instrument_key VARCHAR(100),expiry DATE,side VARCHAR(10),units INT,lot_size INT,fill_price DECIMAL(19,2),status VARCHAR(20),order_kind VARCHAR(20))");
         f.db.execute("CREATE TABLE paper_futures_positions(id VARCHAR(36) PRIMARY KEY,user_id BIGINT)");
+        f.db.execute("CREATE TABLE paper_covered_call_openings(id VARCHAR(36) PRIMARY KEY,user_id BIGINT)");
+        f.db.execute("CREATE TABLE paper_secured_put_openings(id VARCHAR(36) PRIMARY KEY,user_id BIGINT)");
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource("db/migrations/20261207_share_collateral.sql")).execute(f.db.getDataSource());
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261207_secured_option_closures.sql"),new org.springframework.core.io.ClassPathResource(
             "db/migrations/20261207_secured_option_expiries.sql"),new org.springframework.core.io.ClassPathResource(
@@ -190,6 +193,19 @@ class CombinedTradeServiceTests {
         f.entry(1,"RELEASE:COVERED_CALL:"+id+":EXPIRY:FINAL","RELEASE","10",from);
         f.db.update("UPDATE settlement_journal SET reference_kind='COVERED_CALL',reference_id=? WHERE user_id=1",id);
         assertEquals("INCOMPLETE_EVIDENCE",combined.read(f.owner.getEmail(),from,to).optionTerminals().status().name());
+    }
+    @Test void orphanSecuredPremiumWithholdsOwnedOptionSummaryWithoutInventingPosition(){
+        var combined=f.context.getBean(CombinedFinancialService.class);
+        var from=JournalReportFixture.AT;var to=from.plusSeconds(60);
+        String id=UUID.randomUUID().toString();
+        f.account(1);f.account(2);
+        f.entry(2,"PENDING:SECURED_PUT_PREMIUM:"+id,"PENDING_CREDIT","10",from);
+        assertEquals(0,combined.read(f.owner.getEmail(),from,to).optionTerminals().expiryCount());
+        f.entry(1,"PENDING:COVERED_CALL_PREMIUM:"+id,"PENDING_CREDIT","10",from);
+        var report=combined.read(f.owner.getEmail(),from,to);
+        assertEquals("INCOMPLETE_EVIDENCE",report.optionTerminals().status().name());
+        assertNull(report.optionTerminals().netOptionPnl());
+        assertEquals(0,report.futures().positionCount());
     }
     @Test void futuresLimitWithholdsOnlyFuturesAmountsWithoutReadingForeignPositions(){
         var combined=f.context.getBean(CombinedFinancialService.class);

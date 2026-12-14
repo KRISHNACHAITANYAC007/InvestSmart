@@ -19,6 +19,7 @@ public record SavedSecuredOptionPortfolioEvidence(String status,int positionLimi
         return new SavedSecuredOptionPortfolioEvidence(status,10,List.of());
     }
     static SavedSecuredOptionPortfolioEvidence read(JdbcTemplate db,UserRepository users,long owner,String email){
+        if(com.example.investsmart.trading.SecuredOptionOrphanEvidence.exists(db,owner))return unavailable("INCOMPLETE_EVIDENCE");
         var ids=db.query("""
             SELECT id,kind FROM (
                 SELECT id,'COVERED_CALL' AS kind FROM paper_covered_call_openings WHERE user_id=?

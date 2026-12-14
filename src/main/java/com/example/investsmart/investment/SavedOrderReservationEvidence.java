@@ -5,7 +5,8 @@ import java.util.HashMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Compare live order reservations to their owned ledger references, in the same saved snapshot.
- * Closed historical references and other product/payment kinds have separate evidence checks.
+ * Covers live order, collateral and deferred listed-purchase cash; immutable terminal openings may retain original terms.
+ * Full lifecycle, journal and closed historical references have separate evidence checks.
  */
 final class SavedOrderReservationEvidence {
     private SavedOrderReservationEvidence(){}
@@ -31,15 +32,40 @@ final class SavedOrderReservationEvidence {
             UNION ALL
             SELECT 'PAPER_BASKET',id,CASE WHEN status='RESERVED' THEN reserved_cash ELSE NULL END
                 FROM paper_basket_legs WHERE user_id=? AND (status='RESERVED' OR reserved_cash<>0 OR reserved_cash IS NULL)
+            UNION ALL
+            SELECT 'PAPER_FUTURES',p.id,CASE
+                WHEN EXISTS(SELECT 1 FROM paper_futures_closures c WHERE c.user_id=p.user_id AND c.position_id=p.id) THEN 0
+                WHEN p.status IN ('OPEN','MARGIN_DEFICIT') THEN p.reserved_margin
+                WHEN p.status='SETTLED' AND p.reserved_margin=0 THEN 0 ELSE NULL END
+                FROM paper_futures_positions p WHERE p.user_id=?
+            UNION ALL
+            SELECT 'SECURED_PUT',p.id,CASE
+                WHEN EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=p.user_id AND c.position_id=p.id AND c.kind='SECURED_PUT')
+                  OR EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=p.user_id AND e.position_id=p.id AND e.kind='SECURED_PUT')
+                  OR EXISTS(SELECT 1 FROM paper_secured_option_assignments a WHERE a.user_id=p.user_id AND a.position_id=p.id AND a.kind='SECURED_PUT')
+                THEN 0 ELSE p.collateral_cash END
+                FROM paper_secured_put_openings p WHERE p.user_id=?
+            UNION ALL
+            SELECT 'COVERED_CALL',p.id,CASE
+                WHEN EXISTS(SELECT 1 FROM paper_secured_option_closures c WHERE c.user_id=p.user_id AND c.position_id=p.id AND c.kind='COVERED_CALL')
+                  OR EXISTS(SELECT 1 FROM paper_secured_option_expiries e WHERE e.user_id=p.user_id AND e.position_id=p.id AND e.kind='COVERED_CALL')
+                  OR EXISTS(SELECT 1 FROM paper_secured_option_assignments a WHERE a.user_id=p.user_id AND a.position_id=p.id AND a.kind='COVERED_CALL')
+                THEN 0 ELSE p.collateral_cash END
+                FROM paper_covered_call_openings p WHERE p.user_id=?
+            UNION ALL
+            SELECT 'PAYMENT',CONCAT('LISTED:',id),cash FROM paper_listed_pending
+                WHERE user_id=? AND status='PENDING' AND side_code='BUY'
             LIMIT 1001
             """,(rs,n)->new Reservation(new Key(rs.getString(1),rs.getString(2)),rs.getBigDecimal(3)),
-            owner,owner,owner,owner,owner,owner);
+            owner,owner,owner,owner,owner,owner,owner,owner,owner,owner);
         if(expected.size()>1000)return false;
         var actual=db.query("""
             SELECT reference_kind,reference_id,SUM(remaining_amount)
             FROM settlement_allocations
-            WHERE user_id=? AND remaining_amount>0 AND reference_kind IN
-                ('EQUITY_ORDER','OPTION_ORDER','PAPER_TICKET','IPO_APPLICATION','PAPER_AMO','PAPER_BASKET')
+            WHERE user_id=? AND remaining_amount>0 AND (reference_kind IN
+                ('EQUITY_ORDER','OPTION_ORDER','PAPER_TICKET','IPO_APPLICATION','PAPER_AMO','PAPER_BASKET',
+                 'PAPER_FUTURES','SECURED_PUT','COVERED_CALL')
+                OR (reference_kind='PAYMENT' AND (reference_id LIKE 'LISTED:%' OR reference_id LIKE 'FUND:%')))
             GROUP BY reference_kind,reference_id LIMIT 1001
             """,(rs,n)->new Reservation(new Key(rs.getString(1),rs.getString(2)),rs.getBigDecimal(3)),owner);
         if(actual.size()>1000)return false;

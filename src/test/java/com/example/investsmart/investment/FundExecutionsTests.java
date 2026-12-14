@@ -390,8 +390,10 @@ class FundExecutionsTests {
     @Test void savedCashWithholdsOrphanOwnedOrderReservationsAcrossKinds(){
         long uid=owner.getId();
         assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
-        for(String kind:List.of("EQUITY_ORDER","OPTION_ORDER","PAPER_TICKET","IPO_APPLICATION","PAPER_AMO","PAPER_BASKET")){
-            String ref=UUID.randomUUID().toString();
+        for(String scope:List.of("EQUITY_ORDER","OPTION_ORDER","PAPER_TICKET","IPO_APPLICATION","PAPER_AMO","PAPER_BASKET",
+                "PAPER_FUTURES","SECURED_PUT","COVERED_CALL","LISTED","FUND")){
+            String kind=Set.of("LISTED","FUND").contains(scope)?"PAYMENT":scope;
+            String ref=(kind.equals("PAYMENT")?scope+":":"")+UUID.randomUUID();
             new TransactionTemplate(transactions).executeWithoutResult(tx->{
                 var u=users.findByIdForUpdate(uid).orElseThrow();
                 accounting.reserve(u,kind,ref,n("50.00"),false);

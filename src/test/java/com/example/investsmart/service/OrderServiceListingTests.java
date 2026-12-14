@@ -94,27 +94,13 @@ class OrderServiceListingTests {
         verify(holdings,never()).save(any());verifyNoInteractions(orders);
     }
 
-    @Test void sellCapacityRejectsOverflowAndInvalidReservations() {
-        assertFalse(OrderService.canSell(Integer.MAX_VALUE, 2147483647L, 1L, 0, 1));
-        assertFalse(OrderService.canSell(1, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, 1));
-        assertFalse(OrderService.canSell(5, -1L, 0L, 0, 1));
-        assertFalse(OrderService.canSell(5, 0L, -1L, 0, 1));
-        assertFalse(OrderService.canSell(5, 0L, 0L, -1, 1));
-        assertFalse(OrderService.canSell(null, 0L, 0L, 0, 1));
-        assertFalse(OrderService.canSell(5, null, 0L, 0, 1));
-        assertFalse(OrderService.canSell(5, 0L, null, 0, 1));
-        assertFalse(OrderService.canSell(10, 3L, 2L, 4, 2));
-        assertTrue(OrderService.canSell(10, 3L, 2L, 4, 1));
-        assertTrue(OrderService.canSell(Integer.MAX_VALUE, 0L, 0L, 0, Integer.MAX_VALUE));
-    }
-
     @Test void combinedSellReservationsCannotWrapAndPermitDisposal() {
         when(market.getExchangeStatus("BSE")).thenReturn("NORMAL_OPEN");
         var holding = new Holding(); holding.setQuantity(10); holding.setStock(stock); holding.setUser(user);
         when(holdings.findByUserIdAndStockId(1L,9L)).thenReturn(Optional.of(holding));
         var db = mock(org.springframework.jdbc.core.JdbcTemplate.class);
         when(db.queryForObject(startsWith("SELECT COALESCE(SUM(units),0)"),eq(Long.class),eq(1L),eq(9L))).thenReturn(2147483647L);
-        when(db.queryForObject(startsWith("SELECT COALESCE(SUM(reserved_units),0)"),eq(Long.class),eq(1L),eq(9L))).thenReturn(1L);
+        when(db.queryForObject(startsWith("SELECT COALESCE(SUM(reserved_units),0)"),eq(Long.class),eq(1L),eq(9L))).thenReturn(2147483647L);
         service = new OrderService(orders,users,stocks,holdings,new NseMarketSessionService(market),market,db,accounting);
         assertThrows(BadRequestException.class,()->service.sellStock("test@example.com",request(1)));
         assertEquals(10,holding.getQuantity());

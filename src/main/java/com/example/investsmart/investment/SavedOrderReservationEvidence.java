@@ -59,13 +59,12 @@ final class SavedOrderReservationEvidence {
             """,(rs,n)->new Reservation(new Key(rs.getString(1),rs.getString(2)),rs.getBigDecimal(3)),
             owner,owner,owner,owner,owner,owner,owner,owner,owner,owner);
         if(expected.size()>1000)return false;
+        // Every live allocation must have a supported owned open reference. Synchronous payments
+        // and realized charges are fully resolved in the same transaction; any remainder is contradictory.
         var actual=db.query("""
             SELECT reference_kind,reference_id,SUM(remaining_amount)
             FROM settlement_allocations
-            WHERE user_id=? AND remaining_amount>0 AND (reference_kind IN
-                ('EQUITY_ORDER','OPTION_ORDER','PAPER_TICKET','IPO_APPLICATION','PAPER_AMO','PAPER_BASKET',
-                 'PAPER_FUTURES','SECURED_PUT','COVERED_CALL')
-                OR (reference_kind='PAYMENT' AND (reference_id LIKE 'LISTED:%' OR reference_id LIKE 'FUND:%')))
+            WHERE user_id=? AND remaining_amount>0
             GROUP BY reference_kind,reference_id LIMIT 1001
             """,(rs,n)->new Reservation(new Key(rs.getString(1),rs.getString(2)),rs.getBigDecimal(3)),owner);
         if(actual.size()>1000)return false;

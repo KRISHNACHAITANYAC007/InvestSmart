@@ -320,6 +320,20 @@ class SettlementFundsTests {
         assertEquals(2,journals()); assertEquals(n("40"),balances().settled()); assertEquals(n("60"),balances().reserved());
     }
 
+    @Test void reserveJournalMayPrecedeNewAllocationCreationAcrossTimestampBoundary() {
+        pending("sale","100",REUSABLE); reserve("reserve","60");
+        db.update("UPDATE settlement_allocations SET created_at=? WHERE user_id=1",java.sql.Timestamp.from(CUTOFF));
+        time(CUTOFF);
+        spend("fill","10"); assertEquals(n("50"),balances().reserved());
+    }
+
+    @Test void missingSiblingFundingSliceCannotResolveRemainingAllocation() {
+        cash("deposit","50"); pending("sale","100",REUSABLE); reserve("reserve","100");
+        db.update("DELETE FROM settlement_allocation_events WHERE user_id=1 AND event_key='reserve' AND allocation_id IN (SELECT id FROM settlement_allocations WHERE user_id=1 AND source_key='SETTLED')");
+        assertThrows(IllegalStateException.class,()->spend("fill","10"));
+        assertEquals(n("100"),balances().reserved()); assertEquals(3,journals());
+    }
+
     @Test void settledSourceCannotRefundAgainstInflatedButSelfConsistentAllocation() {
         String id=pending("sale","100",REUSABLE); reserve("reserve","60");
         time(CUTOFF); assertTrue(get(()->funds.settle(1,id)));

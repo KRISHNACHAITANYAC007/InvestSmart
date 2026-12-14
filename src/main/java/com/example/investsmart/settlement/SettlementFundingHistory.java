@@ -28,15 +28,18 @@ final class SettlementFundingHistory {
                     (e.amount<=0 OR e.action NOT IN ('RESERVE','SPEND','RELEASE') OR j.event_key IS NULL
                     OR j.action<>e.action OR j.reference_kind IS NULL OR j.reference_kind<>a.reference_kind
                     OR j.reference_id IS NULL OR j.reference_id<>a.reference_id OR j.amount<e.amount
-                    OR j.occurred_at<a.created_at OR (o.id IS NOT NULL AND j.occurred_at<o.created_at)
-                    OR (e.action='RESERVE' AND j.occurred_at>o.settled_at))
+                    OR (e.action<>'RESERVE' AND j.occurred_at<a.created_at)
+                    OR (o.id IS NOT NULL AND j.occurred_at<o.created_at)
+                    OR (e.action='RESERVE' AND j.occurred_at>o.settled_at)
+                    OR j.amount<>(SELECT COALESCE(SUM(other.amount),0) FROM settlement_allocation_events other
+                        WHERE other.user_id=e.user_id AND other.event_key=e.event_key))
                     THEN 1 ELSE 0 END),0)
             FROM settlement_allocations a
             LEFT JOIN settlement_obligations o ON o.user_id=a.user_id AND o.id=a.source_key
             LEFT JOIN settlement_allocation_events e ON e.user_id=a.user_id AND e.allocation_id=a.id
             LEFT JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.event_key
             WHERE a.user_id=? AND
-            """ + (source ? " a.source_key=?" : " a.id=?") + """
+            """ + (source ? " a.source_key=? " : " a.id=? ") + """
             GROUP BY a.id,a.source_key,a.amount,a.remaining_amount,a.status
             LIMIT 1001
             """,(rs,n)->new Allocation(rs.getString(1),rs.getBigDecimal(2),rs.getBigDecimal(3),rs.getString(4),
@@ -105,7 +108,7 @@ final class SettlementFundingHistory {
     }
 
     /** A replay may be returned after later fills, but the original event must still have all its owned slices. */
-    void requireReplay(long owner,String event,String action,String kind,String reference,BigDecimal amount) {
+    void requireReplay(long owner,String event,String action,String kind,String reference,BigDecimal amount,boolean reusableAllowed) {
         var slices=db.queryForList("""
             SELECT e.action,e.amount,a.id,a.reference_kind,a.reference_id,a.source_key
             FROM settlement_allocation_events e
@@ -123,7 +126,10 @@ final class SettlementFundingHistory {
             String source=(String)s.get("source_key");
             if(source==null)throw SettlementFundingInvariant.invalid();
             if("SETTLED".equals(source)||"OPENING_SETTLED".equals(source))requireAllocation(owner,(String)s.get("id"));
-            else if(sources.add(source))requireSource(owner,source);
+            else {
+                if("RESERVE".equals(action)&&!reusableAllowed)throw SettlementFundingInvariant.invalid();
+                if(sources.add(source))requireSource(owner,source);
+            }
         }
         if(sum.compareTo(amount)!=0)throw SettlementFundingInvariant.invalid();
     }

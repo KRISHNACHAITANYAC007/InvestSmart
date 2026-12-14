@@ -92,7 +92,7 @@ public class SettlementFunds {
     public void reserve(long userId, String event, String kind, String reference, BigDecimal amount, boolean reusableAllowed) {
         amount = money(amount); reference(kind, reference); lock(userId);
         if (!journal(userId, event, "RESERVE", amount, kind, reference, Boolean.toString(reusableAllowed))) {
-            history.requireReplay(userId,event,"RESERVE",kind,reference,amount);
+            history.requireReplay(userId,event,"RESERVE",kind,reference,amount,reusableAllowed);
             return;
         }
         BigDecimal free = settled(userId);
@@ -230,7 +230,7 @@ public class SettlementFunds {
         amount = money(amount); reference(kind, reference); lock(userId);
         String action = release ? "RELEASE" : "SPEND";
         if (!journal(userId, event, action, amount, kind, reference)) {
-            history.requireReplay(userId,event,action,kind,reference,amount);
+            history.requireReplay(userId,event,action,kind,reference,amount,true);
             return;
         }
         var rows = db.queryForList("SELECT * FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=? AND remaining_amount>0 ORDER BY CASE WHEN source_key IN ('SETTLED','OPENING_SETTLED') THEN 0 ELSE 1 END,created_at,id", userId, kind, reference);

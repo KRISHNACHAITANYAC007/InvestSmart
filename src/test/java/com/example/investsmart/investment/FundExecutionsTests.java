@@ -387,6 +387,27 @@ class FundExecutionsTests {
         mvc.perform(get(root+"/requests/fund-http-invalid-01?owner=1").cookie(a)).andExpect(status().isBadRequest());
         cash(owner,"1000.00");assertEquals(0,count(owner));
     }
+    @Test void savedCashRejectsUnrecognizedAndSynchronousOrphanReservations(){
+        long uid=owner.getId();
+        for(String kind:List.of("UNKNOWN_KIND","PAYMENT")){
+            String ref="SYNTHETIC:"+UUID.randomUUID();
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.reserve(u,kind,ref,n("50.00"),false);
+            });
+            try{
+                assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+                assertNull(SavedCashPortfolioEvidence.read(db,uid).amounts());
+                assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
+            }finally{
+                new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                    var u=users.findByIdForUpdate(uid).orElseThrow();
+                    accounting.release(u,kind,ref,n("50.00"),"SYNTHETIC_RESTORE");
+                });
+            }
+            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
+        }
+    }
     @Test void savedCashWithholdsOrphanOwnedOrderReservationsAcrossKinds(){
         long uid=owner.getId();
         assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());

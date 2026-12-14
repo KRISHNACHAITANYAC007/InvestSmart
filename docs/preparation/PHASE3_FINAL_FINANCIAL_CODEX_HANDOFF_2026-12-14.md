@@ -46,3 +46,27 @@ Fetch current branch and compare with be3e95acf114da18a5817943facc9a3c77c9e655; 
 - Recounted 110 unique frozen criteria: 77 complete, 23 partial, 10 open; 4/16 major retained. No new promotion. Stage 5 separate, SEC-03 OPEN, production NO-GO, Quant/AI HOLD, INR0, C03 offline, C02 no replay. No owner action.
 
 **All independently achievable GPT financial work exhausted? NO.** This file is a precise interim handoff; do not mistake its requested filename for final exhaustion.
+
+
+## Continuation — independently verified source b3c74e560aa4904f8adc275c71d161dfc20b5478
+Preserve concurrent sell capacity changes 6d63e6b5 / 5bef4cd3 and AMO/basket changes through b3c74e560aa4904f8adc275c71d161dfc20b5478. Independent sell oracle published at 8e5679fe ([evidence](PHASE3_EQUITY_SELL_CAPACITY_INDEPENDENT_ORACLE_2026-12-14.md)): 23,328/23,328 exact BigInteger comparisons against verbatim extracted canSell, plus legacy overflow reproduced. No database reachability or application execution claimed.
+
+IntradayTrading ec040f8b: aggregate portfolio previously recalculated P&L after checking only the past freshness bound; individual positions already refused marks later than now+5s. A +6s future mark for 10 long units entered at INR100 and marked at INR110 was incorrectly valued at total INR10099.70 and P&L INR100 instead of unavailable. Reuse validated unrealized_pnl from positions; if any open position lacks it, total, holdings value and unrealized P&L remain unavailable. Existing realized P&L, collateral and cash unaffected. Exact new source blob f525a569d8bb86df66e4d3dae1600b1b4fbd858c. JDK21 extracted positions/enrich methods with minimal DB and PortfolioResponse stand-ins, before 7/9, after 9/9 PASS: +6s and mixed valid/invalid failed before; +5s, -60s, -61s, missing mark/price, closed position, short sign unchanged. Application test futureMarkCannotCertifyAggregateValuation authored NOT RUN. Expected valid +5s INR100 unrealized, INR10099.70 total, INR9499.70 cash; +6s total/holdings/unrealized unavailable. No real trades, market assumptions or source activation.
+
+Concurrent AMO and basket corrections inspected at pinned HEAD: saved AMO allocation remainder equals queue reservation (including terminal zero); replay goes through saved detail; terminal refund checks funding before release; basket saved receipt direction and reservation conservation checked. Preserve their newly authored regressions and independently confirm in final application test, not claim executed here.
+
+### Updated exact Codex inventory (27 authored regressions; 22 main sources)
+Retain preceding 21 method names and 19 source names. Add main trading/IntradayTrading.java, trading/AfterMarketOrders.java, trading/BasketOrders.java. Additional method names verified by comparing changed classes with 105cbbce:
+- OrderServiceCapacityTests.sellCapacityRejectsOverflowAndInvalidReservations
+- OrderServiceListingTests.combinedSellReservationsCannotWrapAndPermitDisposal
+- IntradayTradingTests.futureMarkCannotCertifyAggregateValuation
+- AfterMarketExecutionTests.savedTerminalReplayRejectsCorruptedFillWithoutRepeatingMoney
+- AfterMarketOrdersTests.reducedSavedReservationCannotStrandCashOnCancelExpiryOrReplay
+- BasketOrdersTests.savedBasketRejectsWrongTicketSideAndResidualReservation
+
+Updated focused Maven command (retain adjacent SIP and AMO/basket/portfolio suites as applicable):
+`mvn -B -ntp -Dspring.profiles.active=test -Dtest=FundExecutionsTests,IpoAccountingTests,IpoSettlementJobTests,ListedExecutionsTests,OrderServiceListingTests,OrderServiceCapacityTests,PortfolioAnalyticsCalculatorTests,CoveredCallPositionsTests,FuturesPositionsTests,IntradayTradingTests,AfterMarketExecutionTests,AfterMarketOrdersTests,BasketOrdersTests,SipManagementApiTests test`
+Full backend and isolated MySQL commands from prior package retained. Include actual AMO/basket lifecycle and query costs, corrupt reserve no orphan, terminal read/replay, owner isolation and release recovery without source. Exact pinned source has no push-triggered workflow runs returned. No Maven/Docker/MySQL executables in GPT execution environment; application regression not executed. Recount any newer changes before executing. The current package remains interim, not an exhaustion declaration or Quant/AI authorization.
+
+### Remaining independent work (not exhausted)
+Targeted remaining source audits: paper ticket and fill replay (including MIS request identity, saved execution and fee/journal linkage), intraday stored event chronology (respect timestamp ties; do not treat key sort as chronology), pending equity and paper position sell-reservation bounds, AMO/basket execution allocation equality before spend, full cross-product fee/report and orphan journal consistency, and still obtainable primary authority on genuinely new sources. No new primary authority found or claimed this increment; prior calendar/provider/contract/settlement/NAV/issuer evidence gaps unchanged. No broad acceptance promotion. Current matrix remains 77/23/10, SEC-03 OPEN, production NO-GO, INR0, C02 no replay, C03 offline, Stage 5 separate and Quant/AI HOLD. No owner action required for this increment. Do not classify independent work as externally blocked. 

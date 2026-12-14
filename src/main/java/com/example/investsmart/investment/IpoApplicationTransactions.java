@@ -33,7 +33,7 @@ public class IpoApplicationTransactions {
             return IpoApplicationView.from(existing.get());
         }
         var now=ZonedDateTime.now(clock).withZoneSameInstant(INDIA);
-        if(!ipo.available()||!"open".equals(ipo.status())||ipo.stale()||ipo.openDate()==null||ipo.closeDate()==null
+        if(!IpoObservationOrder.acceptable(ipo.available(),ipo.stale(),ipo.updatedAt(),null,now.toInstant())||!"open".equals(ipo.status())||ipo.openDate()==null||ipo.closeDate()==null
                 ||now.toLocalDate().isBefore(ipo.openDate())||now.toLocalDate().isAfter(ipo.closeDate())
                 ||now.toLocalTime().isBefore(ipo.dailyStart()==null?LocalTime.of(10,0):ipo.dailyStart())
                 ||now.toLocalTime().isAfter(ipo.dailyEnd()==null?LocalTime.of(17,0):ipo.dailyEnd()))

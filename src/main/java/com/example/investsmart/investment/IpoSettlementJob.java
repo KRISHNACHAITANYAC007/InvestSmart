@@ -37,7 +37,7 @@ public class IpoSettlementJob {
                 if(IpoApplicationTransactions.pending(a))transactions.settle(a.getId(),a.getUserId(),detail);
                 var current=applications.findById(a.getId()).orElseThrow();
                 var today=LocalDate.now(clock.withZone(IpoApplicationTransactions.INDIA));
-                if("ALLOTTED".equals(current.getStatus())&&IpoObservationOrder.acceptable(detail.available(),detail.stale(),detail.updatedAt(),current.getSourceUpdatedAt(),clock.instant())&&detail.isin()!=null&&detail.listingDate()!=null&&!today.isBefore(detail.listingDate())&&"listed".equals(detail.status())){
+                if("ALLOTTED".equals(current.getStatus())&&IpoObservationOrder.acceptable(detail.available(),detail.stale(),detail.updatedAt(),current.getSourceUpdatedAt(),clock.instant())&&current.getIpoId().equals(detail.id())&&detail.isin()!=null&&(current.getIsin()==null||current.getIsin().equals(detail.isin()))&&detail.listingDate()!=null&&!today.isBefore(detail.listingDate())&&"listed".equals(detail.status())){
                     var listing=catalog.listingsByIsin(detail.isin()).stream().findFirst().orElseThrow();
                     var stock=stocks.importNseStock(listing.getInstrumentKey(),listing.getSymbol());transactions.promote(current.getId(),current.getUserId(),stock.getId(),detail);
                 }

@@ -1,0 +1,30 @@
+# Financial exhaustion mission — bounded execution checkpoint, 14 December 2026
+Starting HEAD 0924aeec405d73a720140dbe8a73ebf2b06013b2. Release candidate 7a14ed741a3393f363a664e837c20b9358d80790 separate. Not an exhaustion declaration.
+
+## Actual verification
+- JDK 21 compiled/executed copied IpoObservationOrder and IpoObservationOrderChecks in disposable directory: 10/10 passed. SHA-256 2968805c4516a7e471d3602e11f51fddcfa4ed6aaafe263172a4fa196a17d3be and 825989c1dfa395076e23f4726a7f21577c8322708cc9f3c597d269a74917d9ee match prior report. No application execution.
+- [CI 49292483788](https://github.com/KRISHNACHAITANYAC007/InvestSmart/actions/runs/49292483788) exact 6294d24dd7884e3b30a5746ec403a879a8403a14, job 151663242128: logs 1156 tests, 0 failures/errors, 125 skipped = 1031 pass; isolated MySQL 97/97. Frontend/lint/build, browser, calendar and standalone steps success. All three 76f035a runs 49255143312/49255143096/49255143059 success. Latest successful core CI five commits behind starting HEAD. No push runs at starting HEAD. Workflow path filters exclude IPO changes; no paid dispatch or certification of new code.
+- Prior 32 arithmetic and 31,000 synthetic financial assertions retained as historical evidence. No new runtime reconciliation. Expected synthetic IPO INR 10,000 initial, 3,000 reserve, 950 cost, 2,050 release -> 9,050 free + 950 cost. Not actual allotment or actual ledger.
+
+## Corrections
+Initial application used stale/available flags but not receipt time; now rejects null/future timestamp before new reservation using existing guard, preserving saved retry. Scheduler could import listing with conflicting saved ISIN before promotion rejected it; now checks ID and saved ISIN before import, retaining locked final validation. New tests invalidInitialReceiptCannotReserveOrCreateApplication and conflictingListingIdentityCannotImportCatalogOrPromote. Previous four tests inspected; all six new regressions authored NOT RUN. No changes to provider or actual market rules. Equal timestamps do not establish upstream event uniqueness. See cumulative [register](PHASE3_FINANCIAL_AUTHORITY_REGISTER_V1_2026-12-14.md) and [v1.3](PHASE3_FINANCIAL_AUTHORITY_CONTINUATION_2026-12-14.md) for official source delta.
+
+## Product status
+| Area | Classification | Reviewed boundary / specific remaining evidence |
+|---|---|---|
+| Calendar | EXTERNAL AUTHORITY REQUIRED | ReviewedCalendar explicit contiguous coverage/checksum; missing full 2027 NSE/BSE/ICCL and bank/special sessions, raw bytes |
+| Equity/intraday/AMO/basket | EXTERNAL AUTHORITY REQUIRED | BrokerOrderRules, AfterMarketDispatchPolicy, PaperBasketPreview: verified tick, session, eligible price and expiry required; actual observations/terms and settlement missing |
+| Futures | EXTERNAL AUTHORITY REQUIRED | FuturesMarkPolicy owner/contract/date/final-flag exact variation; actual marks/margin/contract/posting missing |
+| Options | EXTERNAL AUTHORITY REQUIRED | SecuredOptionCoverage verifies owner, contract, cash/share collateral; actual assignment and delivery/fee evidence missing |
+| Funds/SIP | EXTERNAL AUTHORITY REQUIRED | FundPurchasePolicy/FundExecutionPolicy: scheme/date/precision and reviewed fees; actual scheme, NAV, receipt, exit load and mandate missing |
+| ETFs/bonds | EXTERNAL AUTHORITY REQUIRED | ListedInvestmentPreview exact identity/price basis/date/maturity; issuer coupon/payment and venue settlement missing |
+| IPO | IMPLEMENTED — EXECUTION PENDING | Six tests; educational demand proxy not true allocation; issue/RHP and actual allotment/refund/listing evidence needed |
+| Fees/accounting/reporting | EXTERNAL AUTHORITY REQUIRED | PeriodChargeGrouper duplicate protection, SavedCashConservation comparison; complete tariffs, aggregation, rounding and posting missing |
+
+Classifications describe trusted integration, not proof all independent work exhausted. Source inspection bounded to named policy classes and two IPO test files; non-IPO full implementation/test audit independently actionable and not complete. No new RBI/AMFI/ICCL issuer review. No local repo checkout, Maven, Docker, Windows or Maven cache; container DNS cannot resolve GitHub; JDK/Node/Git available. More standalone policy tests and exact arithmetic possible. PDF hashes unavailable; no activation.
+
+## One consolidated minimal Codex execution package
+Separate from Stage 5: after handoff fetch latest branch, verify exact SHA/diff, use isolated disposable synthetic checkout/database, default-off, no provider credentials/network, no C02/C03. Run `mvn -B -ntp -Dspring.profiles.active=test -Dtest=IpoAccountingTests,IpoSettlementJobTests test`; inspect Surefire XML for six new test names, counts, failures/skips. Fix only demonstrated defects and rerun affected tests. Then full `mvn -B -ntp -Dspring.profiles.active=test test` and existing isolated financial MySQL commands from core-development-check.yml in approved disposable environment; retain rollback/restart/replay and sanitized reserve/spend/release/delivery reconciliation. Compare actual counts, not prior results. No paid CI or implicit rebuild of Stage 5 candidate. Promote original criteria only with exact evidence. Owner: no new action from this increment; canonical dependencies in DEPLOYMENT_CHECKLIST.md.
+
+## Post-exam handoff and verdict
+110 unique rows independently recounted, 77 complete / 23 partial / 10 open (70%), 4/16 major unchanged. G04 partial; G07/C04 trusted integration blocked, scoped IPO regression execution CODEX REQUIRED. Continue non-IPO execution/test audits, source schedule search and pure-policy checks; do not declare completion. After exams reconcile G04/G07/C04 and separate dependencies; P10 and isolated S0 require separate explicit approval before Quant/AI. SEC-03 OPEN, production NO-GO, Quant/AI HOLD, C03 offline, C02 no replay, INR 0. **ALL independently achievable financial work exhausted? NO.** Exact partial checkpoint, not demonstrated blockers for every remaining task. Checkpoint is commit containing this file.

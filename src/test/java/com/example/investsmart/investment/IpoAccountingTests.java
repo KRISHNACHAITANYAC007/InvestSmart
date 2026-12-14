@@ -76,6 +76,16 @@ class IpoAccountingTests {
         tx.settle(a.getId(),user.getId(),ipo("closed","1","95",false));cash("9050");
         assertEquals("ALLOTTED",apps.findById(a.getId()).orElseThrow().getStatus());
     }
+    @Test void invalidInitialReceiptCannotReserveOrCreateApplication(){
+        for(var invalid:List.of(
+                observation("open",null,false,true,LocalDate.of(2026,11,5),LocalDate.of(2026,11,8)),
+                observation("open",clock.instant().plusSeconds(1),false,true,LocalDate.of(2026,11,5),LocalDate.of(2026,11,8)))){
+            assertThrows(BadRequestException.class,()->tx.apply(user.getEmail(),invalid,1));
+            cash("10000");assertTrue(apps.findByUserIdOrderByIdDesc(user.getId()).isEmpty());
+        }
+        var valid=apply(1);cash("9000");assertEquals("PENDING",valid.getStatus());
+        assertEquals(valid.getId(),tx.apply(user.getEmail(),ipo("open","1",null,true),1).id());cash("9000");
+    }
     @Test void invalidObservationCannotAdvanceSavedFutureAllotment(){
         var a=apply(1);var badDate=LocalDate.of(2026,11,1);
         tx.settle(a.getId(),user.getId(),observation("closed",clock.instant(),true,true,badDate,badDate));

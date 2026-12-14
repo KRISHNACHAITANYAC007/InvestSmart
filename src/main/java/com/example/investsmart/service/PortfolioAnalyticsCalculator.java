@@ -43,6 +43,7 @@ final class PortfolioAnalyticsCalculator {
         );
 
         boolean hasUnassignedCompletedOrder = false;
+        Map<Long, TradeState> completedIdentities = new HashMap<>();
         for (Order order : chronologicalOrders) {
             if (order.getStatus() != OrderStatus.COMPLETED) {
                 continue;
@@ -60,6 +61,18 @@ final class PortfolioAnalyticsCalculator {
                     ignored -> new TradeState(0)
             );
 
+            // A completed record must have one persistent identity. Never let a
+            // duplicate or unidentified record certify cost basis or realized P&L.
+            if (order.getId() == null || order.getId() <= 0) {
+                state.consistent = false;
+                continue;
+            }
+            TradeState prior = completedIdentities.putIfAbsent(order.getId(), state);
+            if (prior != null) {
+                prior.consistent = false;
+                state.consistent = false;
+                continue;
+            }
             applyOrder(order, state);
         }
 
@@ -193,12 +206,12 @@ final class PortfolioAnalyticsCalculator {
         BigDecimal removedCostBasis = quantity == state.quantity
                 ? state.costBasis
                 : state.costBasis
+                        .multiply(BigDecimal.valueOf(quantity))
                         .divide(
                                 BigDecimal.valueOf(state.quantity),
                                 COST_BASIS_SCALE,
                                 RoundingMode.HALF_UP
-                        )
-                        .multiply(BigDecimal.valueOf(quantity));
+                        );
 
         state.costBasis = state.costBasis.subtract(removedCostBasis);
         state.realizedPnl = state.realizedPnl.add(

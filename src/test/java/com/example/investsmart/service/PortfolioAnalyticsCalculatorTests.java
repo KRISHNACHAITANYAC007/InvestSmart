@@ -105,6 +105,51 @@ class PortfolioAnalyticsCalculatorTests {
     }
 
     @Test
+    void duplicateCompletedIdentityCannotCertifyMatchingQuantity() {
+        var first = order(1, 7, OrderType.BUY, 1, "100.00");
+        var second = order(1, 7, OrderType.BUY, 1, "150.00");
+        var result = calculator.calculate(List.of(first, second), Map.of(7L, 2));
+        assertFalse(result.consistent());
+        assertNull(result.realizedPnl());
+        assertFalse(result.positions().get(7L).consistent());
+
+        var crossListing = calculator.calculate(List.of(first,
+                order(1, 9, OrderType.BUY, 1, "200.00")), Map.of(7L, 1, 9L, 1));
+        assertFalse(crossListing.consistent());
+        assertFalse(crossListing.positions().get(7L).consistent());
+        assertFalse(crossListing.positions().get(9L).consistent());
+    }
+
+    @Test
+    void unidentifiedCompletedOrderCannotCertifyPerformance() {
+        var unidentified = order(1, 7, OrderType.BUY, 1, "100.00");
+        unidentified.setId(null);
+        var result = calculator.calculate(List.of(unidentified), Map.of(7L, 1));
+        assertFalse(result.consistent());
+        assertNull(result.realizedPnl());
+        assertNull(result.positions().get(7L).investedAmount());
+        unidentified.setId(-1L);
+        assertFalse(calculator.calculate(List.of(unidentified), Map.of(7L, 1)).consistent());
+    }
+
+    @Test
+    void proportionalCostBasisPreservesHalfPaiseBeforeDisplayRounding() {
+        var result = calculator.calculate(List.of(
+                order(1, 7, OrderType.BUY, 6, "100.03"),
+                order(2, 7, OrderType.SELL, 3, "60.00")), Map.of(7L, 3));
+        assertTrue(result.consistent());
+        assertEquals(new BigDecimal("9.99"), result.realizedPnl());
+        assertEquals(new BigDecimal("50.02"), result.positions().get(7L).investedAmount());
+        var full = calculator.calculate(List.of(
+                order(1, 7, OrderType.BUY, 6, "100.03"),
+                order(2, 7, OrderType.SELL, 3, "60.00"),
+                order(3, 7, OrderType.SELL, 3, "55.00")), Map.of(7L, 0));
+        assertTrue(full.consistent());
+        assertEquals(new BigDecimal("14.97"), full.realizedPnl());
+        assertEquals(new BigDecimal("0.00"), full.positions().get(7L).investedAmount());
+    }
+
+    @Test
     void zeroPortfolioValueHasZeroAllocationPercentage() {
         assertEquals(0, PortfolioAnalyticsCalculator.percentage(
                 BigDecimal.ZERO,

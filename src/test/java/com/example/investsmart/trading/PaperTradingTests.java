@@ -197,4 +197,20 @@ class PaperTradingTests {
         assertEquals(id,paper.submit(user.getEmail(),request).get("id"));paper.process(id);
         assertEquals("FILLED",order(id).get("status"));
     }
+    @Test void originalGttValiditySurvivesActivationAndAmbiguousHistoryCannotReplay(){
+        String requestId=UUID.randomUUID().toString();
+        var gtt=new PaperTrading.Ticket(stock.getId(),null,null,10,"BUY","CASH","REGULAR","STOP_LIMIT","GTT",new BigDecimal("110"),new BigDecimal("110"),1,null,null,null,requestId);
+        var day=new PaperTrading.Ticket(stock.getId(),null,null,10,"BUY","CASH","REGULAR","STOP_LIMIT","DAY",new BigDecimal("110"),new BigDecimal("110"),1,null,null,null,requestId);
+        String id=submit(gtt);quote("120");paper.process(id);
+        assertEquals("TRIGGERED",order(id).get("status"));assertEquals("DAY",order(id).get("validity"));
+        assertEquals("GTT",order(id).get("original_validity"));
+        BigDecimal before=cash();
+        assertEquals(id,paper.submit(user.getEmail(),gtt).get("id"));
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->paper.submit(user.getEmail(),day)).getStatusCode().value());
+        db.update("UPDATE paper_tickets SET original_validity=NULL WHERE id=?",id);
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->paper.submit(user.getEmail(),gtt)).getStatusCode().value());
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->paper.submit(user.getEmail(),day)).getStatusCode().value());
+        assertEquals(before,cash());paper.cancel(user.getEmail(),id);cash("10000");
+    }
+
 }

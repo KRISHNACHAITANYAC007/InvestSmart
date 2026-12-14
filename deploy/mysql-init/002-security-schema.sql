@@ -135,7 +135,7 @@ CREATE TABLE IF NOT EXISTS paper_tickets (
  status VARCHAR(24) NOT NULL,triggered BOOLEAN NOT NULL DEFAULT FALSE,
  fill_value DECIMAL(19,2) NOT NULL DEFAULT 0,fees DECIMAL(19,2) NOT NULL DEFAULT 0,
  policy_version VARCHAR(40) NOT NULL,last_error VARCHAR(300),expires_at TIMESTAMP NOT NULL,
- created_at TIMESTAMP NOT NULL,last_checked_at TIMESTAMP,
+ created_at TIMESTAMP NOT NULL,last_checked_at TIMESTAMP,original_validity VARCHAR(8) NULL,
  CONSTRAINT uq_paper_request UNIQUE(user_id,request_id),INDEX ix_paper_pending(status,last_checked_at)
 );
 CREATE TABLE IF NOT EXISTS paper_fills (

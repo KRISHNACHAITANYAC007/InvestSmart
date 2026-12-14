@@ -87,7 +87,7 @@ public class OrderService {
                         stock.getId()
                 );
         Integer previousQuantity = existingHolding.isPresent()
-                ? existingHolding.get().getQuantity() : 0;
+                ? existingHolding.get().getQuantity() : Integer.valueOf(0);
         if (previousQuantity == null || previousQuantity < 0
                 || (long) previousQuantity + quantity > Integer.MAX_VALUE) {
             throw new BadRequestException("Holding quantity exceeds the supported range.");

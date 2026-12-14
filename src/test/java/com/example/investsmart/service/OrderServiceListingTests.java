@@ -82,6 +82,12 @@ class OrderServiceListingTests {
         when(holdings.findByUserIdAndStockId(1L,9L)).thenReturn(Optional.of(holding));
         assertThrows(BadRequestException.class,()->service.buyStock("test@example.com",request(1)));
         assertEquals(Integer.MAX_VALUE,holding.getQuantity());
+        holding.setQuantity(-1);
+        assertThrows(BadRequestException.class,()->service.buyStock("test@example.com",request(1)));
+        assertEquals(-1,holding.getQuantity());
+        holding.setQuantity(null);
+        assertThrows(BadRequestException.class,()->service.buyStock("test@example.com",request(1)));
+        assertNull(holding.getQuantity());
         assertEquals(new BigDecimal("10000"),user.getVirtualBalance());
         verify(accounting,never()).pay(any(),any(),any(),anyBoolean());
         verify(accounting,never()).purchase(any(),any(),anyLong(),anyInt(),any(),any());

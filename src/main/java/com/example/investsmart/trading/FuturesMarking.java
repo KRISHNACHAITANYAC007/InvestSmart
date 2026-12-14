@@ -54,7 +54,7 @@ public class FuturesMarking {
             rs.getBigDecimal("last_price"),rs.getBigDecimal("price_tick"),rs.getBigDecimal("reserved_margin"),rs.getString("status")),owner,id);
         if(rows.isEmpty())throw missing();
         var p=rows.getFirst();
-        FuturesDecisionReconciliation.verifyLockedHistory(db,owner,id,p.key(),p.contractVersion(),p.side().name(),p.units());
+        FuturesPositionReport.verifyLocked(db,owner,id);
         var prior=history(owner,id,date);if(prior.isPresent())return prior.get();
         if("SETTLED".equals(p.status())||db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)throw unavailable();
         int markCount=db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,owner,id);

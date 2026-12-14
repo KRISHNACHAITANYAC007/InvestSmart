@@ -238,6 +238,43 @@ class FuturesPositionsTests {
         assertEquals(money("100.00"),marking.apply(owner.getId(),p.id(),DATE).variation());
         assertEquals(money("498.00"),settlement.summary(owner.getId()).settled());
     }
+    @Test void futuresReplayAndNextTransitionRejectCorruptedCashJournal(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-saved-journal-01",10));
+        markEvidence(version,DATE,"110.00","600.00","0.00",false);
+        var saved=marking.apply(owner.getId(),p.id(),DATE);
+        var balance=settlement.summary(owner.getId());
+        String key="CREDIT:FUTURES:"+p.id()+":"+DATE+":GAIN";
+        String fingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,owner.getId(),key);
+        assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?","0".repeat(64),owner.getId(),key));
+        try{
+            source.mark=null;
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+            markEvidence(version,DATE.plusDays(2),"120.00","600.00","0.00",false);
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->marking.apply(owner.getId(),p.id(),DATE.plusDays(2))).getStatusCode().value());
+            source.mark=null;closureEvidence(version,p.id(),DATE.plusDays(2),"120.00","3.00",10);
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id())).getStatusCode().value());
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,owner.getId(),p.id()));
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=? AND position_id=?",Integer.class,owner.getId(),p.id()));
+            assertEquals(balance,settlement.summary(owner.getId()));
+        }finally{db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fingerprint,owner.getId(),key);}
+        source.closure=null;source.mark=null;
+        assertEquals(saved,marking.apply(owner.getId(),p.id(),DATE));
+        assertEquals(balance,settlement.summary(owner.getId()));
+    }
+    @Test void futuresSavedClosureRejectsCorruptedVariation(){
+        String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-saved-close-01",10));
+        closureEvidence(version,p.id(),DATE,"110.00","3.00",10);
+        var saved=futuresClosure.close(owner.getEmail(),p.id());source.closure=null;
+        var balance=settlement.summary(owner.getId());
+        assertEquals(1,db.update("UPDATE paper_futures_closures SET variation=101 WHERE user_id=? AND position_id=?",owner.getId(),p.id()));
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresClosure.close(owner.getEmail(),p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->futuresReport.read(owner.getEmail(),p.id())).getStatusCode().value());
+            assertEquals(balance,settlement.summary(owner.getId()));
+        }finally{db.update("UPDATE paper_futures_closures SET variation=? WHERE user_id=? AND position_id=?",saved.variation(),owner.getId(),p.id());}
+        assertEquals(saved,futuresClosure.close(owner.getEmail(),p.id()));assertEquals(balance,settlement.summary(owner.getId()));
+    }
     @Test void markHistoryFailureRollsBackAndRetries(){
         String version=reviewed();var p=positions.open(owner.getEmail(),req("futures-mark-retry1",10));
         markEvidence(version,DATE,"110.00","600.00","0.00",false);

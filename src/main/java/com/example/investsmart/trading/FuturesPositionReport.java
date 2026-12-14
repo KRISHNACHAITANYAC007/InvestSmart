@@ -1,6 +1,7 @@
 package com.example.investsmart.trading;
 
 import com.example.investsmart.repository.UserRepository;
+import com.example.investsmart.settlement.SettlementFunds;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
@@ -34,28 +35,42 @@ public class FuturesPositionReport {
             BigDecimal fee,boolean finalSettlement,String status){}
     private record StoredClosure(LocalDate date,BigDecimal previous,BigDecimal price,BigDecimal variation,BigDecimal before,
             BigDecimal spent,BigDecimal uncovered,BigDecimal released,BigDecimal fee){}
-    private record Event(String action,BigDecimal amount,String kind,String reference){}
+    private record Event(String action,BigDecimal amount,String kind,String reference,String fingerprint){}
     private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND,"Futures position unavailable.");}
     private static ResponseStatusException inconsistent(){return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Selected futures evidence unavailable or inconsistent.");}
     private static void require(boolean condition){if(!condition)throw inconsistent();}
     private static boolean eq(BigDecimal a,BigDecimal b){return a!=null&&b!=null&&a.compareTo(b)==0;}
     private static LocalDate date(java.sql.ResultSet row,String name)throws java.sql.SQLException{return row.getDate(name).toLocalDate();}
     private static BigDecimal amount(java.sql.ResultSet row,String name)throws java.sql.SQLException{return row.getBigDecimal(name);}
-    private void event(Map<String,Event> events,String key,String action,BigDecimal amount,String kind,String reference){
+    private static void event(Map<String,Event> events,String key,String action,BigDecimal amount,String kind,String reference){
+        require(amount!=null&&amount.signum()>=0);
         Event actual=events.remove(key);
         if(amount.signum()==0){require(actual==null);return;}
         require(actual!=null&&action.equals(actual.action())&&eq(amount,actual.amount())&&Objects.equals(kind,actual.kind())&&Objects.equals(reference,actual.reference()));
+        String fingerprint="RESERVE".equals(action)?SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,reference,"false"):
+            SettlementFunds.journalFingerprint(action,amount.setScale(2),kind,reference);
+        require(fingerprint.equals(actual.fingerprint()));
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,propagation=Propagation.REQUIRES_NEW)
     public Report read(String email,String id){
         if(email==null||email.isBlank()||id==null||!id.matches("[0-9a-f-]{36}"))throw missing();
-        var user=users.findByEmailIgnoreCase(email).orElseThrow(FuturesPositionReport::missing);user.requireActive();long uid=user.getId();
-        var positions=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND id=?",(row,n)->new Position(
+        var user=users.findByEmailIgnoreCase(email).orElseThrow(FuturesPositionReport::missing);user.requireActive();
+        return readOwned(db,user.getId(),id,false);
+    }
+    /** Called only after the shared user and position locks. Current locking reads
+     * ensure a caller's earlier repeatable-read snapshot cannot certify stale history. */
+    static void verifyLocked(JdbcTemplate db,long owner,String id){
+        readOwned(db,owner,id,true);
+    }
+    private static Report readOwned(JdbcTemplate db,long uid,String id,boolean locked){
+        if(id==null||!id.matches("[0-9a-f-]{36}"))throw inconsistent();
+        String lock=locked?" FOR UPDATE":"";
+        var positions=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND id=?"+lock,(row,n)->new Position(
             row.getString("contract_key"),row.getString("contract_version"),row.getString("side_code"),row.getInt("units"),date(row,"opened_date"),date(row,"expiry_date"),date(row,"last_mark_date"),
             amount(row,"entry_price"),amount(row,"last_price"),amount(row,"initial_margin"),amount(row,"reserved_margin"),amount(row,"opening_fee"),row.getString("status")),uid,id);
         if(positions.size()!=1)throw missing();var p=positions.getFirst();
-        var provenance=new FuturesDecisionReconciliation(db,uid,id,p.key(),p.version(),p.side(),p.units());
-        var marks=db.query("SELECT * FROM paper_futures_marks WHERE user_id=? AND position_id=? ORDER BY mark_date LIMIT 1001",(row,n)->{provenance.verify(row,true);return new StoredMark(
+        var provenance=new FuturesDecisionReconciliation(db,uid,id,p.key(),p.version(),p.side(),p.units(),locked);
+        var marks=db.query("SELECT * FROM paper_futures_marks WHERE user_id=? AND position_id=? ORDER BY mark_date LIMIT 1001"+lock,(row,n)->{provenance.verify(row,true);return new StoredMark(
             date(row,"mark_date"),amount(row,"previous_price"),amount(row,"mark_price"),amount(row,"variation"),amount(row,"margin_before"),
             amount(row,"margin_spent"),amount(row,"uncovered_loss"),amount(row,"margin_added"),amount(row,"margin_released"),amount(row,"margin_after"),
             amount(row,"required_margin"),amount(row,"mark_fee"),row.getBoolean("final_settlement"),row.getString("position_status"));},uid,id);
@@ -65,13 +80,13 @@ public class FuturesPositionReport {
         // The UUID-shaped position ID is validated above; LIKE cannot contain user-supplied wildcards.
         var events=new HashMap<String,Event>();
         db.query("""
-            SELECT event_key,action,amount,reference_kind,reference_id FROM settlement_journal
+            SELECT event_key,action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal
             WHERE user_id=? AND ((reference_kind=? AND reference_id=?) OR
                 (reference_kind='PAYMENT' AND reference_id=?) OR event_key LIKE ? OR event_key LIKE ? OR event_key LIKE ?)
             LIMIT 6010
-            """,row->{
+            """+lock,row->{
                 String key=row.getString("event_key");require(events.put(key,new Event(row.getString("action"),amount(row,"amount"),
-                    row.getString("reference_kind"),row.getString("reference_id")))==null);
+                    row.getString("reference_kind"),row.getString("reference_id"),row.getString("fingerprint")))==null);
             },uid,kind,id,open,"CHARGE:"+prefix+"%","CREDIT:"+prefix+"%","RESERVE:"+prefix+"%");
         require(events.size()<=6009);
         event(events,"RESERVE:"+kind+":"+id,"RESERVE",p.initialMargin(),kind,id);
@@ -102,7 +117,7 @@ public class FuturesPositionReport {
             result.add(new Mark(last,price,change,m.fee(),m.spent(),m.uncovered(),m.added(),m.released(),margin,status));
         }
         require(last.equals(p.last())&&eq(price,p.price())&&eq(margin,p.margin())&&status.equals(p.status()));
-        var closures=db.query("SELECT * FROM paper_futures_closures WHERE user_id=? AND position_id=?",(row,n)->{provenance.verify(row,false);return new StoredClosure(
+        var closures=db.query("SELECT * FROM paper_futures_closures WHERE user_id=? AND position_id=? LIMIT 2"+lock,(row,n)->{provenance.verify(row,false);return new StoredClosure(
             date(row,"close_date"),amount(row,"previous_price"),amount(row,"close_price"),amount(row,"variation"),amount(row,"margin_before"),
             amount(row,"margin_spent"),amount(row,"uncovered_loss"),amount(row,"margin_released"),amount(row,"close_fee"));},uid,id);
         require(closures.size()<=1);Closure closure=null;
@@ -122,7 +137,7 @@ public class FuturesPositionReport {
             variation=variation.add(change);fees=fees.add(c.fee());margin=ZERO;status="CLOSED";
         }
         require(events.isEmpty());
-        BigDecimal allocation=FuturesMarginAllocation.read(db,uid,id);
+        BigDecimal allocation=FuturesMarginAllocation.read(db,uid,id,locked);
         require(eq(allocation,margin));
         return new Report(id,status,p.openingFee(),result,closure,variation,fees,variation.subtract(fees),margin,false,
             "Selected posted futures variation and recorded fee magnitudes only. Not complete account history, cash movement totals, unrealized P&L, tax, or attribution of composite-charge cash versus debt."+provenance.finish());

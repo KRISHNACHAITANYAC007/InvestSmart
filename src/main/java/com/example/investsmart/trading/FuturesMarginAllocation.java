@@ -11,7 +11,10 @@ final class FuturesMarginAllocation {
     private FuturesMarginAllocation(){}
     private record Row(String source,BigDecimal amount,BigDecimal remaining,String status){}
     static BigDecimal read(JdbcTemplate db,long owner,String id){
-        var rows=db.query("SELECT source_key,amount,remaining_amount,status FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=? LIMIT 2",
+        return read(db,owner,id,false);
+    }
+    static BigDecimal read(JdbcTemplate db,long owner,String id,boolean locked){
+        var rows=db.query("SELECT source_key,amount,remaining_amount,status FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=? LIMIT 2"+(locked?" FOR UPDATE":""),
             (rs,n)->new Row(rs.getString(1),rs.getBigDecimal(2),rs.getBigDecimal(3),rs.getString(4)),owner,FuturesPositions.KIND,id);
         // Positive initial margin and all subsequent top-ups share one SETTLED allocation.
         if(rows.size()!=1)throw unavailable();

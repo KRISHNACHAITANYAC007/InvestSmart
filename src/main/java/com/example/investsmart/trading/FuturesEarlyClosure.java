@@ -50,7 +50,7 @@ public class FuturesEarlyClosure {
             rs.getBigDecimal("last_price"),rs.getBigDecimal("price_tick"),rs.getBigDecimal("reserved_margin"),rs.getString("status"),
             rs.getTimestamp("opened_at").toInstant(),rs.getTimestamp("updated_at").toInstant()),owner,id);
         if(rows.size()!=1)throw missing();var p=rows.getFirst();
-        FuturesDecisionReconciliation.verifyLockedHistory(db,owner,id,p.key(),p.version(),p.side().name(),p.units());
+        FuturesPositionReport.verifyLocked(db,owner,id);
         var prior=history(owner,id);if(prior.isPresent())return prior.get();
         if(!Set.of("OPEN","MARGIN_DEFICIT").contains(p.status()))throw unavailable();
         int count=db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,owner,id);

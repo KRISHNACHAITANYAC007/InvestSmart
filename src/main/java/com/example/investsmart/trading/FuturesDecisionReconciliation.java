@@ -21,7 +21,7 @@ final class FuturesDecisionReconciliation {
     FuturesDecisionReconciliation(JdbcTemplate db,long owner,String id,String key,String version,String side,int units){
         this(db,owner,id,key,version,side,units,false);
     }
-    private FuturesDecisionReconciliation(JdbcTemplate db,long owner,String id,String key,String version,String side,int units,boolean locked){
+    FuturesDecisionReconciliation(JdbcTemplate db,long owner,String id,String key,String version,String side,int units,boolean locked){
         this.owner=owner;this.id=id;this.key=key;this.version=version;this.side=side;this.units=units;
         db.query("""
             SELECT * FROM paper_futures_decisions WHERE user_id=? AND position_id=? ORDER BY session_date LIMIT 1002

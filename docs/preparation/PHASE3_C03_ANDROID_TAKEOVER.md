@@ -1,5 +1,7 @@
 # C03 Android-only execution and takeover checklist
 
+**14 December 2026 — scheduling hold.** Owner now requests both Android and iPhone acceptance after Quant/AI. No execution of remaining A/B checks until resumed under separate applicable approvals; preserve A01 and offline A03/A04 evidence. Keep C03 offline, no hotspot retries or trust installation. Original 110 and G08/O04 gate unchanged; this is not a waiver. [Latest audit](PHASE3_PRE_CODEX_RESIDUAL_AUDIT_2026-12-14.md).
+
 14 December 2026. Prepared against d3d40a66586fc86ee1d326a055375983dfae8485. Derived from [P07 manual acceptance](P07_MANUAL_TEST_GUIDE.md), the [C03 preparation](PHASE3_C03_RESTRICTED_TEST_PREPARATION.md), the [canonical register](../../DEPLOYMENT_CHECKLIST.md), and the [C02 audit](PHASE3_C02_20_INDEPENDENT_AUDIT_2026-12-14.md). Instructions only: no live device, network, certificate, application or financial test executed by GPT.
 
 ## Scheduling and non-negotiable gates

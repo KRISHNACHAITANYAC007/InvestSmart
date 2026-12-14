@@ -1,4 +1,45 @@
 # Financial Codex handoff — current checkpoint, NOT a final exhaustion declaration
+
+**14 December 2026 — cross-product settlement reconciliation checkpoint (NOT exhausted).** Source `3d3d30856418ffdb33e821811918f169b63a58e3`; baseline `0f028e53e856a6b61f05893510e2ff46b380016c`: 38 changed main Java files, two main SQL files, 54 added @Test methods across 21 classes; existing PortfolioServiceTests fixture adjustment. No new application execution evidence verified on this candidate. New exact standalone SettlementCreditEvidence 23/23 PASS (JDK 21.0.12.1), source and harness Git blobs verified. Includes e88cd4c IPO paid-allotment/reservation guards, 21d8ffc original GTT validity/migration and legacy ambiguity rejection, 25b6fba cash replay reconciliation and option rounding, 09bb5b0 settlement/refund source checks, 3d3d308 replaced paper replay and option cost basis. No acceptance promotion: 77 COMPLETE / 23 PARTIAL / 10 OPEN of 110; G04 partial/G07/C04 gated, SEC-03 OPEN, C02 no replay, C03 offline, Stage 5 separate, INR0, production NO-GO, Quant/AI HOLD. Full independent cross-product audit and runtime acceptance still pending.
+
+
+## Latest bounded independent evidence
+
+SettlementFunds previously accepted a positive pending remaining_credit above the original obligation amount; at reviewed cutoff it would journal and credit the inflated amount. Restricted credit could settle a contradictory partial amount, and a refund could increase pending cash above the source amount or credit a settled restricted source. New SettlementCreditEvidence validates exact paise, DECIMAL(19,2) bounds, kind/policy and amount shape before settlement and verifies the owned funding source before refund. This does not certify remaining-credit history within its valid numeric range, aggregate source refunds after settlement, or every allocation's journal chronology. Four application rollback regressions authored, NOT RUN. A previous portfolio service positive fixture lacked its persisted order ID after the new identity invariant; corrected the fixture, no production relaxation. No new market rule, provider activation or real transaction.
+
+Standalone JDK 21.0.12.1: 23/23 PASS. Run from root in an isolated temporary output directory: `javac -d /tmp/investsmart-credit-check src/main/java/com/example/investsmart/settlement/SettlementCreditEvidence.java scripts/SettlementCreditEvidenceChecks.java` then `java -cp /tmp/investsmart-credit-check com.example.investsmart.settlement.SettlementCreditEvidenceChecks`. Local tested source Git blob 0a54d80081eddf465d593649763223d66f2f0f02, script blob 850628fb987df90ffa86daeda4bb9782a2c74ca3; both matched GitHub readback. SHA-256 source 3919d0fae94faec0c1659e701f4349737ca1288040758163cf2af141202db640; script c1a3e07caa486d68972ef28e54117f5ddfde73a0a9c693ef94677f5105d5e1ea. No Maven/Docker/MySQL/cache or local checkout accessible; push workflow lookup for 09bb5b0 returned no runs. Previous application passes are historical only.
+
+### Added regression inventory (54 methods, no new application pass verified)
+
+- FundExecutionsTests (5): savedPurchaseRequiresExactClosedSettledAllocation, orphanFundAllocationBlocksDifferentSchemeButNotOtherOwner, savedCashRejectsChargeReservationWithWrongFundingPolicy, sipSavedProgressRejectsDivergentNextDueAndAmount, savedCashWithholdsOrphanOwnedOrderReservationsAcrossKinds.
+- IpoAccountingTests (6): staleAndOutOfOrderObservationsCannotReplaceSavedMetadataOrSpend, invalidInitialReceiptCannotReserveOrCreateApplication, invalidObservationCannotAdvanceSavedFutureAllotment, olderListingCannotCreateHoldingsOrOrder, corruptIpoReservationCannotCancelReplayOrSettle, corruptedAllottedCostCannotCreateUnpaidHoldings.
+- IpoSettlementJobTests (2): staleOrOlderListingDoesNotImportCatalogOrPromote, conflictingListingIdentityCannotImportCatalogOrPromote.
+- ListedExecutionsTests (1): savedCouponRejectsCrossBondRedemptionPaymentIdentityConflict.
+- OptionTradingTests (3): changedOptionLotsCannotReplayPriorReservation, inconsistentOptionReservationCannotCancelOrFill, optionDisposalRoundsProportionalCostExactlyOnce.
+- ConditionalOrdersTests (3): changedConditionalRequestCannotReplayAnotherEconomicOrder, inconsistentConditionalReservationCannotCancelOrFill, savedCashWithholdsOrderLedgerMismatchAndRecoversWithoutWrites.
+- OrderServiceCapacityTests (1): sellCapacityRejectsOverflowAndInvalidReservations.
+- OrderServiceListingTests (3): aggregateHoldingOverflowRejectsBuyBeforeLedgerPayment, combinedSellReservationsCannotWrapAndPermitDisposal, fractionalPaisePriceCannotProduceRoundedEquityReceipt.
+- PortfolioAnalyticsCalculatorTests (3): duplicateCompletedIdentityCannotCertifyMatchingQuantity, unidentifiedCompletedOrderCannotCertifyPerformance, proportionalCostBasisPreservesHalfPaiseBeforeDisplayRounding.
+- IntradayEvidenceReconcilerTests (1): strictTimestampConflictAndPartialChronologyAreNotCertified.
+- IntradayEvidenceServiceTests (1): savedCloseBeforeOpeningCannotCertifyMatchedTotals.
+- SettlementFundsTests (4): corruptedPendingCreditCannotCreateCashAtSettlement, invalidRestrictedCreditCannotSettleAsPartialCash, corruptedPendingRefundCannotExceedSourceAmountOrConsumeReservation, refundCannotCreditCashFromRestrictedSettledSource.
+- TicketFeeServiceTests (1): matchingFeeSumCannotCertifyNoncontiguousLegs.
+- TicketFeeSliceReconcilerTests (1): matchingFeeAndUnitsCannotCertifyMissingLegOrdinal.
+- AfterMarketExecutionTests (2): mismatchedOwnedReservationCannotFillEvenWithFreshQuote, savedTerminalReplayRejectsCorruptedFillWithoutRepeatingMoney.
+- AfterMarketOrdersTests (1): reducedSavedReservationCannotStrandCashOnCancelExpiryOrReplay.
+- BasketOrdersTests (1): savedBasketRejectsWrongTicketSideAndResidualReservation.
+- CoveredCallPositionsTests (3): savedBuybackRejectsInconsistentPriceAndJournalOnInspectAndReplay, savedExpiryRejectsCorruptReleaseOnInspectAndReplay, savedAssignmentRejectsCorruptEquityOrderOnInspectAndReplay.
+- FuturesPositionsTests (3): futuresMarginRequiresExactSettledAllocationForMarkCloseAndReport, futuresReplayAndNextTransitionRejectCorruptedCashJournal, futuresSavedClosureRejectsCorruptedVariation.
+- IntradayTradingTests (4): changedIntradayRequestCannotReplayOpeningAsAnotherTrade, futureMarkCannotCertifyAggregateValuation, inconsistentMisReservationCannotCancelOrFill, corruptedSavedIntradayEventCannotReplayCompletedTicket.
+- PaperTradingTests (5): changedPaperRequestCannotReplayCompletedCashTrade, inconsistentPaperReservationCannotCancelOrFill, corruptedSavedIcebergFillCannotReplayOrExecuteNextLeg, originalGttValiditySurvivesActivationAndAmbiguousHistoryCannotReplay, replacedUnfilledTicketRetainsSourceFreeRecovery.
+
+Also run existing PortfolioServiceTests after fixture correction. Provisional targeted command (not final handoff): `mvn -B -ntp -Dspring.profiles.active=test -Dtest=FundExecutionsTests,IpoAccountingTests,IpoSettlementJobTests,ListedExecutionsTests,OptionTradingTests,ConditionalOrdersTests,OrderServiceCapacityTests,OrderServiceListingTests,PortfolioAnalyticsCalculatorTests,PortfolioServiceTests,IntradayEvidenceReconcilerTests,IntradayEvidenceServiceTests,SettlementFundsTests,TicketFeeServiceTests,TicketFeeSliceReconcilerTests,AfterMarketExecutionTests,AfterMarketOrdersTests,BasketOrdersTests,CoveredCallPositionsTests,FuturesPositionsTests,IntradayTradingTests,PaperTradingTests test`. Preserve existing MySQL, backend, frontend, browser, migration and acceptance requirements. Recount any concurrent changes before executing.
+
+### Exact remaining independent work
+
+Continue at shared SettlementFunds reserve/resolve/settle: reconcile valid-range but contradictory remaining credit against original funding journal and allocation slices, validate source policy/ownership for spend and reserve, assess post-settlement aggregate refunds and replay evidence, review active unknown reservation kinds and closed orphan funding, cross-product receipt/fee/export reconciliation, and confirm test fixture compatibility after recent guards. Complete authority delta only for genuinely unresolved rules; no new primary-source research was executed in this increment. No exhaustion declaration or final Codex prompt yet. Preserve concurrent Stage 5 changes, no force push, no paid CI.
+
+
 14 December 2026. Starting financial checkpoint 78461c1f74525bf75d3d76cc200138f3b6d281a6; exact latest changed source be3e95acf114da18a5817943facc9a3c77c9e655. Stage 5 deployment candidate 7a14ed741a3393f363a664e837c20b9358d80790 remains separate. This is a resumable consolidated package, not authorization to activate trusted features or begin Quant/AI.
 
 ## New demonstrated corrections and execution

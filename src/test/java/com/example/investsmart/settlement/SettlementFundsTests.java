@@ -242,6 +242,50 @@ class SettlementFundsTests {
         release("refund","40"); assertEquals(n("40"),balances().reusable());
     }
 
+    @Test void corruptedPendingCreditCannotCreateCashAtSettlement() {
+        String id = pending("sale","100",REUSABLE); time(CUTOFF);
+        db.update("UPDATE settlement_obligations SET remaining_credit=101 WHERE id=?",id);
+        assertThrows(IllegalStateException.class, () -> get(() -> funds.settle(1,id)));
+        assertEquals(n("0"),balances().settled()); assertEquals(1,journals());
+        assertEquals("PENDING",db.queryForObject("SELECT status FROM settlement_obligations WHERE id=?",String.class,id));
+        db.update("UPDATE settlement_obligations SET remaining_credit=100 WHERE id=?",id);
+        assertTrue(get(() -> funds.settle(1,id)));
+        assertEquals(n("100"),balances().settled());
+    }
+
+    @Test void invalidRestrictedCreditCannotSettleAsPartialCash() {
+        String id = pending("btst","100",RESTRICTED); time(CUTOFF);
+        db.update("UPDATE settlement_obligations SET remaining_credit=99 WHERE id=?",id);
+        assertThrows(IllegalStateException.class, () -> get(() -> funds.settle(1,id)));
+        assertEquals(n("0"),balances().settled()); assertEquals(1,journals());
+        db.update("UPDATE settlement_obligations SET remaining_credit=100 WHERE id=?",id);
+        assertTrue(get(() -> funds.settle(1,id)));
+        assertEquals(n("100"),balances().settled());
+    }
+
+    @Test void corruptedPendingRefundCannotExceedSourceAmountOrConsumeReservation() {
+        String id = pending("sale","100",REUSABLE); reserve("reserve","60");
+        db.update("UPDATE settlement_obligations SET remaining_credit=41 WHERE id=?",id);
+        assertThrows(IllegalStateException.class, () -> release("refund","60"));
+        assertEquals(n("60"),balances().reserved()); assertEquals(n("41"),balances().reusable());
+        assertEquals(2,journals());
+        db.update("UPDATE settlement_obligations SET remaining_credit=40 WHERE id=?",id);
+        release("refund","60");
+        assertEquals(n("100"),balances().reusable()); assertEquals(n("0"),balances().reserved());
+    }
+
+    @Test void refundCannotCreditCashFromRestrictedSettledSource() {
+        String id = pending("sale","100",REUSABLE); reserve("reserve","60");
+        time(CUTOFF); assertTrue(get(() -> funds.settle(1,id)));
+        db.update("UPDATE settlement_obligations SET credit_policy='RESTRICTED' WHERE id=?",id);
+        assertThrows(IllegalStateException.class, () -> release("refund","60"));
+        assertEquals(n("40"),balances().settled()); assertEquals(n("60"),balances().reserved());
+        assertEquals(3,journals());
+        db.update("UPDATE settlement_obligations SET credit_policy='REUSABLE' WHERE id=?",id);
+        release("refund","60");
+        assertEquals(n("100"),balances().settled()); assertEquals(n("0"),balances().reserved());
+    }
+
     @Test void anObligationSourceCannotBeCreditedTwiceUnderDifferentEventKeys() {
         pending("sale","100",REUSABLE);
         assertThrows(RuntimeException.class, () -> get(() -> funds.creditPending(1,"duplicate-event","sale","NSE","EQUITY",TRADE,n("100"),REUSABLE)));

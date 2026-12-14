@@ -41,7 +41,7 @@ class PortfolioServiceTests {
         User user = new User(); user.setId(1L); user.setVirtualBalance(new BigDecimal("500"));
         var stock = new com.example.investsmart.entity.Stock(); stock.setId(2L);stock.setSymbol("INFY");stock.setCompanyName("Infosys");stock.setInstrumentKey("BSE_EQ|500209");stock.setIsin("INE009A01021");
         var holding = new com.example.investsmart.entity.Holding(); holding.setStock(stock);holding.setQuantity(2);
-        var buy = new com.example.investsmart.entity.Order();buy.setStock(stock);buy.setQuantity(2);buy.setOrderType(com.example.investsmart.entity.OrderType.BUY);buy.setStatus(com.example.investsmart.entity.OrderStatus.COMPLETED);buy.setTotalAmount(new BigDecimal("200"));
+        var buy = new com.example.investsmart.entity.Order();buy.setId(1L);buy.setStock(stock);buy.setQuantity(2);buy.setOrderType(com.example.investsmart.entity.OrderType.BUY);buy.setStatus(com.example.investsmart.entity.OrderStatus.COMPLETED);buy.setTotalAmount(new BigDecimal("200"));
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         when(holdingRepository.findByUserId(1L)).thenReturn(List.of(holding));
         when(orderRepository.findByUserIdOrderByIdAsc(1L)).thenReturn(List.of(buy));

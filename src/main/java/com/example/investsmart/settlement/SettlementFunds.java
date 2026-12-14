@@ -196,6 +196,8 @@ public class SettlementFunds {
         var row = rows.getFirst();
         if ("SETTLED".equals(row.get("status"))) return false;
         if (!"PENDING".equals(row.get("status"))) throw unavailable("Settlement obligation is not pending.");
+        BigDecimal remaining = SettlementCreditEvidence.pending((String)row.get("obligation_kind"),
+                (String)row.get("credit_policy"), (BigDecimal)row.get("amount"), (BigDecimal)row.get("remaining_credit"));
         boolean delivered = true;
         var dependencies = db.queryForList("SELECT d.delivery_obligation_id,o.status,o.obligation_kind FROM settlement_dependencies d LEFT JOIN settlement_obligations o ON o.id=d.delivery_obligation_id AND o.user_id=d.user_id WHERE d.user_id=? AND d.credit_obligation_id=? ORDER BY d.delivery_obligation_id", userId, obligationId);
         if (!dependencies.isEmpty() && !"CASH_CREDIT".equals(row.get("obligation_kind"))) throw new IllegalStateException("Only cash credits may have delivery dependencies.");
@@ -206,8 +208,6 @@ public class SettlementFunds {
         var next = calendar.next((String)row.get("exchange_code"), (String)row.get("segment_code"), ((java.sql.Date)row.get("trade_date")).toLocalDate());
         db.update("UPDATE settlement_obligations SET calendar_version=?,expected_date=?,cutoff_at=? WHERE id=? AND user_id=?", next.versionId(), next.expectedDate(), timestamp(next.simulationCutoff()), obligationId, userId);
         if (!delivered || !"READY".equals(next.status()) || clock.instant().isBefore(next.simulationCutoff())) return false;
-        BigDecimal remaining = (BigDecimal)row.get("remaining_credit");
-        if (remaining.signum() < 0) throw new IllegalStateException("Settlement credit cannot be negative.");
         if (!journal(userId, "SETTLE:" + obligationId, "SETTLE", remaining, "OBLIGATION", obligationId)) {
             throw new IllegalStateException("Settlement journal and obligation state disagree.");
         }
@@ -239,10 +239,14 @@ public class SettlementFunds {
 
     private void returnSource(long userId, String source, BigDecimal amount) {
         if (Set.of("SETTLED", "OPENING_SETTLED").contains(source)) { addSettled(userId, amount); return; }
-        var rows = db.queryForList("SELECT status FROM settlement_obligations WHERE user_id=? AND id=?", userId, source);
-        if (rows.isEmpty()) throw new IllegalStateException("Reservation source is missing.");
-        if ("SETTLED".equals(rows.getFirst().get("status"))) addSettled(userId, amount);
-        else if ("PENDING".equals(rows.getFirst().get("status"))) {
+        var rows = db.queryForList("SELECT status,obligation_kind,credit_policy,amount,remaining_credit FROM settlement_obligations WHERE user_id=? AND id=?", userId, source);
+        if (rows.size()!=1) throw new IllegalStateException("Reservation source is missing or ambiguous.");
+        var row = rows.getFirst();
+        String status = (String)row.get("status");
+        SettlementCreditEvidence.requireRefund((String)row.get("obligation_kind"), (String)row.get("credit_policy"),
+                status, (BigDecimal)row.get("amount"), (BigDecimal)row.get("remaining_credit"), amount);
+        if ("SETTLED".equals(status)) addSettled(userId, amount);
+        else if ("PENDING".equals(status)) {
             db.update("UPDATE settlement_obligations SET remaining_credit=remaining_credit+? WHERE id=? AND user_id=?", amount, source, userId);
         } else throw new IllegalStateException("Reservation source is not releasable.");
     }

@@ -87,10 +87,12 @@ class ConditionalOrdersTests {
         assertEquals(new BigDecimal("100.00"),db.queryForObject("SELECT SUM(remaining_credit) FROM settlement_obligations WHERE user_id=? AND credit_policy='REUSABLE'",BigDecimal.class,user.getId()));
     }
     @Test void inconsistentConditionalReservationCannotCancelOrFill(){
-        var saved=conditional.submit(user.getEmail(),ticket("BUY","LIMIT","8",10));String id=(String)saved.get("id");
+        var request=ticket("BUY","LIMIT","8",10);
+        var saved=conditional.submit(user.getEmail(),request);String id=(String)saved.get("id");
         db.update("UPDATE equity_pending_orders SET reserved_cash=79 WHERE id=? AND user_id=?",id,user.getId());
         try {
             assertThrows(RuntimeException.class,()->conditional.cancel(user.getEmail(),id));
+            assertThrows(RuntimeException.class,()->conditional.submit(user.getEmail(),request));
             quote("7");assertThrows(RuntimeException.class,()->conditional.process(id));
             cash("920");assertTrue(history.findByUserId(user.getId()).isEmpty());
             assertEquals("PENDING",conditional.list(user.getEmail()).getFirst().get("status"));

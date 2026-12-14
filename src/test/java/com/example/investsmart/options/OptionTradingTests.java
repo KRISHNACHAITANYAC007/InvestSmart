@@ -103,10 +103,12 @@ class OptionTradingTests {
     @Test void outOfMoneyPutSettlesAtZeroRatherThanKeepingAStalePremium(){LocalDate date=LocalDate.now(OptionMarket.INDIA).minusDays(1);db.update("INSERT INTO option_positions(user_id,instrument_key,symbol,expiry,strike_price,option_type,lot_size,units,cost_amount,last_price,mark_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",user.getId(),"NSE_FO|124","NIFTY fixture PE",date,new BigDecimal("24000"),"PE",50,50,new BigDecimal("500"),BigDecimal.TEN,java.sql.Timestamp.from(Instant.now()));var candle=new MarketPriceHistory();candle.setTimestamp(date.atStartOfDay());candle.setPrice(new BigDecimal("24020"));when(prices.getHistory("NIFTY 50","1Y")).thenReturn(List.of(candle));trading.settle(user.getId(),"NSE_FO|124",date);cash("10000");assertEquals(0,held());assertEquals(0,trading.totals(user.getId()).realized().compareTo(new BigDecimal("-500")));}
     @Test void cancellationCannotAccessAnotherAccount(){var order=trading.submit(user.getEmail(),ticket("BUY","LIMIT",1,"5"));var other=new User();other.setEmail(UUID.randomUUID()+"@example.invalid");other.setAccountStatus("ACTIVE");other.setVirtualBalance(BigDecimal.ZERO);other=users.saveAndFlush(other);try{String email=other.getEmail();assertThrows(ResponseStatusException.class,()->trading.cancel(email,(String)order.get("id")));cash("9750");}finally{users.deleteById(other.getId());}}
     @Test void inconsistentOptionReservationCannotCancelOrFill(){
-        var saved=trading.submit(user.getEmail(),ticket("BUY","LIMIT",1,"8"));String id=(String)saved.get("id");
+        var request=ticket("BUY","LIMIT",1,"8");
+        var saved=trading.submit(user.getEmail(),request);String id=(String)saved.get("id");
         db.update("UPDATE option_orders SET reserved_cash=399 WHERE id=? AND user_id=?",id,user.getId());
         try {
             assertThrows(RuntimeException.class,()->trading.cancel(user.getEmail(),id));
+            assertThrows(RuntimeException.class,()->trading.submit(user.getEmail(),request));
             when(market.chain(expiry)).thenReturn(List.of(quote("6","7")));
             assertThrows(RuntimeException.class,()->trading.process(id));cash("9600");assertEquals(0,held());
             assertEquals("PENDING",db.queryForObject("SELECT status FROM option_orders WHERE id=?",String.class,id));

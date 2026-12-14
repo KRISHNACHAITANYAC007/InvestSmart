@@ -35,6 +35,8 @@ public class ConditionalOrders {
                     ||!ticket.side().equals(saved.get("side"))||!ticket.orderType().equals(saved.get("order_kind"))
                     ||!(saved.get("trigger_price") instanceof BigDecimal threshold)||threshold.compareTo(ticket.price())!=0)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for different conditional order details.");
+            accounting.requireOrderReservation(user,"EQUITY_ORDER",(String)saved.get("id"),(BigDecimal)saved.get("reserved_cash"),
+                "PENDING".equals(saved.get("status")),"BUY".equals(saved.get("side")));
             return view(saved);
         }
         accounting.prepare(user);

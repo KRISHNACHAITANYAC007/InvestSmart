@@ -109,8 +109,10 @@ public class PaperTrading {
         if(!prior.isEmpty()){
             if(prior.size()!=1)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved ticket evidence unavailable.");
             requireReplayTerms(normalize(raw),prior.getFirst());
-            SavedPaperReceiptEvidence.require(db,user.getId(),prior.getFirst());
-            return view(prior.getFirst());
+            var saved=prior.getFirst();
+            SavedPaperReceiptEvidence.require(db,user.getId(),saved);
+            accounting.requireOrderReservation(user,"PAPER_TICKET",(String)saved.get("id"),amount(saved,"reserved_cash"),active(saved),"BUY".equals(saved.get("side")));
+            return view(saved);
         }
         accounting.prepare(user);var p=prepare(raw);var t=p.ticket();if(t.side().equals("BUY")&&(user.getVirtualBalance()==null||user.getVirtualBalance().signum()<0||user.getVirtualBalance().compareTo(p.cash())<0))throw bad("Insufficient unreserved virtual cash; resolve negative balances before new orders.");
         if(t.side().equals("BUY")&&t.stockId()!=null)accounting.requireLegacyAcquisition(user,t.stockId());

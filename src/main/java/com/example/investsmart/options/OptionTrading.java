@@ -38,6 +38,8 @@ public class OptionTrading {
                     ||(long)ticket.lots()*lot.intValue()!=units(saved)
                     ||(threshold==null?ticket.price()!=null:ticket.price()==null||threshold.compareTo(ticket.price())!=0))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for different option order details.");
+            accounting.requireOrderReservation(user,"OPTION_ORDER",(String)saved.get("id"),decimal(saved,"reserved_cash"),
+                "PENDING".equals(saved.get("status")),"BUY".equals(saved.get("side")));
             return saved;
         }
         accounting.prepare(user);
@@ -80,17 +82,20 @@ public class OptionTrading {
         BigDecimal price=side.equals("BUY")?q.ask():q.bid();int depth=side.equals("BUY")?q.askQuantity():q.bidQuantity();if(price==null||price.compareTo(new BigDecimal("0.01"))<0||price.compareTo(new BigDecimal("10000000"))>0||price.stripTrailingZeros().scale()>2||depth<units)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Executable option depth is unavailable for this quantity. No fill was made.");return price;
     }
     private void fill(com.example.investsmart.entity.User user,Map<String,Object> order,OptionMarket.Quote quote){
-        int count=units(order);String side=(String)order.get("side");BigDecimal price=checkedExecutable(quote,side,count),amount=money(price.multiply(BigDecimal.valueOf(count)));
+        int count=units(order);String side=(String)order.get("side");
+        if(count<1||!List.of("BUY","SELL").contains(side))throw bad("Saved option order evidence unavailable.");
+        BigDecimal price=checkedExecutable(quote,side,count),amount=money(price.multiply(BigDecimal.valueOf(count)));
         if(!triggered((String)order.get("order_kind"),side,decimal(order,"trigger_price"),price))return;
         var positions=db.queryForList("SELECT * FROM option_positions WHERE user_id=? AND instrument_key=? AND expiry=?",user.getId(),order.get("instrument_key"),expiry(order));
         var position=positions.isEmpty()?null:positions.getFirst();int held=position==null?0:units(position);BigDecimal cost=position==null?BigDecimal.ZERO:decimal(position,"cost_amount");BigDecimal realized=BigDecimal.ZERO;
+        if(positions.size()>1||held<0||cost==null||cost.signum()<0||(held==0&&cost.signum()!=0))throw bad("Saved option position evidence unavailable.");
         if(side.equals("BUY")){
             BigDecimal reserved=decimal(order,"reserved_cash");if(amount.compareTo(reserved)>0)return;
             if(held>Integer.MAX_VALUE-count)throw bad("Position quantity limit exceeded.");
             accounting.prepare(user);accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),reserved);accounting.spend(user,"OPTION_ORDER",(String)order.get("id"),amount,"FILL");accounting.release(user,"OPTION_ORDER",(String)order.get("id"),reserved.subtract(amount),"PRICE");accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),BigDecimal.ZERO);held+=count;cost=cost.add(amount);
         }else{
             if(held<count)throw bad("Option position no longer covers this order.");
-            BigDecimal removed=count==held?cost:money(cost.multiply(BigDecimal.valueOf(count)).divide(BigDecimal.valueOf(held),8,RoundingMode.HALF_UP));
+            BigDecimal removed=count==held?cost:cost.multiply(BigDecimal.valueOf(count)).divide(BigDecimal.valueOf(held),2,RoundingMode.HALF_UP);
             realized=amount.subtract(removed);held-=count;cost=cost.subtract(removed);accounting.prepare(user);if(decimal(order,"reserved_cash").signum()!=0)throw bad("Saved sell reservation evidence unavailable.");accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),BigDecimal.ZERO);accounting.pending(user,"OPTION_SELL:"+order.get("id"),"NSE","FNO",accounting.tradeDate(),amount,true);
         }
         users.save(user);

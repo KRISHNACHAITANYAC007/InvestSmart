@@ -170,11 +170,13 @@ class PaperTradingTests {
         cash("10000");assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_tickets WHERE user_id=?",Integer.class,user.getId()));
     }
     @Test void inconsistentPaperReservationCannotCancelOrFill(){
-        String id=submit(ticket("CASH","LIMIT",10,"90",null,null));
+        var request=ticket("CASH","LIMIT",10,"90",null,null);
+        String id=submit(request);
         BigDecimal reserve=(BigDecimal)order(id).get("reserved_cash"),before=cash();
         db.update("UPDATE paper_tickets SET reserved_cash=? WHERE id=? AND user_id=?",reserve.subtract(BigDecimal.ONE),id,user.getId());
         try {
             assertThrows(RuntimeException.class,()->paper.cancel(user.getEmail(),id));
+            assertThrows(RuntimeException.class,()->paper.submit(user.getEmail(),request));
             quote("80");assertThrows(RuntimeException.class,()->paper.process(id));
             assertEquals(before,cash());assertEquals("PENDING",order(id).get("status"));
             assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE ticket_id=?",Integer.class,id));

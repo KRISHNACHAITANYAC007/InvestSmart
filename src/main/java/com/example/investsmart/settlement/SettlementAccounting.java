@@ -49,6 +49,12 @@ public class SettlementAccounting {
         try { funds.requireReserved(user.getId(),kind,id,expected); }
         catch(IllegalArgumentException rejected) { throw new BadRequestException(rejected.getMessage()); }
     }
+    /** Replay is read/recovery, not permission to silently repair inconsistent saved cash. */
+    public void requireOrderReservation(User user,String kind,String id,BigDecimal saved,boolean active,boolean cashAllowed) {
+        if(saved==null||saved.signum()<0||((!active||!cashAllowed)&&saved.signum()!=0))
+            throw new BadRequestException("Saved order reservation evidence unavailable.");
+        requireReserved(user,kind,id,saved);
+    }
     public void requireSpent(User user,String kind,String id,BigDecimal expected,String part) {
         try { funds.requireSpent(user.getId(),kind,id,expected,part); }
         catch(IllegalArgumentException rejected) { throw new BadRequestException(rejected.getMessage()); }

@@ -80,7 +80,10 @@ public class IntradayTrading {
         if(!prior.isEmpty()){
             if(prior.size()!=1)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved intraday ticket evidence unavailable.");
             requireReplayTerms(u.getId(),t,prior.getFirst());
-            SavedPaperReceiptEvidence.require(db,u.getId(),prior.getFirst());return view(prior.getFirst());
+            var saved=prior.getFirst();
+            SavedPaperReceiptEvidence.require(db,u.getId(),saved);
+            accounting.requireOrderReservation(u,"PAPER_TICKET",(String)saved.get("id"),amount(saved,"reserved_cash"),active(saved),saved.get("position_id")==null);
+            return view(saved);
         }
         accounting.prepare(u);var p=prepare(u.getId(),t);if(t.positionId()==null)accounting.requireLegacyAcquisition(u,t.stockId());String id=UUID.randomUUID().toString();accounting.reserve(u,"PAPER_TICKET",id,p.required(),false);
         Instant end=india().toLocalDate().atTime(t.positionId()==null?CUTOFF:LocalTime.of(15,30)).atZone(SettlementCalendar.INDIA).toInstant();

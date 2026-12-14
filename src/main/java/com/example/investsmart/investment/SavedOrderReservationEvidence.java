@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Compare live order reservations to their owned ledger references, in the same saved snapshot.
  * Covers live order, collateral and deferred listed-purchase cash; immutable terminal openings may retain original terms.
- * Full lifecycle, journal and closed historical references have separate evidence checks.
+ * Retains the identity of closed historical references; full lifecycle evidence remains separate.
  */
 final class SavedOrderReservationEvidence {
     private SavedOrderReservationEvidence(){}
@@ -79,6 +79,37 @@ final class SavedOrderReservationEvidence {
             var amount=remaining.remove(row.key());
             if(row.amount().compareTo(amount==null?BigDecimal.ZERO:amount)!=0)return false;
         }
-        return remaining.isEmpty();
+        return remaining.isEmpty() && historicalReferencesReconcile(db,owner);
+    }
+    /** Closing an allocation does not erase the identity of its original product record.
+     * Generic PAYMENT references can predate durable order linkage, so only known namespaces are checked here.
+     */
+    private static boolean historicalReferencesReconcile(JdbcTemplate db,long owner){
+        return java.util.Objects.equals(db.queryForObject("""
+            WITH refs AS (
+                SELECT reference_kind AS kind,reference_id AS ref FROM settlement_allocations WHERE user_id=?
+                UNION
+                SELECT reference_kind,reference_id FROM settlement_journal
+                    WHERE user_id=? AND action IN ('RESERVE','SPEND','RELEASE')
+            )
+            SELECT COUNT(*) FROM refs r WHERE
+                r.kind IS NULL OR r.ref IS NULL OR r.kind NOT IN
+                  ('EQUITY_ORDER','OPTION_ORDER','PAPER_TICKET','IPO_APPLICATION','PAPER_AMO','PAPER_BASKET',
+                   'PAPER_FUTURES','SECURED_PUT','COVERED_CALL','PAYMENT','CHARGE')
+                OR (r.kind='EQUITY_ORDER' AND NOT EXISTS(SELECT 1 FROM equity_pending_orders p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='OPTION_ORDER' AND NOT EXISTS(SELECT 1 FROM option_orders p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='PAPER_TICKET' AND NOT EXISTS(SELECT 1 FROM paper_tickets p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='IPO_APPLICATION' AND NOT EXISTS(SELECT 1 FROM ipo_applications p WHERE p.user_id=? AND CONCAT('',p.id)=r.ref))
+                OR (r.kind='PAPER_AMO' AND NOT EXISTS(SELECT 1 FROM paper_amo_queue p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='PAPER_BASKET' AND NOT EXISTS(SELECT 1 FROM paper_basket_legs p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='PAPER_FUTURES' AND NOT EXISTS(SELECT 1 FROM paper_futures_positions p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='SECURED_PUT' AND NOT EXISTS(SELECT 1 FROM paper_secured_put_openings p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='COVERED_CALL' AND NOT EXISTS(SELECT 1 FROM paper_covered_call_openings p WHERE p.user_id=? AND p.id=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'FUND:%' AND NOT EXISTS(
+                    SELECT 1 FROM paper_fund_executions p WHERE p.user_id=? AND p.action_code='PURCHASE' AND CONCAT('FUND:',p.id)=r.ref))
+                OR (r.kind='PAYMENT' AND r.ref LIKE 'LISTED:%' AND NOT EXISTS(
+                    SELECT 1 FROM paper_listed_pending p WHERE p.user_id=? AND p.side_code='BUY' AND CONCAT('LISTED:',p.id)=r.ref)
+                    AND NOT EXISTS(SELECT 1 FROM paper_listed_executions p WHERE p.user_id=? AND p.side_code='BUY' AND CONCAT('LISTED:',p.id)=r.ref))
+            """,Long.class,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner,owner),0L);
     }
 }

@@ -405,6 +405,13 @@ class FundExecutionsTests {
                     accounting.release(u,kind,ref,n("50.00"),"SYNTHETIC_RESTORE");
                 });
             }
+            if("UNKNOWN_KIND".equals(kind)){
+                assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+                removeSyntheticReleasedReference(uid,kind,ref);
+            }
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status(),scope);
+            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
+            removeSyntheticReleasedReference(uid,kind,ref);
             assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
         }
     }
@@ -432,5 +439,11 @@ class FundExecutionsTests {
             }
             assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
         }
+    }
+    // Remove only the deliberately fabricated, fully refunded fixture history, not real ledger rows.
+    private void removeSyntheticReleasedReference(long uid,String kind,String ref){
+        db.update("DELETE FROM settlement_allocation_events WHERE user_id=? AND allocation_id IN (SELECT id FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?)",uid,uid,kind,ref);
+        db.update("DELETE FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",uid,kind,ref);
+        db.update("DELETE FROM settlement_journal WHERE user_id=? AND reference_kind=? AND reference_id=?",uid,kind,ref);
     }
 }

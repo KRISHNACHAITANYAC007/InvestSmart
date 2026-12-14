@@ -76,11 +76,36 @@ public class IntradayTrading {
     @Transactional public Map<String,Object> submit(String email,PaperTrading.Ticket t){
         var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();
         if(t==null||t.requestId()==null||!t.requestId().matches("[A-Za-z0-9-]{16,80}"))throw bad("A unique intraday request ID is required.");
-        var prior=db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND request_id=?",u.getId(),t.requestId());if(!prior.isEmpty())return view(prior.getFirst());
+        var prior=db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND request_id=?",u.getId(),t.requestId());
+        if(!prior.isEmpty()){
+            if(prior.size()!=1)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved intraday ticket evidence unavailable.");
+            requireReplayTerms(u.getId(),t,prior.getFirst());return view(prior.getFirst());
+        }
         accounting.prepare(u);var p=prepare(u.getId(),t);if(t.positionId()==null)accounting.requireLegacyAcquisition(u,t.stockId());String id=UUID.randomUUID().toString();accounting.reserve(u,"PAPER_TICKET",id,p.required(),false);
         Instant end=india().toLocalDate().atTime(t.positionId()==null?CUTOFF:LocalTime.of(15,30)).atZone(SettlementCalendar.INDIA).toInstant();
         db.update("INSERT INTO paper_tickets(id,user_id,request_id,stock_id,instrument_key,position_id,side,product,variety,order_kind,validity,quantity,legs,lot_size,limit_price,trigger_price,ceiling_price,reserved_cash,reserved_units,status,policy_version,expires_at,created_at) VALUES(?,?,?,?,?,?,?,'MIS',?,?,?,?,1,1,?,?,?,?,?,'PENDING',?,?,?)",id,u.getId(),t.requestId(),t.stockId(),p.stock().getInstrumentKey(),t.positionId(),t.side(),t.variety(),t.orderType(),t.validity(),t.quantity(),t.limitPrice(),t.triggerPrice(),p.ceiling(),p.required(),t.positionId()==null?0:t.quantity(),version(),Timestamp.from(end),stamp());
         if("MARKET".equals(t.orderType())||"IOC".equals(t.validity()))processLocked(u,row(id));return row(id);
+    }
+    private void requireReplayTerms(long uid,PaperTrading.Ticket t,Map<String,Object> saved){
+        if(!"MIS".equals(t.product())||!"MIS".equals(saved.get("product"))||t.stockId()==null
+                ||!(saved.get("stock_id") instanceof Number stock)||stock.longValue()!=t.stockId()
+                ||t.instrumentKey()!=null||t.expiry()!=null||t.quantity()==null||t.quantity()!=units(saved)
+                ||!Objects.equals(t.side(),saved.get("side"))||!Objects.equals(t.variety(),saved.get("variety"))
+                ||!Objects.equals(t.orderType(),saved.get("order_kind"))||!Objects.equals(t.validity(),saved.get("validity"))
+                ||t.legs()==null||t.legs()!=1||((Number)saved.get("legs")).intValue()!=1
+                ||!PaperTrading.sameAmount(t.limitPrice(),amount(saved,"limit_price"))
+                ||!PaperTrading.sameAmount(t.triggerPrice(),amount(saved,"trigger_price"))
+                ||t.stopLossPercent()!=null||t.targetPercent()!=null||t.stopLossPrice()!=null||t.targetPrice()!=null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for different intraday order details.");
+        String position=(String)saved.get("position_id");
+        if("FILLED".equals(saved.get("status"))){
+            var events=db.queryForList("SELECT event_type FROM paper_intraday_events WHERE user_id=? AND event_key=? AND position_id=?",String.class,uid,saved.get("id"),position);
+            if(position==null||events.size()!=1||!Set.of("OPEN","CLOSE").contains(events.getFirst()))
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved intraday ticket evidence unavailable.");
+            if("OPEN".equals(events.getFirst()))position=null;
+        }
+        if(!Objects.equals(t.positionId(),position))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for a different intraday position.");
     }
     @Transactional public void process(String id){var candidate=row(id);var u=users.findByIdForUpdate(owner(candidate)).orElseThrow();db.update("UPDATE paper_tickets SET last_checked_at=? WHERE id=?",stamp(),id);processLocked(u,row(id));}
     private void processLocked(User u,Map<String,Object> r){

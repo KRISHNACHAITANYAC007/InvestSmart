@@ -104,14 +104,37 @@ public class PaperTrading {
     @Transactional(readOnly=true) public Map<String,Object> preview(String email,Ticket ticket){if(ticket!=null&&"MIS".equals(ticket.product()))return intraday.preview(email,ticket);var user=users.findByEmailIgnoreCase(email).orElseThrow();user.requireActive();var p=prepare(ticket);Map<String,Object> result=new LinkedHashMap<>();result.put("requiredCash",p.cash());result.put("availableCash",user.getVirtualBalance());result.put("estimatedFees",p.fees());result.put("taxes",BigDecimal.ZERO);result.put("feeRate",policy.feeRate);result.put("feeCap",policy.feeCap);result.put("referencePrice",p.quote().price());result.put("ceilingPrice",p.ceiling());result.put("lotSize",p.quote().lot());result.put("leverage",p.ticket().product().equals("CASH")?BigDecimal.ONE:policy.leverage);result.put("annualInterest",policy.annualInterest);result.put("policyVersion",policy.version());result.put("expiresAt",now().plusSeconds(30));return result;}
     @Transactional public Map<String,Object> submit(String email,Ticket raw){
         if(raw!=null&&"MIS".equals(raw.product()))return intraday.submit(email,raw);
-        var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();accounting.prepare(user);if(raw==null||raw.requestId()==null||!raw.requestId().matches("[a-zA-Z0-9-]{16,80}"))throw bad("A unique request ID is required.");
-        var prior=db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND request_id=?",user.getId(),raw.requestId());if(!prior.isEmpty())return view(prior.getFirst());
-        var p=prepare(raw);var t=p.ticket();if(t.side().equals("BUY")&&(user.getVirtualBalance()==null||user.getVirtualBalance().signum()<0||user.getVirtualBalance().compareTo(p.cash())<0))throw bad("Insufficient unreserved virtual cash; resolve negative balances before new orders.");
+        var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();if(raw==null||raw.requestId()==null||!raw.requestId().matches("[a-zA-Z0-9-]{16,80}"))throw bad("A unique request ID is required.");
+        var prior=db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND request_id=?",user.getId(),raw.requestId());
+        if(!prior.isEmpty()){
+            if(prior.size()!=1)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved ticket evidence unavailable.");
+            requireReplayTerms(normalize(raw),prior.getFirst());
+            return view(prior.getFirst());
+        }
+        accounting.prepare(user);var p=prepare(raw);var t=p.ticket();if(t.side().equals("BUY")&&(user.getVirtualBalance()==null||user.getVirtualBalance().signum()<0||user.getVirtualBalance().compareTo(p.cash())<0))throw bad("Insufficient unreserved virtual cash; resolve negative balances before new orders.");
         if(t.side().equals("BUY")&&t.stockId()!=null)accounting.requireLegacyAcquisition(user,t.stockId());
         if(t.side().equals("SELL"))requireOwned(user,t,p.quote());
         String id=UUID.randomUUID().toString();accounting.reserve(user,"PAPER_TICKET",id,p.cash(),t.product().equals("CASH"));
         db.update("INSERT INTO paper_tickets(id,user_id,request_id,stock_id,instrument_key,expiry,position_id,side,product,variety,order_kind,validity,quantity,legs,lot_size,limit_price,trigger_price,ceiling_price,stop_percent,target_percent,stop_price,target_price,reserved_cash,reserved_units,status,policy_version,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,user.getId(),t.requestId(),t.stockId(),p.quote().key(),t.expiry(),t.positionId(),t.side(),t.product(),t.variety(),t.orderType(),t.validity(),t.quantity(),p.legs(),p.quote().lot(),t.limitPrice(),t.triggerPrice(),p.ceiling(),t.stopLossPercent(),t.targetPercent(),t.stopLossPrice(),t.targetPrice(),p.cash(),t.side().equals("SELL")?t.quantity():0,"PENDING",policy.version(),Timestamp.from(p.expiry()),Timestamp.from(now()));
         if(t.orderType().equals("MARKET")||t.validity().equals("IOC"))processLocked(user,row(id));return row(id);
+    }
+    static boolean sameAmount(BigDecimal a,BigDecimal b){return a==null?b==null:b!=null&&a.compareTo(b)==0;}
+    private void requireReplayTerms(Ticket requested,Map<String,Object> row){
+        Ticket saved=ticket(row);
+        // Legacy GTT activation mutates validity and a financed BUY acquires a position ID.
+        // Compare the retained economic fields; do not invent an original validity fingerprint.
+        boolean validity=Objects.equals(requested.validity(),saved.validity())||
+                ("GTT".equals(requested.validity())&&"DAY".equals(saved.validity())&&Boolean.TRUE.equals(row.get("triggered")));
+        boolean position="BUY".equals(requested.side())?requested.positionId()==null:Objects.equals(requested.positionId(),saved.positionId());
+        if(!Objects.equals(requested.stockId(),saved.stockId())||!Objects.equals(requested.instrumentKey(),saved.instrumentKey())
+                ||!Objects.equals(requested.expiry(),saved.expiry())||!Objects.equals(requested.quantity(),saved.quantity())
+                ||!Objects.equals(requested.side(),saved.side())||!Objects.equals(requested.product(),saved.product())
+                ||!Objects.equals(requested.variety(),saved.variety())||!Objects.equals(requested.orderType(),saved.orderType())
+                ||!Objects.equals(requested.legs(),saved.legs())||!validity||!position
+                ||!sameAmount(requested.limitPrice(),saved.limitPrice())||!sameAmount(requested.triggerPrice(),saved.triggerPrice())
+                ||!sameAmount(requested.stopLossPercent(),saved.stopLossPercent())||!sameAmount(requested.targetPercent(),saved.targetPercent())
+                ||!sameAmount(requested.stopLossPrice(),saved.stopLossPrice())||!sameAmount(requested.targetPrice(),saved.targetPrice()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for different paper order details.");
     }
     private Ticket ticket(Map<String,Object> r){return new Ticket(r.get("stock_id")==null?null:((Number)r.get("stock_id")).longValue(),r.get("stock_id")==null?(String)r.get("instrument_key"):null,date(r.get("expiry")),number(r,"quantity"),(String)r.get("side"),(String)r.get("product"),(String)r.get("variety"),(String)r.get("order_kind"),(String)r.get("validity"),amount(r,"limit_price"),amount(r,"trigger_price"),number(r,"legs"),amount(r,"stop_percent"),amount(r,"target_percent"),(String)r.get("position_id"),(String)r.get("request_id"),amount(r,"stop_price"),amount(r,"target_price"));}
     private void requireOwned(User user,Ticket t,Quote q){

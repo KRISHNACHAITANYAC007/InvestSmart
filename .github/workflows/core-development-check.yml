@@ -18,7 +18,7 @@ name: Core development regression (isolated)
 on:
   push:
     branches: [work/v3-progress-20261127]
-    paths: ['.github/workflows/core-development-check.yml', 'frontend/package.json', 'frontend/package-lock.json', 'src/test/java/com/example/investsmart/deployment/CapacityContinuity*.java', 'src/test/java/com/example/investsmart/deployment/HttpCapacityTests.java', 'scripts/analyze-capacity*.mjs', 'scripts/check-v2-containers.mjs', 'scripts/build-v2-release*.mjs', 'scripts/check-v2-release*.mjs', 'scripts/check-v2-staging*.mjs', 'scripts/private-release-paths*.mjs', 'scripts/check-secret-exposure*.mjs', 'scripts/check-protected-tracked-paths*.mjs', 'scripts/check-docker-private-context.sh', 'scripts/SyntheticFinancialInvariantChecks.java', 'scripts/CalendarImportReviewChecks.java', 'src/main/java/com/example/investsmart/settlement/CalendarImport*.java', 'src/main/java/com/example/investsmart/settlement/ReviewedCalendar.java', 'src/test/java/com/example/investsmart/settlement/SettlementCalendarTests.java', '.gitignore', '.dockerignore']
+    paths: ['.github/workflows/core-development-check.yml', 'frontend/package.json', 'frontend/package-lock.json', 'src/test/java/com/example/investsmart/deployment/CapacityContinuity*.java', 'src/test/java/com/example/investsmart/deployment/HttpCapacityTests.java', 'scripts/analyze-capacity*.mjs', 'scripts/check-v2-containers.mjs', 'scripts/build-v2-release*.mjs', 'scripts/release-input-safety*.mjs', 'scripts/ProvisionalEquityTickChecks.java', 'src/main/java/com/example/investsmart/market/ProvisionalEquityTickPolicy.java', 'scripts/check-v2-release*.mjs', 'scripts/check-v2-staging*.mjs', 'scripts/private-release-paths*.mjs', 'scripts/check-secret-exposure*.mjs', 'scripts/check-protected-tracked-paths*.mjs', 'scripts/check-docker-private-context.sh', 'scripts/SyntheticFinancialInvariantChecks.java', 'scripts/CalendarImportReviewChecks.java', 'src/main/java/com/example/investsmart/settlement/CalendarImport*.java', 'src/main/java/com/example/investsmart/settlement/ReviewedCalendar.java', 'src/test/java/com/example/investsmart/settlement/SettlementCalendarTests.java', '.gitignore', '.dockerignore']
   workflow_dispatch:
 permissions:
   contents: read
@@ -95,6 +95,14 @@ jobs:
           for suite in CoreOfflineContractChecks CoreLifecycleChecks EquityDepthChecks DerivativeOfflineChecks InvestmentOfflineChecks BasketSubmissionChecks SyntheticFinancialInvariantChecks; do
             java -cp "$classes" "$suite"
           done
+      - name: Verify provisional tick policy without provider or application runtime
+        shell: bash
+        run: |
+          classes=$(mktemp -d)
+          trap 'rm -rf "$classes"' EXIT
+          market=src/main/java/com/example/investsmart/market
+          javac -d "$classes" "$market"/{EquityListingClassification,ProvisionalEquityTickPolicy}.java scripts/ProvisionalEquityTickChecks.java
+          java -cp "$classes" ProvisionalEquityTickChecks
       - name: Verify offline reviewed calendar byte binding
         shell: bash
         run: |
@@ -113,7 +121,7 @@ jobs:
           npm run lint
           npm run build
       - name: Verify capacity analysis contracts without executing the benchmark
-        run: node --test scripts/analyze-capacity.test.mjs scripts/build-v2-release.test.mjs scripts/check-v2-release.test.mjs scripts/check-v2-staging.test.mjs
+        run: node --test scripts/analyze-capacity.test.mjs scripts/build-v2-release.test.mjs scripts/check-v2-release.test.mjs scripts/check-v2-staging.test.mjs scripts/release-input-safety.test.mjs
       - name: Render isolated synthetic core screens and verify browser download
         shell: bash
         run: |

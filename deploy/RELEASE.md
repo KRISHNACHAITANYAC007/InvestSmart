@@ -14,7 +14,7 @@ node scripts/build-v2-release.mjs --require-containers
 
 The required-container mode runs isolated MySQL 8.4 initialization, API/session checks, backup/restore, restart persistence and trusted local HTTPS checks against the packaged runtime images. It creates only synthetic records in a uniquely named Docker project. Port 18443 must be free. Temporary container volumes are removed on completion; private logs stay under ignored `target/release-checks`. A failed check produces no new validated archive.
 
-Archives and their SHA-256 digest files are under `target/releases`. Extract an archive into a new directory, verify its `.sha256` digest before extraction and then run `sha256sum -c SHA256SUMS` inside it. Review `readiness.json`: `releasePackageValidated` certifies the automated package checks only; `productionLaunchApproved` remains false until external acceptance is documented. CI artifacts are release candidates, not deployment approval.
+Archives and their SHA-256 digest files are under `target/releases`. Extract an archive into a new directory, verify its `.sha256` digest before extraction and then run `sha256sum -c SHA256SUMS` inside it. The checksum manifest covers all regular payloads, including nested files named `SHA256SUMS`. The source checkout must be stable during packaging; release inputs reject linked ancestors below the checkout root, symbolic links, shared hard links and nonregular files. Review `readiness.json`: `releasePackageValidated` certifies the automated package checks only; `productionLaunchApproved` remains false until external acceptance is documented. CI artifacts are release candidates, not deployment approval.
 
 ## Fresh production database
 

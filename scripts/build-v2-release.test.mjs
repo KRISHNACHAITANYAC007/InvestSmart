@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, symlinkSync, linkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -105,4 +105,23 @@ test('private lab data inside frontend and release inputs fails closed', () => f
     assert.throws(() => prepareFrontend(root), /Private configuration/);
     put('frontend/dist/assets/fixture.p12', 'synthetic-private');
     assert.throws(() => stageRelease(root, stage), /Private configuration/);
+}));
+
+test('release staging rejects a hard-linked input and an ancestor junction before copying outside files',()=>fixture(({root,stage,put})=>{
+    put('outside/fixture.txt','synthetic');
+    linkSync(resolve(root,'outside/fixture.txt'),resolve(root,'frontend/dist/shared.txt'));
+    assert.throws(()=>stageRelease(root,stage),/shared files/);
+    rmSync(resolve(root,'frontend/dist/shared.txt'));
+    rmSync(resolve(root,'frontend'),{recursive:true});
+    mkdirSync(resolve(root,'outside/dist'));
+    writeFileSync(resolve(root,'outside/dist/fixture.txt'),'synthetic');
+    symlinkSync(resolve(root,'outside'),resolve(root,'frontend'),process.platform==='win32'?'junction':'dir');
+    assert.throws(()=>stageRelease(root,stage),/Symbolic links/);
+}));
+test('checksum writer includes nested manifest-name and suffix-matching payloads',()=>fixture(({root,stage,put})=>{
+    put('frontend/dist/SHA256SUMS');put('frontend/dist/otherSHA256SUMS');
+    stageRelease(root,stage);writeChecksums(stage);
+    const manifest=readFileSync(resolve(stage,'SHA256SUMS'),'utf8');
+    assert.match(manifest,/  frontend\/dist\/SHA256SUMS\n/);
+    assert.match(manifest,/  frontend\/dist\/otherSHA256SUMS\n/);
 }));

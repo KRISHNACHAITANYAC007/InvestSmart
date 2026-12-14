@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { inspectArtifacts } from "./check-v2-release.mjs";
 import { dockerReadiness } from "./docker-readiness.mjs";
 import { assertPublicReleasePaths } from "./private-release-paths.mjs";
+import { scanReleaseInput, checksumPayloads } from "./release-input-safety.mjs";
 
 export const releaseInputs = [
     ["target/InvestSmart-0.0.1-SNAPSHOT.jar", "backend/app.jar"],
@@ -27,20 +28,12 @@ export const releaseInputs = [
 ];
 
 export function filesUnder(root) {
-    const files = [];
-    for (const name of readdirSync(root)) {
-        const path = resolve(root, name), stat = lstatSync(path);
-        if (stat.isSymbolicLink()) throw new Error("Symbolic links are not allowed in release inputs");
-        if (stat.isDirectory()) files.push(...filesUnder(path)); else if (stat.isFile()) files.push(path);
-    }
-    return files.sort();
+    return scanReleaseInput(root, root).files;
 }
 export function stageRelease(root, staging) {
     for (const [from, to] of releaseInputs) {
         const source = resolve(root, from);
-        if (lstatSync(source).isSymbolicLink()) throw new Error("Symbolic links are not allowed in release inputs");
-        const sources = lstatSync(source).isDirectory() ? filesUnder(source) : [source];
-        assertPublicReleasePaths(sources.map(path => relative(root, path)));
+        assertPublicReleasePaths(scanReleaseInput(root, source).paths);
         mkdirSync(dirname(resolve(staging, to)), { recursive: true });
         cpSync(source, resolve(staging, to), { recursive: true });
     }
@@ -48,7 +41,7 @@ export function stageRelease(root, staging) {
     writeFileSync(compose, readFileSync(compose, "utf8").replace("deploy/Dockerfile.backend", "deploy/Dockerfile.backend.release").replace("deploy/Dockerfile.web", "deploy/Dockerfile.web.release"));
 }
 export function writeChecksums(staging) {
-    const manifest = filesUnder(staging).filter(path => !path.endsWith("SHA256SUMS")).map(path => `${createHash("sha256").update(readFileSync(path)).digest("hex")}  ${relative(staging, path).replaceAll("\\", "/")}`).join("\n") + "\n";
+    const manifest = checksumPayloads(staging).map(({path, name}) => `${createHash("sha256").update(readFileSync(path)).digest("hex")}  ${name}`).join("\n") + "\n";
     writeFileSync(resolve(staging, "SHA256SUMS"), manifest);
 }
 function run(command, args, cwd, env, log) {
@@ -65,9 +58,7 @@ export function prepareFrontend(root) {
     for (const name of ["src", "public", "index.html", "package.json", "package-lock.json", "vite.config.js", "eslint.config.js"]) {
         const source = resolve(root, "frontend", name);
         if (name === "public" && !existsSync(source)) continue;
-        if (lstatSync(source).isSymbolicLink()) throw new Error("Symbolic frontend build input is forbidden");
-        const inputs = lstatSync(source).isDirectory() ? filesUnder(source) : [source];
-        assertPublicReleasePaths(inputs.map(path => relative(root, path)));
+        assertPublicReleasePaths(scanReleaseInput(root, source).paths);
         cpSync(source, resolve(workspace, name), { recursive: true });
     }
     return workspace;

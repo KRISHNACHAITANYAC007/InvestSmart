@@ -8,6 +8,8 @@ For the focused V2 private single-VPS staging phase, use [deploy/STAGING.md](dep
 
 Use [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) as the single ordered working checklist and open user-input list. This guide supplies command/reference details. The expanded ticket requires `20261111_paper_ticket.sql` on managed existing databases; see [paper simulation rules](deploy/PAPER_TRADING.md).
 
+Use the [operations and recovery runbook](deploy/OPERATIONS.md) for backup custody, incident response, monitoring and rollback.
+
 ### Portable release candidate
 
 Run `node scripts/build-v2-release.mjs` to verify and package the JAR, `/api` frontend assets and runtime deployment files under `target/releases`. Use `--require-containers` to require isolated MySQL 8.4, backup/restore, restart and trusted HTTPS checks. Without Docker the archive explicitly records incomplete container validation; it is not a validated release. CI runs the required-container mode and uploads candidates only on success; adding the workflow does not establish that CI has run. See [RELEASE.md](deploy/RELEASE.md) for checksums, extracted-package commands and the fresh-production-database procedure. Existing local accounts and databases are preserved. Production launch gates remain separate.

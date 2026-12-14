@@ -18,6 +18,8 @@ Archives and their SHA-256 digest files are under `target/releases`. Extract an 
 
 ## Fresh production database
 
+Use the [operations and recovery runbook](OPERATIONS.md) for retention, encryption-key custody, monitoring and coordinated rollback.
+
 Use a new production volume and a non-root application account. Preserve the developer database and accounts. Do not point this fresh-schema procedure at an existing database or reuse its volume. Runtime Dockerfiles consume the packaged JAR and frontend assets; they do not compile source.
 
 Copy `deploy/production.env.example` to a private `deploy/production.env` file and restrict access. Configure distinct random signing/encryption/database secrets, the actual sender, provider token and final HTTPS origin. Keep `VITE_API_URL=/api`. Preserve the encryption key in protected backups; changing it makes existing encrypted factors unreadable. Passkeys must be enrolled against the final origin.

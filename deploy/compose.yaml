@@ -1,8 +1,15 @@
 name: investsmart
+x-service-logging: &service-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+    compress: "true"
 services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
+    logging: *service-logging
     environment:
       MYSQL_DATABASE: investsmart
       MYSQL_USER: ${DB_USERNAME:?Set DB_USERNAME}
@@ -23,6 +30,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.backend
     restart: unless-stopped
+    logging: *service-logging
     environment:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:mysql://mysql:3306/investsmart
@@ -59,6 +67,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.web
     restart: unless-stopped
+    logging: *service-logging
     environment:
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL to the HTTPS origin}
     ports: ["80:80", "443:443", "443:443/udp"]

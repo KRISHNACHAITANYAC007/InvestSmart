@@ -17,6 +17,7 @@ export const releaseInputs = [
     ["scripts/private-release-paths.mjs", "scripts/private-release-paths.mjs"],
     ["scripts/check-v2-staging.mjs", "scripts/check-v2-staging.mjs"],
     ["DEPLOYMENT.md", "DEPLOYMENT.md"], ["README.md", "README.md"],
+    ["deploy/OPERATIONS.md", "deploy/OPERATIONS.md"],
     ["DEPLOYMENT_CHECKLIST.md", "DEPLOYMENT_CHECKLIST.md"],
     ["DEPLOYMENT_REQUIREMENTS.md", "DEPLOYMENT_REQUIREMENTS.md"],
     ["DEPENDENCY_SECURITY_REPORT.md", "DEPENDENCY_SECURITY_REPORT.md"],

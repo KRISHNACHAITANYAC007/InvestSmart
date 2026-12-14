@@ -175,9 +175,10 @@ public class OrderService {
         Holding holding = existingHolding.get();
 
 
-        int reserved=pendingOrders==null?0:pendingOrders.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),stock.getId());
-        if(pendingOrders!=null)reserved+=pendingOrders.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Integer.class,user.getId(),stock.getId());
-        if (holding.getQuantity()-reserved-accounting.protectedShareUnits(user,stock.getId()) < quantity) {
+        Long pending = pendingOrders == null ? Long.valueOf(0) : pendingOrders.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),stock.getId());
+        Long paper = pendingOrders == null ? Long.valueOf(0) : pendingOrders.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Long.class,user.getId(),stock.getId());
+        long protectedUnits = accounting.protectedShareUnits(user,stock.getId());
+        if (!canSell(holding.getQuantity(), pending, paper, protectedUnits, quantity)) {
             throw new BadRequestException(
                     "Insufficient holdings"
             );
@@ -221,6 +222,20 @@ public class OrderService {
 
     public List<Order> getUserOrders(Long userId) {
         return orderRepository.findByUserId(userId);
+    }
+
+    // Subtract each nonnegative claim only after it fits; neither a sum of
+    // reservations nor subtraction of corrupt counts may overflow.
+    static boolean canSell(Integer held, Long pending, Long paper, long protectedUnits, int requested) {
+        if (held == null || held < 0 || pending == null || pending < 0
+                || paper == null || paper < 0 || protectedUnits < 0 || requested <= 0) return false;
+        long available = held;
+        if (pending > available) return false;
+        available -= pending;
+        if (paper > available) return false;
+        available -= paper;
+        if (protectedUnits > available) return false;
+        return available - protectedUnits >= requested;
     }
 
     private int validQuantity(OrderRequest request) {

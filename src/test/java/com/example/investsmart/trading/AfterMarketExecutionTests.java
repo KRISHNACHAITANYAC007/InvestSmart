@@ -128,6 +128,20 @@ class AfterMarketExecutionTests {
         assertEquals(3,filled);assertEquals(3,count("orders"));assertEquals(new BigDecimal("9639.89"),cash());
         assertThrows(IllegalArgumentException.class,()->new AfterMarketWorker(db,execution,(stock,key)->null,java.time.Clock.systemUTC()).run(101,null));
     }
+    @Test void savedTerminalReplayRejectsCorruptedFillWithoutRepeatingMoney(){
+        String requestId=db.queryForObject("SELECT request_id FROM paper_amo_queue WHERE id=?",String.class,id);
+        var input=new AfterMarketSubmission(requestId,stock.getId(),stock.getInstrumentKey(),2,new BigDecimal("100"));
+        execution.execute(owner.getId(),id,quote("90"));
+        var before=orders.submit(owner.getEmail(),input);var balance=cash();
+        db.update("UPDATE paper_fills SET fee=fee+0.01 WHERE ticket_id=?",id);
+        try{
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->orders.replay(owner.getEmail(),input)).getStatusCode().value());
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->orders.submit(owner.getEmail(),input)).getStatusCode().value());
+            assertEquals(balance,cash());assertEquals(1,count("orders"));assertEquals(1,journal("SPEND"));
+        }finally{db.update("UPDATE paper_fills SET fee=fee-0.01 WHERE ticket_id=?",id);}
+        listings.missing=true;windows.value=Optional.empty();
+        assertEquals(before,orders.submit(owner.getEmail(),input));assertEquals(balance,cash());
+    }
     @Test void ownedProjectionShowsActualFillAndRejectsForeignReceiptAndUnknownReason(){
         execution.execute(owner.getId(),id,quote("90"));var detail=orders.inspect(owner.getEmail(),id);
         assertEquals(new BigDecimal("90.00"),detail.fillPrice());assertEquals(new BigDecimal("0.05"),detail.fillFee());assertEquals(detail,orders.list(owner.getEmail(),25,0).getFirst());

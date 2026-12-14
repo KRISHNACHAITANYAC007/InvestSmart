@@ -271,6 +271,24 @@ class AfterMarketOrdersTests {
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='RELEASE'",Integer.class,user.getId()));
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id=?",Integer.class,user.getId()));
     }
+    @Test void reducedSavedReservationCannotStrandCashOnCancelExpiryOrReplay(){
+        var input=request(UUID.randomUUID().toString(),1);var order=service.submit(user.getEmail(),input);
+        var before=balances();int events=db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=?",Integer.class,user.getId());
+        db.update("UPDATE paper_amo_queue SET reserved_cash=reserved_cash-1 WHERE id=?",order.id());
+        try{
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.inspect(user.getEmail(),order.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.replay(user.getEmail(),input)).getStatusCode().value());
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),input)).getStatusCode().value());
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.cancel(user.getEmail(),order.id())).getStatusCode().value());
+            windows.now=NOW.plusSeconds(100000);
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.expire(user.getId(),order.id())).getStatusCode().value());
+            assertEquals(before,balances());
+            assertEquals(events,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE user_id=?",Integer.class,user.getId()));
+        }finally{db.update("UPDATE paper_amo_queue SET reserved_cash=reserved_cash+1 WHERE id=?",order.id());}
+        listings.missing=true;windows.value=Optional.empty();
+        assertEquals("EXPIRED",service.expire(user.getId(),order.id()).status());
+        assertEquals(new BigDecimal("10000.00"),cash());assertEquals(new BigDecimal("0.00"),balances().reserved());
+    }
     @Test void changedPayloadAndOtherOwnerCannotMutateQueue(){
         String key=UUID.randomUUID().toString();var view=service.submit(user.getEmail(),request(key,1));var before=cash();
         var conflict=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.submit(user.getEmail(),request(key,2)));assertEquals(409,conflict.getStatusCode().value());

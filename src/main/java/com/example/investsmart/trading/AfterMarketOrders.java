@@ -42,7 +42,9 @@ public class AfterMarketOrders {
             @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal fillFee,String waitingReason) {}
     private static final String READ_COLUMNS="q.id,q.request_id,q.stock_id,q.instrument_key,q.quantity,q.limit_price,q.reserved_cash,q.status,f.price AS fill_price,f.fee AS fill_fee,q.last_reason,q.payload_sha256,"+
         "q.execution_ticket_id,q.fee_rate,q.fee_cap,t.id AS ticket_id,t.fill_value AS ticket_value,t.fees AS ticket_fees,"+
-        "(SELECT COUNT(*) FROM paper_fills x WHERE x.ticket_id=q.id) AS receipt_count";
+        "(SELECT COUNT(*) FROM paper_fills x WHERE x.ticket_id=q.id) AS receipt_count,"+
+        "(SELECT COUNT(*) FROM paper_tickets x WHERE x.id=q.id) AS ticket_count,"+
+        "(SELECT COALESCE(SUM(a.remaining_amount),0) FROM settlement_allocations a WHERE a.user_id=q.user_id AND a.reference_kind='PAPER_AMO' AND a.reference_id=q.id) AS funding_remaining";
     private static final String READ_FROM=" FROM paper_amo_queue q LEFT JOIN paper_tickets t ON t.id=q.id AND t.user_id=q.user_id"+
         " AND t.stock_id=q.stock_id AND t.instrument_key=q.instrument_key AND t.variety='AMO' AND t.side='BUY' AND t.product='CASH'"+
         " AND t.status='FILLED' AND t.quantity=q.quantity AND t.filled_units=q.quantity AND t.request_id=CONCAT('AMO-',q.id)"+
@@ -57,20 +59,21 @@ public class AfterMarketOrders {
         verifyPayload(row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getString("payload_sha256"));
         String state=row.getString("status"),id=row.getString("id"),ticket=row.getString("ticket_id"),execution=row.getString("execution_ticket_id");
         BigDecimal limit=row.getBigDecimal("limit_price"),reserve=row.getBigDecimal("reserved_cash"),price=row.getBigDecimal("fill_price"),fee=row.getBigDecimal("fill_fee");
-        long receipts=row.getLong("receipt_count");
+        long receipts=row.getLong("receipt_count"),tickets=row.getLong("ticket_count");
+        BigDecimal funding=row.getBigDecimal("funding_remaining");
         boolean filled="FILLED".equals(state);
         if(state==null||!Set.of("QUEUED","FILLED","CANCELLED","EXPIRED","REJECTED").contains(state)||reserve==null||
-            ("QUEUED".equals(state)?reserve.signum()<=0:reserve.signum()!=0))
+            ("QUEUED".equals(state)?reserve.signum()<=0:reserve.signum()!=0)||funding==null||reserve.compareTo(funding)!=0)
             throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
         if(filled){
             var value=row.getBigDecimal("ticket_value");var fees=row.getBigDecimal("ticket_fees");
             var rate=row.getBigDecimal("fee_rate");var cap=row.getBigDecimal("fee_cap");
-            if(!id.equals(execution)||!id.equals(ticket)||receipts!=1||price==null||price.signum()<=0||price.compareTo(limit)>0||
+            if(!id.equals(execution)||!id.equals(ticket)||tickets!=1||receipts!=1||price==null||price.signum()<=0||price.compareTo(limit)>0||
                 fee==null||fee.signum()<0||value==null||fees==null||rate==null||rate.signum()<0||cap==null||cap.signum()<0||
                 value.compareTo(PaperPolicy.money(price.multiply(BigDecimal.valueOf(row.getInt("quantity")))))!=0||
                 fee.compareTo(fees)!=0||fee.compareTo(PaperPolicy.money(value.multiply(rate).min(cap)))!=0)
                 throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order fill evidence unavailable.");
-        }else if(execution!=null||ticket!=null||receipts!=0||price!=null||fee!=null)
+        }else if(execution!=null||ticket!=null||tickets!=0||receipts!=0||price!=null||fee!=null)
             throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Unexpected saved order fill evidence.");
         return new Detail(row.getString("id"),row.getString("request_id"),row.getLong("stock_id"),row.getString("instrument_key"),
                 row.getInt("quantity"),row.getBigDecimal("limit_price"),row.getBigDecimal("reserved_cash"),row.getString("status"),row.getBigDecimal("fill_price"),row.getBigDecimal("fill_fee"),WAIT_REASONS.contains(Objects.toString(row.getString("last_reason"),""))?row.getString("last_reason"):null);
@@ -107,8 +110,16 @@ public class AfterMarketOrders {
         if(rows.size()!=1)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
         return rows.getFirst();
     }
+    private View checkedReplay(long owner,Map<String,Object> row){
+        var saved=db.query("SELECT "+READ_COLUMNS+READ_FROM+" WHERE q.id=? AND q.user_id=?",this::detail,row.get("id"),owner);
+        if(saved.size()!=1)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
+        var detail=saved.getFirst();
+        var compact=new View(detail.id(),detail.requestId(),detail.status(),detail.reservedCash());
+        if(!compact.equals(view(row)))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence changed.");
+        return compact;
+    }
     /** Non-mutating preflight for the source gateway. The write path still rechecks under lock. */
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Optional<View> replay(String email,AfterMarketSubmission request){
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Order details required.");
         var user=reader(email);
@@ -116,7 +127,7 @@ public class AfterMarketOrders {
         if(rows.isEmpty())return Optional.empty();
         verifyPayload(rows.getFirst());
         if(!request.payloadSha256().equals(rows.getFirst().get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID was already used for different order details.");
-        return Optional.of(view(rows.getFirst()));
+        return Optional.of(checkedReplay(user.getId(),rows.getFirst()));
     }
     public View submit(String email,AfterMarketSubmission request){
         if(request==null)throw fail(HttpStatus.BAD_REQUEST,"Order details required.");
@@ -124,7 +135,7 @@ public class AfterMarketOrders {
         var prior=db.queryForList("SELECT * FROM paper_amo_queue WHERE user_id=? AND request_id=? FOR UPDATE",user.getId(),request.requestId());
         if(!prior.isEmpty()){
             var row=prior.getFirst();verifyPayload(row);if(!request.payloadSha256().equals(row.get("payload_sha256")))throw fail(HttpStatus.CONFLICT,"Request ID was already used for different order details.");
-            return view(row);
+            return checkedReplay(user.getId(),row);
         }
         var stock=stocks.findById(request.stockId()).orElseThrow(()->fail(HttpStatus.BAD_REQUEST,"Listing unavailable."));
         if(!request.instrumentKey().equals(stock.getInstrumentKey())||!("NSE".equals(stock.getExchange())||"BSE".equals(stock.getExchange()))
@@ -168,7 +179,16 @@ public class AfterMarketOrders {
     private View finish(com.example.investsmart.entity.User user,Map<String,Object> row,String status,String part){
         if(!"QUEUED".equals(row.get("status")))return view(row);
         String id=(String)row.get("id");
-        accounting.prepare(user);accounting.release(user,"PAPER_AMO",id,(BigDecimal)row.get("reserved_cash"),part);
+        BigDecimal reserve=(BigDecimal)row.get("reserved_cash");
+        var funding=db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind='PAPER_AMO' AND reference_id=?",BigDecimal.class,user.getId(),id);
+        // Refunds need no upstream listing evidence, but must release the full owned
+        // reservation and must not coexist with execution receipts.
+        if(reserve==null||reserve.signum()<=0||funding==null||reserve.compareTo(funding)!=0
+                ||row.get("execution_ticket_id")!=null
+                ||db.queryForObject("SELECT COUNT(*) FROM paper_tickets WHERE id=?",Long.class,id)!=0L
+                ||db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE ticket_id=?",Long.class,id)!=0L)
+            throw fail(HttpStatus.SERVICE_UNAVAILABLE,"After-market reservation evidence unavailable.");
+        accounting.prepare(user);accounting.release(user,"PAPER_AMO",id,reserve,part);
         int changed=db.update("UPDATE paper_amo_queue SET status=?,reserved_cash=0,updated_at=? WHERE id=? AND user_id=? AND status='QUEUED'",status,Timestamp.from(clock.instant()),id,user.getId());
         if(changed!=1)throw new IllegalStateException("After-market terminal transition was not recorded.");
         return new View(id,(String)row.get("request_id"),status,new BigDecimal("0.00"));

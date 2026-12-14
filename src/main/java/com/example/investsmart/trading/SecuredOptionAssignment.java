@@ -48,11 +48,13 @@ public class SecuredOptionAssignment {
                 rs.getBigDecimal("notional"),rs.getBigDecimal("cash_spent"),rs.getBigDecimal("cash_released"),rs.getBigDecimal("additional_paid"),
                 rs.getBigDecimal("cash_received"),rs.getBigDecimal("assignment_fee"),rs.getBigDecimal("net_premium"),rs.getLong("equity_order_id")),owner,kind.name(),id).stream().findFirst();
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Assigned inspect(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null)throw fail(HttpStatus.NOT_FOUND,"Assignment unavailable.");
         var user=users.findByEmailIgnoreCase(email).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Assignment unavailable."));user.requireActive();
-        return history(user.getId(),kind,id).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Assignment unavailable."));
+        var saved=history(user.getId(),kind,id).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Assignment unavailable."));
+        SecuredOptionStatus.requireTerminal(db,user.getId(),kind,id,SecuredOptionStatus.State.ASSIGNED);
+        return saved;
     }
     public Assigned assign(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null)throw fail(HttpStatus.NOT_FOUND,"Position unavailable.");
@@ -65,7 +67,11 @@ public class SecuredOptionAssignment {
             rs.getBigDecimal("strike_price"),rs.getBigDecimal("premium_price"),rs.getBigDecimal("collateral_cash"),rs.getBigDecimal("opening_fee"),
             call?rs.getLong("stock_id"):null,call?rs.getString("share_collateral_id"):null,rs.getTimestamp("opened_at").toInstant()),owner,id);
         if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Position unavailable.");var p=rows.getFirst();
-        var prior=history(owner,kind,id);if(prior.isPresent())return prior.get();
+        var prior=history(owner,kind,id);
+        if(prior.isPresent()){
+            SecuredOptionStatus.requireTerminal(db,owner,kind,id,SecuredOptionStatus.State.ASSIGNED);
+            return prior.get();
+        }
         for(String t:List.of("paper_secured_option_closures","paper_secured_option_expiries"))
             if(db.queryForObject("SELECT COUNT(*) FROM "+t+" WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)throw fail(HttpStatus.CONFLICT,"Position already terminal.");
         Instant now=clock.instant();var e=source.current(owner,kind,id,now).orElseThrow(SecuredOptionAssignment::unavailable);

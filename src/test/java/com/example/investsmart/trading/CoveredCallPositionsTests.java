@@ -400,6 +400,56 @@ class CoveredCallPositionsTests {
         var expired=expiries.expire(owner.getEmail(),k,p.id());assertEquals(10,expired.sharesReleased());
         assertEquals(409,assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id())).getStatusCode().value());
     }
+    @Test void savedBuybackRejectsInconsistentPriceAndJournalOnInspectAndReplay(){
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        var p=calls.open(owner.getEmail(),req("saved-buyback-guard",10));closeSource.calendar=source.calendar;
+        var saved=closures.close(owner.getEmail(),k,p.id());closeSource.missing=true;
+        var balance=settlement.summary(owner.getId());
+        assertEquals(1,db.update("UPDATE paper_secured_option_closures SET close_price=5 WHERE user_id=? AND position_id=?",owner.getId(),p.id()));
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->closures.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+        }finally{db.update("UPDATE paper_secured_option_closures SET close_price=? WHERE user_id=? AND position_id=?",saved.price(),owner.getId(),p.id());}
+        String key="SPEND:PAYMENT:SECURED_CLOSE:"+p.id()+":FULL";
+        assertEquals(1,db.update("UPDATE settlement_journal SET amount=16 WHERE user_id=? AND event_key=?",owner.getId(),key));
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->closures.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(404,assertThrows(ResponseStatusException.class,()->closures.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
+        }finally{db.update("UPDATE settlement_journal SET amount=17 WHERE user_id=? AND event_key=?",owner.getId(),key);}
+        assertEquals(saved,closures.inspect(owner.getEmail(),k,p.id()));
+        assertEquals(saved,closures.close(owner.getEmail(),k,p.id()));assertEquals(balance,settlement.summary(owner.getId()));
+    }
+    @Test void savedExpiryRejectsCorruptReleaseOnInspectAndReplay(){
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        var p=calls.open(owner.getEmail(),req("saved-expiry-guard",10));expiryCalendar();
+        var saved=expiries.expire(owner.getEmail(),k,p.id());expirySource.missing=true;
+        var balance=settlement.summary(owner.getId());
+        String key="RELEASE:COVERED_CALL:"+p.id()+":EXPIRY:FINAL";
+        assertEquals(1,db.update("UPDATE settlement_journal SET amount=22 WHERE user_id=? AND event_key=?",owner.getId(),key));
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->expiries.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->expiries.expire(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(404,assertThrows(ResponseStatusException.class,()->expiries.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
+        }finally{db.update("UPDATE settlement_journal SET amount=23 WHERE user_id=? AND event_key=?",owner.getId(),key);}
+        assertEquals(saved,expiries.inspect(owner.getEmail(),k,p.id()));
+        assertEquals(saved,expiries.expire(owner.getEmail(),k,p.id()));assertEquals(balance,settlement.summary(owner.getId()));
+    }
+    @Test void savedAssignmentRejectsCorruptEquityOrderOnInspectAndReplay(){
+        var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;
+        var p=calls.open(owner.getEmail(),req("saved-assignment-guard",10));assignmentCalendar();
+        var saved=assignments.assign(owner.getEmail(),k,p.id());assignmentSource.missing=true;
+        var balance=settlement.summary(owner.getId());
+        assertEquals(1,db.update("UPDATE orders SET source='MARKET' WHERE user_id=? AND id=?",owner.getId(),saved.equityOrderId()));
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->assignments.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->assignments.assign(owner.getEmail(),k,p.id())).getStatusCode().value());
+            assertEquals(404,assertThrows(ResponseStatusException.class,()->assignments.inspect(other.getEmail(),k,p.id())).getStatusCode().value());
+        }finally{db.update("UPDATE orders SET source='OPTION_ASSIGNMENT' WHERE user_id=? AND id=?",owner.getId(),saved.equityOrderId());}
+        assertEquals(saved,assignments.inspect(owner.getEmail(),k,p.id()));
+        assertEquals(saved,assignments.assign(owner.getEmail(),k,p.id()));assertEquals(balance,settlement.summary(owner.getId()));
+    }
     @Test void statusProjectionPreservesOpeningAndSeparatesAssignedPremiumFromOptionPnl(){
         var p=calls.open(owner.getEmail(),req("status-assignment-call",10));assignmentCalendar();
         var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;

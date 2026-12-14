@@ -42,10 +42,12 @@ public class SecuredOptionEarlyClosure {
             rs.getDate("close_date").toLocalDate(),rs.getBigDecimal("close_price"),rs.getBigDecimal("buyback_cost"),rs.getBigDecimal("close_fee"),
             rs.getBigDecimal("cash_spent"),rs.getBigDecimal("cash_released"),rs.getBigDecimal("additional_paid"),rs.getBigDecimal("net_option_pnl"),rs.getInt("shares_released")),owner,kind.name(),id).stream().findFirst();
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Closed inspect(String email,Kind kind,String id){
         var user=users.findByEmailIgnoreCase(email).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Closure unavailable."));user.requireActive();
-        return history(user.getId(),kind,id).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Closure unavailable."));
+        var saved=history(user.getId(),kind,id).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Closure unavailable."));
+        SecuredOptionStatus.requireTerminal(db,user.getId(),kind,id,SecuredOptionStatus.State.BOUGHT_BACK);
+        return saved;
     }
     public Closed close(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null)throw fail(HttpStatus.NOT_FOUND,"Position unavailable.");
@@ -56,7 +58,11 @@ public class SecuredOptionEarlyClosure {
             rs.getBigDecimal("premium_price"),rs.getBigDecimal("price_tick"),rs.getBigDecimal("collateral_cash"),rs.getBigDecimal("opening_fee"),
             kind==Kind.COVERED_CALL?rs.getLong("stock_id"):null,kind==Kind.COVERED_CALL?rs.getString("share_collateral_id"):null,rs.getTimestamp("opened_at").toInstant()),owner,id);
         if(rows.size()!=1)throw fail(HttpStatus.NOT_FOUND,"Position unavailable.");var p=rows.getFirst();
-        var prior=history(owner,kind,id);if(prior.isPresent())return prior.get();
+        var prior=history(owner,kind,id);
+        if(prior.isPresent()){
+            SecuredOptionStatus.requireTerminal(db,owner,kind,id,SecuredOptionStatus.State.BOUGHT_BACK);
+            return prior.get();
+        }
         if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_assignments WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)throw fail(HttpStatus.CONFLICT,"Position already assigned.");
         if(db.queryForObject("SELECT COUNT(*) FROM paper_secured_option_expiries WHERE user_id=? AND position_id=?",Integer.class,owner,id)>0)throw fail(HttpStatus.CONFLICT,"Position already expired.");
         Instant now=clock.instant();var e=source.current(owner,kind,id,now).orElseThrow(SecuredOptionEarlyClosure::unavailable);

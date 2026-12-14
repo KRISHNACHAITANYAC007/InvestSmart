@@ -221,6 +221,19 @@ public class SecuredOptionStatus {
     public View inspect(String email,Kind kind,String id){
         if(email==null||email.isBlank()||kind==null||id==null||id.isBlank())throw missing();
         var user=users.findByEmailIgnoreCase(email).orElseThrow(SecuredOptionStatus::missing);user.requireActive();
+        return readOwned(db,user.getId(),kind,id);
+    }
+    /** Reuse the same saved-evidence reconciliation inside the caller's owner-locked
+     * write transaction or a repeatable-read inspection. No source calls or mutation. */
+    static void requireTerminal(JdbcTemplate db,long owner,Kind kind,String id,State state){
+        try{
+            if(readOwned(db,owner,kind,id).state()!=state)throw inconsistent();
+        }catch(ResponseStatusException invalid){
+            if(invalid.getStatusCode().value()==404)throw inconsistent();
+            throw invalid;
+        }
+    }
+    private static View readOwned(JdbcTemplate db,long owner,Kind kind,String id){
         boolean call=kind==Kind.COVERED_CALL;
         // All terminal and allocation facts are read in one statement snapshot; table names are closed constants.
         String opening=call?"paper_covered_call_openings":"paper_secured_put_openings";
@@ -245,7 +258,8 @@ public class SecuredOptionStatus {
               COALESCE(c.cash_released,e.cash_released,a.cash_released) AS terminal_released,
               COALESCE(c.additional_paid,e.additional_paid,a.additional_paid) AS terminal_additional,
               COALESCE(c.close_fee,e.expiry_fee,a.assignment_fee) AS terminal_fee,
-              c.buyback_cost,COALESCE(c.net_option_pnl,e.net_option_pnl) AS net_option_pnl,
+              c.buyback_cost,c.close_price,c.price_tick AS close_tick,o.price_tick AS opening_tick,
+              COALESCE(c.net_option_pnl,e.net_option_pnl) AS net_option_pnl,
               COALESCE(c.shares_released,e.shares_released,0) AS shares_released,
               a.notional AS assignment_notional,a.cash_received AS assignment_received,a.net_premium,
               COALESCE(a.shares_delivered,0) AS shares_delivered,COALESCE(a.shares_received,0) AS shares_received,
@@ -265,7 +279,7 @@ public class SecuredOptionStatus {
             LEFT JOIN paper_secured_option_expiries e ON e.position_id=o.id AND e.user_id=o.user_id
             LEFT JOIN paper_secured_option_assignments a ON a.position_id=o.id AND a.user_id=o.user_id
             WHERE o.user_id=? AND o.id=?
-            """.formatted(share,linkedShares,cashJournal(kind),cashAllocations(kind),assignmentLots(kind),fingerprintColumns(kind),opening),(rs,n)->map(rs,kind),kind.name(),user.getId(),id);
+            """.formatted(share,linkedShares,cashJournal(kind),cashAllocations(kind),assignmentLots(kind),fingerprintColumns(kind),opening),(rs,n)->map(rs,kind),kind.name(),owner,id);
         if(rows.size()!=1)throw missing();return rows.getFirst();
     }
     private static View map(ResultSet rs,Kind kind)throws SQLException{
@@ -308,6 +322,12 @@ public class SecuredOptionStatus {
                     rs.getInt("shares_delivered")!=(call?units:0)||rs.getInt("shares_received")!=(call?0:units))throw inconsistent();
             }else{
                 BigDecimal cost=closed?buyback:ZERO;
+                if(closed){
+                    BigDecimal price=rs.getBigDecimal("close_price"),tick=rs.getBigDecimal("close_tick");
+                    if(price==null||price.signum()<=0||price.compareTo(new BigDecimal("10000000"))>0||
+                        tick==null||tick.signum()<=0||!equal(tick,rs.getBigDecimal("opening_tick"))||
+                        price.remainder(tick).signum()!=0||!equal(cost,price.multiply(BigDecimal.valueOf(units))))throw inconsistent();
+                }
                 if(!equal(expected.subtract(cost),pnl)||!equal(spent.add(additional),cost.add(fee))||
                     rs.getInt("shares_released")!=(call?units:0))throw inconsistent();
             }

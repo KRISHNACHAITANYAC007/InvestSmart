@@ -15,3 +15,8 @@ test('Compose staging additionally requires the root secret while runtime-only m
     assert.ok(validateStaging({}, {compose:true}).includes('Missing MYSQL_ROOT_PASSWORD'));
     assert.equal(validateStaging({}).includes('Missing MYSQL_ROOT_PASSWORD'),false);
 });
+
+test('staging rejects ambiguous IPv6 aliases and interface zones', () => {
+    for (const input of ['0:0:0:0:0:0:0:0', '0:0:0:0:0:0:0:0/128', '::ffff:192.0.2.5/64', '::FFFF:c000:205/128', 'fe80::1%eth0']) assert.ok(errors(input).length, 'Ambiguous allowlist accepted');
+    assert.deepEqual(errors('192.0.2.5/32 2001:0db8:0:0:0:0:0:5/128'), []);
+});

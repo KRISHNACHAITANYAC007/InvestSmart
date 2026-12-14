@@ -41,3 +41,14 @@ test("missing release artifacts fail without starting services", () => {
     try { const errors = inspectArtifacts(root); assert.equal(errors.length, 2); assert.match(errors.join("\n"), /JAR.*missing/); assert.match(errors.join("\n"), /Frontend.*missing/); }
     finally { assert.equal(dirname(root), tmpdir()); assert.ok(basename(root).startsWith("investsmart-preflight-")); rmSync(root, { recursive: true }); }
 });
+
+test("origin preflight rejects noncanonical inputs instead of normalizing them", () => {
+    for (const value of ["https://invest.example/a/..", "https://invest.example/%2e", "https://invest.example\\", "https://invest.example\t", "https://invest.example:443", "https://INVEST.EXAMPLE", "https://invest.example:"]) {
+        assert.match(validateEnvironment({...valid(), PUBLIC_URL:value}).join(' '), /PUBLIC_URL/);
+        // CORS allows surrounding list whitespace, so exclude the tab-only case here.
+        if (!value.endsWith("\t")) assert.match(validateEnvironment({...valid(), CORS_ORIGINS:value}).join(' '), /CORS_ORIGINS/);
+    }
+    for (const value of ["https://invest.example", "https://invest.example:8443", "https://[2001:db8::5]:8443"]) {
+        assert.deepEqual(validateEnvironment({...valid(), PUBLIC_URL:value, CORS_ORIGINS:value}), []);
+    }
+});

@@ -6,7 +6,8 @@ import { privateReleasePath } from "./private-release-paths.mjs";
 
 const required = ["DB_URL", "DB_USERNAME", "DB_PASSWORD", "JWT_SECRET", "SECURITY_ENCRYPTION_KEY", "UPSTOX_API_TOKEN", "PUBLIC_URL", "CORS_ORIGINS", "SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "MAIL_FROM"];
 const origin = value => {
-    try { const u = new URL(value); return u.protocol === "https:" && u.port !== "0" && !u.username && !u.password && !value.includes("?") && !value.includes("#") && (u.pathname === "/" || u.pathname === "") && !value.endsWith("/") && !value.includes("*") ? u.origin : null; }
+    // The configured value must itself be the browser origin, not a URL normalized into one.
+    try { const u = new URL(value); return u.protocol === "https:" && u.port !== "0" && value === u.origin && !value.includes("*") ? u.origin : null; }
     catch { return null; }
 };
 

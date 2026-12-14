@@ -387,4 +387,27 @@ class FundExecutionsTests {
         mvc.perform(get(root+"/requests/fund-http-invalid-01?owner=1").cookie(a)).andExpect(status().isBadRequest());
         cash(owner,"1000.00");assertEquals(0,count(owner));
     }
+    @Test void savedCashWithholdsOrphanOwnedOrderReservationsAcrossKinds(){
+        long uid=owner.getId();
+        assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
+        for(String kind:List.of("EQUITY_ORDER","OPTION_ORDER","PAPER_TICKET","IPO_APPLICATION","PAPER_AMO","PAPER_BASKET")){
+            String ref=UUID.randomUUID().toString();
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.reserve(u,kind,ref,n("50.00"),false);
+            });
+            try{
+                assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status(),kind);
+                assertNull(SavedCashPortfolioEvidence.read(db,uid).amounts());
+                assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
+                assertEquals(0,n("950.00").compareTo(users.findById(uid).orElseThrow().getVirtualBalance()));
+            }finally{
+                new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                    var u=users.findByIdForUpdate(uid).orElseThrow();
+                    accounting.release(u,kind,ref,n("50.00"),"SYNTHETIC_RESTORE");
+                });
+            }
+            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
+        }
+    }
 }

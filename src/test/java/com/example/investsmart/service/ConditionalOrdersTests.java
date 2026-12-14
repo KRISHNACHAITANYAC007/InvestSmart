@@ -97,4 +97,19 @@ class ConditionalOrdersTests {
         } finally {db.update("UPDATE equity_pending_orders SET reserved_cash=80 WHERE id=? AND user_id=?",id,user.getId());}
         conditional.cancel(user.getEmail(),id);conditional.cancel(user.getEmail(),id);cash("1000");
     }
+    @Test void savedCashWithholdsOrderLedgerMismatchAndRecoversWithoutWrites(){
+        var saved=conditional.submit(user.getEmail(),ticket("BUY","LIMIT","8",10));String id=(String)saved.get("id");
+        var uid=user.getId();
+        assertEquals("SAVED_BALANCE_PROJECTION",com.example.investsmart.investment.SavedCashEvidenceTestAccess.read(db,uid).status());
+        db.update("UPDATE equity_pending_orders SET reserved_cash=79 WHERE id=? AND user_id=?",id,uid);
+        try{
+            var before=db.queryForList("SELECT * FROM settlement_allocations WHERE user_id=?",uid);
+            var evidence=com.example.investsmart.investment.SavedCashEvidenceTestAccess.read(db,uid);
+            assertEquals("INCOMPLETE_EVIDENCE",evidence.status());assertNull(evidence.amounts());
+            assertEquals(before,db.queryForList("SELECT * FROM settlement_allocations WHERE user_id=?",uid));cash("920");
+        }finally{db.update("UPDATE equity_pending_orders SET reserved_cash=80 WHERE id=? AND user_id=?",id,uid);}
+        assertEquals("SAVED_BALANCE_PROJECTION",com.example.investsmart.investment.SavedCashEvidenceTestAccess.read(db,uid).status());
+        conditional.cancel(user.getEmail(),id);cash("1000");
+        assertEquals("SAVED_BALANCE_PROJECTION",com.example.investsmart.investment.SavedCashEvidenceTestAccess.read(db,uid).status());
+    }
 }

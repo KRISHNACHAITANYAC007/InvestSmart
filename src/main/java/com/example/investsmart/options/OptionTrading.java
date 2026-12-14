@@ -27,8 +27,20 @@ public class OptionTrading {
     public Map<String,Object> account(String email){var user=users.findByEmailIgnoreCase(email).orElseThrow();Map<String,Object> result=new LinkedHashMap<>();result.put("cash",user.getVirtualBalance());result.put("totals",totals(user.getId()));result.put("positions",db.queryForList("SELECT * FROM option_positions WHERE user_id=? AND units>0 ORDER BY expiry,strike_price,option_type",user.getId()).stream().map(OptionTrading::view).toList());result.put("orders",db.queryForList("SELECT * FROM option_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 200",user.getId()).stream().map(OptionTrading::view).toList());return result;}
     @Transactional public Map<String,Object> submit(String email,Ticket ticket){
         if(ticket==null||ticket.requestId()==null||!ticket.requestId().matches("[a-zA-Z0-9-]{16,80}")||ticket.expiry()==null||ticket.instrumentKey()==null||!List.of("BUY","SELL").contains(ticket.side()==null?"":ticket.side())||!List.of("MARKET","LIMIT","STOP_MARKET").contains(ticket.orderType()==null?"":ticket.orderType())||ticket.lots()==null||ticket.lots()<1||ticket.lots()>1000)throw bad("Choose a contract, side, order type and whole lots.");
-        var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();accounting.prepare(user);
-        var existing=db.queryForList("SELECT * FROM option_orders WHERE user_id=? AND request_id=?",user.getId(),ticket.requestId());if(!existing.isEmpty())return existing.getFirst();
+        var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();
+        var existing=db.queryForList("SELECT * FROM option_orders WHERE user_id=? AND request_id=?",user.getId(),ticket.requestId());
+        if(!existing.isEmpty()){
+            var saved=existing.getFirst();var threshold=decimal(saved,"trigger_price");
+            if(existing.size()!=1||!ticket.instrumentKey().equals(saved.get("instrument_key"))
+                    ||!ticket.expiry().equals(expiry(saved))||!ticket.side().equals(saved.get("side"))
+                    ||!ticket.orderType().equals(saved.get("order_kind"))
+                    ||!(saved.get("lot_size") instanceof Number lot)||lot.intValue()<=0
+                    ||(long)ticket.lots()*lot.intValue()!=units(saved)
+                    ||(threshold==null?ticket.price()!=null:ticket.price()==null||threshold.compareTo(ticket.price())!=0))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for different option order details.");
+            return saved;
+        }
+        accounting.prepare(user);
         var quote=market.chain(ticket.expiry()).stream().filter(q->q.contract().instrumentKey().equals(ticket.instrumentKey())).findFirst().orElseThrow(()->bad("Selected contract is unavailable."));
         var c=quote.contract();if(expiredNow(c.expiry()))throw bad("This contract has expired.");
         long count=(long)ticket.lots()*c.lotSize();if(count>c.freezeQuantity()||count>Integer.MAX_VALUE)throw bad("Quantity exceeds this contract's provider freeze limit.");int quantity=(int)count;

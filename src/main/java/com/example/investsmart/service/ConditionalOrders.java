@@ -26,7 +26,18 @@ public class ConditionalOrders {
     @Transactional public Map<String,Object> submit(String email,Ticket ticket){
         if(ticket==null||ticket.stockId()==null||ticket.quantity()==null||ticket.quantity()<1||ticket.quantity()>1000000||!List.of("BUY","SELL").contains(ticket.side()==null?"":ticket.side())||!List.of("LIMIT","STOP_MARKET").contains(ticket.orderType()==null?"":ticket.orderType())||ticket.price()==null||ticket.price().signum()<=0||ticket.price().scale()>2||ticket.price().compareTo(new BigDecimal("10000000"))>0||ticket.requestId()==null||!ticket.requestId().matches("[A-Za-z0-9-]{16,80}"))throw bad("Choose quantity, a positive limit/trigger price and order type.");
         if(ticket.side().equals("BUY")&&ticket.orderType().equals("STOP_MARKET"))throw bad("Protective stop-loss orders sell owned shares.");
-        var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();accounting.prepare(user);var existing=db.queryForList("SELECT * FROM equity_pending_orders WHERE user_id=? AND request_id=?",user.getId(),ticket.requestId());if(!existing.isEmpty())return view(existing.getFirst());
+        var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();
+        var existing=db.queryForList("SELECT * FROM equity_pending_orders WHERE user_id=? AND request_id=?",user.getId(),ticket.requestId());
+        if(!existing.isEmpty()){
+            var saved=existing.getFirst();
+            if(existing.size()!=1||!(saved.get("stock_id") instanceof Number stock)||stock.longValue()!=ticket.stockId()
+                    ||!(saved.get("units") instanceof Number units)||units.longValue()!=ticket.quantity()
+                    ||!ticket.side().equals(saved.get("side"))||!ticket.orderType().equals(saved.get("order_kind"))
+                    ||!(saved.get("trigger_price") instanceof BigDecimal threshold)||threshold.compareTo(ticket.price())!=0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for different conditional order details.");
+            return view(saved);
+        }
+        accounting.prepare(user);
         var stock=stocks.findById(ticket.stockId()).orElseThrow(()->bad("Listing unavailable."));
         if(stock.getInstrumentKey()==null||!stock.getInstrumentKey().matches("(NSE|BSE)_EQ\\|.+"))throw bad("Select a supported equity listing.");
         if("BUY".equals(ticket.side()))accounting.requireLegacyAcquisition(user,stock.getId());

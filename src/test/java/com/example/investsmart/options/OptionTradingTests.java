@@ -42,6 +42,15 @@ class OptionTradingTests {
         assertEquals(0,portfolios.getPortfolio(user.getId()).getTotalValue().compareTo(new BigDecimal("10000")));
         trading.cancel(user.getEmail(),(String)first.get("id"));trading.cancel(user.getEmail(),(String)first.get("id"));cash("10000");assertEquals(0,held());
     }
+    @Test void changedOptionLotsCannotReplayPriorReservation(){
+        var original=ticket("BUY","LIMIT",1,"8");var first=trading.submit(user.getEmail(),original);cash("9600");
+        var changed=new OptionTrading.Ticket(original.instrumentKey(),expiry,"BUY","LIMIT",2,new BigDecimal("8"),original.requestId());
+        when(market.chain(expiry)).thenThrow(new IllegalStateException("synthetic source unavailable"));
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->trading.submit(user.getEmail(),changed)).getStatusCode().value());
+        assertEquals(first.get("id"),trading.submit(user.getEmail(),original).get("id"));cash("9600");
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM option_orders WHERE user_id=?",Integer.class,user.getId()));
+        trading.cancel(user.getEmail(),(String)first.get("id"));cash("10000");
+    }
     @Test void limitFillsOnlyAtOrBetterThanLimitAndRefundsDifference(){
         var order=trading.submit(user.getEmail(),ticket("BUY","LIMIT",1,"9"));String id=(String)order.get("id");trading.process(id);assertEquals(0,held());
         when(market.chain(expiry)).thenReturn(List.of(quote("7","8")));trading.process(id);trading.process(id);assertEquals(50,held());cash("9600");

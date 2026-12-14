@@ -88,4 +88,12 @@ class IntradayEvidenceServiceTests {
             assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
             assertEquals(Connection.TRANSACTION_READ_COMMITTED,TransactionSynchronizationManager.getCurrentTransactionIsolationLevel());});
     }
+    @Test void savedCloseBeforeOpeningCannotCertifyMatchedTotals(){
+        complete();
+        f.db.update("UPDATE paper_intraday_events SET occurred_at=? WHERE event_key='b'",Timestamp.from(JournalReportFixture.AT.minusSeconds(1)));
+        var result=service.read(f.owner.getEmail(),"owned").comparison();
+        assertEquals(MISMATCH,result.verification());assertEquals("CLOSE_BEFORE_OPEN",result.reason());assertNull(result.eventFeeSum());
+        f.db.update("UPDATE paper_intraday_events SET occurred_at=? WHERE event_key='b'",Timestamp.from(JournalReportFixture.AT));
+        assertEquals(MATCHED_POSITION_TOTALS,service.read(f.owner.getEmail(),"owned").comparison().verification());
+    }
 }

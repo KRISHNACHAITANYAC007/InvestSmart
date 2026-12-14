@@ -39,6 +39,8 @@ public class TicketFeeService {
             return result(ticketId, INCOMPLETE, "MISSING_DETAIL", ticket.fee(), null);
         if (rows.size() != ticket.filledLegs() || units != ticket.filledUnits())
             return result(ticketId, MISMATCH, "COVERAGE_CONFLICT", ticket.fee(), sum);
+        if (legs.stream().anyMatch(leg -> leg >= ticket.filledLegs()))
+            return result(ticketId, MISMATCH, "FILL_LEG_SEQUENCE_CONFLICT", ticket.fee(), null);
         if (sum.compareTo(ticket.fee()) != 0) return result(ticketId, MISMATCH, "FEE_CONFLICT", ticket.fee(), sum);
         return result(ticketId, MATCHED, "TICKET_AND_FILL_FEES_AGREE", ticket.fee(), sum);
     }

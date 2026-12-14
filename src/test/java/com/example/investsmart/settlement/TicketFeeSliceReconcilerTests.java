@@ -70,4 +70,10 @@ class TicketFeeSliceReconcilerTests {
             assertEquals(MATCHED_TICKET_SLICE,result.status());assertEquals(n("1"),result.selectedFee());assertEquals(n("1.50"),proof.reconciledFee());assertEquals(before,f.db.queryForList("SELECT * FROM paper_fills ORDER BY id"));
         }
     }
+    @Test void matchingFeeAndUnitsCannotCertifyMissingLegOrdinal(){
+        var fills=List.of(fill("a",0,"1",from),fill("b",2,"1",from));
+        var result=rules.reconcile("ticket",ticket(2,2,2,"2"),fills,from,to,false);
+        assertEquals(MISMATCH,result.status());assertNull(result.selectedFee());
+        assertEquals(MATCHED_TICKET_SLICE,rules.reconcile("ticket",ticket(2,2,2,"2"),List.of(fill("a",0,"1",from),fill("b",1,"1",from)),from,to,false).status());
+    }
 }

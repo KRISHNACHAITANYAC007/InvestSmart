@@ -72,4 +72,14 @@ class IntradayEvidenceReconcilerTests {
         assertEquals(MATCHED_POSITION_TOTALS,result.verification());
         assertEquals(MISMATCH,reader.reconcile(position(-1,"0","0"),events,false).verification());
     }
+    @Test void strictTimestampConflictAndPartialChronologyAreNotCertified(){
+        var at=java.time.Instant.parse("2026-11-24T05:00:00Z");
+        var opening=new Event("z","OPEN",10,n("500"),n("0"),n("0.30"),at);
+        var early=new Event("a","CLOSE",10,n("-500"),n("20"),n("0.20"),at.minusSeconds(1));
+        var tie=new Event("a","CLOSE",10,n("-500"),n("20"),n("0.20"),at);
+        var p=position(0,"0","20");
+        assertEquals(MISMATCH,reader.reconcile(p,List.of(opening,early),false).verification());
+        assertEquals(MATCHED_POSITION_TOTALS,reader.reconcile(p,List.of(tie,opening),false).verification());
+        assertEquals(INCOMPLETE,reader.reconcile(p,List.of(opening,event("a","CLOSE",10,"-500","20","0.20")),false).verification());
+    }
 }

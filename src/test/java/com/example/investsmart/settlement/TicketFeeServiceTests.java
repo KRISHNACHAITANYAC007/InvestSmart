@@ -102,4 +102,11 @@ class TicketFeeServiceTests {
         f.write.executeWithoutResult(status->{service.read(f.owner.getEmail(),"ticket");
             assertFalse(TransactionSynchronizationManager.isCurrentTransactionReadOnly());});
     }
+    @Test void matchingFeeSumCannotCertifyNoncontiguousLegs() {
+        fill(0,1,"2");fill(2,1,"3");
+        var result=service.read(f.owner.getEmail(),"ticket");
+        assertEquals(MISMATCH,result.verification());assertNull(result.reconciledFee());
+        f.db.update("UPDATE paper_fills SET leg_number=1 WHERE id='fill-2'");
+        assertEquals(new BigDecimal("5.00"),service.read(f.owner.getEmail(),"ticket").reconciledFee());
+    }
 }

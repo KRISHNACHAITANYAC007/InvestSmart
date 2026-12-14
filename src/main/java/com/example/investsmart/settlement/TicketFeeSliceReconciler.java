@@ -26,6 +26,7 @@ public class TicketFeeSliceReconciler {
         }
         if(fills.size()<ticket.filledLegs()||units<ticket.filledUnits())return unavailable(ticketId,INCOMPLETE,"FULL_TICKET_DETAIL_MISSING");
         if(fills.size()!=ticket.filledLegs()||units!=ticket.filledUnits()||fullFee.compareTo(ticket.fee())!=0)return unavailable(ticketId,MISMATCH,"TICKET_FILL_COVERAGE_OR_FEE_CONFLICT");
+        if(legs.stream().anyMatch(leg->leg>=ticket.filledLegs()))return unavailable(ticketId,MISMATCH,"FILL_LEG_SEQUENCE_CONFLICT");
         var selected=new ArrayList<TicketFeeSliceEvidence.SelectedFill>();BigDecimal selectedFee=new BigDecimal("0.00");
         for(var fill:fills)if(!fill.occurredAt().isBefore(from)&&fill.occurredAt().isBefore(to)){
             selected.add(new TicketFeeSliceEvidence.SelectedFill(fill.id(),fill.fee().setScale(2),fill.occurredAt()));selectedFee=selectedFee.add(fill.fee().setScale(2));

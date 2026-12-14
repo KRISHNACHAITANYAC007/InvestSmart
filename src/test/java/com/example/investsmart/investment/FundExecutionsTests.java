@@ -409,9 +409,6 @@ class FundExecutionsTests {
                 assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
                 removeSyntheticReleasedReference(uid,kind,ref);
             }
-            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status(),scope);
-            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
-            removeSyntheticReleasedReference(uid,kind,ref);
             assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
         }
     }
@@ -437,6 +434,9 @@ class FundExecutionsTests {
                     accounting.release(u,kind,ref,n("50.00"),"SYNTHETIC_RESTORE");
                 });
             }
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status(),scope);
+            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
+            removeSyntheticReleasedReference(uid,kind,ref);
             assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
         }
     }

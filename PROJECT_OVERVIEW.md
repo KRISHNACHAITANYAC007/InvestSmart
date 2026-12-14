@@ -1,5 +1,7 @@
 # InvestSmart — simple project overview
 
+**14 December 2026 — Stage 4 operations checkpoint.** Local operations and recovery checks passed. The official npm audit and actual-host checks remain open. Production remains no-go. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 4 evidence and Stage 5 handoff](docs/preparation/PHASE3_STAGE4_OPERATIONS_2026-12-14.md).
+
 **14 December 2026 — Stage 3 local release checkpoint.** Local Docker and backup checks passed. Package approval awaits the official npm audit connection. Production remains no-go. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Evidence and takeover](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md).
 
 **14 December 2026 — pre-Codex verification.** Previous 43f4e643 exact core/database/schema CI SUCCESS (1031 backend pass/125 skipped, 97 isolated MySQL, 187 frontend, 59 rendered checks, supplemental 13 and schema 6). Current 76f035a exact database 13/13 and schema 6/6 PASS; core 49255143312 still running, backend step passed. Seven new disposable integration checks on exact release module passed; no new implementation defect identified in bounded review. Upstox follow-up unanswered, trusted authority and SEC-03 remain open. Task 1 scoped independent work done for available evidence; Task 2 awaiting final core CI; Task 3 non-mutating preflight permitted, required-container execution conditional on exact CI. 77/23/10, 4/16, INR 0, Quant/AI HOLD, C03 offline, production NO-GO. [Evidence and handoff](docs/preparation/PHASE3_PRE_CODEX_CI_HANDOFF_2026-12-14.md).

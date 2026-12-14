@@ -17,7 +17,7 @@ const {createServer}=await import(pathToFileURL(require.resolve('vite')).href);
 const profile=await fs.mkdtemp(path.join(os.tmpdir(),'investsmart-c02-cors-'));
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let vite,browser,socket,frontendOrigin,browserExit,launchError;
-let observations=[],paused=[],pauseErrors=[],activeCase='',rotated=false;
+let observations=[],paused=[],pauseErrors=[],activeCase='',rotated=false,network=[];
 const api=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://127.0.0.1');
     const cookie=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length);
@@ -46,13 +46,13 @@ const api=http.createServer((req,res)=>{
 try{
     await new Promise((resolve,reject)=>{api.once('error',reject);api.listen(0,'127.0.0.1',resolve);});
     const apiOrigin='http://127.0.0.1:'+api.address().port;
-    vite=await createServer({configFile:false,envFile:false,root:path.join(root,'frontend'),
+    vite=await createServer({configFile:false,envDir:false,root:path.join(root,'frontend'),
         define:{'import.meta.env.VITE_API_URL':JSON.stringify(apiOrigin)},
         plugins:[{name:'c02-nonfinancial-probe',configureServer(server){
             server.middlewares.use('/__c02-diagnostic',async(_req,res)=>{
                 res.setHeader('Content-Type','text/html');
                 res.end(await server.transformIndexHtml('/__c02-diagnostic',
-                    '<html><title>C02 nonfinancial probe</title><body><script type="module">import api from "/src/api/api.js";window.c02Probe={run:async()=>{try{return (await api.delete("/probe")).status}catch(e){return e.response?.status||0}},token:async()=> (await api.get("/auth/csrf")).data.token,rawMismatch:async()=> (await fetch('+JSON.stringify(apiOrigin+'/probe')+',{method:"DELETE",credentials:"include",headers:{"X-XSRF-TOKEN":"deliberately-mismatched-synthetic-header"}})).status};</script></body></html>'));
+                    '<html><title>C02 nonfinancial probe</title><body><script type="module">import api from "/src/api/api.js";window.c02Probe={run:async()=>{try{return {status:(await api.delete("/probe")).status}}catch(e){return {status:e.response?.status||0,name:e.name,code:e.code,message:String(e.message).slice(0,180)}}},token:async()=> (await api.get("/auth/csrf")).data.token,rawMismatch:async()=> (await fetch('+JSON.stringify(apiOrigin+'/probe')+',{method:"DELETE",credentials:"include",headers:{"X-XSRF-TOKEN":"deliberately-mismatched-synthetic-header"}})).status};</script></body></html>'));
             });
         }}],server:{host:'127.0.0.1',port:0,fs:{allow:[root]}}});
     await vite.listen();frontendOrigin='http://127.0.0.1:'+vite.httpServer.address().port;
@@ -95,6 +95,8 @@ try{
         const data=JSON.parse(event.data);
         if(data.id){const item=pending.get(data.id);if(item){clearTimeout(item.timer);pending.delete(data.id);data.error?item.reject(Error('CDP command failed')):item.resolve(data.result);}}
         if(data.method==='Fetch.requestPaused')void handlePause(data.params);
+        if(data.method==='Network.requestWillBeSent'&&data.params.request.url.startsWith(apiOrigin))network.push({method:data.params.request.method,path:new URL(data.params.request.url).pathname});
+        if(data.method==='Network.loadingFailed')network.push({failed:data.params.errorText,blocked:data.params.blockedReason,cors:data.params.corsErrorStatus?.corsError});
     };
     const evaluate=async expression=>{
         const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
@@ -106,14 +108,16 @@ try{
     for(const name of ['delete-response-only','hold-preflight','forced-mismatch-control','rotate-during-preflight','later-token-reissue']){
         await send('Fetch.disable');
         await send('Network.clearBrowserCookies');
-        observations=[];paused=[];pauseErrors=[];rotated=false;activeCase=name;
+        observations=[];paused=[];pauseErrors=[];network=[];rotated=false;activeCase=name;
         await send('Page.navigate',{url:frontendOrigin+'/__c02-diagnostic?case='+name});
         let ready=false;for(let i=0;i<200;i++){try{if(await evaluate('!!window.c02Probe&&location.search==="?case='+name+'"')){ready=true;break;}}catch{}await sleep(100);}
         assert.ok(ready,'actual API module loaded');
         await send('Fetch.enable',{patterns:[{urlPattern:apiOrigin+'/probe*',requestStage:'Response'}]});
         // Initialize the test-only CSRF cookie, then use the actual client's fresh-token interceptor.
-        await evaluate('window.c02Probe.token().then(t=>typeof t==="string")');
-        const status=await evaluate(name==='forced-mismatch-control'?'window.c02Probe.rawMismatch()':'window.c02Probe.run()');
+        assert.equal(await evaluate('window.c02Probe.token().then(t=>typeof t==="string")'),true);
+        const result=await evaluate(name==='forced-mismatch-control'?'window.c02Probe.rawMismatch()':'window.c02Probe.run()');
+        const status=typeof result==='number'?result:result.status;
+        if(!observations.length||status===0)console.log(JSON.stringify({case:name,result,network,paused,pauseErrors}));
         let laterTokenDiffers=null;
         if(name==='later-token-reissue'){
             await evaluate('window.c02Probe.token().then(t=>{window.previousSyntheticToken=t;return true})');

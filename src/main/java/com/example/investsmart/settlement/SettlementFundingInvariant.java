@@ -36,6 +36,15 @@ final class SettlementFundingInvariant {
                 || postRefund.compareTo(after) < 0 || postRefund.compareTo(after.add(tied)) > 0) throw invalid();
     }
 
+    /** A timestamp group is atomic evidence, not proof of ordering within that group. */
+    static BigDecimal prefix(BigDecimal current, BigDecimal capacity, BigDecimal added, BigDecimal removed) {
+        if (!nonnegative(current) || !nonnegative(capacity) || !nonnegative(added) || !nonnegative(removed)
+                || current.compareTo(capacity)>0) throw invalid();
+        BigDecimal next=current.add(added).subtract(removed);
+        if(next.signum()<0||next.compareTo(capacity)>0)throw invalid();
+        return next;
+    }
+
     private static boolean nonnegative(BigDecimal amount) { return amount != null && amount.signum() >= 0; }
     private static boolean exact(BigDecimal amount) {
         if (!nonnegative(amount)) return false;

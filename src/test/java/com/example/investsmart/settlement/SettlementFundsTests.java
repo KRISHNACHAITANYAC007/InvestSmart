@@ -320,6 +320,32 @@ class SettlementFundsTests {
         assertEquals(2,journals()); assertEquals(n("40"),balances().settled()); assertEquals(n("60"),balances().reserved());
     }
 
+    @Test void sourceCannotTemporarilyOverallocateEvenWhenFinalPendingTotalMatches() {
+        time(BEFORE.minusSeconds(30));String id=pending("sale","100",REUSABLE);reserve("reserve-one","80");
+        time(BEFORE.minusSeconds(20));release("refund-one","60");
+        time(BEFORE.minusSeconds(10));reserve("reserve-two","60");
+        db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=1 AND event_key='refund-one'",
+                java.sql.Timestamp.from(BEFORE.minusSeconds(5)));
+        time(CUTOFF);assertThrows(IllegalStateException.class,()->get(()->funds.settle(1,id)));
+        assertEquals(n("20"),balances().reusable());assertEquals(n("80"),balances().reserved());assertEquals(4,journals());
+        db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=1 AND event_key='refund-one'",
+                java.sql.Timestamp.from(BEFORE.minusSeconds(20)));
+        assertTrue(get(()->funds.settle(1,id)));assertEquals(n("20"),balances().settled());
+    }
+
+    @Test void allocationCannotSpendBeforeLaterReserveEvenWhenFinalTotalMatches() {
+        time(BEFORE.minusSeconds(30));cash("cash","100");reserve("reserve-one","10");
+        time(BEFORE.minusSeconds(10));reserve("reserve-two","50");
+        time(BEFORE);spend("fill","50");
+        db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=1 AND event_key='fill'",
+                java.sql.Timestamp.from(BEFORE.minusSeconds(20)));
+        time(CUTOFF);assertThrows(IllegalStateException.class,()->release("refund","10"));
+        assertEquals(4,journals());assertEquals(n("10"),balances().reserved());
+        db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=1 AND event_key='fill'",
+                java.sql.Timestamp.from(BEFORE));
+        release("refund","10");assertEquals(n("50"),balances().settled());assertEquals(n("0"),balances().reserved());
+    }
+
     @Test void wrongFundingJournalFingerprintBlocksResolutionAndReplay() {
         cash("deposit","100");reserve("reserve","60");
         db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=1 AND event_key='reserve'","0".repeat(64));

@@ -62,7 +62,66 @@ final class SettlementFundingHistory {
             WHERE a.user_id=? AND a.id=? AND a.created_at=o.initialized_at
             AND a.reference_kind IN ('EQUITY_ORDER','OPTION_ORDER','PAPER_TICKET','IPO_APPLICATION')
             """,Long.class,owner,id),1L))throw SettlementFundingInvariant.invalid();
+        requireAllocationPrefixes(owner,id,false);
         requireJournals(owner,id,false);
+    }
+
+    private record AllocationPrefix(String id,String source,BigDecimal original,BigDecimal remaining,
+                                    Timestamp occurred,BigDecimal reserved,BigDecimal resolved) {}
+
+    private void requireAllocationPrefixes(long owner,String key,boolean source) {
+        var rows=db.query("""
+            SELECT a.id,a.source_key,a.amount,a.remaining_amount,j.occurred_at,
+                COALESCE(SUM(CASE WHEN e.action='RESERVE' THEN e.amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN e.action IN ('SPEND','RELEASE') THEN e.amount ELSE 0 END),0)
+            FROM settlement_allocations a
+            LEFT JOIN settlement_allocation_events e ON e.user_id=a.user_id AND e.allocation_id=a.id
+            LEFT JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.event_key
+            WHERE a.user_id=? AND
+            """+(source?" a.source_key=? ":" a.id=? ")+"""
+            GROUP BY a.id,a.source_key,a.amount,a.remaining_amount,j.occurred_at
+            ORDER BY a.id,j.occurred_at LIMIT 1001
+            """,(rs,n)->new AllocationPrefix(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),
+                rs.getBigDecimal(4),rs.getTimestamp(5),rs.getBigDecimal(6),rs.getBigDecimal(7)),owner,key);
+        if(rows.isEmpty()||rows.size()>1000)throw SettlementFundingInvariant.invalid();
+        Map<String,BigDecimal> balances=new HashMap<>(),expected=new HashMap<>();
+        for(var row:rows){
+            if(row.occurred()==null&&(row.reserved().signum()!=0||row.resolved().signum()!=0))
+                throw SettlementFundingInvariant.invalid();
+            var current=balances.getOrDefault(row.id(),"OPENING_SETTLED".equals(row.source())?row.original():ZERO);
+            balances.put(row.id(),SettlementFundingInvariant.prefix(current,row.original(),row.reserved(),row.resolved()));
+            expected.put(row.id(),row.remaining());
+        }
+        for(var entry:balances.entrySet())
+            if(entry.getValue().compareTo(expected.get(entry.getKey()))!=0)throw SettlementFundingInvariant.invalid();
+    }
+
+    private record SourcePrefix(Timestamp occurred,BigDecimal reserved,BigDecimal released) {}
+
+    /** Source usage must never exceed the original proceeds at any strictly ordered timestamp.
+     * A release after settlement returns settled cash and cannot fund a new pending allocation.
+     */
+    private void requireSourcePrefixes(long owner,String id,BigDecimal amount,Timestamp created,Timestamp settled) {
+        var rows=db.query("""
+            SELECT j.occurred_at,
+                SUM(CASE WHEN e.action='RESERVE' THEN e.amount ELSE 0 END),
+                SUM(CASE WHEN e.action='RELEASE' THEN e.amount ELSE 0 END)
+            FROM settlement_allocations a
+            JOIN settlement_allocation_events e ON e.user_id=a.user_id AND e.allocation_id=a.id
+            JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.event_key
+            WHERE a.user_id=? AND a.source_key=? AND e.action IN ('RESERVE','RELEASE')
+            GROUP BY j.occurred_at ORDER BY j.occurred_at LIMIT 1001
+            """,(rs,n)->new SourcePrefix(rs.getTimestamp(1),rs.getBigDecimal(2),rs.getBigDecimal(3)),owner,id);
+        if(rows.size()>1000||created==null)throw SettlementFundingInvariant.invalid();
+        BigDecimal used=ZERO;
+        for(var row:rows){
+            if(row.occurred()==null||row.occurred().before(created))throw SettlementFundingInvariant.invalid();
+            if(settled!=null&&row.occurred().after(settled)){
+                if(row.reserved().signum()!=0)throw SettlementFundingInvariant.invalid();
+                continue;
+            }
+            used=SettlementFundingInvariant.prefix(used,amount,row.reserved(),row.released());
+        }
     }
 
     private record FundingJournal(String action,BigDecimal amount,String kind,String reference,String fingerprint,
@@ -143,7 +202,13 @@ final class SettlementFundingHistory {
             check(a);reserved=reserved.add(a.reserved());spent=spent.add(a.spent());released=released.add(a.released());
             active=active.add(a.remaining());before=before.add(a.before());tied=tied.add(a.tied());after=after.add(a.after());
         }
-        if(!allocations.isEmpty())requireJournals(owner,id,true);
+        if(!allocations.isEmpty()){
+            requireAllocationPrefixes(owner,id,true);
+            if(!(row.get("created_at") instanceof Timestamp created)
+                    ||(!pending&&!(row.get("settled_at") instanceof Timestamp)))throw SettlementFundingInvariant.invalid();
+            requireSourcePrefixes(owner,id,amount,created,pending?null:(Timestamp)row.get("settled_at"));
+            requireJournals(owner,id,true);
+        }
         var journals=db.queryForList("SELECT * FROM settlement_journal WHERE user_id=? AND event_key=?",owner,"SETTLE:"+id);
         if(pending){
             if(row.get("settled_at")!=null||!journals.isEmpty())throw SettlementFundingInvariant.invalid();

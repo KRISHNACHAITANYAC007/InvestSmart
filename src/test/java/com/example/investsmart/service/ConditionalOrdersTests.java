@@ -86,4 +86,15 @@ class ConditionalOrdersTests {
         assertThrows(com.example.investsmart.exception.BadRequestException.class,()->wallet.withdraw(user.getEmail(),withdrawal));
         assertEquals(new BigDecimal("100.00"),db.queryForObject("SELECT SUM(remaining_credit) FROM settlement_obligations WHERE user_id=? AND credit_policy='REUSABLE'",BigDecimal.class,user.getId()));
     }
+    @Test void inconsistentConditionalReservationCannotCancelOrFill(){
+        var saved=conditional.submit(user.getEmail(),ticket("BUY","LIMIT","8",10));String id=(String)saved.get("id");
+        db.update("UPDATE equity_pending_orders SET reserved_cash=79 WHERE id=? AND user_id=?",id,user.getId());
+        try {
+            assertThrows(RuntimeException.class,()->conditional.cancel(user.getEmail(),id));
+            quote("7");assertThrows(RuntimeException.class,()->conditional.process(id));
+            cash("920");assertTrue(history.findByUserId(user.getId()).isEmpty());
+            assertEquals("PENDING",conditional.list(user.getEmail()).getFirst().get("status"));
+        } finally {db.update("UPDATE equity_pending_orders SET reserved_cash=80 WHERE id=? AND user_id=?",id,user.getId());}
+        conditional.cancel(user.getEmail(),id);conditional.cancel(user.getEmail(),id);cash("1000");
+    }
 }

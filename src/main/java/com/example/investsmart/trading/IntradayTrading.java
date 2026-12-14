@@ -116,11 +116,14 @@ public class IntradayTrading {
         if(kind.startsWith("STOP")&&!Boolean.TRUE.equals(r.get("triggered"))){boolean hit=buy?price.compareTo(amount(r,"trigger_price"))>=0:price.compareTo(amount(r,"trigger_price"))<=0;if(!hit){ioc(u,r);return;}db.update("UPDATE paper_tickets SET triggered=TRUE,status='TRIGGERED' WHERE id=?",r.get("id"));}
         if(kind.contains("LIMIT")&&(buy?price.compareTo(amount(r,"limit_price"))>0:price.compareTo(amount(r,"limit_price"))<0)){ioc(u,r);return;}
         int quantity=((Number)r.get("quantity")).intValue();BigDecimal value=price.multiply(BigDecimal.valueOf(quantity)),fee=policy.fee(value);String id=(String)r.get("id"),position;
+        BigDecimal reserve=amount(r,"reserved_cash");
+        accounting.requireReserved(u,"PAPER_TICKET",id,reserve);
+        if(!entry&&reserve.signum()!=0)throw bad("Saved exit reservation evidence unavailable.");
         if(entry){
             accounting.requireLegacyAcquisition(u,stock.getId());
             if(!india().toLocalTime().isBefore(CUTOFF)||db.queryForObject("SELECT COUNT(*) FROM paper_intraday_positions WHERE user_id=? AND quantity>0 AND close_requested=TRUE",Integer.class,u.getId())>0){release(u,r,"CANCELLED");return;}
             BigDecimal collateral=margin(value);if(collateral.add(fee).compareTo(amount(r,"reserved_cash"))>0){ioc(u,r);return;}
-            accounting.release(u,"PAPER_TICKET",id,amount(r,"reserved_cash"),"FILL");accounting.pay(u,"MIS_OPEN:"+id,collateral.add(fee),true);
+            accounting.release(u,"PAPER_TICKET",id,reserve,"FILL");accounting.requireReserved(u,"PAPER_TICKET",id,BigDecimal.ZERO);accounting.pay(u,"MIS_OPEN:"+id,collateral.add(fee),true);
             position=UUID.randomUUID().toString();db.update("INSERT INTO paper_intraday_positions(id,user_id,stock_id,direction,quantity,entry_price,collateral,last_price,mark_at,trade_date,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",position,u.getId(),stock.getId(),buy?"LONG":"SHORT",quantity,price,collateral,price,stamp(),india().toLocalDate(),stamp());
             event(id,u.getId(),position,"OPEN",quantity,collateral,BigDecimal.ZERO,fee);
         }else{
@@ -144,7 +147,7 @@ public class IntradayTrading {
     }
     private void event(String key,long user,String position,String kind,int units,BigDecimal collateral,BigDecimal pnl,BigDecimal fee){db.update("INSERT INTO paper_intraday_events(event_key,user_id,position_id,event_type,units,collateral_delta,realized_pnl,fee,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)",key,user,position,kind,units,collateral,pnl,fee,stamp());}
     private void ioc(User u,Map<String,Object> r){if("IOC".equals(r.get("validity")))release(u,r,"CANCELLED");}
-    private void release(User u,Map<String,Object> r,String status){if(!active(r))return;accounting.prepare(u);accounting.release(u,"PAPER_TICKET",(String)r.get("id"),amount(r,"reserved_cash"),status);db.update("UPDATE paper_tickets SET status=?,reserved_cash=0,reserved_units=0 WHERE id=?",status,r.get("id"));}
+    private void release(User u,Map<String,Object> r,String status){if(!active(r))return;accounting.prepare(u);String id=(String)r.get("id");BigDecimal reserve=amount(r,"reserved_cash");accounting.requireReserved(u,"PAPER_TICKET",id,reserve);if(r.get("position_id")!=null&&reserve.signum()!=0)throw bad("Saved exit reservation evidence unavailable.");accounting.release(u,"PAPER_TICKET",id,reserve,status);accounting.requireReserved(u,"PAPER_TICKET",id,BigDecimal.ZERO);db.update("UPDATE paper_tickets SET status=?,reserved_cash=0,reserved_units=0 WHERE id=?",status,r.get("id"));}
     @Transactional public void cancel(String email,String id){var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();var rows=db.queryForList("SELECT * FROM paper_tickets WHERE id=? AND user_id=? AND product='MIS'",id,u.getId());if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found.");release(u,rows.getFirst(),"CANCELLED");}
     @Transactional public Map<String,Object> edit(String email,String id,PaperTrading.Ticket t){var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();var old=row(id);if(owner(old)!=u.getId()||!active(old)||t==null||!"MIS".equals(t.product())||Objects.equals(t.requestId(),old.get("request_id")))throw bad("Replace an owned pending MIS order using a new request ID.");if(db.queryForObject("SELECT COUNT(*) FROM paper_tickets WHERE user_id=? AND request_id=?",Integer.class,u.getId(),t.requestId())>0)throw bad("Replacement request already exists.");release(u,old,"REPLACED");return submit(email,t);}
     @Transactional public void requestClose(String email,String id){var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();position(id,u.getId());db.update("UPDATE paper_intraday_positions SET close_requested=TRUE WHERE id=?",id);}

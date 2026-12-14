@@ -110,6 +110,22 @@ public class SettlementFunds {
         if (left.signum() != 0) throw new IllegalStateException("Funding allocation did not reconcile.");
     }
 
+    /** Called under the shared owner transaction before and after a trading reservation transition.
+     * Zero is valid for a sell order or a completely resolved reference.
+     */
+    public void requireReserved(long userId, String kind, String reference, BigDecimal expected) {
+        reference(kind, reference);
+        if (expected == null || expected.signum() < 0) throw unavailable("Saved reservation evidence unavailable.");
+        try { expected = expected.setScale(2, RoundingMode.UNNECESSARY); }
+        catch (ArithmeticException invalid) { throw unavailable("Saved reservation evidence unavailable."); }
+        if (expected.precision() > 19) throw unavailable("Saved reservation evidence unavailable.");
+        lock(userId);
+        BigDecimal remaining = db.queryForObject("SELECT COALESCE(SUM(remaining_amount),0) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?", BigDecimal.class, userId, kind, reference);
+        Integer invalid = db.queryForObject("SELECT COUNT(*) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=? AND (remaining_amount IS NULL OR amount IS NULL OR amount<=0 OR remaining_amount<0 OR remaining_amount>amount OR status IS NULL OR (remaining_amount=0 AND status<>'CLOSED') OR (remaining_amount>0 AND status<>'RESERVED'))", Integer.class, userId, kind, reference);
+        if (remaining == null || remaining.compareTo(expected) != 0 || invalid == null || invalid != 0)
+            throw unavailable("Saved reservation evidence unavailable.");
+    }
+
     /** A stable event key is required for each partial fill or refund, including retries. */
     public void spend(long userId, String event, String kind, String reference, BigDecimal amount) {
         resolve(userId, event, kind, reference, amount, false);

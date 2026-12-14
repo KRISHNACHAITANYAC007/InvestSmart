@@ -87,11 +87,11 @@ public class OptionTrading {
         if(side.equals("BUY")){
             BigDecimal reserved=decimal(order,"reserved_cash");if(amount.compareTo(reserved)>0)return;
             if(held>Integer.MAX_VALUE-count)throw bad("Position quantity limit exceeded.");
-            accounting.prepare(user);accounting.spend(user,"OPTION_ORDER",(String)order.get("id"),amount,"FILL");accounting.release(user,"OPTION_ORDER",(String)order.get("id"),reserved.subtract(amount),"PRICE");held+=count;cost=cost.add(amount);
+            accounting.prepare(user);accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),reserved);accounting.spend(user,"OPTION_ORDER",(String)order.get("id"),amount,"FILL");accounting.release(user,"OPTION_ORDER",(String)order.get("id"),reserved.subtract(amount),"PRICE");accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),BigDecimal.ZERO);held+=count;cost=cost.add(amount);
         }else{
             if(held<count)throw bad("Option position no longer covers this order.");
             BigDecimal removed=count==held?cost:money(cost.multiply(BigDecimal.valueOf(count)).divide(BigDecimal.valueOf(held),8,RoundingMode.HALF_UP));
-            realized=amount.subtract(removed);held-=count;cost=cost.subtract(removed);accounting.prepare(user);accounting.pending(user,"OPTION_SELL:"+order.get("id"),"NSE","FNO",accounting.tradeDate(),amount,true);
+            realized=amount.subtract(removed);held-=count;cost=cost.subtract(removed);accounting.prepare(user);if(decimal(order,"reserved_cash").signum()!=0)throw bad("Saved sell reservation evidence unavailable.");accounting.requireReserved(user,"OPTION_ORDER",(String)order.get("id"),BigDecimal.ZERO);accounting.pending(user,"OPTION_SELL:"+order.get("id"),"NSE","FNO",accounting.tradeDate(),amount,true);
         }
         users.save(user);
         BigDecimal mark=quote.bid()!=null&&quote.bid().signum()>0?quote.bid():null;
@@ -100,7 +100,7 @@ public class OptionTrading {
         db.update("UPDATE option_orders SET status='FILLED',fill_price=?,realized_pnl=?,reserved_cash=0,filled_at=? WHERE id=? AND status='PENDING'",price,realized,Timestamp.from(clock.instant()),order.get("id"));
     }
     @Transactional public void cancel(String email,String id){var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();var rows=db.queryForList("SELECT * FROM option_orders WHERE id=? AND user_id=?",id,user.getId());if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Option order not found.");release(user,rows.getFirst(),"CANCELLED");}
-    private void release(com.example.investsmart.entity.User user,Map<String,Object> order,String status){if(!"PENDING".equals(order.get("status")))return;accounting.prepare(user);accounting.release(user,"OPTION_ORDER",(String)order.get("id"),decimal(order,"reserved_cash"),status);db.update("UPDATE option_orders SET status=?,reserved_cash=0 WHERE id=?",status,order.get("id"));}
+    private void release(com.example.investsmart.entity.User user,Map<String,Object> order,String status){if(!"PENDING".equals(order.get("status")))return;accounting.prepare(user);String id=(String)order.get("id");BigDecimal reserve=decimal(order,"reserved_cash");accounting.requireReserved(user,"OPTION_ORDER",id,reserve);if("SELL".equals(order.get("side"))&&reserve.signum()!=0)throw bad("Saved sell reservation evidence unavailable.");accounting.release(user,"OPTION_ORDER",id,reserve,status);accounting.requireReserved(user,"OPTION_ORDER",id,BigDecimal.ZERO);db.update("UPDATE option_orders SET status=?,reserved_cash=0 WHERE id=?",status,order.get("id"));}
     @Transactional public void process(String id){
         var candidate=order(id);var user=users.findByIdForUpdate(((Number)candidate.get("user_id")).longValue()).orElseThrow();var order=order(id);if(!"PENDING".equals(order.get("status")))return;
         if(expiredNow(expiry(order))){release(user,order,"EXPIRED");return;}if(!"ACTIVE".equals(user.getAccountStatus())){release(user,order,"CANCELLED");return;}

@@ -174,9 +174,13 @@ public class PaperTrading {
         if(quantity<=0||quantity>q.freeze())throw bad("Contract sizing changed; cancel and replace this order.");
         BigDecimal value=money(q.price().multiply(BigDecimal.valueOf(quantity))),fee=policy.fee(value);
         BigDecimal reserved=amount(r,"reserved_cash");BigDecimal legReserve=buy?contribution(amount(r,"ceiling_price").multiply(BigDecimal.valueOf(quantity)),t.product()).add(policy.fee(amount(r,"ceiling_price").multiply(BigDecimal.valueOf(quantity)))):BigDecimal.ZERO;
+        accounting.requireReserved(user,"PAPER_TICKET",id,reserved);
+        if(!buy&&reserved.signum()!=0)throw bad("Saved sell reservation evidence unavailable.");
         if(filled+quantity==t.quantity())legReserve=reserved;
+        if(legReserve.signum()<0||legReserve.compareTo(reserved)>0)throw bad("Saved leg reservation evidence unavailable.");
         db.update("UPDATE paper_tickets SET status='EXECUTING',reserved_cash=reserved_cash-?,reserved_units=0 WHERE id=?",legReserve,id);
         accounting.release(user,"PAPER_TICKET",id,legReserve,"LEG_"+legIndex);
+        accounting.requireReserved(user,"PAPER_TICKET",id,reserved.subtract(legReserve));
         String legacy=null;
         if(t.product().equals("CASH")){
             if(t.stockId()!=null){var request=new com.example.investsmart.dto.OrderRequest();request.setStockId(t.stockId());request.setQuantity(quantity);var fill=buy?equities.buyStock(user.getEmail(),request,amount(r,"ceiling_price")):equities.sellStock(user.getEmail(),request,t.orderType().contains("LIMIT")?t.limitPrice():null);value=fill.getTotalAmount();fee=policy.fee(value);legacy=fill.getId().toString();}
@@ -210,7 +214,7 @@ public class PaperTrading {
         db.update("UPDATE paper_tickets SET reserved_units=? WHERE id=?",number(r,"quantity")-number(r,"filled_units"),r.get("id"));
         if("GTT".equals(r.get("validity")))db.update("UPDATE paper_tickets SET validity='DAY',expires_at=? WHERE id=?",Timestamp.from(india().toLocalDate().atTime(15,30).atZone(OptionMarket.INDIA).toInstant()),r.get("id"));
     }
-    private void release(User user,Map<String,Object> r,String status){if(!active(r))return;accounting.prepare(user);accounting.release(user,"PAPER_TICKET",(String)r.get("id"),amount(r,"reserved_cash"),status);db.update("UPDATE paper_tickets SET status=?,reserved_cash=0,reserved_units=0 WHERE id=?",status,r.get("id"));}
+    private void release(User user,Map<String,Object> r,String status){if(!active(r))return;accounting.prepare(user);String id=(String)r.get("id");BigDecimal reserve=amount(r,"reserved_cash");accounting.requireReserved(user,"PAPER_TICKET",id,reserve);if("SELL".equals(r.get("side"))&&reserve.signum()!=0)throw bad("Saved sell reservation evidence unavailable.");accounting.release(user,"PAPER_TICKET",id,reserve,status);accounting.requireReserved(user,"PAPER_TICKET",id,BigDecimal.ZERO);db.update("UPDATE paper_tickets SET status=?,reserved_cash=0,reserved_units=0 WHERE id=?",status,r.get("id"));}
     @Transactional public void cancel(String email,String id){if(intraday.ticket(id)){intraday.cancel(email,id);return;}var user=users.findByEmailForUpdate(email).orElseThrow();user.requireActive();var r=ownedRow(id,user.getId());if(userId(r)!=user.getId())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found.");if(r.get("group_id")!=null)for(var sibling:db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND group_id=?",user.getId(),r.get("group_id")))release(user,view(sibling),"CANCELLED");else release(user,r,"CANCELLED");}
     @Transactional public Map<String,Object> edit(String email,String id,Ticket replacement){
         if(intraday.ticket(id))return intraday.edit(email,id,replacement);

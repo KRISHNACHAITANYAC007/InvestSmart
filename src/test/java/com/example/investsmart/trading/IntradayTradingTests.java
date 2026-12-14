@@ -143,4 +143,16 @@ class IntradayTradingTests {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/orders/paper").cookie(cookie).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()).contentType("application/json").content(body)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("FILLED"));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/orders/paper").cookie(cookie)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.intradayPositions[0].direction").value("SHORT"));cash("9499.70");
     }
+    @Test void inconsistentMisReservationCannotCancelOrFill(){
+        var saved=submit(ticket("BUY","LIMIT",10,"90",null,null));String id=(String)saved.get("id");
+        BigDecimal reserve=(BigDecimal)saved.get("reserved_cash");
+        db.update("UPDATE paper_tickets SET reserved_cash=? WHERE id=? AND user_id=?",reserve.subtract(BigDecimal.ONE),id,user.getId());
+        try {
+            assertThrows(RuntimeException.class,()->paper.cancel(user.getEmail(),id));
+            quote("80");assertThrows(RuntimeException.class,()->paper.process(id));
+            cash("9549.73");assertTrue(intraday.positions(user.getId()).isEmpty());
+            assertEquals("PENDING",db.queryForObject("SELECT status FROM paper_tickets WHERE id=?",String.class,id));
+        } finally {db.update("UPDATE paper_tickets SET reserved_cash=? WHERE id=? AND user_id=?",reserve,id,user.getId());}
+        paper.cancel(user.getEmail(),id);paper.cancel(user.getEmail(),id);cash("10000");
+    }
 }

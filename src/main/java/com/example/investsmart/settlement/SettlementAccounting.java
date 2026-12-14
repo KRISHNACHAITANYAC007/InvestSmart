@@ -45,6 +45,10 @@ public class SettlementAccounting {
         if(amount.signum()==0)return;
         apply(user,()->funds.release(user.getId(),"RELEASE:"+kind+":"+id+":"+part,kind,id,amount));
     }
+    public void requireReserved(User user,String kind,String id,BigDecimal expected) {
+        try { funds.requireReserved(user.getId(),kind,id,expected); }
+        catch(IllegalArgumentException rejected) { throw new BadRequestException(rejected.getMessage()); }
+    }
     public void pay(User user,String id,BigDecimal amount,boolean settledOnly) {
         reserve(user,"PAYMENT",id,amount,!settledOnly);
         spend(user,"PAYMENT",id,amount,"FULL");

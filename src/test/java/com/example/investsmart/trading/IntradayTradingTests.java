@@ -155,4 +155,15 @@ class IntradayTradingTests {
         } finally {db.update("UPDATE paper_tickets SET reserved_cash=? WHERE id=? AND user_id=?",reserve,id,user.getId());}
         paper.cancel(user.getEmail(),id);paper.cancel(user.getEmail(),id);cash("10000");
     }
+    @Test void corruptedSavedIntradayEventCannotReplayCompletedTicket(){
+        var request=ticket("BUY","MARKET",10,null,null,null);var first=submit(request);String id=(String)first.get("id");
+        BigDecimal before=users.findById(user.getId()).orElseThrow().getVirtualBalance();
+        db.update("UPDATE paper_intraday_events SET fee=fee+1 WHERE user_id=? AND event_key=?",user.getId(),id);
+        try{
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->submit(request)).getStatusCode().value());
+            assertEquals(before,users.findById(user.getId()).orElseThrow().getVirtualBalance());
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE ticket_id=?",Integer.class,id));
+        }finally{db.update("UPDATE paper_intraday_events SET fee=fee-1 WHERE user_id=? AND event_key=?",user.getId(),id);}
+        assertEquals(id,submit(request).get("id"));
+    }
 }

@@ -237,6 +237,13 @@ public class OrderService {
         return request.getQuantity();
     }
 
+    // Price itself must fit the saved two-decimal receipt, even when price * units happens to fit.
+    static boolean exactExecutionPrice(BigDecimal price) {
+        if(price==null||price.signum()<=0)return false;
+        try{return price.setScale(2,java.math.RoundingMode.UNNECESSARY).precision()<=19;}
+        catch(ArithmeticException invalid){return false;}
+    }
+
     private BigDecimal executionPrice(Stock stock) {
         try {
             com.example.investsmart.market.MarketQuote quote;
@@ -249,8 +256,8 @@ public class OrderService {
                 if (quote != null && !stock.getInstrumentKey().equals(quote.getInstrumentKey()))
                     throw new IllegalStateException("Quote does not match selected listing");
             }
-            if (quote == null || quote.getCurrentPrice() == null || quote.getCurrentPrice().signum() <= 0)
-                throw new IllegalStateException("Listing price unavailable");
+            if (quote == null || !exactExecutionPrice(quote.getCurrentPrice()))
+                throw new IllegalStateException("Listing price unavailable or not representable as exact INR paise");
             return quote.getCurrentPrice();
         } catch (RuntimeException failure) {
             throw new com.example.investsmart.exception.MarketStatusUnavailableException(

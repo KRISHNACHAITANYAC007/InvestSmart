@@ -181,4 +181,20 @@ class PaperTradingTests {
         } finally {db.update("UPDATE paper_tickets SET reserved_cash=? WHERE id=? AND user_id=?",reserve,id,user.getId());}
         paper.cancel(user.getEmail(),id);paper.cancel(user.getEmail(),id);cash("10000");
     }
+    @Test void corruptedSavedIcebergFillCannotReplayOrExecuteNextLeg(){
+        var request=new PaperTrading.Ticket(stock.getId(),null,null,9,"BUY","CASH","ICEBERG","LIMIT","DAY",
+                new BigDecimal("100"),null,2,null,null,null,UUID.randomUUID().toString());
+        String id=submit(request);paper.process(id);
+        BigDecimal before=cash();var saved=order(id);
+        db.update("UPDATE paper_fills SET fee=fee+1 WHERE ticket_id=? AND leg_number=0",id);
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->paper.submit(user.getEmail(),request)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->paper.process(id)).getStatusCode().value());
+            assertEquals(before,cash());
+            assertEquals(saved.get("filled_units"),order(id).get("filled_units"));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_fills WHERE ticket_id=?",Integer.class,id));
+        }finally{db.update("UPDATE paper_fills SET fee=fee-1 WHERE ticket_id=? AND leg_number=0",id);}
+        assertEquals(id,paper.submit(user.getEmail(),request).get("id"));paper.process(id);
+        assertEquals("FILLED",order(id).get("status"));
+    }
 }

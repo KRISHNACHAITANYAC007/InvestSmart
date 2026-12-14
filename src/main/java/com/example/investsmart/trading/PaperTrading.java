@@ -109,6 +109,7 @@ public class PaperTrading {
         if(!prior.isEmpty()){
             if(prior.size()!=1)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved ticket evidence unavailable.");
             requireReplayTerms(normalize(raw),prior.getFirst());
+            SavedPaperReceiptEvidence.require(db,user.getId(),prior.getFirst());
             return view(prior.getFirst());
         }
         accounting.prepare(user);var p=prepare(raw);var t=p.ticket();if(t.side().equals("BUY")&&(user.getVirtualBalance()==null||user.getVirtualBalance().signum()<0||user.getVirtualBalance().compareTo(p.cash())<0))throw bad("Insufficient unreserved virtual cash; resolve negative balances before new orders.");
@@ -163,7 +164,7 @@ public class PaperTrading {
     }
     public void failure(String id){db.update("UPDATE paper_tickets SET last_error=?,last_checked_at=? WHERE id=? AND status IN ('PENDING','TRIGGERED','PART_FILLED')","Current executable market data unavailable; order remains reserved and retryable.",Timestamp.from(now()),id);}
     private void processLocked(User user,Map<String,Object> r){
-        if(!active(r))return;accounting.prepare(user);String id=(String)r.get("id");if(!policy.version().equals(r.get("policy_version"))){release(user,r,"POLICY_CHANGED");return;}if(!((Timestamp)r.get("expires_at")).toInstant().isAfter(now())){release(user,r,"EXPIRED");return;}if(!"ACTIVE".equals(user.getAccountStatus())){release(user,r,"CANCELLED");return;}
+        if(!active(r))return;SavedPaperReceiptEvidence.require(db,user.getId(),r);accounting.prepare(user);String id=(String)r.get("id");if(!policy.version().equals(r.get("policy_version"))){release(user,r,"POLICY_CHANGED");return;}if(!((Timestamp)r.get("expires_at")).toInstant().isAfter(now())){release(user,r,"EXPIRED");return;}if(!"ACTIVE".equals(user.getAccountStatus())){release(user,r,"CANCELLED");return;}
         if("COVER".equals(r.get("product"))&&"BUY".equals(r.get("side"))&&!india().toLocalTime().isBefore(LocalTime.of(15,20))){release(user,r,"EXPIRED");return;}
         var t=ticket(r);Quote q=quote(t);if(q.lot()!=number(r,"lot_size")||!q.key().equals(r.get("instrument_key")))throw bad("Contract sizing changed; cancel and replace.");sessions.requireOpenSession(q.key().startsWith("BSE")?"BSE":"NSE");
         boolean buy=t.side().equals("BUY"),stop=t.orderType().startsWith("STOP"),triggered=Boolean.TRUE.equals(r.get("triggered"));

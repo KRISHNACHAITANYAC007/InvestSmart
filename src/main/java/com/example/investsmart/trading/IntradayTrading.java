@@ -79,7 +79,8 @@ public class IntradayTrading {
         var prior=db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND request_id=?",u.getId(),t.requestId());
         if(!prior.isEmpty()){
             if(prior.size()!=1)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved intraday ticket evidence unavailable.");
-            requireReplayTerms(u.getId(),t,prior.getFirst());return view(prior.getFirst());
+            requireReplayTerms(u.getId(),t,prior.getFirst());
+            SavedPaperReceiptEvidence.require(db,u.getId(),prior.getFirst());return view(prior.getFirst());
         }
         accounting.prepare(u);var p=prepare(u.getId(),t);if(t.positionId()==null)accounting.requireLegacyAcquisition(u,t.stockId());String id=UUID.randomUUID().toString();accounting.reserve(u,"PAPER_TICKET",id,p.required(),false);
         Instant end=india().toLocalDate().atTime(t.positionId()==null?CUTOFF:LocalTime.of(15,30)).atZone(SettlementCalendar.INDIA).toInstant();
@@ -99,17 +100,29 @@ public class IntradayTrading {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for different intraday order details.");
         String position=(String)saved.get("position_id");
         if("FILLED".equals(saved.get("status"))){
-            var events=db.queryForList("SELECT event_type FROM paper_intraday_events WHERE user_id=? AND event_key=? AND position_id=?",String.class,uid,saved.get("id"),position);
-            if(position==null||events.size()!=1||!Set.of("OPEN","CLOSE").contains(events.getFirst()))
+            var events=db.queryForList("""
+                SELECT e.event_type,e.units,e.fee,p.direction,p.stock_id FROM paper_intraday_events e
+                JOIN paper_intraday_positions p ON p.id=e.position_id AND p.user_id=e.user_id
+                WHERE e.user_id=? AND e.event_key=? AND e.position_id=?
+                """,uid,saved.get("id"),position);
+            if(position==null||events.size()!=1)
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved intraday ticket evidence unavailable.");
-            if("OPEN".equals(events.getFirst()))position=null;
+            var event=events.getFirst();
+            String kind=(String)event.get("event_type"),direction=(String)event.get("direction");
+            if(!("OPEN".equals(kind)||"CLOSE".equals(kind))||!("LONG".equals(direction)||"SHORT".equals(direction))
+                ||!(event.get("units") instanceof Number eventUnits)||eventUnits.intValue()!=units(saved)
+                ||!(event.get("stock_id") instanceof Number eventStock)||eventStock.longValue()!=t.stockId()
+                ||!PaperTrading.sameAmount(amount(event,"fee"),amount(saved,"fees"))
+                ||!((("LONG".equals(direction))==("OPEN".equals(kind)))?"BUY":"SELL").equals(saved.get("side")))
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved intraday ticket evidence unavailable.");
+            if("OPEN".equals(kind))position=null;
         }
         if(!Objects.equals(t.positionId(),position))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was already used for a different intraday position.");
     }
     @Transactional public void process(String id){var candidate=row(id);var u=users.findByIdForUpdate(owner(candidate)).orElseThrow();db.update("UPDATE paper_tickets SET last_checked_at=? WHERE id=?",stamp(),id);processLocked(u,row(id));}
     private void processLocked(User u,Map<String,Object> r){
-        if(!active(r))return;accounting.prepare(u);
+        if(!active(r))return;SavedPaperReceiptEvidence.require(db,u.getId(),r);accounting.prepare(u);
         if(!version().equals(r.get("policy_version"))||!"ACTIVE".equals(u.getAccountStatus())||!((Timestamp)r.get("expires_at")).toInstant().isAfter(now())){release(u,r,"CANCELLED");return;}
         boolean entry=r.get("position_id")==null;Stock stock=stocks.findById(((Number)r.get("stock_id")).longValue()).orElseThrow();sessions.requireOpenSession(stock.getExchange());BigDecimal price=price(stock);
         String kind=(String)r.get("order_kind");boolean buy="BUY".equals(r.get("side"));

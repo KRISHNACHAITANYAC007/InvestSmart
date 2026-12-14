@@ -115,4 +115,17 @@ class OrderServiceListingTests {
         assertThrows(BadRequestException.class,()->service.buyStock("test@example.com",request(0)));
         assertEquals(new BigDecimal("10000"),user.getVirtualBalance()); verifyNoInteractions(orders,holdings);
     }
+    @Test void fractionalPaisePriceCannotProduceRoundedEquityReceipt(){
+        when(market.getExchangeStatus("BSE")).thenReturn("NORMAL_OPEN");
+        when(market.getQuote(any(MarketInstrument.class))).thenReturn(new MarketQuote("INFY",new BigDecimal("10.005"),null,LocalDateTime.now())
+            .withInstrument(new MarketInstrument(KEY,"INFY","Infosys","BSE")));
+        assertThrows(MarketStatusUnavailableException.class,()->service.buyStock("test@example.com",request(2)));
+        var holding=new Holding();holding.setQuantity(4);holding.setStock(stock);holding.setUser(user);
+        when(holdings.findByUserIdAndStockId(1L,9L)).thenReturn(Optional.of(holding));
+        assertThrows(MarketStatusUnavailableException.class,()->service.sellStock("test@example.com",request(2)));
+        assertEquals(4,holding.getQuantity());
+        verify(accounting,never()).pay(any(),any(),any(),anyBoolean());
+        verify(accounting,never()).sell(any(),any(),anyLong(),anyInt(),any(),any());
+        verify(holdings,never()).save(any());verifyNoInteractions(orders);
+    }
 }

@@ -108,6 +108,34 @@ class FundExecutionsTests {
         assertEquals(n("7.018000"),funds.holding(owner.getEmail(),buy.scheme()));
         source.value=null;assertEquals(r,funds.apply(owner.getEmail(),sell));assertEquals(2,count(owner));cash(owner,"912.00");
     }
+    @Test void savedPurchaseRequiresExactClosedSettledAllocation(){
+        var buy=buy("fund-allocation-buy-01","100.00");review(owner,buy,"allocation-buy","8.019","99.00","1.00");
+        var p=funds.apply(owner.getEmail(),buy);source.value=null;
+        String ref="FUND:"+p.id();long uid=owner.getId();
+        String where=" WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id=?";
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM settlement_allocations"+where,Integer.class,uid,ref));
+        Runnable rejected=()->{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.inspect(owner.getEmail(),p.id())).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.apply(owner.getEmail(),buy)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->funds.holding(owner.getEmail(),buy.scheme())).getStatusCode().value());
+        };
+        db.update("UPDATE settlement_allocations SET amount=99.00"+where,uid,ref);
+        try{rejected.run();}
+        finally{db.update("UPDATE settlement_allocations SET amount=100.00"+where,uid,ref);}
+        db.update("UPDATE settlement_allocations SET status='RESERVED'"+where,uid,ref);
+        try{rejected.run();}
+        finally{db.update("UPDATE settlement_allocations SET status='CLOSED'"+where,uid,ref);}
+        db.update("UPDATE settlement_allocations SET source_key='OPENING_SETTLED'"+where,uid,ref);
+        try{rejected.run();}
+        finally{db.update("UPDATE settlement_allocations SET source_key='SETTLED'"+where,uid,ref);}
+        String hidden="FUND:synthetic-missing-"+p.id();
+        db.update("UPDATE settlement_allocations SET reference_id=?"+where,hidden,uid,ref);
+        try{rejected.run();}
+        finally{db.update("UPDATE settlement_allocations SET reference_id=?"+where,ref,uid,hidden);}
+        assertEquals(p,funds.apply(owner.getEmail(),buy));assertEquals(1,count(owner));
+        assertEquals(n("8.019000"),funds.holding(owner.getEmail(),buy.scheme()));
+        cash(owner,"900.00");cash(other,"1000.00");
+    }
     @Test void boundedSavedHistoryIsOwnedReconciledAndSourceIndependent(){
         var buy=buy("fund-history-buy-01","100.00");review(owner,buy,"history-buy","8.019","99.00","1.00");
         var p=funds.apply(owner.getEmail(),buy);

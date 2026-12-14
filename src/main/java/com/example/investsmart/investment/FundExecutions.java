@@ -72,13 +72,13 @@ public class FundExecutions {
     // At most three bounded selects per 200 executions, instead of two or three per execution.
     private static void verifyCashBatch(JdbcTemplate db,long uid,List<Posted> posts){
         for(int offset=0;offset<posts.size();offset+=200){
-            var expected=new HashMap<String,ExpectedEvent>();var refs=new ArrayList<String>();
+            var expected=new HashMap<String,ExpectedEvent>();var refs=new ArrayList<String>();var payments=new HashMap<String,BigDecimal>();
             for(var p:posts.subList(offset,Math.min(offset+200,posts.size()))){
-                String ref="FUND:"+p.id();
+                String ref="FUND:"+p.id();refs.add(ref);
                 if(p.action()==FundExecutionPolicy.Action.PURCHASE){
                     expect(expected,"RESERVE:PAYMENT:"+ref,"RESERVE",p.cash(),"PAYMENT",ref,"false");
                     expect(expected,"SPEND:PAYMENT:"+ref+":FULL","SPEND",p.cash(),"PAYMENT",ref);
-                    refs.add(ref);
+                    payments.put(ref,p.cash());
                 }else expect(expected,"CREDIT:"+ref,"SETTLED_CREDIT",p.cash(),null,null);
             }
             var args=new ArrayList<Object>();args.add(uid);args.addAll(expected.keySet());
@@ -91,7 +91,12 @@ public class FundExecutions {
             if(!expected.isEmpty())throw unavailable();
             if(!refs.isEmpty()){
                 args.clear();args.add(uid);args.addAll(refs);
-                if(db.queryForObject("SELECT COUNT(*) FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+String.join(",",Collections.nCopies(refs.size(),"?"))+") AND remaining_amount<>0",Integer.class,args.toArray())!=0)throw unavailable();
+                db.query("SELECT reference_id,amount,remaining_amount,source_key,status FROM settlement_allocations WHERE user_id=? AND reference_kind='PAYMENT' AND reference_id IN ("+String.join(",",Collections.nCopies(refs.size(),"?"))+")",rs->{
+                    var cash=payments.remove(rs.getString(1));
+                    if(cash==null||cash.compareTo(rs.getBigDecimal(2))!=0||rs.getBigDecimal(3).signum()!=0||
+                        !"SETTLED".equals(rs.getString(4))||!"CLOSED".equals(rs.getString(5)))throw unavailable();
+                },args.toArray());
+                if(!payments.isEmpty())throw unavailable();
             }
         }
     }

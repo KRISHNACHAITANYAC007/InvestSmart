@@ -1,5 +1,7 @@
 # Phase 3 financial authority register v1 — 14 December 2026
 
+**14 December 2026 — bond receipt integrity and futures standalone verification.** [3a19556](https://github.com/KRISHNACHAITANYAC007/InvestSmart/commit/3a19556e593156827633e78593fa8a95569f38e5): saved coupon evidence rejects same-owner cross-bond redemption payment identity reuse; new regression authored NOT RUN. Exact FuturesMarkPolicy 19/19 standalone JDK checks PASS. Nine previously identified application regressions (6 IPO, 2 fund, 1 listed) pending exact execution; retain concurrent additions separately. RBI G-sec and NSE Clearing debt consideration corroborated, no universal terms or source activation. 77 complete / 23 partial / 10 open of 110 unchanged; financial work NOT exhausted, G04 partial/G07/C04 gated, C02 no replay, C03 offline, Stage 5 separate, INR 0, SEC-03 OPEN, production NO-GO, Quant/AI HOLD. See consolidated financial exhaustion checkpoint.
+
 Status: bounded independent increment, **NOT approved for trusted execution**. Starting HEAD 0f028e53e856a6b61f05893510e2ff46b380016c; deployment candidate 7a14ed741a3393f363a664e837c20b9358d80790. Preserve the existing Stage 5 work, 77 COMPLETE / 23 PARTIAL / 10 OPEN, all 110 IDs, C02 no replay, C03 offline, SEC-03 OPEN, production NO-GO, Quant/AI HOLD, INR 0. No runtime code/configuration changes.
 
 ## Evidence conventions

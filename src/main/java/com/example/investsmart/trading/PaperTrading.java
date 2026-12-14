@@ -115,13 +115,15 @@ public class PaperTrading {
     }
     private Ticket ticket(Map<String,Object> r){return new Ticket(r.get("stock_id")==null?null:((Number)r.get("stock_id")).longValue(),r.get("stock_id")==null?(String)r.get("instrument_key"):null,date(r.get("expiry")),number(r,"quantity"),(String)r.get("side"),(String)r.get("product"),(String)r.get("variety"),(String)r.get("order_kind"),(String)r.get("validity"),amount(r,"limit_price"),amount(r,"trigger_price"),number(r,"legs"),amount(r,"stop_percent"),amount(r,"target_percent"),(String)r.get("position_id"),(String)r.get("request_id"),amount(r,"stop_price"),amount(r,"target_price"));}
     private void requireOwned(User user,Ticket t,Quote q){
-        int held;if(t.positionId()!=null){var position=position(t.positionId(),user.getId());if(((Number)position.get("stock_id")).longValue()!=t.stockId()||!position.get("product").equals(t.product()))throw bad("Position does not match this listing/product.");held=number(position,"quantity");}
-        else if(t.stockId()!=null)held=holdings.findByUserIdAndStockId(user.getId(),t.stockId()).map(Holding::getQuantity).orElse(0);
-        else held=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_positions WHERE user_id=? AND instrument_key=? AND expiry=?",Integer.class,user.getId(),q.key(),t.expiry());
-        int reserved=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND instrument_key=? AND status IN ('PENDING','TRIGGERED','PART_FILLED') AND (position_id=? OR (position_id IS NULL AND ? IS NULL))",Integer.class,user.getId(),q.key(),t.positionId(),t.positionId());
-        if(t.positionId()==null)reserved+=t.stockId()!=null?db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),t.stockId()):db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_orders WHERE user_id=? AND instrument_key=? AND expiry=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),q.key(),t.expiry());
+        long held;
+        if(t.positionId()!=null){var position=position(t.positionId(),user.getId());if(((Number)position.get("stock_id")).longValue()!=t.stockId()||!position.get("product").equals(t.product()))throw bad("Position does not match this listing/product.");held=number(position,"quantity");}
+        else if(t.stockId()!=null)held=holdings.findByUserIdAndStockId(user.getId(),t.stockId()).map(Holding::getQuantity).map(Integer::longValue).orElse(0L);
+        else {Long units=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_positions WHERE user_id=? AND instrument_key=? AND expiry=?",Long.class,user.getId(),q.key(),t.expiry());if(units==null)throw bad("Owned units unavailable.");held=units;}
+        Long reserved=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND instrument_key=? AND status IN ('PENDING','TRIGGERED','PART_FILLED') AND (position_id=? OR (position_id IS NULL AND ? IS NULL))",Long.class,user.getId(),q.key(),t.positionId(),t.positionId());
+        Long pending=0L;
+        if(t.positionId()==null)pending=t.stockId()!=null?db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),t.stockId()):db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_orders WHERE user_id=? AND instrument_key=? AND expiry=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),q.key(),t.expiry());
         long collateral=t.positionId()==null&&t.stockId()!=null?accounting.protectedShareUnits(user,t.stockId()):0;
-        if(held-reserved-collateral<t.quantity())throw bad("Insufficient unreserved units on the selected position/listing.");
+        if(!com.example.investsmart.settlement.ReservedUnitCapacity.fits(held,reserved,pending,collateral,t.quantity()))throw bad("Insufficient unreserved units on the selected position/listing.");
     }
     public List<String> pending(){return db.queryForList("SELECT id FROM paper_tickets WHERE status IN ('PENDING','TRIGGERED','PART_FILLED') ORDER BY COALESCE(last_checked_at,created_at) LIMIT 20",String.class);}
     @Transactional public void process(String id){if(intraday.ticket(id)){intraday.process(id);return;}triggers.commitObservation(()->observeLocked(id));var candidate=row(id);var user=users.findByIdForUpdate(userId(candidate)).orElseThrow();db.update("UPDATE paper_tickets SET last_checked_at=? WHERE id=?",Timestamp.from(now()),id);processLocked(user,row(id));}
@@ -174,9 +176,9 @@ public class PaperTrading {
         long pledged=accounting.protectedShareUnits(user,stock);
         if(pledged==0)return;
         long held=holdings.findByUserIdAndStockId(user.getId(),stock).map(Holding::getQuantity).orElse(0);
-        long pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),stock);
-        pending+=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND id<>? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Long.class,user.getId(),stock,r.get("id"));
-        if(held-pending-pledged<quantity)throw bad("Insufficient unreserved shares for automatic exit.");
+        Long pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),stock);
+        Long paper=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND id<>? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Long.class,user.getId(),stock,r.get("id"));
+        if(!com.example.investsmart.settlement.ReservedUnitCapacity.fits(held,pending,paper,pledged,quantity))throw bad("Insufficient unreserved shares for automatic exit.");
     }
     private void claimGroup(User user,Map<String,Object> r){
         if(r.get("group_id")==null)return;

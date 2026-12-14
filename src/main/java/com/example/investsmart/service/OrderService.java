@@ -227,15 +227,8 @@ public class OrderService {
     // Subtract each nonnegative claim only after it fits; neither a sum of
     // reservations nor subtraction of corrupt counts may overflow.
     static boolean canSell(Integer held, Long pending, Long paper, long protectedUnits, int requested) {
-        if (held == null || held < 0 || pending == null || pending < 0
-                || paper == null || paper < 0 || protectedUnits < 0 || requested <= 0) return false;
-        long available = held;
-        if (pending > available) return false;
-        available -= pending;
-        if (paper > available) return false;
-        available -= paper;
-        if (protectedUnits > available) return false;
-        return available - protectedUnits >= requested;
+        return held != null && com.example.investsmart.settlement.ReservedUnitCapacity.fits(
+                held.longValue(), pending, paper, protectedUnits, requested);
     }
 
     private int validQuantity(OrderRequest request) {

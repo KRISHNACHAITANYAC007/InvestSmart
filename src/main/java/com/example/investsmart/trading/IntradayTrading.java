@@ -62,8 +62,8 @@ public class IntradayTrading {
             var p=position(t.positionId(),user);String exit="LONG".equals(p.get("direction"))?"SELL":"BUY";
             if(((Number)p.get("stock_id")).longValue()!=t.stockId()||!exit.equals(t.side()))throw bad("Intraday exits must reduce the owned position on the same listing.");
             if(Boolean.TRUE.equals(p.get("close_requested")))throw bad("A full intraday closure is already pending.");
-            int reserved=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND product='MIS' AND position_id=? AND status IN ('PENDING','TRIGGERED')",Integer.class,user,t.positionId());
-            if(units(p)-reserved<t.quantity())throw bad("Insufficient unreserved intraday units.");
+            Long reserved=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND product='MIS' AND position_id=? AND status IN ('PENDING','TRIGGERED')",Long.class,user,t.positionId());
+            if(!ReservedUnitCapacity.fits(units(p),reserved,0L,0,t.quantity()))throw bad("Insufficient unreserved intraday units.");
         }
         var stock=stocks.findById(t.stockId()).orElseThrow(()->bad("Listing unavailable."));
         if(stock.getInstrumentKey()==null||!stock.getInstrumentKey().matches("(NSE|BSE)_EQ\\|.+")||!Set.of("NSE","BSE").contains(stock.getExchange()==null?"":stock.getExchange()))throw bad("MIS requires an identified NSE/BSE equity listing.");

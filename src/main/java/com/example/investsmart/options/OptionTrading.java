@@ -45,9 +45,9 @@ public class OptionTrading {
         }else{
             var positions=db.queryForList("SELECT * FROM option_positions WHERE user_id=? AND instrument_key=? AND expiry=?",user.getId(),c.instrumentKey(),c.expiry());
             int held=positions.isEmpty()?0:units(positions.getFirst());
-            Integer pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_orders WHERE user_id=? AND instrument_key=? AND expiry=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),c.instrumentKey(),c.expiry());
-            pending+=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND instrument_key=? AND expiry=? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Integer.class,user.getId(),c.instrumentKey(),c.expiry());
-            if(held-pending<quantity)throw bad("Insufficient unreserved option units. Naked option selling is not supported.");
+            Long pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM option_orders WHERE user_id=? AND instrument_key=? AND expiry=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),c.instrumentKey(),c.expiry());
+            Long paper=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND instrument_key=? AND expiry=? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Long.class,user.getId(),c.instrumentKey(),c.expiry());
+            if(!com.example.investsmart.settlement.ReservedUnitCapacity.fits(held,pending,paper,0,quantity))throw bad("Insufficient unreserved option units. Naked option selling is not supported.");
         }
         Instant now=clock.instant();
         db.update("INSERT INTO option_orders(id,user_id,request_id,instrument_key,symbol,expiry,strike_price,option_type,lot_size,units,side,order_kind,trigger_price,reserved_cash,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,user.getId(),ticket.requestId(),c.instrumentKey(),c.symbol(),c.expiry(),c.strike(),c.type(),c.lotSize(),quantity,ticket.side(),ticket.orderType(),ticket.price(),reserved,"PENDING",Timestamp.from(now));

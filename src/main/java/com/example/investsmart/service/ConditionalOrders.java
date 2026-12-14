@@ -35,7 +35,10 @@ public class ConditionalOrders {
         if(ticket.side().equals("BUY")){
             reserved=ticket.price().multiply(BigDecimal.valueOf(ticket.quantity())).setScale(2,RoundingMode.HALF_UP);if(user.getVirtualBalance()==null||user.getVirtualBalance().compareTo(reserved)<0)throw bad("Insufficient available virtual cash.");accounting.reserve(user,"EQUITY_ORDER",id,reserved,true);
         }else{
-            int held=holdings.findByUserIdAndStockId(user.getId(),stock.getId()).map(h->h.getQuantity()).orElse(0);int pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Integer.class,user.getId(),stock.getId());pending+=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Integer.class,user.getId(),stock.getId());if(held-pending-accounting.protectedShareUnits(user,stock.getId())<ticket.quantity())throw bad("Insufficient unreserved shares on this listing.");
+            long held=holdings.findByUserIdAndStockId(user.getId(),stock.getId()).map(h->h.getQuantity()).map(Integer::longValue).orElse(0L);
+            Long pending=db.queryForObject("SELECT COALESCE(SUM(units),0) FROM equity_pending_orders WHERE user_id=? AND stock_id=? AND side='SELL' AND status='PENDING'",Long.class,user.getId(),stock.getId());
+            Long paper=db.queryForObject("SELECT COALESCE(SUM(reserved_units),0) FROM paper_tickets WHERE user_id=? AND stock_id=? AND position_id IS NULL AND status IN ('PENDING','TRIGGERED','PART_FILLED')",Long.class,user.getId(),stock.getId());
+            if(!com.example.investsmart.settlement.ReservedUnitCapacity.fits(held,pending,paper,accounting.protectedShareUnits(user,stock.getId()),ticket.quantity()))throw bad("Insufficient unreserved shares on this listing.");
         }
         // Day orders entered after the regular session are not silently carried to another day.
         var now=ZonedDateTime.now(clock).withZoneSameInstant(com.example.investsmart.options.OptionMarket.INDIA);if(!now.toLocalTime().isBefore(LocalTime.of(15,30)))throw bad("Day orders must be placed before 15:30 IST; place a new order next trading day.");

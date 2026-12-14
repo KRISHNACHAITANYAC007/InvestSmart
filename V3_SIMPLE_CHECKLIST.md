@@ -1,5 +1,7 @@
 # V3 work checklist - simple words
 
+**14 December 2026 — Stage 3 original archive validated.** Official npm audit passed with zero vulnerabilities after switching networks. Finalizer and independent archive checks passed on exact candidate 76f035a, reusing Maven and smoke results. Stage 4 deployment inputs require their own archive. Production remains NO-GO. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 3 finalization evidence](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md#14-december-2026--stage-3-release-gate-closed-for-the-original-candidate).
+
 **14 December 2026 — Stage 4 operations checkpoint.** Docker logs now rotate on the supplied setup. Local recovery and monitoring checks passed. The release audit and final live checks are still pending. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 4 evidence and Stage 5 handoff](docs/preparation/PHASE3_STAGE4_OPERATIONS_2026-12-14.md).
 
 **14 December 2026 — Stage 3 local release checkpoint.** The local packaged app and its database backup passed. The package approval is still blocked because the npm security service could not be reached from this laptop. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Evidence and takeover](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md).

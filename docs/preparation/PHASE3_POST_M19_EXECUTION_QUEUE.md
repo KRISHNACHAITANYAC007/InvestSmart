@@ -1,5 +1,7 @@
 # Phase 3G post-M19 independent reassessment and master execution queue
 
+**14 December 2026 — Stage 3 original archive validated.** Official npm audit passed with zero vulnerabilities after switching networks. Finalizer and independent archive checks passed on exact candidate 76f035a, reusing Maven and smoke results. Stage 4 deployment inputs require their own archive. Production remains NO-GO. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 3 finalization evidence](PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md#14-december-2026--stage-3-release-gate-closed-for-the-original-candidate).
+
 **14 December 2026 — Stage 4 operations checkpoint.** Stage 4 local synthetic operational readiness verified. Preserve Stage 3 restore evidence. Updated package inputs have independent inspection evidence, with validated packaging blocked by npm. Minimal Stage 5 desktop work remains. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 4 evidence and Stage 5 handoff](PHASE3_STAGE4_OPERATIONS_2026-12-14.md).
 
 **14 December 2026 — Stage 3 local release checkpoint.** Exact candidate passed the Windows smoke, restore and restart. Archive inspection passed with validation explicitly blocked by a pre-handshake npm TLS reset. Operational and remaining desktop tasks retain their gates. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Evidence and takeover](PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md).

@@ -1,5 +1,7 @@
 # InvestSmart deployment checklist
 
+**14 December 2026 — Stage 3 original archive validated.** Official npm audit passed with zero vulnerabilities after switching networks. Finalizer and independent archive checks passed on exact candidate 76f035a, reusing Maven and smoke results. Stage 4 deployment inputs require their own archive. Production remains NO-GO. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 3 finalization evidence](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md#14-december-2026--stage-3-release-gate-closed-for-the-original-candidate).
+
 **14 December 2026 — Stage 4 operations checkpoint.** Stage 4 local operations preparation verified. Production and staging logging are bounded. Runbook queries, backup integrity and portable Compose checks passed with disposable data. Actual host and official npm TLS/audit gates remain open. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 4 evidence and Stage 5 handoff](docs/preparation/PHASE3_STAGE4_OPERATIONS_2026-12-14.md).
 
 **14 December 2026 — Stage 3 local release checkpoint.** Local Windows Docker/MySQL, restore/restart, strict HTTPS/CSRF and staging restriction checks passed. The official npm audit still resets before TLS, leaving release validation blocked. The inspection archive retains both approval flags false. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Evidence and takeover](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md).

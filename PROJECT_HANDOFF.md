@@ -1,5 +1,7 @@
 # InvestSmart Project Handoff
 
+**14 December 2026 — Stage 3 original archive validated.** Official npm audit passed with zero vulnerabilities after switching networks. Finalizer and independent archive checks passed on exact candidate 76f035a, reusing Maven and smoke results. Stage 4 deployment inputs require their own archive. Production remains NO-GO. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 3 finalization evidence](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md#14-december-2026--stage-3-release-gate-closed-for-the-original-candidate).
+
 **14 December 2026 — Stage 4 operations checkpoint.** Stage 4 adds bounded logging and the packaged recovery runbook. Verified four Compose configurations, real Docker rotation, five aggregate MySQL queries, backup integrity and 18 affected tests with one POSIX skip. Stage 3 evidence applies to its original runtime. No new archive certification. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 4 evidence and Stage 5 handoff](docs/preparation/PHASE3_STAGE4_OPERATIONS_2026-12-14.md).
 
 **14 December 2026 — Stage 3 local release checkpoint.** Exact 76f035a Windows worktree. Preserved Maven 1,031 passed/125 skipped. Resumed frontend 177 pass, release tools 80 pass/one POSIX-only skip, and MySQL 6/6 plus full smoke and cleanup. The live npm audit is the only remaining local package gate. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Evidence and takeover](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md).

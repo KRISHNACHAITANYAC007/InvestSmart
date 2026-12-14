@@ -1,5 +1,9 @@
 # Stage 3 local release execution — 14 December 2026
 
+## 14 December 2026 — Stage 3 release gate closed for the original candidate
+
+The official npm audit succeeded over validated HTTPS on the owner's mobile hotspot with zero vulnerabilities at every severity. Ran the preserved finalizer and independent archive verifier on exact candidate `76f035a76597182ae2752599d16efb3fe0db9cb2`. Maven and smoke were reused without reruns. The archive is `target/releases/InvestSmart-v2-0t9Vlh.tar.gz` in the Stage 3 worktree. Outer SHA-256 `cc9e8ed9fc78f7a49715cd6fea487a5c3ea35cc04c40df73c0aa0a97271a1373`. Independently verified 110 archive entries, all 96 payload hashes, 46 migrations and the original JAR digest. Readiness has `releasePackageValidated=true` and `productionLaunchApproved=false`. This archive is specific to the original Stage 3 candidate. The Stage 4 Compose/runbook candidate `7a14ed741a3393f363a664e837c20b9358d80790` retains its separate inspection evidence and needs its own archive. C03 stayed offline. Expenditure ₹0. Original acceptance remains 77 complete, 23 partial, 10 open.
+
 **Local Docker/MySQL and required smoke passed. Release validation is blocked by the local npm audit connection.** The exact technical candidate was `76f035a76597182ae2752599d16efb3fe0db9cb2`. Starting documentation HEAD `f8873795fe6190c27a744f53746b886ed39d021f` adds eight documentation changes. Exact candidate CI remains green [core](https://github.com/KRISHNACHAITANYAC007/InvestSmart/actions/runs/49255143312), [supplemental database](https://github.com/KRISHNACHAITANYAC007/InvestSmart/actions/runs/49255143096), [full schema](https://github.com/KRISHNACHAITANYAC007/InvestSmart/actions/runs/49255143059).
 
 ## Windows execution

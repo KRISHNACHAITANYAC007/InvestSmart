@@ -1,5 +1,7 @@
 # Approved work queue and resume checkpoint
 
+**14 December 2026 — Stage 3 original archive validated.** Official npm audit passed with zero vulnerabilities after switching networks. Finalizer and independent archive checks passed on exact candidate 76f035a, reusing Maven and smoke results. Stage 4 deployment inputs require their own archive. Production remains NO-GO. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 3 finalization evidence](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md#14-december-2026--stage-3-release-gate-closed-for-the-original-candidate).
+
 **14 December 2026 — Stage 4 operations checkpoint.** [x] Stage 4 local operational preparation and affected verification. [~] Stage 3 validated archive awaits official npm audit over TLS. [ ] Minimal Stage 5 desktop residual package. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Stage 4 evidence and Stage 5 handoff](docs/preparation/PHASE3_STAGE4_OPERATIONS_2026-12-14.md).
 
 **14 December 2026 — Stage 3 local release checkpoint.** [x] Stage 3 Windows integration and required-container smoke. [~] Archive verified for inspection; live npm audit TLS blocks validation. Reuse smoke retention evidence in Stage 4. Stage 5 remains scoped to outstanding desktop acceptance. 77 complete / 23 partial / 10 open, ₹0, C03 offline. [Evidence and takeover](docs/preparation/PHASE3_LOCAL_RELEASE_EXECUTION_2026-12-14.md).

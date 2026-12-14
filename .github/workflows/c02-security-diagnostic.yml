@@ -1,0 +1,40 @@
+name: C02 non-financial security diagnostic
+on:
+  push:
+    branches: [work/v3-progress-20261127]
+    paths:
+      - '.github/workflows/c02-security-diagnostic.yml'
+      - 'src/test/java/com/example/investsmart/security/C02CancellationSecurityTests.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/work/v3-progress-20261127'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Reject protected local configuration paths
+        run: node scripts/check-protected-tracked-paths.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run only non-financial mocked-controller security diagnostics
+        run: mvn -B -ntp -Dtest=C02CancellationSecurityTests test
+      - name: Require six tests without skips
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          p = pathlib.Path('target/surefire-reports/TEST-com.example.investsmart.security.C02CancellationSecurityTests.xml')
+          a = ET.parse(p).getroot().attrib
+          actual = {k:int(a[k]) for k in ('tests','failures','errors','skipped')}
+          assert actual == dict(tests=6,failures=0,errors=0,skipped=0), actual
+          print('C02 non-financial diagnostic:',actual)
+          PY

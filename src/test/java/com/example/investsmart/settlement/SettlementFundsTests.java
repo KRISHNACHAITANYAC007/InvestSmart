@@ -390,6 +390,31 @@ class SettlementFundsTests {
         assertEquals(n("40"),balances().settled()); assertEquals(3,journals());
     }
 
+    @Test void matchingReservationAmountCannotHideMissingFundingHistory() {
+        cash("deposit","100");reserve("reserve","60");
+        run(()->funds.requireReserved(1,"ORDER","order-1",n("60")));
+        db.update("DELETE FROM settlement_allocation_events WHERE user_id=1 AND event_key='reserve'");
+        assertThrows(IllegalArgumentException.class,()->run(()->funds.requireReserved(1,"ORDER","order-1",n("60"))));
+        assertEquals(n("60"),balances().reserved());
+    }
+
+    @Test void paidSpendCannotAuthorizeDeliveryFromCorruptedCreditSource() {
+        String id=pending("sale","100",REUSABLE);reserve("reserve","60");
+        spend("SPEND:ORDER:order-1:FILL","60");
+        run(()->funds.requireSpent(1,"ORDER","order-1",n("60"),"FILL"));
+        db.update("UPDATE settlement_obligations SET credit_policy='RESTRICTED' WHERE user_id=1 AND id=?",id);
+        assertThrows(IllegalArgumentException.class,()->run(()->funds.requireSpent(1,"ORDER","order-1",n("60"),"FILL")));
+    }
+
+    @Test void zeroReservationCannotHideDeletedClosedFundingHistory() {
+        cash("deposit","100");reserve("reserve","60");spend("fill","60");
+        run(()->funds.requireReserved(1,"ORDER","order-1",n("0")));
+        db.update("DELETE FROM settlement_allocation_events WHERE user_id=1");
+        db.update("DELETE FROM settlement_allocations WHERE user_id=1");
+        assertThrows(IllegalArgumentException.class,()->run(()->funds.requireReserved(1,"ORDER","order-1",n("0"))));
+        run(()->funds.requireReserved(1,"ORDER","unfunded-sell",n("0")));
+    }
+
     @Test void anObligationSourceCannotBeCreditedTwiceUnderDifferentEventKeys() {
         pending("sale","100",REUSABLE);
         assertThrows(RuntimeException.class, () -> get(() -> funds.creditPending(1,"duplicate-event","sale","NSE","EQUITY",TRADE,n("100"),REUSABLE)));

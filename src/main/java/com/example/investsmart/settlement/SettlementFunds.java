@@ -132,6 +132,8 @@ public class SettlementFunds {
         Integer invalid = db.queryForObject("SELECT COUNT(*) FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=? AND (remaining_amount IS NULL OR amount IS NULL OR amount<=0 OR remaining_amount<0 OR remaining_amount>amount OR status IS NULL OR (remaining_amount=0 AND status<>'CLOSED') OR (remaining_amount>0 AND status<>'RESERVED'))", Integer.class, userId, kind, reference);
         if (remaining == null || remaining.compareTo(expected) != 0 || invalid == null || invalid != 0)
             throw unavailable("Saved reservation evidence unavailable.");
+        try { history.requireReference(userId,kind,reference); }
+        catch(IllegalStateException invalidHistory) { throw unavailable("Saved reservation evidence unavailable."); }
     }
 
     /** Positive saved spend and its complete allocation slices must agree before delivery. */
@@ -161,6 +163,8 @@ public class SettlementFunds {
             sum=sum.add(sliceAmount);
         }
         if(sum.compareTo(expected)!=0)throw unavailable("Saved spend evidence unavailable.");
+        try { history.requireReference(userId,kind,reference); }
+        catch(IllegalStateException invalidHistory) { throw unavailable("Saved spend evidence unavailable."); }
     }
 
     /** A stable event key is required for each partial fill or refund, including retries. */

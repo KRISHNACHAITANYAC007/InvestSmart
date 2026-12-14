@@ -224,6 +224,32 @@ final class SettlementFundingHistory {
         }
     }
 
+    /** Validate every owned allocation, including resolved ones, and reject journals with no owned slice. */
+    void requireReference(long owner,String kind,String reference) {
+        var rows=db.queryForList("""
+            SELECT id,source_key FROM settlement_allocations
+            WHERE user_id=? AND reference_kind=? AND reference_id=? LIMIT 1001
+            """,owner,kind,reference);
+        if(rows.size()>1000)throw SettlementFundingInvariant.invalid();
+        var sources=new HashSet<String>();
+        for(var row:rows){
+            String source=(String)row.get("source_key");
+            if(source==null)throw SettlementFundingInvariant.invalid();
+            if("SETTLED".equals(source)||"OPENING_SETTLED".equals(source))requireAllocation(owner,(String)row.get("id"));
+            else if(sources.add(source))requireSource(owner,source);
+        }
+        if(!Objects.equals(db.queryForObject("""
+            SELECT COUNT(*) FROM settlement_journal j
+            WHERE j.user_id=? AND j.reference_kind=? AND j.reference_id=?
+              AND j.action IN ('RESERVE','SPEND','RELEASE')
+              AND NOT EXISTS (
+                SELECT 1 FROM settlement_allocation_events e
+                JOIN settlement_allocations a ON a.user_id=e.user_id AND a.id=e.allocation_id
+                WHERE e.user_id=j.user_id AND e.event_key=j.event_key
+                  AND a.reference_kind=j.reference_kind AND a.reference_id=j.reference_id)
+            """,Long.class,owner,kind,reference),0L))throw SettlementFundingInvariant.invalid();
+    }
+
     /** A replay may be returned after later fills, but the original event must still have all its owned slices. */
     void requireReplay(long owner,String event,String action,String kind,String reference,BigDecimal amount,boolean reusableAllowed) {
         var slices=db.queryForList("""

@@ -1,4 +1,6 @@
 # Financial exhaustion mission — bounded execution checkpoint, 14 December 2026
+
+**14 December 2026 — equity/portfolio integrity continuation (NOT exhausted).** dbe7c6ef exact calculator source with synthetic entity stand-ins before 4/9 after 9/9; duplicate/unidentified completed IDs and proportional WAC half-paise rounding corrected. be3e95ac direct equity buy validates aggregate quantity before payment; copied JDK guard 6/6 PASS, actual application NOT RUN. Exact test diff: 21 new application regressions across eight classes, 19 changed source files since 0f028e53. New NSE T0 instrument-specific 31 December restriction reviewed, no activation. Latest CI predates financial code; current push filters exclude these changes. 77/23/10 of 110 unchanged, G04 partial/G07/C04 gated, SEC-03 OPEN, INR0, C02 no replay, C03 offline, Stage 5 separate, Quant/AI HOLD, production NO-GO. See PHASE3_FINAL_FINANCIAL_CODEX_HANDOFF_2026-12-14.md for interim scope, test names and commands; independent audit remains.
 Starting HEAD 0924aeec405d73a720140dbe8a73ebf2b06013b2. Release candidate 7a14ed741a3393f363a664e837c20b9358d80790 separate. Not an exhaustion declaration.
 
 ## Actual verification

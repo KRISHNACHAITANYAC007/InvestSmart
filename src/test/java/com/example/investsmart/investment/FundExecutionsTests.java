@@ -219,6 +219,32 @@ class FundExecutionsTests {
             source.value=null;sipSource.value=null;assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
         }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
     }
+    @Test void sipSavedProgressRejectsDivergentNextDueAndAmount(){
+        var id=UUID.randomUUID();var p=sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED);
+        LocalDate next=SETTLED.plusDays(30);
+        sipSource.value=new SipSchedules.Review(owner.getId(),id,0,p.scheme(),p.amount(),SETTLED,SETTLED,next,"reviewed-schedule");
+        var pending=sip.prepare(owner.getEmail(),id,0,SETTLED);
+        var request=new FundExecutions.Request(pending.requestId(),pending.scheme(),FundExecutionPolicy.Action.PURCHASE,pending.amount());
+        var e=new FundExecutionPolicy.Evidence(request.action(),request.scheme(),new FundPurchasePolicy.Nav(request.scheme(),SETTLED,n("12.345678"),3),
+            true,"nav","terms","execution",n("8.019"),RoundingMode.HALF_UP,n("99.00"),n("1.00"),SETTLED,POSTED.minusSeconds(60),POSTED,true);
+        source.value=new FundExecutions.Reviewed(owner.getId(),request,"sip-progress-posted",SETTLED,SETTLED,e);
+        var posted=sip.execute(owner.getEmail(),id,SETTLED);source.value=null;sipSource.value=null;
+        assertEquals(next,sip.inspect(owner.getEmail(),id).nextDue());
+        assertEquals(1,db.update("UPDATE paper_sip_schedules SET next_due=? WHERE user_id=? AND id=?",next.plusDays(1),owner.getId(),id.toString()));
+        try{
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.inspect(owner.getEmail(),id)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.inspectOccurrence(owner.getEmail(),id,SETTLED)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.execute(owner.getEmail(),id,SETTLED)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.prepare(owner.getEmail(),id,0,SETTLED)).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.revise(owner.getEmail(),id,0,n("200.00"),next.plusDays(2))).getStatusCode().value());
+            assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.cancel(owner.getEmail(),id,0)).getStatusCode().value());
+            assertEquals(404,assertThrows(ResponseStatusException.class,()->sip.inspect(other.getEmail(),id)).getStatusCode().value());
+        }finally{db.update("UPDATE paper_sip_schedules SET next_due=? WHERE user_id=? AND id=?",next,owner.getId(),id.toString());}
+        assertEquals(1,db.update("UPDATE paper_sip_schedules SET amount=101 WHERE user_id=? AND id=?",owner.getId(),id.toString()));
+        try{assertEquals(503,assertThrows(ResponseStatusException.class,()->sip.inspectOccurrence(owner.getEmail(),id,SETTLED)).getStatusCode().value());}
+        finally{db.update("UPDATE paper_sip_schedules SET amount=100 WHERE user_id=? AND id=?",owner.getId(),id.toString());}
+        assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));assertEquals(1,count(owner));cash(owner,"900.00");cash(other,"1000.00");
+    }
     @Test void sipManagementListsOnlyOwnedSchedulesIncludingInactiveAndPreservesCash(){
         UUID a=UUID.fromString("00000000-0000-0000-0000-000000000011"),b=UUID.fromString("00000000-0000-0000-0000-000000000012");
         sip.create(owner.getEmail(),a,"synthetic-1",n("100.00"),SETTLED);

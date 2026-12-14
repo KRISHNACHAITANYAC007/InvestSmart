@@ -51,6 +51,23 @@ public class SipSchedules {
     private Optional<Occurrence> find(long uid,UUID id,LocalDate due,boolean lock){
         return db.query("SELECT * FROM paper_sip_occurrences WHERE user_id=? AND schedule_id=? AND due_date=?"+(lock?" FOR UPDATE":""),SipSchedules::occurrence,uid,id.toString(),due).stream().findFirst();
     }
+    private static SipProgressPolicy.Step step(Occurrence o){
+        return new SipProgressPolicy.Step(o.due(),o.nextDue(),o.status(),o.scheme(),o.amount());
+    }
+    private Optional<Occurrence> neighbor(Schedule p,long revision,LocalDate due,boolean earlier,boolean locked){
+        String order=earlier?"DESC":"ASC";
+        return db.query("SELECT * FROM paper_sip_occurrences WHERE user_id=? AND schedule_id=? AND revision=? AND due_date "+(earlier?"<":">")+" ? ORDER BY due_date "+order+" LIMIT 1"+(locked?" FOR UPDATE":""),
+            SipSchedules::occurrence,p.owner(),p.id().toString(),revision,due).stream().findFirst();
+    }
+    private void verifyProgress(Schedule p,boolean locked){
+        var latest=db.query("SELECT * FROM paper_sip_occurrences WHERE user_id=? AND schedule_id=? AND revision=? ORDER BY due_date DESC LIMIT 1"+(locked?" FOR UPDATE":""),
+            SipSchedules::occurrence,p.owner(),p.id().toString(),p.revision()).stream().findFirst();
+        if(!SipProgressPolicy.current(p.scheme(),p.amount(),p.active(),p.nextDue(),latest.map(SipSchedules::step).orElse(null)))throw unavailable();
+        if(latest.isPresent()){
+            var o=latest.get();var previous=neighbor(p,o.revision(),o.due(),true,locked);
+            if(previous.isPresent()&&!SipProgressPolicy.follows(step(previous.get()),step(o)))throw unavailable();
+        }
+    }
     private LocalDate today(){return clock.instant().atZone(com.example.investsmart.settlement.SettlementCalendar.INDIA).toLocalDate();}
     private Timestamp now(){return Timestamp.from(clock.instant().truncatedTo(ChronoUnit.MICROS));}
     private void validateValues(String scheme,BigDecimal amount,LocalDate due){
@@ -66,7 +83,7 @@ public class SipSchedules {
         if(id==null)throw fail(HttpStatus.BAD_REQUEST,"Schedule ID required.");
         var prior=db.query("SELECT * FROM paper_sip_schedules WHERE user_id=? AND id=? FOR UPDATE",SipSchedules::map,uid,id.toString());
         if(!prior.isEmpty()){
-            var p=prior.getFirst();
+            var p=prior.getFirst();verifyProgress(p,true);
             if(p.revision()!=0||!p.active()||!p.scheme().equals(scheme)||p.amount().compareTo(amount)!=0||!firstDue.equals(p.nextDue()))throw conflict();
             return p;
         }
@@ -96,36 +113,44 @@ public class SipSchedules {
     }
     /** Includes inactive schedules; bounded owner-scoped keyset pagination. */
     public record SchedulePage(List<Schedule> schedules,UUID nextCursor){public SchedulePage{schedules=List.copyOf(schedules);}}
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public SchedulePage list(String email,UUID after,int limit){
         if(limit<1||limit>50)throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP page limit.");
         var rows=db.query("SELECT * FROM paper_sip_schedules WHERE user_id=? AND id>? ORDER BY id LIMIT ?",SipSchedules::map,
             owner(email,false),after==null?"":after.toString(),limit+1);
         var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        for(var p:page)verifyProgress(p,false);
         return new SchedulePage(page,rows.size()>limit?page.getLast().id():null);
     }
-    @Transactional(readOnly=true)
-    public Schedule inspect(String email,UUID id){return schedule(owner(email,false),id,false);}
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Schedule inspect(String email,UUID id){
+        var p=schedule(owner(email,false),id,false);verifyProgress(p,false);return p;
+    }
     public record OccurrencePage(List<Occurrence> occurrences,LocalDate nextCursor){public OccurrencePage{occurrences=List.copyOf(occurrences);}}
     /** A bounded, owner-scoped saved history; no reviewed source is invoked. */
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public OccurrencePage occurrences(String email,UUID id,LocalDate before,int limit){
         if(limit<1||limit>25)throw fail(HttpStatus.BAD_REQUEST,"Invalid SIP occurrence page limit.");
-        long uid=owner(email,false);var p=schedule(uid,id,false);
+        long uid=owner(email,false);var p=schedule(uid,id,false);verifyProgress(p,false);
         String sql="SELECT * FROM paper_sip_occurrences WHERE user_id=? AND schedule_id=?";
         var rows=before==null?db.query(sql+" ORDER BY due_date DESC LIMIT ?",SipSchedules::occurrence,uid,id.toString(),limit+1):
             db.query(sql+" AND due_date<? ORDER BY due_date DESC LIMIT ?",SipSchedules::occurrence,uid,id.toString(),before,limit+1);
         var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
-        for(var o:page)verifyOccurrence(email,p,o);
+        for(var o:page)verifyOccurrence(email,p,o,false);
         return new OccurrencePage(page,rows.size()>limit?page.getLast().due():null);
     }
-    private void verifyOccurrence(String email,Schedule p,Occurrence o){
+    private void verifyOccurrence(String email,Schedule p,Occurrence o,boolean locked){
         if(o.owner()!=p.owner()||!p.id().equals(o.scheduleId())||o.due()==null||o.revision()<0||o.revision()>p.revision()||
             !p.scheme().equals(o.scheme())||o.amount()==null||o.amount().signum()<=0||
             !("sip-"+p.id()+"-"+o.due()).equals(o.requestId())||o.navDate()==null||o.navDate().isBefore(o.due())||
             (o.nextDue()!=null&&!o.nextDue().isAfter(o.due()))||o.reviewVersion()==null||!o.reviewVersion().matches("[A-Za-z0-9_.:-]{1,120}")||
             !Set.of("PENDING","POSTED","CANCELLED").contains(o.status())||
             (o.lastFailure()!=null&&!Set.of(400,409,503).contains(o.lastFailure())))throw unavailable();
+        if(o.revision()==p.revision()&&p.amount().compareTo(o.amount())!=0)throw unavailable();
+        var previous=neighbor(p,o.revision(),o.due(),true,locked);
+        var next=neighbor(p,o.revision(),o.due(),false,locked);
+        if(previous.isPresent()&&!SipProgressPolicy.follows(step(previous.get()),step(o))||
+            next.isPresent()&&!SipProgressPolicy.follows(step(o),step(next.get())))throw unavailable();
         if("POSTED".equals(o.status())){
             if(o.fundId()==null||o.lastFailure()!=null)throw unavailable();
             try{verifyPosted(email,o);}catch(ResponseStatusException e){
@@ -138,13 +163,13 @@ public class SipSchedules {
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Occurrence inspectOccurrence(String email,UUID id,LocalDate due){
-        long uid=owner(email,false);var p=schedule(uid,id,false);
+        long uid=owner(email,false);var p=schedule(uid,id,false);verifyProgress(p,false);
         var o=find(uid,id,due,false).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"SIP occurrence not found."));
-        verifyOccurrence(email,p,o);return o;
+        verifyOccurrence(email,p,o,false);return o;
     }
     @Transactional
     public Schedule revise(String email,UUID id,long expected,BigDecimal amount,LocalDate due){
-        long uid=owner(email,true);var p=schedule(uid,id,true);validate(p.scheme(),amount,due);
+        long uid=owner(email,true);var p=schedule(uid,id,true);verifyProgress(p,true);validate(p.scheme(),amount,due);
         if(!p.active()||p.revision()!=expected||expected==Long.MAX_VALUE)throw conflict();
         if(db.queryForObject("SELECT COUNT(*) FROM paper_sip_occurrences WHERE user_id=? AND schedule_id=? AND due_date>=?",Integer.class,uid,id.toString(),due)>0)throw conflict();
         var at=now();cancelPending(uid,id,at);
@@ -156,7 +181,7 @@ public class SipSchedules {
     }
     @Transactional
     public Schedule cancel(String email,UUID id,long expected){
-        long uid=owner(email,true);var p=schedule(uid,id,true);
+        long uid=owner(email,true);var p=schedule(uid,id,true);verifyProgress(p,true);
         if(p.revision()!=expected||expected==Long.MAX_VALUE)throw conflict();
         if(!p.active())return p;
         var at=now();cancelPending(uid,id,at);
@@ -165,12 +190,12 @@ public class SipSchedules {
     }
     @Transactional
     public Occurrence prepare(String email,UUID id,long expected,LocalDate due){
-        long uid=owner(email,true);var p=schedule(uid,id,true);
+        long uid=owner(email,true);var p=schedule(uid,id,true);verifyProgress(p,true);
         if(due==null)throw unavailable();
         var existing=find(uid,id,due,true);
         if(existing.isPresent()){
             if(existing.get().revision()!=expected)throw conflict();
-            verifyOccurrence(email,p,existing.get());return existing.get();
+            verifyOccurrence(email,p,existing.get(),true);return existing.get();
         }
         if(!p.active()||p.revision()!=expected||!due.equals(p.nextDue())||!due.equals(today()))throw conflict();
         var reviewed=source.current(p,clock.instant()).orElseThrow(SipSchedules::unavailable);
@@ -201,11 +226,11 @@ public class SipSchedules {
         }
     }
     private Occurrence post(String email,UUID id,LocalDate due){
-        long uid=owner(email,true);var p=schedule(uid,id,true);
+        long uid=owner(email,true);var p=schedule(uid,id,true);verifyProgress(p,true);
         var o=find(uid,id,due,true).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"SIP occurrence not found."));
-        if("POSTED".equals(o.status())){verifyOccurrence(email,p,o);return o;}
+        if("POSTED".equals(o.status())){verifyOccurrence(email,p,o,true);return o;}
         if(!"PENDING".equals(o.status())||!p.active()||p.revision()!=o.revision()||!due.equals(p.nextDue())||due.isAfter(today()))throw conflict();
-        verifyOccurrence(email,p,o);
+        verifyOccurrence(email,p,o,true);
         // Current reviewed schedule must still agree with the durable occurrence, including the next due date.
         var review=source.current(p,clock.instant()).orElseThrow(SipSchedules::unavailable);
         if(review.owner()!=uid||!id.equals(review.scheduleId())||review.revision()!=o.revision()||!o.scheme().equals(review.scheme())||

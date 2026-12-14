@@ -234,11 +234,15 @@ class SettlementFundsTests {
 
     @Test void failedSourceJournalWriteRollsBackRefundAndItsParentEvent() {
         pending("sale","100",REUSABLE); reserve("reserve","100");
+        String allocation=db.queryForObject("SELECT id FROM settlement_allocations WHERE user_id=1",String.class);
         db.execute("DROP TABLE settlement_allocation_events");
         assertThrows(RuntimeException.class, () -> release("refund","40"));
         assertEquals(n("0"),balances().reusable()); assertEquals(n("100"),balances().reserved());
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM settlement_journal WHERE event_key='refund'",Integer.class));
         new ResourceDatabasePopulator(new ClassPathResource("db/migrations/20261111_settlement_journal.sql")).execute(fixture.source);
+        // The destructive fixture removed the original reserve slice too; do not certify a retry without it.
+        assertThrows(IllegalStateException.class, () -> release("refund","40"));
+        db.update("INSERT INTO settlement_allocation_events(user_id,event_key,allocation_id,action,amount) VALUES(1,'reserve',?,'RESERVE',100)",allocation);
         release("refund","40"); assertEquals(n("40"),balances().reusable());
     }
 
@@ -284,6 +288,47 @@ class SettlementFundsTests {
         db.update("UPDATE settlement_obligations SET credit_policy='REUSABLE' WHERE id=?",id);
         release("refund","60");
         assertEquals(n("100"),balances().settled()); assertEquals(n("0"),balances().reserved());
+    }
+
+    @Test void withinRangeCorruptCreditCannotFundOrSettle() {
+        String id=pending("sale","100",REUSABLE); reserve("first","60");
+        db.update("UPDATE settlement_obligations SET remaining_credit=50 WHERE id=?",id);
+        assertThrows(IllegalStateException.class,()->reserve("second","45"));
+        time(CUTOFF);
+        assertThrows(IllegalStateException.class,()->get(()->funds.settle(1,id)));
+        assertThrows(IllegalStateException.class,()->spend("fill","10"));
+        assertEquals(2,journals()); assertEquals(n("60"),balances().reserved()); assertEquals(n("0"),balances().settled());
+        db.update("UPDATE settlement_obligations SET remaining_credit=40 WHERE id=?",id);
+        assertTrue(get(()->funds.settle(1,id))); assertEquals(n("40"),balances().settled());
+    }
+
+    @Test void missingCreditOriginCannotSettleOrReplay() {
+        String id=pending("sale","100",REUSABLE);
+        db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=1 AND event_key='sale'","0".repeat(64));
+        assertThrows(IllegalStateException.class,()->reserve("reserve","10"));
+        time(CUTOFF);
+        assertThrows(IllegalStateException.class,()->get(()->funds.settle(1,id)));
+        assertEquals(n("0"),balances().settled()); assertEquals(1,journals());
+    }
+
+    @Test void missingAllocationSliceCannotSpendReleaseOrReplay() {
+        cash("deposit","100"); reserve("reserve","60");
+        db.update("DELETE FROM settlement_allocation_events WHERE user_id=1 AND event_key='reserve'");
+        assertThrows(IllegalStateException.class,()->reserve("reserve","60"));
+        assertThrows(IllegalStateException.class,()->spend("fill","10"));
+        assertThrows(IllegalStateException.class,()->release("refund","10"));
+        assertEquals(2,journals()); assertEquals(n("40"),balances().settled()); assertEquals(n("60"),balances().reserved());
+    }
+
+    @Test void settledSourceCannotRefundAgainstInflatedButSelfConsistentAllocation() {
+        String id=pending("sale","100",REUSABLE); reserve("reserve","60");
+        time(CUTOFF); assertTrue(get(()->funds.settle(1,id)));
+        db.update("UPDATE settlement_allocations SET amount=80,remaining_amount=80 WHERE user_id=1");
+        db.update("UPDATE settlement_allocation_events SET amount=80 WHERE user_id=1 AND event_key='reserve'");
+        db.update("UPDATE settlement_journal SET amount=80,fingerprint=? WHERE user_id=1 AND event_key='reserve'",
+                SettlementFunds.journalFingerprint("RESERVE",n("80"),"ORDER","order-1","true"));
+        assertThrows(IllegalStateException.class,()->release("refund","60"));
+        assertEquals(n("40"),balances().settled()); assertEquals(3,journals());
     }
 
     @Test void anObligationSourceCannotBeCreditedTwiceUnderDifferentEventKeys() {

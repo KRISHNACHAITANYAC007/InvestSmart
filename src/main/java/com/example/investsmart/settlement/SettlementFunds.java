@@ -23,9 +23,11 @@ public class SettlementFunds {
     private final SettlementOpening opening;
     private final SettlementCalendar calendar;
     private final Clock clock;
+    private final SettlementFundingHistory history;
 
     public SettlementFunds(JdbcTemplate db, SettlementOpening opening, SettlementCalendar calendar, Clock clock) {
         this.db = db; this.opening = opening; this.calendar = calendar; this.clock = clock;
+        this.history = new SettlementFundingHistory(db);
     }
 
     public Balances balances(long userId) {
@@ -74,7 +76,9 @@ public class SettlementFunds {
         }
         lock(userId);
         if (!journal(userId, event, "PENDING_CREDIT", amount, null, null, source, exchange, segment, tradeDate.toString(), policy.name())) {
-            return db.queryForObject("SELECT id FROM settlement_obligations WHERE user_id=? AND source_key=?", String.class, userId, source);
+            String saved=db.queryForObject("SELECT id FROM settlement_obligations WHERE user_id=? AND source_key=?", String.class, userId, source);
+            history.requireSource(userId,saved);
+            return saved;
         }
         var next = calendar.next(exchange, segment, tradeDate);
         if ("TRADING_CLOSED".equals(next.status())) throw unavailable("Reviewed calendar marks this trading date closed.");
@@ -87,7 +91,10 @@ public class SettlementFunds {
     /** Settled cash first, then reusable pending credits in deterministic creation/id order. */
     public void reserve(long userId, String event, String kind, String reference, BigDecimal amount, boolean reusableAllowed) {
         amount = money(amount); reference(kind, reference); lock(userId);
-        if (!journal(userId, event, "RESERVE", amount, kind, reference, Boolean.toString(reusableAllowed))) return;
+        if (!journal(userId, event, "RESERVE", amount, kind, reference, Boolean.toString(reusableAllowed))) {
+            history.requireReplay(userId,event,"RESERVE",kind,reference,amount);
+            return;
+        }
         BigDecimal free = settled(userId);
         if (free.signum() < 0) throw unavailable("Outstanding cash debt blocks new reservations.");
         BigDecimal available = reusableAllowed ? free.add(pending(userId, CreditPolicy.REUSABLE)) : free;
@@ -102,6 +109,7 @@ public class SettlementFunds {
         for (var row : db.queryForList("SELECT id,remaining_credit FROM settlement_obligations WHERE user_id=? AND status='PENDING' AND credit_policy='REUSABLE' AND remaining_credit>0 ORDER BY created_at,id", userId)) {
             BigDecimal take = left.min((BigDecimal)row.get("remaining_credit"));
             String source = (String)row.get("id");
+            history.requireSource(userId,source);
             db.update("UPDATE settlement_obligations SET remaining_credit=remaining_credit-? WHERE id=? AND user_id=?", take, source, userId);
             allocate(userId, event, kind, reference, source, take);
             left = left.subtract(take);
@@ -194,6 +202,7 @@ public class SettlementFunds {
         var rows = db.queryForList("SELECT * FROM settlement_obligations WHERE id=? AND user_id=?", obligationId, userId);
         if (rows.isEmpty()) throw unavailable("Settlement obligation unavailable for this account.");
         var row = rows.getFirst();
+        if ("CASH_CREDIT".equals(row.get("obligation_kind"))) history.requireSource(userId,row);
         if ("SETTLED".equals(row.get("status"))) return false;
         if (!"PENDING".equals(row.get("status"))) throw unavailable("Settlement obligation is not pending.");
         BigDecimal remaining = SettlementCreditEvidence.pending((String)row.get("obligation_kind"),
@@ -220,10 +229,20 @@ public class SettlementFunds {
     private void resolve(long userId, String event, String kind, String reference, BigDecimal amount, boolean release) {
         amount = money(amount); reference(kind, reference); lock(userId);
         String action = release ? "RELEASE" : "SPEND";
-        if (!journal(userId, event, action, amount, kind, reference)) return;
+        if (!journal(userId, event, action, amount, kind, reference)) {
+            history.requireReplay(userId,event,action,kind,reference,amount);
+            return;
+        }
         var rows = db.queryForList("SELECT * FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=? AND remaining_amount>0 ORDER BY CASE WHEN source_key IN ('SETTLED','OPENING_SETTLED') THEN 0 ELSE 1 END,created_at,id", userId, kind, reference);
         BigDecimal reserved = rows.stream().map(r -> (BigDecimal)r.get("remaining_amount")).reduce(ZERO, BigDecimal::add);
         if (reserved.compareTo(amount) < 0) throw unavailable("Insufficient reserved funding for this account and reference.");
+        Set<String> sources=new HashSet<>();
+        for(var row:rows){
+            String source=(String)row.get("source_key");
+            if(source==null)throw SettlementFundingInvariant.invalid();
+            if("SETTLED".equals(source)||"OPENING_SETTLED".equals(source))history.requireAllocation(userId,(String)row.get("id"));
+            else if(sources.add(source))history.requireSource(userId,source);
+        }
         BigDecimal left = amount;
         for (var row : rows) {
             String id = (String)row.get("id");
@@ -259,6 +278,7 @@ public class SettlementFunds {
             db.update("INSERT INTO settlement_allocations(id,user_id,reference_kind,reference_id,source_key,amount,remaining_amount,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)", id, userId, kind, reference, source, amount, amount, "RESERVED", now());
         } else {
             id = ids.getFirst();
+            history.requireAllocation(userId,id);
             db.update("UPDATE settlement_allocations SET amount=amount+?,remaining_amount=remaining_amount+?,status='RESERVED' WHERE id=? AND user_id=?", amount, amount, id, userId);
         }
         db.update("INSERT INTO settlement_allocation_events(user_id,event_key,allocation_id,action,amount) VALUES(?,?,?,?,?)", userId, event, id, "RESERVE", amount);
@@ -277,9 +297,13 @@ public class SettlementFunds {
     boolean journal(long userId, String event, String action, BigDecimal amount, String kind, String reference, String... extra) {
         text(event, 160);
         String fingerprint=journalFingerprint(action,amount,kind,reference,extra);
-        var existing = db.queryForList("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?", String.class, userId, event);
+        var existing = db.queryForList("SELECT action,amount,reference_kind,reference_id,fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?", userId, event);
         if (!existing.isEmpty()) {
-            if (!existing.getFirst().equals(fingerprint)) throw unavailable("This accounting event key has already been used with different instructions.");
+            var saved=existing.getFirst();
+            if (existing.size()!=1||!fingerprint.equals(saved.get("fingerprint"))||!action.equals(saved.get("action"))
+                    ||!(saved.get("amount") instanceof BigDecimal value)||value.compareTo(amount)!=0
+                    ||!Objects.equals(kind,saved.get("reference_kind"))||!Objects.equals(reference,saved.get("reference_id")))
+                throw unavailable("This accounting event key has already been used with different instructions or saved evidence is inconsistent.");
             return false;
         }
         db.update("INSERT INTO settlement_journal(user_id,event_key,action,fingerprint,amount,reference_kind,reference_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)", userId, event, action, fingerprint, amount, kind, reference, now());

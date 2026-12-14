@@ -1,0 +1,130 @@
+package com.example.investsmart.settlement;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Reconcile the affected owned funding history under the caller's shared user lock. */
+final class SettlementFundingHistory {
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
+    private final JdbcTemplate db;
+    SettlementFundingHistory(JdbcTemplate db) { this.db = db; }
+
+    private record Allocation(String source, BigDecimal amount, BigDecimal remaining, String status,
+                              BigDecimal reserved, BigDecimal spent, BigDecimal released, BigDecimal before,
+                              BigDecimal tied, BigDecimal after, long invalid) {}
+
+    private List<Allocation> allocations(long owner, String key, boolean source) {
+        return db.query("""
+            SELECT a.source_key,a.amount,a.remaining_amount,a.status,
+                COALESCE(SUM(CASE WHEN e.action='RESERVE' THEN e.amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN e.action='SPEND' THEN e.amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN e.action='RELEASE' THEN e.amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN e.action='RELEASE' AND j.occurred_at<o.settled_at THEN e.amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN e.action='RELEASE' AND j.occurred_at=o.settled_at THEN e.amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN e.action='RELEASE' AND j.occurred_at>o.settled_at THEN e.amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN e.event_key IS NOT NULL AND
+                    (e.amount<=0 OR e.action NOT IN ('RESERVE','SPEND','RELEASE') OR j.event_key IS NULL
+                    OR j.action<>e.action OR j.reference_kind IS NULL OR j.reference_kind<>a.reference_kind
+                    OR j.reference_id IS NULL OR j.reference_id<>a.reference_id OR j.amount<e.amount
+                    OR j.occurred_at<a.created_at OR (o.id IS NOT NULL AND j.occurred_at<o.created_at)
+                    OR (e.action='RESERVE' AND j.occurred_at>o.settled_at))
+                    THEN 1 ELSE 0 END),0)
+            FROM settlement_allocations a
+            LEFT JOIN settlement_obligations o ON o.user_id=a.user_id AND o.id=a.source_key
+            LEFT JOIN settlement_allocation_events e ON e.user_id=a.user_id AND e.allocation_id=a.id
+            LEFT JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.event_key
+            WHERE a.user_id=? AND
+            """ + (source ? " a.source_key=?" : " a.id=?") + """
+            GROUP BY a.id,a.source_key,a.amount,a.remaining_amount,a.status
+            LIMIT 1001
+            """,(rs,n)->new Allocation(rs.getString(1),rs.getBigDecimal(2),rs.getBigDecimal(3),rs.getString(4),
+                rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8),
+                rs.getBigDecimal(9),rs.getBigDecimal(10),rs.getLong(11)),owner,key);
+    }
+
+    private void check(Allocation row) {
+        if (row.invalid()!=0) throw SettlementFundingInvariant.invalid();
+        SettlementFundingInvariant.allocation("OPENING_SETTLED".equals(row.source()),row.amount(),row.remaining(),
+                row.status(),row.reserved(),row.spent(),row.released());
+    }
+
+    void requireAllocation(long owner, String id) {
+        var rows=allocations(owner,id,false);
+        if(rows.size()!=1)throw SettlementFundingInvariant.invalid();
+        check(rows.getFirst());
+    }
+
+    void requireSource(long owner,String id) {
+        var rows=db.queryForList("SELECT * FROM settlement_obligations WHERE user_id=? AND id=?",owner,id);
+        if(rows.size()!=1)throw SettlementFundingInvariant.invalid();
+        requireSource(owner,rows.getFirst());
+    }
+
+    void requireSource(long owner,Map<String,Object> row) {
+        String id=(String)row.get("id"), kind=(String)row.get("obligation_kind"), policy=(String)row.get("credit_policy");
+        String status=(String)row.get("status");
+        if(!"CASH_CREDIT".equals(kind))throw SettlementFundingInvariant.invalid();
+        BigDecimal amount=(BigDecimal)row.get("amount"), remaining=(BigDecimal)row.get("remaining_credit");
+        boolean pending="PENDING".equals(status);
+        if(!pending&&!"SETTLED".equals(status))throw SettlementFundingInvariant.invalid();
+        SettlementCreditEvidence.pending(kind,policy,amount,pending?remaining:amount);
+        if(!pending&&(remaining==null||remaining.signum()!=0))throw SettlementFundingInvariant.invalid();
+        var tradeDate=row.get("trade_date");
+        if(!(tradeDate instanceof java.sql.Date date)||row.get("source_key")==null||row.get("exchange_code")==null
+                ||row.get("segment_code")==null||row.get("created_at")==null)throw SettlementFundingInvariant.invalid();
+        String fingerprint=SettlementFunds.journalFingerprint("PENDING_CREDIT",amount,null,null,
+                (String)row.get("source_key"),(String)row.get("exchange_code"),(String)row.get("segment_code"),
+                date.toLocalDate().toString(),policy);
+        if(!Objects.equals(db.queryForObject("""
+            SELECT COUNT(*) FROM settlement_journal WHERE user_id=? AND action='PENDING_CREDIT'
+                AND amount=? AND reference_kind IS NULL AND reference_id IS NULL AND fingerprint=?
+            """,Long.class,owner,amount,fingerprint),1L))throw SettlementFundingInvariant.invalid();
+        var allocations=allocations(owner,id,true);
+        if(allocations.size()>1000||(!"REUSABLE".equals(policy)&&!allocations.isEmpty()))
+            throw SettlementFundingInvariant.invalid();
+        BigDecimal reserved=ZERO,spent=ZERO,released=ZERO,active=ZERO,before=ZERO,tied=ZERO,after=ZERO;
+        for(var a:allocations){
+            check(a);reserved=reserved.add(a.reserved());spent=spent.add(a.spent());released=released.add(a.released());
+            active=active.add(a.remaining());before=before.add(a.before());tied=tied.add(a.tied());after=after.add(a.after());
+        }
+        var journals=db.queryForList("SELECT * FROM settlement_journal WHERE user_id=? AND event_key=?",owner,"SETTLE:"+id);
+        if(pending){
+            if(row.get("settled_at")!=null||!journals.isEmpty())throw SettlementFundingInvariant.invalid();
+            SettlementFundingInvariant.pending(amount,remaining,reserved,released);
+        }else{
+            if(journals.size()!=1||!(row.get("settled_at") instanceof Timestamp settledAt))throw SettlementFundingInvariant.invalid();
+            var j=journals.getFirst();
+            if(!"SETTLE".equals(j.get("action"))||!"OBLIGATION".equals(j.get("reference_kind"))||!id.equals(j.get("reference_id"))
+                    ||!(j.get("amount") instanceof BigDecimal posted)||!(j.get("occurred_at") instanceof Timestamp occurred)
+                    ||occurred.after(settledAt)||!SettlementFunds.journalFingerprint("SETTLE",posted,"OBLIGATION",id).equals(j.get("fingerprint"))
+                    ||released.compareTo(before.add(tied).add(after))!=0)throw SettlementFundingInvariant.invalid();
+            SettlementFundingInvariant.terminal(amount,posted,reserved,before,tied,after,spent,active);
+        }
+    }
+
+    /** A replay may be returned after later fills, but the original event must still have all its owned slices. */
+    void requireReplay(long owner,String event,String action,String kind,String reference,BigDecimal amount) {
+        var slices=db.queryForList("""
+            SELECT e.action,e.amount,a.id,a.reference_kind,a.reference_id,a.source_key
+            FROM settlement_allocation_events e
+            LEFT JOIN settlement_allocations a ON a.id=e.allocation_id AND a.user_id=e.user_id
+            WHERE e.user_id=? AND e.event_key=? LIMIT 1001
+            """,owner,event);
+        if(slices.isEmpty()||slices.size()>1000)throw SettlementFundingInvariant.invalid();
+        BigDecimal sum=ZERO;
+        Set<String> sources=new HashSet<>();
+        for(var s:slices){
+            if(s.get("id")==null||!action.equals(s.get("action"))||!kind.equals(s.get("reference_kind"))
+                    ||!reference.equals(s.get("reference_id"))||!(s.get("amount") instanceof BigDecimal part)
+                    ||part.signum()<=0)throw SettlementFundingInvariant.invalid();
+            sum=sum.add(part);
+            String source=(String)s.get("source_key");
+            if(source==null)throw SettlementFundingInvariant.invalid();
+            if("SETTLED".equals(source)||"OPENING_SETTLED".equals(source))requireAllocation(owner,(String)s.get("id"));
+            else if(sources.add(source))requireSource(owner,source);
+        }
+        if(sum.compareTo(amount)!=0)throw SettlementFundingInvariant.invalid();
+    }
+}

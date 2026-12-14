@@ -81,15 +81,22 @@ public class OrderService {
 
 
 
-        String reference = accounting.request();
-        accounting.pay(user,reference,totalAmount,false);
-        accounting.purchase(user,reference,stock.getId(),quantity,totalAmount,stock.getExchange());
-
         Optional<Holding> existingHolding =
                 holdingRepository.findByUserIdAndStockId(
                         user.getId(),
                         stock.getId()
                 );
+        Integer previousQuantity = existingHolding.isPresent()
+                ? existingHolding.get().getQuantity() : 0;
+        if (previousQuantity == null || previousQuantity < 0
+                || (long) previousQuantity + quantity > Integer.MAX_VALUE) {
+            throw new BadRequestException("Holding quantity exceeds the supported range.");
+        }
+        int resultingQuantity = previousQuantity + quantity;
+
+        String reference = accounting.request();
+        accounting.pay(user,reference,totalAmount,false);
+        accounting.purchase(user,reference,stock.getId(),quantity,totalAmount,stock.getExchange());
 
         Holding holding;
 
@@ -97,9 +104,7 @@ public class OrderService {
 
             holding = existingHolding.get();
 
-            holding.setQuantity(
-                    holding.getQuantity() + quantity
-            );
+            holding.setQuantity(resultingQuantity);
 
         } else {
 

@@ -75,6 +75,19 @@ class OrderServiceListingTests {
         assertThrows(BadRequestException.class,()->service.buyStock("test@example.com",request(1)));
         verifyNoInteractions(orders,holdings); verify(market,never()).getQuote(any(MarketInstrument.class));
     }
+    @Test void aggregateHoldingOverflowRejectsBuyBeforeLedgerPayment() {
+        openWithQuote(KEY);
+        var holding = new Holding(); holding.setQuantity(Integer.MAX_VALUE);
+        holding.setStock(stock); holding.setUser(user);
+        when(holdings.findByUserIdAndStockId(1L,9L)).thenReturn(Optional.of(holding));
+        assertThrows(BadRequestException.class,()->service.buyStock("test@example.com",request(1)));
+        assertEquals(Integer.MAX_VALUE,holding.getQuantity());
+        assertEquals(new BigDecimal("10000"),user.getVirtualBalance());
+        verify(accounting,never()).pay(any(),any(),any(),anyBoolean());
+        verify(accounting,never()).purchase(any(),any(),anyLong(),anyInt(),any(),any());
+        verify(holdings,never()).save(any());verifyNoInteractions(orders);
+    }
+
     @Test void insufficientCashAndInvalidQuantityDoNotMutate() {
         openWithQuote(KEY);
         assertThrows(BadRequestException.class,()->service.buyStock("test@example.com",request(10)));

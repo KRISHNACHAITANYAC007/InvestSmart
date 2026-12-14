@@ -109,6 +109,21 @@ class IntradayTradingTests {
     @Autowired OrderService equityOrders;
     OrderService legacyOrders(){return equityOrders;}
     @Test void closedSessionCannotFillAndReservationIsStillReleasedAtCutoff(){String id=(String)submit(ticket("BUY","LIMIT",10,"110",null,null)).get("id");doThrow(new com.example.investsmart.exception.BadRequestException("Closed")).when(sessions).requireOpenSession("NSE");assertThrows(RuntimeException.class,()->paper.process(id));assertEquals("PENDING",db.queryForObject("SELECT status FROM paper_tickets WHERE id=?",String.class,id));clock.at=Instant.parse("2026-11-12T09:40:00Z");paper.process(id);cash("10000");}
+    @Test void futureMarkCannotCertifyAggregateValuation(){
+        String id=open("BUY");
+        db.update("UPDATE paper_intraday_positions SET mark_at=?,last_price=? WHERE id=? AND user_id=?",java.sql.Timestamp.from(clock.at.plusSeconds(6)),new BigDecimal("110.00"),id,user.getId());
+        var saved=position(id);
+        assertNull(intraday.positions(user.getId()).getFirst().get("unrealized_pnl"));
+        var unavailable=portfolio.getPortfolio(user.getId());
+        assertNull(unavailable.getTotalValue());assertNull(unavailable.getHoldingsValue());assertNull(unavailable.getUnrealizedPnl());
+        assertEquals(saved,position(id));cash("9499.70");
+        db.update("UPDATE paper_intraday_positions SET mark_at=? WHERE id=? AND user_id=?",java.sql.Timestamp.from(clock.at.plusSeconds(5)),id,user.getId());
+        assertEquals(0,new BigDecimal("100.00").compareTo((BigDecimal)intraday.positions(user.getId()).getFirst().get("unrealized_pnl")));
+        var available=portfolio.getPortfolio(user.getId());
+        assertEquals(0,new BigDecimal("10099.70").compareTo(available.getTotalValue()));
+        assertEquals(0,new BigDecimal("100.00").compareTo(available.getUnrealizedPnl()));
+        cash("9499.70");
+    }
     @Test void staleMarkMakesIntradayValuationUnavailableRatherThanUsingOldProfit(){open("SELL");clock.at=clock.at.plusSeconds(61);assertNull(portfolio.getPortfolio(user.getId()).getTotalValue());assertNull(intraday.positions(user.getId()).getFirst().get("unrealized_pnl"));}
     @Test void anotherUserCannotCloseOrCancelOwnedIntradayExposure(){String position=open("SELL");String order=(String)submit(ticket("BUY","LIMIT",5,"90",null,position)).get("id");var other=new User();other.setEmail(UUID.randomUUID()+"@example.invalid");other.setVirtualBalance(new BigDecimal("10000"));other=users.saveAndFlush(other);String email=other.getEmail();try{assertThrows(RuntimeException.class,()->paper.cancel(email,order));assertThrows(RuntimeException.class,()->paper.requestClose(email,position));var t=ticket("BUY","MARKET",1,null,null,position);assertThrows(RuntimeException.class,()->paper.submit(email,t));assertEquals(10,((Number)position(position).get("quantity")).intValue());}finally{com.example.investsmart.settlement.SettlementTestCleanup.account(db,other.getId());users.deleteById(other.getId());}}
     @Test void authenticatedMisPreviewAndSubmissionRequireCsrfAndExposeOwnedPositions()throws Exception{

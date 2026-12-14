@@ -87,11 +87,20 @@ class IpoAccountingTests {
         var saved=apps.findById(a.getId()).orElseThrow();
         clock.now=Instant.parse("2026-11-08T05:00:00Z");
         var older=observation("listed",saved.getSourceUpdatedAt().minusSeconds(1),false,true,saved.getAllotmentDate(),saved.getListingDate());
-        assertThrows(BadRequestException.class,()->tx.promote(a.getId(),user.getId(),-1L,older));
-        var after=apps.findById(a.getId()).orElseThrow();
-        assertEquals("ALLOTTED",after.getStatus());assertNull(after.getListingOrderId());
-        assertEquals(saved.getSourceUpdatedAt(),after.getSourceUpdatedAt());cash("9050");
-        assertTrue(holdings.findByUserId(user.getId()).isEmpty());assertTrue(orders.findByUserId(user.getId()).isEmpty());
+        var stock=new Stock();stock.setSymbol("IPO-ORDER-TEST");stock.setCompanyName("Test");stock.setInstrumentKey("NSE_EQ|IPO_ORDER_TEST_"+user.getId());stock.setIsin("INE009A01021");stock.setCurrentPrice(new BigDecimal("120"));
+        final long sid=stocks.saveAndFlush(stock).getId();
+        try{
+            var failure=assertThrows(BadRequestException.class,()->tx.promote(a.getId(),user.getId(),sid,older));
+            assertEquals("A fresh, listed IPO is required before transferring shares.",failure.getMessage());
+            var after=apps.findById(a.getId()).orElseThrow();
+            assertEquals("ALLOTTED",after.getStatus());assertNull(after.getListingOrderId());
+            assertEquals(saved.getSourceUpdatedAt(),after.getSourceUpdatedAt());cash("9050");
+            assertTrue(holdings.findByUserId(user.getId()).isEmpty());assertTrue(orders.findByUserId(user.getId()).isEmpty());
+            tx.promote(a.getId(),user.getId(),sid,ipo("listed","1","95",false));cash("9050");
+            assertEquals("LISTED",apps.findById(a.getId()).orElseThrow().getStatus());
+            assertEquals(10,holdings.findByUserIdAndStockId(user.getId(),sid).orElseThrow().getQuantity());
+            assertEquals(1,orders.findByUserId(user.getId()).size());
+        }finally{orders.deleteAll(orders.findByUserId(user.getId()));holdings.deleteAll(holdings.findByUserId(user.getId()));stocks.deleteById(sid);}
     }
     @Test void missingDataWaitsAndCancellationReleasesAllCash(){var a=apply(1);due();tx.settle(a.getId(),user.getId(),ipo("closed",null,null,false));assertEquals("AWAITING_DATA",apps.findById(a.getId()).orElseThrow().getStatus());cash("9000");tx.cancel(user.getEmail(),a.getId());cash("10000");}
     @Test void higherThanReservedCutoffDoesNotDebitExtra(){var a=apply(1);due();tx.settle(a.getId(),user.getId(),ipo("closed","1","101",false));assertEquals("AWAITING_DATA",apps.findById(a.getId()).orElseThrow().getStatus());cash("9000");}

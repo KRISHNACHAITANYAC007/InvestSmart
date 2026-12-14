@@ -790,3 +790,6 @@ Deployment is **PAUSED BY OWNER DECISION**. M01–M32 remain on hold. Historical
 Keep this file short and update Done/Working on now/Next after meaningful milestones. Use [x] only for evidence-backed completion. Put technical evidence in the handoff and personal study progress in the AI learning roadmap; do not create another owner-dependency checklist here.
 
 Quant research progress and study: [master plan](QUANT_ENGINE_MASTER_PLAN.md), [progress](QUANT_ENGINE_PROGRESS.md), [learning guide](QUANT_ENGINE_LEARNING_GUIDE.md). The initial validator is not a strategy engine or backtester; detailed audit and test verification are still in progress.
+
+
+Financial authority v1.2 (2026-12-14): NSE published equity/derivative order mechanics, SEBI short-selling framework and MF issuance stamp-duty FAQ added to `docs/preparation/PHASE3_FINANCIAL_AUTHORITY_CONTINUATION_2026-12-14.md`; strengthened one existing new IPO regression with valid stock and positive recovery. Review only for financial rules; application tests not run. No activation, no acceptance change (77/23/10), SEC-03 OPEN, C03 offline, C02 no replay, Quant/AI HOLD, production NO-GO.

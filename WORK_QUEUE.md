@@ -4210,3 +4210,6 @@ Native Codex Goal: implement the approved T+1 and Kite-referenced paper-broker r
 
 
 - [x] Initial Node evidence tests4/4and real110observation report structure PASS, performanceAcceptance false. Hardened CLI invalid-JSON error to avoid raw parser snippets and added non-disclosure CLI fixture test; NEXT final5test run. New files only use Node built-ins; MySQL still running.
+
+
+Financial authority v1.2 (2026-12-14): NSE published equity/derivative order mechanics, SEBI short-selling framework and MF issuance stamp-duty FAQ added to `docs/preparation/PHASE3_FINANCIAL_AUTHORITY_CONTINUATION_2026-12-14.md`; strengthened one existing new IPO regression with valid stock and positive recovery. Review only for financial rules; application tests not run. No activation, no acceptance change (77/23/10), SEC-03 OPEN, C03 offline, C02 no replay, Quant/AI HOLD, production NO-GO.

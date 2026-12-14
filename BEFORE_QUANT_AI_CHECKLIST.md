@@ -904,3 +904,6 @@ Feature acceptance requires the full safe path: reviewed source/session preparat
 ## Learning hold and completion rule
 
 Quant/AI remains on hold until every active core feature is verified complete and the owner separately confirms learning readiness. No live model or deployment is authorized. Owner dependencies stay exclusively in [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md). Preserve every frozen ID and original requirement in the permanent completion matrix. No implicit or explicit deferral under the current mandatory 110/110 directive; do not delete or redefine requirements. An accepted section may only be archived if all original IDs, wording, dated evidence and counts are preserved; do not present a tested subunit as full completion.
+
+
+Financial authority v1.2 (2026-12-14): NSE published equity/derivative order mechanics, SEBI short-selling framework and MF issuance stamp-duty FAQ added to `docs/preparation/PHASE3_FINANCIAL_AUTHORITY_CONTINUATION_2026-12-14.md`; strengthened one existing new IPO regression with valid stock and positive recovery. Review only for financial rules; application tests not run. No activation, no acceptance change (77/23/10), SEC-03 OPEN, C03 offline, C02 no replay, Quant/AI HOLD, production NO-GO.

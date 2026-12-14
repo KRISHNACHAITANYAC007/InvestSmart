@@ -973,3 +973,6 @@ I will announce each new work unit with **new work !!!!** and explain it in simp
 - [ ] Add owned research tools/UI and later explicitly confirmed automated paper runs.
 
 Follow [Quant progress](QUANT_ENGINE_PROGRESS.md) and [your learning guide](QUANT_ENGINE_LEARNING_GUIDE.md). No courses or API setup are required before offline development proceeds. Owner actions remain exclusively in DEPLOYMENT_CHECKLIST.md.
+
+
+Financial authority v1.2 (2026-12-14): NSE published equity/derivative order mechanics, SEBI short-selling framework and MF issuance stamp-duty FAQ added to `docs/preparation/PHASE3_FINANCIAL_AUTHORITY_CONTINUATION_2026-12-14.md`; strengthened one existing new IPO regression with valid stock and positive recovery. Review only for financial rules; application tests not run. No activation, no acceptance change (77/23/10), SEC-03 OPEN, C03 offline, C02 no replay, Quant/AI HOLD, production NO-GO.

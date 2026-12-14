@@ -110,6 +110,8 @@ public class AfterMarketOrders {
         if(rows.size()!=1)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");
         return rows.getFirst();
     }
+    /** Caller holds the owner and queue locks before spending the saved reservation. */
+    void verifyExecutionEvidence(long owner,Map<String,Object> row){checkedReplay(owner,row);}
     private View checkedReplay(long owner,Map<String,Object> row){
         var saved=db.query("SELECT "+READ_COLUMNS+READ_FROM+" WHERE q.id=? AND q.user_id=?",this::detail,row.get("id"),owner);
         if(saved.size()!=1)throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Saved order evidence unavailable.");

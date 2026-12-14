@@ -51,6 +51,15 @@ class AfterMarketExecutionTests {
         windows.now=session.window().close();
         assertEquals("EXPIRED",execution.execute(owner.getId(),id,null).status());assertEquals(new BigDecimal("10000.00"),cash());assertEquals(1,journal("RELEASE"));
     }
+    @Test void mismatchedOwnedReservationCannotFillEvenWithFreshQuote(){
+        db.update("UPDATE paper_amo_queue SET reserved_cash=reserved_cash-1 WHERE id=?",id);
+        try{
+            assertEquals(503,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->execution.execute(owner.getId(),id,quote("90"))).getStatusCode().value());
+            assertEquals(0,count("orders"));assertEquals(0,count("paper_fills"));assertEquals(0,journal("SPEND"));assertEquals(new BigDecimal("9799.94"),cash());
+        }finally{db.update("UPDATE paper_amo_queue SET reserved_cash=reserved_cash+1 WHERE id=?",id);}
+        assertEquals("FILLED",execution.execute(owner.getId(),id,quote("90")).status());
+        assertEquals(new BigDecimal("9819.95"),cash());assertEquals(1,journal("SPEND"));
+    }
     @Test void unavailableOrStaleSourcesAndLimitPreventFills(){
         assertEquals("LIVE_SESSION",execution.execute(owner.getId(),id,null).reason());
         var stale=new AfterMarketExecution.Evidence("NSE",stock.getInstrumentKey(),AfterMarketDispatchPolicy.LiveSession.OPEN,windows.now,new BigDecimal("90"),windows.now.minusSeconds(61));

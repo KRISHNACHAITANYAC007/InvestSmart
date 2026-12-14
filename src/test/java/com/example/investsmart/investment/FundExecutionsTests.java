@@ -219,6 +219,27 @@ class FundExecutionsTests {
             source.value=null;sipSource.value=null;assertEquals(posted,sip.execute(owner.getEmail(),id,SETTLED));
         }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,TimeUnit.SECONDS));}
     }
+    @Test void savedCashRejectsChargeReservationWithWrongFundingPolicy(){
+        long uid=owner.getId();
+        new TransactionTemplate(transactions).executeWithoutResult(t->
+            accounting.fee(users.findByIdForUpdate(uid).orElseThrow(),"cash-policy-guard",n("50.00")));
+        cash(owner,"950.00");
+        String reference=UUID.nameUUIDFromBytes("CHARGE:cash-policy-guard".getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        String key="CHARGE_RESERVE:"+reference;
+        String correct=SettlementFunds.journalFingerprint("RESERVE",n("50.00"),"CHARGE",reference,"true");
+        String wrong=SettlementFunds.journalFingerprint("RESERVE",n("50.00"),"CHARGE",reference,"false");
+        assertEquals(correct,db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,key));
+        assertTrue(SavedCashConservation.reconciles(db,uid,n("950.00")));
+        assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
+        assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",wrong,uid,key));
+        try{
+            assertFalse(SavedCashConservation.reconciles(db,uid,n("950.00")));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,other.getId()).status());
+            cash(owner,"950.00");cash(other,"1000.00");
+        }finally{db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",correct,uid,key);}
+        assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
+    }
     @Test void sipSavedProgressRejectsDivergentNextDueAndAmount(){
         var id=UUID.randomUUID();var p=sip.create(owner.getEmail(),id,"synthetic-1",n("100.00"),SETTLED);
         LocalDate next=SETTLED.plusDays(30);

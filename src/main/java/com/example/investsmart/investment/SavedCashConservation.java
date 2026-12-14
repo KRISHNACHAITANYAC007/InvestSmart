@@ -42,6 +42,7 @@ final class SavedCashConservation {
                 case "PENDING_CREDIT" -> expected=expected.add(e.amount());
                 case "RESERVE" -> {
                     if("CHARGE".equals(e.kind())&&(!("CHARGE_RESERVE:"+e.reference()).equals(e.key())||
+                        !SettlementFunds.journalFingerprint("RESERVE",e.amount(),"CHARGE",e.reference(),"true").equals(e.fingerprint())||
                         chargeReserves.put(e.reference(),e.amount())!=null))return false;
                 }
                 case "SPEND" -> {

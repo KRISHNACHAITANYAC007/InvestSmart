@@ -1,5 +1,25 @@
 # Private owner-only market activation — 15 December 2026
 
+## 15 December 2026 — owner-local Analytics entitlement probe PASS (7/7)
+
+Source checkpoint: 1a45e5b1d8198c00d2cbceed3b35796701d25ae7. Owner supplied the sanitized output of scripts/Test-PrivateMarketEntitlement.ps1 after running the prescribed isolated worktree procedure. Each check returned HTTP 200, ProviderSuccess=True and DataPresent=True; no token or provider payload supplied.
+
+| Check | HTTP | Provider success / data present | UTC timestamp |
+|---|---:|---|---|
+| EquityQuote | 200 | True / True | 10:58:44.5571755 |
+| IndexQuote | 200 | True / True | 10:58:45.2597541 |
+| HistoricalCandle | 200 | True / True | 10:58:45.9255851 |
+| InstrumentSearch | 200 | True / True | 10:58:46.6882128 |
+| ExchangeStatus | 200 | True / True | 10:58:47.3254689 |
+| OptionContracts | 200 | True / True | 10:58:49.5139506 |
+| IpoDiscovery | 200 | True / True | 10:58:50.2577059 |
+
+Actual endpoint connectivity and response-envelope availability confirmed at the owner-local scope, not independent inspection of raw responses, instrument identity, candle count, prices, provider event timestamps, derivative catalog integration, live book depth, authenticated application routes or UI. A non-null data field does not establish a nonempty or valid dataset. Checks ran after 16:28 IST; normal-session depth acceptance not established. No repeated entitlement probe necessary absent a changed credential or demonstrated failure.
+
+Rechecked official Upstox [usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) and [Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/) documentation: free, read-only market APIs without static IP; own private paper use only; no third-party platform display. Account-specific profile remains excluded. [Full quote V3](https://upstox.com/developer/api-documentation/get-full-market-quote-v3/) documents top-five bid/ask levels and a response-generation timestamp, not an explicit per-book exchange timestamp. Do not reinterpret the response timestamp as last trade or exchange book update; defer depth enablement until source evidence meets existing policy. [Option contracts](https://upstox.com/developer/api-documentation/get-option-contracts/) entitlement now supported by owner-local response envelope, not application integration.
+
+Next: compile and run PrivateMarketAccessTests plus existing SecurityIntegrationTests and BrowserCsrfTests in the isolated worktree without live credentials. Then selected six LiveMarketDataTests methods in isolated H2 with explicit config, external mail/AI/jobs disabled; exclude account-profile and debt discovery checks. Share only test names/counts/outcome and sanitized failure summaries; do not share raw provider responses. Actual private MySQL/UI runtime remains pending. New guard tests NOT RUN; no new financial suite reruns. Production NO-GO, Quant/AI HOLD, SEC-03 OPEN, C02 no replay, C03 offline, INR0, frozen 77/23/10 unchanged.
+
 ## Current checkpoint — implementation prepared, not activated
 Reviewed pinned source 644af248aa36926099f0ce88c7989827b1f10d9b; compared with tested ec862cfca3ddccd9773082a2dc13dc6b75680ba3: intervening changes documentation only. Financial verification remains scoped to ec862cf. Existing SecurityConfig requires ordinary authenticated accounts for market routes, but did not restrict authenticated accounts to the owner; frontend loopback alone did not establish backend binding. New explicit private-market profile and additional filter enforce loopback, exclusive profile, exact dedicated DB endpoint, exact local CORS/public origin, fixed HTTPS Upstox origin and one configured owner principal. No production or regression profile changed. Unit tests authored, NOT RUN; actual protected route verification required. The filter is not a substitute for authentication, isolated local OS access or prohibiting reverse proxies/tunnels. Never enable this profile publicly.
 

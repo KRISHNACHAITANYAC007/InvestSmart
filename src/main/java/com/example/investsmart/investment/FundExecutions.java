@@ -122,23 +122,22 @@ public class FundExecutions {
         }catch(ArithmeticException invalid){throw unavailable();}
     }
     private static void verifyOwnerJournal(JdbcTemplate db,long uid){
-        // Detect cash evidence whose fund execution has disappeared, across the owner's schemes.
-        int orphan=db.queryForObject("""
-            SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND
-             (j.event_key LIKE 'RESERVE:PAYMENT:FUND:%' OR j.event_key LIKE 'SPEND:PAYMENT:FUND:%' OR j.event_key LIKE 'CREDIT:FUND:%')
-             AND NOT EXISTS (SELECT 1 FROM paper_fund_executions f WHERE f.user_id=j.user_id AND
-               ((f.action_code='PURCHASE' AND (j.event_key=CONCAT('RESERVE:PAYMENT:FUND:',f.id) OR j.event_key=CONCAT('SPEND:PAYMENT:FUND:',f.id,':FULL')))
+        // Preserve both owner-wide orphan checks in one bounded read. Both counts are
+        // nonnegative: a zero sum proves both the journal and allocation checks passed.
+        long orphan=db.queryForObject("""
+            SELECT (
+                SELECT COUNT(*) FROM settlement_journal j WHERE j.user_id=? AND
+                (j.event_key LIKE 'RESERVE:PAYMENT:FUND:%' OR j.event_key LIKE 'SPEND:PAYMENT:FUND:%' OR j.event_key LIKE 'CREDIT:FUND:%')
+                AND NOT EXISTS (SELECT 1 FROM paper_fund_executions f WHERE f.user_id=j.user_id AND
+                ((f.action_code='PURCHASE' AND (j.event_key=CONCAT('RESERVE:PAYMENT:FUND:',f.id) OR j.event_key=CONCAT('SPEND:PAYMENT:FUND:',f.id,':FULL')))
                 OR (f.action_code='REDEMPTION' AND j.event_key=CONCAT('CREDIT:FUND:',f.id))))
-            """,Integer.class,uid);
-        if(orphan!=0)throw unavailable();
-        // A closed payment allocation with no matching purchase is still inconsistent,
-        // even when the selected scheme has no history. Match only this owner's fund namespace.
-        int orphanAllocation=db.queryForObject("""
-            SELECT COUNT(*) FROM settlement_allocations a WHERE a.user_id=? AND a.reference_kind='PAYMENT' AND a.reference_id LIKE 'FUND:%'
-              AND NOT EXISTS(SELECT 1 FROM paper_fund_executions f WHERE f.user_id=a.user_id
+            ) + (
+                SELECT COUNT(*) FROM settlement_allocations a WHERE a.user_id=? AND a.reference_kind='PAYMENT' AND a.reference_id LIKE 'FUND:%'
+                AND NOT EXISTS(SELECT 1 FROM paper_fund_executions f WHERE f.user_id=a.user_id
                 AND f.action_code='PURCHASE' AND a.reference_id=CONCAT('FUND:',f.id))
-            """,Integer.class,uid);
-        if(orphanAllocation!=0)throw unavailable();
+            )
+            """,Long.class,uid,uid);
+        if(orphan!=0)throw unavailable();
         // The forward FK does not prove a SIP fund row has its owning occurrence.
         // A reserved-namespace execution is never a standalone purchase.
         int unlinked=db.queryForObject("""

@@ -81,10 +81,31 @@ def dump(db, data_only=False):
     return docker("exec", NAME, "sh", "-c",
                   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --default-character-set=utf8mb4 "$@"', "sh", *options, db)
 
-def data_fingerprint(db, selected=None):
+def legacy_dump_row(line, suffix_count):
+    if not suffix_count:
+        return line
+    suffix = b",NULL" * suffix_count + b");"
+    if not line.endswith(suffix):
+        raise RuntimeError("Managed upgrade populated a historical nullable provenance column")
+    return line[:-len(suffix)] + b");"
+
+def legacy_column_order(db, table):
+    if not re.fullmatch(r"[a-zA-Z0-9_]+", table):
+        raise RuntimeError("Unexpected table name")
+    return sql(f"SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='{db}' AND TABLE_NAME='{table}' ORDER BY ORDINAL_POSITION;").decode().splitlines()
+
+def data_fingerprint(db, selected=None, *, legacy_suffixes=None):
     # Sort single-row INSERT statements to avoid storage-order differences for tables without PKs.
-    rows = sorted(line for line in dump(db, True).splitlines() if line.startswith(b"INSERT INTO ") and
-                  (selected is None or line.split(b"`", 2)[1].decode() in selected))
+    # Only the managed historical comparison may remove verified appended NULL provenance fields.
+    rows = []
+    for line in dump(db, True).splitlines():
+        if not line.startswith(b"INSERT INTO "):
+            continue
+        table = line.split(b"`", 2)[1].decode()
+        if selected is not None and table not in selected:
+            continue
+        rows.append(legacy_dump_row(line, (legacy_suffixes or {}).get(table, 0)))
+    rows.sort()
     counts = {}
     for table in tables(db):
         if selected is not None and table not in selected:
@@ -111,6 +132,14 @@ def forward_migrations(port, env):
     sql((ROOT / "deploy/smoke/fixture.sql").read_bytes(), MIGRATED)
     legacy_tables = set(tables(MIGRATED))
     before = data_fingerprint(MIGRATED, legacy_tables)
+    # These two forward migrations add nullable provenance, intentionally not backfilled.
+    # Preserve all original dump bytes and verify the exact appended column identities/order.
+    nullable_additions = {"paper_tickets": ["original_validity"],
+                          "option_orders": ["expiry_close_basis", "expiry_cost_basis"]}
+    old_columns = {table: legacy_column_order(MIGRATED, table) for table in nullable_additions}
+    for table, additions in nullable_additions.items():
+        if not old_columns[table] or not before["counts"].get(table) or any(c in old_columns[table] for c in additions):
+            raise RuntimeError("Expected populated pre-provenance historical fixture: " + table)
     ordered = ["20261127_reporting_period_indexes.sql","20261129_amo_queue.sql","20261130_amo_expiry_index.sql","20261130_amo_listing_eligibility.sql","20261202_amo_listing_observations.sql","20261202_amo_contract_terms.sql","20261207_basket_orders.sql","20261207_price_alerts.sql","20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql","20261207_secured_put_openings.sql","20261207_share_collateral.sql","20261207_covered_call_openings.sql","20261207_secured_option_closures.sql","20261207_secured_option_expiries.sql","20261207_secured_option_assignments.sql","20261208_futures_decision_provenance.sql","20261208_futures_event_review_marker.sql","20261208_paper_fund_executions.sql","20261208_paper_sip_schedules.sql","20261208_paper_sip_z_fund_owner.sql","20261208_paper_listed_executions.sql","20261208_paper_listed_z_identity_mutex.sql","20261208_paper_listed_zz_pending.sql","20261208_paper_listed_zzz_pending_origin.sql","20261208_paper_listed_zzzz_pending_sales.sql","20261208_paper_listed_zzzzz_bond_coupons.sql","20261208_paper_listed_zzzzzz_bond_redemptions.sql","20261214_paper_original_validity.sql","20261215_option_expiry_basis.sql"]
     directory = ROOT / "src/main/resources/db/migrations"
     expected = {p.name for p in directory.glob("*.sql") if p.name[:8] >= "20261127"}
@@ -143,7 +172,11 @@ def forward_migrations(port, env):
             print(line, flush=True)
         print(f"Total metadata diff lines: {len(diff)}", flush=True)
         raise RuntimeError("Managed upgrade and fresh schema differ")
-    if data_fingerprint(MIGRATED, legacy_tables) != before:
+    for table, additions in nullable_additions.items():
+        if legacy_column_order(MIGRATED, table) != old_columns[table] + additions:
+            raise RuntimeError("Unexpected managed historical column order: " + table)
+    if data_fingerprint(MIGRATED, legacy_tables,
+                        legacy_suffixes={table: len(columns) for table, columns in nullable_additions.items()}) != before:
         raise RuntimeError("Managed upgrade changed retained legacy rows")
     after = data_fingerprint(MIGRATED)
     for name in ordered:
@@ -155,7 +188,7 @@ def forward_migrations(port, env):
     return {"status":"PASS","historicalBaseline":"d667858d7830ac6d023ff05677bd55dc099146b8",
             "applied":len(ordered),"replaySkipped":len(ordered),"legacyTables":len(legacy_tables),
             "legacyRowSha256":before["sha256"],"ledgerSha256":hashlib.sha256(expected_ledger).hexdigest(),
-            "metadataParity":"PASS","retainedLegacyRows":"PASS","replay":"PASS"}
+            "metadataParity":"PASS","retainedLegacyRows":"PASS","legacyNullableColumns":nullable_additions,"replay":"PASS"}
 
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)

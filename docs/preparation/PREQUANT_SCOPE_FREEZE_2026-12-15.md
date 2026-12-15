@@ -1,0 +1,18 @@
+# Owner-approved pre-Quant scope freeze — 15 December 2026
+
+## Decision
+KC explicitly approved the four-part bounded closure sequence: finish existing tests (correct demonstrated failures only); enable private market data; package and freeze the financial foundation; P10 then Quant/AI. GPT and KC execute without dependence on Codex. This supersedes open-ended pre-Quant task expansion, not safety or final release criteria.
+
+## Bounded work
+1. Recover the current consolidated core MySQL run at ec862cfca3ddccd9773082a2dc13dc6b75680ba3 (expected 97 tests). Verify actual reports, correct only concrete failures. Finish one final backend/supplemental qualification where existing candidate changes invalidate results, including the existing 88-method inventory and skip accounting. Reuse 31-migration/schema, 24/24 desktop, 187 frontend and 65 Chromium evidence wherever applicable. Finish only missing essential cross-product accounting/report evidence using existing tests and fixtures; no new product scope or exhaustive speculative audits.
+2. Make the private owner-only website usable with authorized Upstox read-only data. Isolated loopback runtime, owner-only access, credentials outside Git, verified entitlement/quota/freshness, no live broker orders, no third-party display, no invented data or unsupported tick units. Keep synthetic regression and release configuration separate/default-off as applicable. Document unavailable endpoints rather than attempting unauthorized access. Public licensing and provider replacement before public use remain separate.
+3. Resolve demonstrated correctness/security issues affecting safe isolated development, validate existing build/operational evidence and package the financial baseline with manifest/checksums. Reconcile existing 110 criteria once, accurately recording unfulfilled criteria and external dependencies. No fresh production-only audit cycles, nonessential optimizations, feature additions or blanket repeats of passing tests.
+4. P10 after exams: verify learning readiness, evidence-backed isolation and the prior conditional S0 amendment, then obtain separate explicit implementation approval. Until then Quant/AI HOLD. S0 is disconnected synthetic development only; no application accounts, DB, provider, external API or live integration. If a blocker prevents safe isolation it cannot be deferred. Later S1/L/P remain unauthorized.
+
+## Stop rule
+When the bounded tests and essential evidence are satisfactory, private market configuration has been verified or specifically limited by external entitlement, and the baseline is packaged/reconciled, stop expanding financial development. Record each unresolved blocker, applicability and next gate. Nonessential production improvements are deferred to deployment preparation. Reopen only for an observed failure, materially invalidated evidence, or new safety-critical information. The earlier effort budget is a planning constraint, not permission to bypass safety or promise completion.
+
+## Current evidence
+All ten original MySQL nonpasses passed corrective reruns; last targeted assignment test passed 1/1 on ec862cf. Consolidated 97-test result remains unknown. Earlier backend 1119 passed/125 skipped, supplemental 13/13, schema 76 tables/31 migrations and scoped report/export isolation passed. Stage 5 24/24 owner-confirmed, sandbox cleanup owner-confirmed. No new test or runtime execution by this documentation change. Frozen matrix 77 COMPLETE/23 PARTIAL/10 OPEN; no promotions. SEC-03 OPEN, production NO-GO, INR0, C02 no replay, C03 offline.
+
+Live checklist: https://chatgpt.com/space/page_775c994dfb1881918f9b15b0b9c934db

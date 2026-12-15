@@ -28,8 +28,8 @@ public final class PrivateMarketAccess extends OncePerRequestFilter {
         require(env, "server.address", "127.0.0.1");
         require(env, "server.forward-headers-strategy", "none");
         require(env, "spring.datasource.url", DATABASE);
-        require(env, "investsmart.public-url", "http://127.0.0.1:5173");
-        require(env, "investsmart.cors.origins", "http://127.0.0.1:5173");
+        require(env, "investsmart.public-url", "http://localhost:5173");
+        require(env, "investsmart.cors.origins", "http://localhost:5173");
         require(env, "upstox.api.base-url", "https://api.upstox.com");
         require(env, "spring.mail.host", "127.0.0.1");
         require(env, "spring.mail.port", "1026");

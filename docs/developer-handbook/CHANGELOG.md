@@ -21,3 +21,7 @@ Owner-local Maven screenshot: 48/48 passed, zero failures/errors/skips, exit 0; 
 
 ### 15 December 2026 — live H2 harness correction
 The first selected live test context failed on MySQL inline INDEX in SecuritySchema because H2 was not in MySQL mode. LiveMarketDataTests now uses MODE=MySQL and DB_CLOSE_ON_EXIT=FALSE, matching the existing isolated test configuration. No main source/schema changes or assertion weakening. Corrective six-method run pending; see [evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md).
+
+
+### 15 December 2026 — private market launch preparation
+Owner-local six live integration methods passed on prescribed 760c929. Existing WebAuthn/mail canonicalization requires localhost; private profile/guard/fixture now use that exact origin, sockets remain IPv4 loopback. New startup helper and guard rerun pending. No live UI or acceptance promotion. See [evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md).

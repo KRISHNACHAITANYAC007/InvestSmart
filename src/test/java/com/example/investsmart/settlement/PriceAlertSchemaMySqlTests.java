@@ -22,8 +22,10 @@ class PriceAlertSchemaMySqlTests {
     @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
     @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
     void apply(DataSource source)throws Exception{try(var c=source.getConnection()){MigrationLedger.run(c,new String[]{"--apply",FILE,"--backup-confirmed","--writes-stopped"});}}
+    // All fixture wall-clock values use the same server session interpretation.
+    // Do not mix SQL timestamp literals with JVM-default-zone Timestamp.valueOf().
     void alert(JdbcTemplate db,String id,long owner,String request,String state,String accepted){
-        db.update("INSERT INTO paper_price_alerts(id,user_id,request_id,stock_id,instrument_key,condition_code,threshold,created_at,expires_at,state,revision,last_accepted_at,updated_at) VALUES(?,?,?,1,'NSE_EQ|SYNTHETIC','AT_OR_ABOVE',100,'2026-12-07 05:00:00.123456','2026-12-08 05:00:00.123456',?,1,?,'2026-12-07 05:00:01.123456')",id,owner,request,state,accepted==null?null:java.sql.Timestamp.valueOf(accepted));
+        db.update("INSERT INTO paper_price_alerts(id,user_id,request_id,stock_id,instrument_key,condition_code,threshold,created_at,expires_at,state,revision,last_accepted_at,updated_at) VALUES(?,?,?,1,'NSE_EQ|SYNTHETIC','AT_OR_ABOVE',100,'2026-12-07 05:00:00.123456','2026-12-08 05:00:00.123456',?,1,CAST(? AS DATETIME(6)),'2026-12-07 05:00:01.123456')",id,owner,request,state,accepted);
     }
     void history(JdbcTemplate db,String id,long owner){
         db.update("INSERT INTO paper_price_alert_history VALUES(?,?,1,100,'2026-12-07 05:00:01.123456','2026-12-07 05:00:01.123456')",id,owner);
@@ -33,6 +35,8 @@ class PriceAlertSchemaMySqlTests {
         alert(db,"a",1,"same","TRIGGERED","2026-12-07 05:00:01.123456");alert(db,"b",2,"same","ACTIVE",null);
         assertThrows(DataAccessException.class,()->alert(db,"c",1,"same","ACTIVE",null));
         assertThrows(DataAccessException.class,()->alert(db,"d",1,"different","TRIGGERED",null));
+        assertThrows(DataAccessException.class,()->alert(db,"early",1,"early","TRIGGERED","2026-12-07 04:59:59.123456"));
+        assertThrows(DataAccessException.class,()->alert(db,"late",1,"late","TRIGGERED","2026-12-08 05:00:00.123456"));
         assertThrows(DataAccessException.class,()->history(db,"a",2));history(db,"a",1);
         assertThrows(DataAccessException.class,()->history(db,"a",1));
         assertThrows(DataAccessException.class,()->db.update("UPDATE paper_price_alerts SET threshold=0 WHERE id='b'"));

@@ -156,6 +156,31 @@ class SecuredOptionAssignmentServiceMySqlTests {
     User user(){var u=new User();u.setEmail(UUID.randomUUID()+"@example.invalid");u.setRole("USER");u.setEmailVerified(true);u.setVirtualBalance(money("1000.00"));return users.saveAndFlush(u);}
     void initialize(User u){new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(u.getId()).orElseThrow()));}
     int count(String table,long uid){return db.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,uid);}
+    // These are ledger chronology fixtures, not an order-service execution claim.
+    // Give each outstanding reservation its own durable owned pending equity record.
+    void seedFundingOrder(User owner,String ref,String amount){
+        var listing=new Stock();listing.setSymbol("FUNDING"+owner.getId()+ref.hashCode());
+        listing.setInstrumentKey("NSE_EQ|FUNDING"+UUID.randomUUID().toString().replace("-","").toUpperCase(java.util.Locale.ROOT));
+        listing.setExchange("NSE");listing.setCurrentPrice(money(amount));listing=stocks.saveAndFlush(listing);
+        assertEquals(1,db.update("""
+            INSERT INTO equity_pending_orders(id,user_id,request_id,stock_id,units,side,order_kind,
+                trigger_price,reserved_cash,status,created_at,valid_date)
+            VALUES(?,?,?,?,1,'BUY','LIMIT',?,?,'PENDING',?,?)
+            """,ref,owner.getId(),ref,listing.getId(),money(amount),money(amount),
+            java.sql.Timestamp.from(testClock.instant()),DATE.plusDays(10)));
+    }
+    void fundingOrderRemaining(long uid,String ref,String remaining){
+        var value=money(remaining);
+        assertEquals(1,db.update("UPDATE equity_pending_orders SET reserved_cash=?,status=? WHERE user_id=? AND id=?",
+            value,value.signum()==0?"CANCELLED":"PENDING",uid,ref));
+    }
+    void addIndependentShareFixture(long uid){
+        new TransactionTemplate(transactions).executeWithoutResult(t->lots.reserveDeliveredCollateral(uid,stock.getId(),"independent-share-reservation",5));
+    }
+    void removeIndependentShareFixture(long uid){
+        // Deliberately unlinked synthetic collateral is not a valid saved portfolio.
+        assertEquals(1,db.update("DELETE FROM paper_share_collateral WHERE user_id=? AND reference_id=?",uid,"independent-share-reservation"));
+    }
     private <T> List<T> race(Callable<T> one,Callable<T> two)throws Exception{
         var pool=Executors.newFixedThreadPool(2);var barrier=new CyclicBarrier(2);
         try{
@@ -195,7 +220,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
     }
     Map<String,Object> snapshot(long uid){
         var rows=new LinkedHashMap<String,Object>();
-        for(String table:List.of("paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions","paper_secured_option_assignments","paper_secured_option_expiries","paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","settlement_dependencies","orders"))
+        for(String table:List.of("equity_pending_orders","paper_futures_positions","paper_futures_marks","paper_futures_closures","paper_futures_decisions","paper_secured_option_assignments","paper_secured_option_expiries","paper_secured_option_closures","paper_covered_call_openings","paper_secured_put_openings","paper_share_collateral","holdings","settlement_lots","settlement_lot_events","settlement_accounts","settlement_journal","settlement_allocations","settlement_allocation_events","settlement_obligations","settlement_dependencies","orders"))
             rows.put(table,db.queryForList("SELECT * FROM "+table+" WHERE user_id=? ORDER BY 1,2,3",uid));
         rows.put("wallet",db.queryForObject("SELECT virtual_balance FROM users WHERE id=?",BigDecimal.class,uid));return rows;
     }
@@ -207,7 +232,8 @@ class SecuredOptionAssignmentServiceMySqlTests {
             accounting.withdraw(locked,"recovery-withdraw",money("980.00"));
             accounting.pending(locked,"recovery-credit-one","NSE","EQUITY",DATE,money("80.00"),false);
             accounting.pending(locked,"recovery-credit-two","NSE","EQUITY",DATE,money("70.00"),false);
-            accounting.reserve(locked,"PAYMENT","recovery-payment",money("130.00"),true);
+            seedFundingOrder(locked,"recovery-payment","130.00");
+            accounting.reserve(locked,"EQUITY_ORDER","recovery-payment",money("130.00"),true);
         });
         var initial=savedPortfolio.readCombined(u.getEmail()).cash();
         assertEquals("SAVED_BALANCE_PROJECTION",initial.status());assertEquals("0.00",initial.amounts().settledCash());
@@ -216,15 +242,17 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var initialRows=snapshot(uid);
         assertThrows(IllegalStateException.class,()->new TransactionTemplate(transactions).executeWithoutResult(t->{
             var locked=users.findByIdForUpdate(uid).orElseThrow();
-            accounting.spend(locked,"PAYMENT","recovery-payment",money("75.00"),"PART");
-            accounting.release(locked,"PAYMENT","recovery-payment",money("55.00"),"REST");
+            accounting.spend(locked,"EQUITY_ORDER","recovery-payment",money("75.00"),"PART");
+            accounting.release(locked,"EQUITY_ORDER","recovery-payment",money("55.00"),"REST");
+            fundingOrderRemaining(uid,"recovery-payment","0.00");
             throw new IllegalStateException("Synthetic enclosing transaction failure");
         }));
         assertEquals(initialRows,snapshot(uid));assertEquals(initial,savedPortfolio.readCombined(u.getEmail()).cash());
         new TransactionTemplate(transactions).executeWithoutResult(t->{
             var locked=users.findByIdForUpdate(uid).orElseThrow();
-            accounting.spend(locked,"PAYMENT","recovery-payment",money("75.00"),"PART");
-            accounting.release(locked,"PAYMENT","recovery-payment",money("55.00"),"REST");
+            accounting.spend(locked,"EQUITY_ORDER","recovery-payment",money("75.00"),"PART");
+            accounting.release(locked,"EQUITY_ORDER","recovery-payment",money("55.00"),"REST");
+            fundingOrderRemaining(uid,"recovery-payment","0.00");
         });
         var closed=savedPortfolio.readCombined(u.getEmail()).cash();var closedRows=snapshot(uid);
         assertEquals("SAVED_BALANCE_PROJECTION",closed.status());assertEquals("0.00",closed.amounts().reservedCash());
@@ -240,8 +268,9 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals(closedRows,snapshot(uid));assertEquals(closed,savedPortfolio.readCombined(u.getEmail()).cash());
         new TransactionTemplate(transactions).executeWithoutResult(t->{
             var locked=users.findByIdForUpdate(uid).orElseThrow();
-            accounting.spend(locked,"PAYMENT","recovery-payment",money("75.00"),"PART");
-            accounting.release(locked,"PAYMENT","recovery-payment",money("55.00"),"REST");
+            accounting.spend(locked,"EQUITY_ORDER","recovery-payment",money("75.00"),"PART");
+            accounting.release(locked,"EQUITY_ORDER","recovery-payment",money("55.00"),"REST");
+            fundingOrderRemaining(uid,"recovery-payment","0.00");
         });
         assertEquals(closedRows,snapshot(uid));assertEquals(closed,savedPortfolio.readCombined(u.getEmail()).cash());
         assertEquals(foreignBefore,snapshot(foreign.getId()));
@@ -254,22 +283,25 @@ class SecuredOptionAssignmentServiceMySqlTests {
                 var locked=users.findByIdForUpdate(uid).orElseThrow();
                 accounting.withdraw(locked,"source-prefix-withdraw",money("1000.00"));
                 accounting.pending(locked,"source-prefix-credit","NSE","EQUITY",DATE,money("100.00"),false);
-                accounting.reserve(locked,"PAYMENT","source-prefix-first",money("80.00"),true);
+                seedFundingOrder(locked,"source-prefix-first","80.00");
+                accounting.reserve(locked,"EQUITY_ORDER","source-prefix-first",money("80.00"),true);
             });
             testClock.at(NOW.plusSeconds(60));
             new TransactionTemplate(transactions).executeWithoutResult(t->{
                 var locked=users.findByIdForUpdate(uid).orElseThrow();
-                accounting.release(locked,"PAYMENT","source-prefix-first",money("80.00"),"REST");
+                accounting.release(locked,"EQUITY_ORDER","source-prefix-first",money("80.00"),"REST");
+                fundingOrderRemaining(uid,"source-prefix-first","0.00");
             });
             testClock.at(NOW.plusSeconds(120));
             new TransactionTemplate(transactions).executeWithoutResult(t->{
                 var locked=users.findByIdForUpdate(uid).orElseThrow();
-                accounting.reserve(locked,"PAYMENT","source-prefix-second",money("90.00"),true);
+                seedFundingOrder(locked,"source-prefix-second","90.00");
+                accounting.reserve(locked,"EQUITY_ORDER","source-prefix-second",money("90.00"),true);
             });
             var valid=savedPortfolio.readCombined(u.getEmail()).cash();var before=snapshot(uid);
             assertEquals("SAVED_BALANCE_PROJECTION",valid.status());assertEquals("10.00",valid.amounts().reusableCredit());
             assertEquals("90.00",valid.amounts().reservedCash());
-            String event="RESERVE:PAYMENT:source-prefix-second";
+            String event="RESERVE:EQUITY_ORDER:source-prefix-second";
             assertEquals(1,db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=? AND event_key=?",java.sql.Timestamp.from(NOW.plusSeconds(30)),uid,event));
             try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
             finally{assertEquals(1,db.update("UPDATE settlement_journal SET occurred_at=? WHERE user_id=? AND event_key=?",java.sql.Timestamp.from(NOW.plusSeconds(120)),uid,event));}
@@ -464,14 +496,16 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var days=new ArrayList<ReviewedCalendar.Day>();
         for(int i=0;i<=4;i++)days.add(new ReviewedCalendar.Day(DATE.plusDays(i),true,true,"synthetic fixture only"));
         calendar.activate(new ReviewedCalendar("BSE","EQUITY","https://example.invalid/reusable.csv","b".repeat(64),days),"TEST","Synthetic reusable settlement");
-        String ref="reusable-timing-payment",event="RESERVE:PAYMENT:"+ref;
+        String ref="reusable-timing-payment",event="RESERVE:EQUITY_ORDER:"+ref;
         try{
             new TransactionTemplate(transactions).executeWithoutResult(t->{
                 var locked=users.findByIdForUpdate(uid).orElseThrow();
                 accounting.withdraw(locked,"reusable-timing-withdraw",money("900.00"));
                 accounting.pending(locked,"reusable-timing-credit","BSE","EQUITY",DATE,money("100.00"),false);
-                accounting.reserve(locked,"PAYMENT",ref,money("180.00"),true);
-                accounting.release(locked,"PAYMENT",ref,money("110.00"),"BEFORE");
+                seedFundingOrder(locked,ref,"180.00");
+                accounting.reserve(locked,"EQUITY_ORDER",ref,money("180.00"),true);
+                accounting.release(locked,"EQUITY_ORDER",ref,money("110.00"),"BEFORE");
+                fundingOrderRemaining(uid,ref,"70.00");
             });
             var pending=savedPortfolio.readCombined(u.getEmail()).cash();
             assertEquals("SAVED_BALANCE_PROJECTION",pending.status());
@@ -480,7 +514,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
             var fp=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,event);
             var before=snapshot(uid);
             assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",
-                SettlementFunds.journalFingerprint("RESERVE",money("180.00"),"PAYMENT",ref,"false"),uid,event));
+                SettlementFunds.journalFingerprint("RESERVE",money("180.00"),"EQUITY_ORDER",ref,"false"),uid,event));
             try{assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(u.getEmail()).cash().status());}
             finally{assertEquals(1,db.update("UPDATE settlement_journal SET fingerprint=? WHERE user_id=? AND event_key=?",fp,uid,event));}
             assertEquals(before,snapshot(uid));
@@ -490,12 +524,14 @@ class SecuredOptionAssignmentServiceMySqlTests {
             new TransactionTemplate(transactions).executeWithoutResult(t->{
                 var locked=users.findByIdForUpdate(uid).orElseThrow();
                 assertTrue(funds.settle(uid,id));accounting.project(locked);
-                accounting.release(locked,"PAYMENT",ref,money("20.00"),"TIED");
+                accounting.release(locked,"EQUITY_ORDER",ref,money("20.00"),"TIED");
+                fundingOrderRemaining(uid,ref,"50.00");
             });
             testClock.at(when.plusSeconds(60));
             new TransactionTemplate(transactions).executeWithoutResult(t->{
                 var locked=users.findByIdForUpdate(uid).orElseThrow();
-                accounting.release(locked,"PAYMENT",ref,money("30.00"),"AFTER");
+                accounting.release(locked,"EQUITY_ORDER",ref,money("30.00"),"AFTER");
+                fundingOrderRemaining(uid,ref,"20.00");
                 assertFalse(funds.settle(uid,id));
             });
             var finalCash=savedPortfolio.readCombined(u.getEmail()).cash();
@@ -712,9 +748,15 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var owner=user();delivered(owner,15);long uid=owner.getId();String email=owner.getEmail();
         var call=calls.open(email,req("covered-call-assignment-01"));
         source.execution="put-open";var put=puts.open(email,putReq("secured-put-assignment-01"));
-        new TransactionTemplate(transactions).executeWithoutResult(t->lots.reserveDeliveredCollateral(uid,stock.getId(),"independent-share-reservation",5));
+        addIndependentShareFixture(uid);
+        assertEquals(15L,pledged(uid));
+        // A standalone collateral row is deliberately orphaned. Prove the new guard,
+        // then remove that synthetic corruption before checking valid saved projections.
+        assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(email).securedOptions().status());
+        assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(email).equity().status());
+        removeIndependentShareFixture(uid);
         var k=SecuredOptionEarlyClosure.Kind.COVERED_CALL;var pk=SecuredOptionEarlyClosure.Kind.SECURED_PUT;
-        cash(uid,"469.00","525.00","40.00");assertEquals(15L,pledged(uid));
+        cash(uid,"469.00","525.00","40.00");assertEquals(10L,pledged(uid));
         var derivativeOpen=savedDerivatives.option(email,k,call.id());
         var callOpening=savedDerivatives.optionRequest(email,k,"covered-call-assignment-01");
         var putOpening=savedDerivatives.optionRequest(email,pk,"secured-put-assignment-01");
@@ -738,8 +780,8 @@ class SecuredOptionAssignmentServiceMySqlTests {
         var savedEquity=savedPortfolio.readCombined(email).equity();
         assertEquals("RECONCILED_SAVED_UNITS",savedEquity.status());
         var equity=savedEquity.positions().getFirst();assertEquals(KEY,equity.instrumentKey());
-        assertEquals(15,equity.ownedUnits());assertEquals(15,equity.settledUnits());assertEquals(15,equity.protectedShareUnits());
-        assertEquals(0,equity.unreservedUnits());assertEquals("1500.00",equity.acquisitionCash());
+        assertEquals(15,equity.ownedUnits());assertEquals(15,equity.settledUnits());assertEquals(10,equity.protectedShareUnits());
+        assertEquals(5,equity.unreservedUnits());assertEquals("1500.00",equity.acquisitionCash());
         var original=snapshot(uid);
         var lotEvent=db.queryForObject("SELECT event_key FROM settlement_lot_events WHERE user_id=? AND action='ACQUIRE'",String.class,uid);
         var fingerprint=db.queryForObject("SELECT fingerprint FROM settlement_journal WHERE user_id=? AND event_key=?",String.class,uid,lotEvent);
@@ -783,6 +825,11 @@ class SecuredOptionAssignmentServiceMySqlTests {
         try{var bad=savedPortfolio.readCombined(email).cash();assertEquals("INCOMPLETE_EVIDENCE",bad.status());assertNull(bad.amounts());}
         finally{assertEquals(1,db.update("UPDATE settlement_obligations SET amount=amount-1,remaining_credit=remaining_credit-1 WHERE user_id=? AND id=?",uid,credit));}
         assertEquals(savedCash,savedPortfolio.readCombined(email).cash());assertEquals(original,snapshot(uid));
+        // Preserve the original competing-collateral test during actual assignment.
+        // This synthetic row is intentionally not a complete covered-call opening.
+        addIndependentShareFixture(uid);
+        assertEquals(15L,pledged(uid));
+        original=snapshot(uid);
         // A legacy metadata bypass may introduce a conflicting explicit ISIN after an opening.
         // Neither physical transfer may post against that inconsistent stock; collateral stays intact.
         assertEquals(1,db.update("UPDATE stocks SET isin=? WHERE id=?","INE000000090",stock.getId()));
@@ -818,11 +865,13 @@ class SecuredOptionAssignmentServiceMySqlTests {
         assertEquals("15.00",derivativeAssigned.assignmentNetPremium());
         assertTrue(savedDerivatives.options(email,10,0).stream().allMatch(v->"ASSIGNED".equals(v.state())));
         assertEquals(404,assertThrows(ResponseStatusException.class,()->savedDerivatives.option(portfolioForeign.getEmail(),k,call.id())).getStatusCode().value());
+        assertEquals("INCOMPLETE_EVIDENCE",savedPortfolio.readCombined(email).securedOptions().status());
+        removeIndependentShareFixture(uid);
         var terminalOptions=savedPortfolio.readCombined(email).securedOptions();
         assertEquals("VERIFIED_SAVED_POSITIONS",terminalOptions.status());assertTrue(terminalOptions.positions().isEmpty());
         var afterAssignment=savedPortfolio.readCombined(email).equity().positions().getFirst();
-        assertEquals(15,afterAssignment.ownedUnits());assertEquals(5,afterAssignment.protectedShareUnits());
-        assertEquals(10,afterAssignment.unreservedUnits());assertNull(afterAssignment.acquisitionCash());
+        assertEquals(15,afterAssignment.ownedUnits());assertEquals(0,afterAssignment.protectedShareUnits());
+        assertEquals(15,afterAssignment.unreservedUnits());assertNull(afterAssignment.acquisitionCash());
         assertEquals(money("15.00"),cv.assignmentNetPremium());assertEquals(money("15.00"),pv.assignmentNetPremium());
         assertNull(cv.netOptionPnl());assertNull(pv.netOptionPnl());assertEquals(10,cv.sharesDelivered());assertEquals(10,pv.sharesReceived());
         var combined=combinedTrades.read(email);
@@ -919,14 +968,17 @@ class SecuredOptionAssignmentServiceMySqlTests {
             var acquisitionBefore=db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,"DELIVER:"+deliverySource);
             var disposalBefore=db.queryForList("SELECT * FROM settlement_lot_events WHERE user_id=? AND event_key=?",uid,disposalKey);
             var assignmentJournalBefore=db.queryForList("SELECT * FROM settlement_journal WHERE user_id=? AND event_key IN (?,?) ORDER BY event_key",uid,disposalKey,"DELIVER:"+deliverySource);
+            addIndependentShareFixture(uid);
             var sold=orders.sellStock(email,sale);
+            assertEquals(5L,pledged(uid));
+            removeIndependentShareFixture(uid);
             var afterSale=combinedTrades.read(email);
             assertEquals(com.example.investsmart.dto.CombinedTradeEvidence.Status.COMBINED_SUPPLIED_RECORDS,afterSale.status());
             assertEquals(3,afterSale.groups().size());assertEquals(2,afterSale.groups().stream().filter(g->g.records().size()==2).count());
             assertEquals(assignmentSummary,afterSale.assignmentSummary());
             assertEquals(OrderType.SELL,sold.getOrderType());assertEquals(OrderStatus.COMPLETED,sold.getStatus());
             assertEquals(10,sold.getQuantity());assertEquals(0,money("600.00").compareTo(sold.getTotalAmount()));
-            assertEquals(5,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());assertEquals(5L,pledged(uid));
+            assertEquals(5,holdings.findByUserIdAndStockId(uid,stock.getId()).orElseThrow().getQuantity());assertEquals(0L,pledged(uid));
             int left=db.queryForObject("SELECT remaining_units FROM settlement_lots WHERE user_id=? AND id=?",Integer.class,uid,deliveredLot);
             assertTrue(left>=0&&left<=5,"Subsequent sale must consume at least five assigned shares");
             assertEquals(10,db.queryForObject("SELECT initial_units FROM settlement_lots WHERE user_id=? AND id=?",Integer.class,uid,deliveredLot));

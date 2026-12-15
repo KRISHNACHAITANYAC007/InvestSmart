@@ -12,3 +12,5 @@ Residual source defects: prior CASH receipt check accepted fully executed cancel
 
 ## Verification boundaries
 Re-executed retained local standalone fee SQL 4144/4144, reverse cash SQL 5094/5094 and expiry Java 1026005/1026005; these are the same prior harnesses, not additive coverage or full application tests. This environment has JDK21/Python SQLite, no Maven, Docker, MySQL or cached Maven repository. No new CI or paid work. No trusted-source activation. No changes to acceptance matrix. Owner dependencies canonical in DEPLOYMENT_CHECKLIST.md.
+
+Additional current corroboration: DSP REITs & Real Estate Fund draft SID dated 20 November 2026, page 93 visually reviewed, distributor transaction charges discontinued under 2026 master paragraph 16.6.1(d)(ii)(III); stamp duty 0.005% on applicable issuance purchase amount in this draft. https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1795169710186.pdf . Not a final scheme document, approval or full current fee authority.

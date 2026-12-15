@@ -1133,9 +1133,16 @@ class SecuredOptionAssignmentServiceMySqlTests {
                 assertEquals(7,capture.snapshot().size(),"Assignment-only fixture trade projection SELECT budget");
                 capture.clear();
                 assertEquals(expected,combined.read(email,from,to));
-                var queries=capture.snapshot();
-                // Trade 7 + journal 2 + futures identity 1 + option terminal identity 1 + two queries per bond product.
-                assertEquals(27,queries.size(),"Combined fixture prepared SELECT budget (identity stub, including four fund and eight listed history/integrity queries)");
+                var queries=capture.snapshotIncludingCte();
+                // 7 trade + 2 journal + 2 futures (identity and orphan check) + 2 option
+                // terminal (identity and orphan CTE) + 4 bond + 4 fund + 8 listed reads.
+                // The two new owner-wide integrity checks must not be hidden by a SELECT-prefix-only counter.
+                assertEquals(28,capture.snapshot().size(),"Combined fixture SELECT-prefix budget");
+                assertEquals(29,queries.size(),"Combined fixture prepared read budget including CTE (identity stub)");
+                assertEquals(1,queries.stream().filter(q->q.sql().stripLeading().startsWith("WITH openings AS (")).count(),
+                    "One owner-wide secured-option orphan integrity CTE");
+                assertEquals(1,queries.stream().filter(q->q.sql().stripLeading().startsWith("SELECT CASE WHEN EXISTS(")&&q.sql().contains("paper_futures_positions p")&&q.sql().contains("FUTURES_OPEN:")).count(),
+                    "One owner-wide futures orphan integrity read");
                 for(String table:List.of("paper_bond_coupons","paper_bond_redemptions")){
                     assertEquals(1,queries.stream().filter(q->q.sql().contains("SELECT EXISTS(")&&q.sql().contains(table)).count(),
                         "One bidirectional journal integrity query for "+table);
@@ -1143,7 +1150,7 @@ class SecuredOptionAssignmentServiceMySqlTests {
                         "One bounded owner receipt query for "+table);
                 }
                 combinedCounts.add(Map.of("foreignJournalRows",target,"ownedOutsidePeriodRows",target,
-                    "tradeProjectionSelects",7,"combinedProjectionSelects",queries.size(),"fullEvidenceEqual",true));
+                    "tradeProjectionSelects",7,"combinedProjectionSelects",capture.snapshot().size(),"combinedProjectionReadsIncludingCte",queries.size(),"fullEvidenceEqual",true));
                 System.out.println("Secured assignment combined synthetic budget: "+combinedCounts.getLast());
             }
         }finally{

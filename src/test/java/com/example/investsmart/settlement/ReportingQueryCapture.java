@@ -6,12 +6,14 @@ import java.util.*;
 import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
-/** Synthetic test instrumentation only. Captures executed prepared SELECTs, never connection credentials. */
+/** Synthetic test instrumentation only. Captures executed prepared SELECTs and WITH reads, never connection credentials. */
 final class ReportingQueryCapture extends DelegatingDataSource {
     record Query(String sql,List<Object> parameters) {}
     private final List<Query> queries=new ArrayList<>();
     ReportingQueryCapture(DataSource source){super(source);}
-    synchronized List<Query> snapshot(){return List.copyOf(queries);}
+    // Preserve the existing SELECT-prefix metric for earlier probes; new combined coverage also counts CTE reads.
+    synchronized List<Query> snapshot(){return queries.stream().filter(q->q.sql().stripLeading().toUpperCase(Locale.ROOT).startsWith("SELECT")).toList();}
+    synchronized List<Query> snapshotIncludingCte(){return List.copyOf(queries);}
     synchronized void clear(){queries.clear();}
     @Override public Connection getConnection()throws SQLException{return wrap(super.getConnection());}
     @Override public Connection getConnection(String user,String password)throws SQLException{return wrap(super.getConnection(user,password));}
@@ -33,7 +35,8 @@ final class ReportingQueryCapture extends DelegatingDataSource {
                 else if(parameter instanceof java.sql.Date date)parameter=date.toLocalDate();
                 parameters.put(index,parameter);
             }
-            if(method.getName().equals("executeQuery")&&sql.stripLeading().toUpperCase(Locale.ROOT).startsWith("SELECT")){
+            String normalized=sql.stripLeading().toUpperCase(Locale.ROOT);
+            if(method.getName().equals("executeQuery")&&(normalized.startsWith("SELECT")||normalized.startsWith("WITH "))){
                 var values=new ArrayList<Object>();for(int i=1;i<=parameters.size();i++)values.add(parameters.get(i));
                 synchronized(this){queries.add(new Query(sql,Collections.unmodifiableList(values)));}
             }

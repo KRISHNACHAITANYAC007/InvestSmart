@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AccountMail {
-    private final JdbcTemplate db;private final SecurityCrypto crypto;private final ObjectProvider<JavaMailSender> sender;private final String base,from,smtpHost,smtpUsername,smtpPassword;private final int smtpPort;
-    public AccountMail(JdbcTemplate db,SecurityCrypto crypto,ObjectProvider<JavaMailSender> sender,SecuritySchema schema,@Value("${investsmart.public-url:http://localhost:5173}") String base,@Value("${investsmart.mail.from:no-reply@example.invalid}") String from,@Value("${spring.mail.host:}") String smtpHost,@Value("${spring.mail.port:587}") int smtpPort,@Value("${spring.mail.username:}") String smtpUsername,@Value("${spring.mail.password:}") String smtpPassword){this.db=db;this.crypto=crypto;this.sender=sender;this.base=DevelopmentOrigin.canonical(base).replaceAll("/+$","");this.from=from;this.smtpHost=smtpHost;this.smtpPort=smtpPort;this.smtpUsername=smtpUsername;this.smtpPassword=smtpPassword;}
+    private final JdbcTemplate db;private final SecurityCrypto crypto;private final ObjectProvider<JavaMailSender> sender;private final String base,from,smtpHost,smtpUsername,smtpPassword;private final int smtpPort;private final org.springframework.core.env.Environment environment;
+    public AccountMail(JdbcTemplate db,SecurityCrypto crypto,ObjectProvider<JavaMailSender> sender,SecuritySchema schema,@Value("${investsmart.public-url:http://localhost:5173}") String base,@Value("${investsmart.mail.from:no-reply@example.invalid}") String from,@Value("${spring.mail.host:}") String smtpHost,@Value("${spring.mail.port:587}") int smtpPort,@Value("${spring.mail.username:}") String smtpUsername,@Value("${spring.mail.password:}") String smtpPassword,org.springframework.core.env.Environment environment){this.environment=environment;this.db=db;this.crypto=crypto;this.sender=sender;this.base=DevelopmentOrigin.canonical(base).replaceAll("/+$","");this.from=from;this.smtpHost=smtpHost;this.smtpPort=smtpPort;this.smtpUsername=smtpUsername;this.smtpPassword=smtpPassword;}
     @Transactional public long queue(String email,String purpose,String token){
         if(!java.util.List.of("VERIFY","RESET","PHONE_PAIR").contains(purpose))throw new IllegalArgumentException("Unsupported account mail purpose.");
         String path="PHONE_PAIR".equals(purpose)?"phone#pair":"VERIFY".equals(purpose)?"verify-email":"reset-password";
@@ -114,5 +114,15 @@ public class AccountMail {
         result.put("failed",db.queryForObject("SELECT COUNT(*) FROM mail_delivery_failures",Integer.class));
         return result;
     }
-    private boolean configured(){return sender.getIfAvailable()!=null&&!smtpHost.isBlank()&&smtpPort>0&&smtpPort<=65535&&!smtpUsername.isBlank()&&!smtpPassword.isBlank()&&!from.isBlank()&&from.contains("@");}
+    private boolean configured(){return sender.getIfAvailable()!=null&&!smtpHost.isBlank()&&smtpPort>0&&smtpPort<=65535&&!from.isBlank()&&from.contains("@")&&((!smtpUsername.isBlank()&&!smtpPassword.isBlank())||privateLoopbackMail(environment,smtpHost,smtpPort,smtpUsername,smtpPassword));}
+    // Unauthenticated SMTP is permitted only for the isolated owner-local Mailpit profile.
+    static boolean privateLoopbackMail(org.springframework.core.env.Environment env,String host,int port,String username,String password){
+        return java.util.Arrays.equals(env.getActiveProfiles(),new String[]{PrivateMarketAccess.PROFILE})
+            && "127.0.0.1".equals(host)&&port==1026&&username.isBlank()&&password.isBlank()
+            && "127.0.0.1".equals(env.getProperty("server.address"))
+            && PrivateMarketAccess.DATABASE.equals(env.getProperty("spring.datasource.url"))
+            && "false".equals(env.getProperty("spring.mail.properties.mail.smtp.auth"))
+            && "false".equals(env.getProperty("spring.mail.properties.mail.smtp.starttls.enable"))
+            && "false".equals(env.getProperty("spring.mail.properties.mail.smtp.starttls.required"));
+    }
 }

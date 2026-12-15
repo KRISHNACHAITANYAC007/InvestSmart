@@ -188,14 +188,14 @@ public class PaperTrading {
         db.update("UPDATE paper_tickets SET status='EXECUTING',reserved_cash=reserved_cash-?,reserved_units=0 WHERE id=?",legReserve,id);
         accounting.release(user,"PAPER_TICKET",id,legReserve,"LEG_"+legIndex);
         accounting.requireReserved(user,"PAPER_TICKET",id,reserved.subtract(legReserve));
-        String legacy=null;
+        String legacy=null,fillId=UUID.randomUUID().toString();
         if(t.product().equals("CASH")){
             if(t.stockId()!=null){var request=new com.example.investsmart.dto.OrderRequest();request.setStockId(t.stockId());request.setQuantity(quantity);var fill=buy?equities.buyStock(user.getEmail(),request,amount(r,"ceiling_price")):equities.sellStock(user.getEmail(),request,t.orderType().contains("LIMIT")?t.limitPrice():null);value=fill.getTotalAmount();fee=policy.fee(value);legacy=fill.getId().toString();}
             else {var fill=options.submit(user.getEmail(),new OptionTrading.Ticket(t.instrumentKey(),t.expiry(),t.side(),"MARKET",quantity/q.lot(),null,id+"-"+legIndex));if(!"FILLED".equals(fill.get("status"))||((Number)fill.get("units")).intValue()!=quantity||((Number)fill.get("lot_size")).intValue()!=q.lot())throw bad("Option fill metadata changed; no fill made.");value=money(((BigDecimal)fill.get("fill_price")).multiply(BigDecimal.valueOf(quantity)));fee=policy.fee(value);legacy=(String)fill.get("id");if(buy&&value.compareTo(amount(r,"ceiling_price").multiply(BigDecimal.valueOf(quantity)))>0)throw bad("Option price moved above the protected price.");if(t.orderType().contains("LIMIT")&&(buy?value.compareTo(t.limitPrice().multiply(BigDecimal.valueOf(quantity)))>0:value.compareTo(t.limitPrice().multiply(BigDecimal.valueOf(quantity)))<0))throw bad("Option price moved beyond the limit.");}
             if(buy&&user.getVirtualBalance().compareTo(fee)<0)throw bad("Insufficient cash for simulated fees.");accounting.fee(user,"PAPER_FEE:"+id+":"+legIndex,fee);
-        }else if(buy){accounting.requireLegacyAcquisition(user,t.stockId());String financed=openFinance(user,t,q,quantity,value,fee);db.update("UPDATE paper_tickets SET position_id=? WHERE id=?",financed,id);}else closeFinance(user,position(t.positionId(),user.getId()),quantity,q.price(),fee);
+        }else if(buy){accounting.requireLegacyAcquisition(user,t.stockId());String financed=openFinance(user,t,q,quantity,value,fee);db.update("UPDATE paper_tickets SET position_id=? WHERE id=?",financed,id);}else closeFinance(user,position(t.positionId(),user.getId()),quantity,q.price(),fee,fillId);
         BigDecimal actual=money(value.divide(BigDecimal.valueOf(quantity),8,RoundingMode.HALF_UP));
-        db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,legacy_order_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",UUID.randomUUID().toString(),id,user.getId(),legIndex,quantity,actual,fee,legacy,Timestamp.from(now()));
+        db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,legacy_order_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)",fillId,id,user.getId(),legIndex,quantity,actual,fee,legacy,Timestamp.from(now()));
         boolean done=filled+quantity==t.quantity();db.update("UPDATE paper_tickets SET status=?,filled_units=filled_units+?,filled_legs=filled_legs+1,fill_value=fill_value+?,fees=fees+?,reserved_units=?,last_error=NULL WHERE id=?",done?"FILLED":"PART_FILLED",quantity,value,fee,buy?0:t.quantity()-filled-quantity,id);
         if(done&&buy&&!t.product().equals("COVER"))attachExits(user,row(id),actual);
         if(t.validity().equals("IOC")&&!done)release(user,row(id),"CANCELLED");
@@ -232,7 +232,7 @@ public class PaperTrading {
         if(db.queryForObject("SELECT COUNT(*) FROM paper_tickets WHERE user_id=? AND request_id=?",Integer.class,user.getId(),replacement.requestId())>0)throw bad("Replacement request already exists; refresh Orders.");
         release(user,original,"REPLACED");return submit(email,replacement);
     }
-    @Transactional public void accruePosition(String id){db.update("UPDATE paper_financing SET last_checked_at=? WHERE id=?",Timestamp.from(now()),id);var found=db.queryForMap("SELECT * FROM paper_financing WHERE id=?",id);users.findByIdForUpdate(userId(found)).orElseThrow();var rows=db.queryForList("SELECT * FROM paper_financing WHERE id=? AND quantity>0",id);if(!rows.isEmpty()){var p=view(rows.getFirst());accrue(p);if("COVER".equals(p.get("product"))&&(!india().toLocalTime().isBefore(LocalTime.of(15,20))||((Timestamp)p.get("created_at")).toInstant().atZone(OptionMarket.INDIA).toLocalDate().isBefore(india().toLocalDate())))db.update("UPDATE paper_financing SET close_requested=TRUE WHERE id=?",id);}}
+    @Transactional public void accruePosition(String id){var found=db.queryForMap("SELECT * FROM paper_financing WHERE id=?",id);long owner=userId(found);users.findByIdForUpdate(owner).orElseThrow();db.update("UPDATE paper_financing SET last_checked_at=? WHERE id=? AND user_id=?",Timestamp.from(now()),id,owner);var rows=db.queryForList("SELECT * FROM paper_financing WHERE id=? AND user_id=? AND quantity>0",id,owner);if(!rows.isEmpty()){var p=view(rows.getFirst());accrue(p);if("COVER".equals(p.get("product"))&&(!india().toLocalTime().isBefore(LocalTime.of(15,20))||((Timestamp)p.get("created_at")).toInstant().atZone(OptionMarket.INDIA).toLocalDate().isBefore(india().toLocalDate())))db.update("UPDATE paper_financing SET close_requested=TRUE WHERE id=?",id);}}
     private void attachExits(User user,Map<String,Object> parent,BigDecimal ignored){
         BigDecimal stop=amount(parent,"stop_percent"),target=amount(parent,"target_percent");if(stop==null&&target==null&&parent.get("stop_price")==null&&parent.get("target_price")==null)return;
         BigDecimal basis=amount(parent,"fill_value").divide(BigDecimal.valueOf(number(parent,"quantity")),8,RoundingMode.HALF_UP);String group=UUID.randomUUID().toString();boolean reserved=false;
@@ -251,21 +251,40 @@ public class PaperTrading {
         event(id+":OPEN",id,u.getId(),"BORROW",principal,contribution,now());return id;
     }
     private void event(String key,String position,long user,String kind,BigDecimal principal,BigDecimal value,Instant at){db.update("INSERT INTO paper_finance_events(event_key,position_id,user_id,event_type,principal_delta,amount,occurred_at) VALUES(?,?,?,?,?,?,?)",key,position,user,kind,principal,value,Timestamp.from(at));}
+    /** Require owned principal and interest history before charging or repaying a saved position. */
+    private void requireFinanceHistory(Map<String,Object> p){
+        var totals=db.query("""
+            SELECT COALESCE(SUM(principal_delta),0),
+                COALESCE(SUM(CASE WHEN event_type='INTEREST' THEN amount WHEN event_type='REPAY' THEN -amount ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN event_type='BORROW' THEN 1 ELSE 0 END),0),
+                COALESCE(SUM(CASE WHEN amount<0 OR event_type NOT IN ('BORROW','INTEREST','REPAY')
+                    OR (event_type='BORROW' AND (principal_delta<0 OR amount<=0))
+                    OR (event_type='INTEREST' AND principal_delta<>0)
+                    OR (event_type='REPAY' AND principal_delta>0) THEN 1 ELSE 0 END),0)
+            FROM paper_finance_events WHERE position_id=? AND user_id=?
+            """,(rs,n)->new FinanceHistory(rs.getBigDecimal(1),rs.getBigDecimal(2),rs.getLong(3),rs.getLong(4)),p.get("id"),userId(p)).getFirst();
+        if(totals.principal().signum()<0||totals.interest().signum()<0||totals.borrows()!=1||totals.invalid()!=0||
+            totals.principal().compareTo(amount(p,"principal"))!=0||totals.interest().compareTo(amount(p,"interest"))!=0)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved financing history unavailable.");
+    }
+    private record FinanceHistory(BigDecimal principal,BigDecimal interest,long borrows,long invalid){}
     private void accrue(Map<String,Object> p){
+        requireFinanceHistory(p);
         LocalDate day=date(p.get("last_accrued_date")).plusDays(1),end=india().toLocalDate();BigDecimal added=BigDecimal.ZERO;
         if(amount(p,"interest_rate").signum()==0){db.update("UPDATE paper_financing SET last_accrued_date=? WHERE id=?",end.minusDays(1),p.get("id"));return;}
         // Historical principal comes from dated events; catch-up is bounded and resumes next tick.
         for(int n=0;day.isBefore(end)&&n<31;day=day.plusDays(1),n++){
-            Instant boundary=day.plusDays(1).atStartOfDay(OptionMarket.INDIA).toInstant();BigDecimal principal=db.queryForObject("SELECT COALESCE(SUM(principal_delta),0) FROM paper_finance_events WHERE position_id=? AND occurred_at<?",BigDecimal.class,p.get("id"),Timestamp.from(boundary));
-            BigDecimal charge=money(principal.max(BigDecimal.ZERO).multiply(amount(p,"interest_rate")).divide(new BigDecimal("365"),8,RoundingMode.HALF_UP));
+            Instant boundary=day.plusDays(1).atStartOfDay(OptionMarket.INDIA).toInstant();BigDecimal principal=db.queryForObject("SELECT COALESCE(SUM(principal_delta),0) FROM paper_finance_events WHERE position_id=? AND user_id=? AND occurred_at<?",BigDecimal.class,p.get("id"),userId(p),Timestamp.from(boundary));
+            if(principal.signum()<0)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Saved financing chronology unavailable.");
+            BigDecimal charge=money(principal.multiply(amount(p,"interest_rate")).divide(new BigDecimal("365"),8,RoundingMode.HALF_UP));
             event(p.get("id")+":INTEREST:"+day,(String)p.get("id"),userId(p),"INTEREST",BigDecimal.ZERO,charge,boundary);added=added.add(charge);db.update("UPDATE paper_financing SET last_accrued_date=? WHERE id=?",day,p.get("id"));
         }
         if(added.signum()!=0)db.update("UPDATE paper_financing SET interest=interest+? WHERE id=?",added,p.get("id"));
     }
-    private void closeFinance(User u,Map<String,Object> p,int quantity,BigDecimal price,BigDecimal fee){
+    private void closeFinance(User u,Map<String,Object> p,int quantity,BigDecimal price,BigDecimal fee,String fillId){
         accrue(p);p=position((String)p.get("id"),u.getId());if(date(p.get("last_accrued_date")).isBefore(india().toLocalDate().minusDays(1)))throw bad("Interest catch-up is pending; retry after the next job batches.");int held=number(p,"quantity");if(quantity>held)throw bad("Position quantity changed.");
         BigDecimal fraction=BigDecimal.valueOf(quantity).divide(BigDecimal.valueOf(held),12,RoundingMode.HALF_UP),principal=quantity==held?amount(p,"principal"):money(amount(p,"principal").multiply(fraction)),interest=quantity==held?amount(p,"interest"):money(amount(p,"interest").multiply(fraction)),cost=quantity==held?amount(p,"cost_amount"):money(amount(p,"cost_amount").multiply(fraction)),value=money(price.multiply(BigDecimal.valueOf(quantity)));
-        accounting.prepare(u);String repayment=UUID.randomUUID().toString();BigDecimal net=value.subtract(principal).subtract(interest).subtract(fee);if(net.signum()>0)accounting.pending(u,"FINANCE_CLOSE:"+repayment,((Number)p.get("stock_id")).longValue()>0?stocks.findById(((Number)p.get("stock_id")).longValue()).orElseThrow().getExchange():"NSE","EQUITY",accounting.tradeDate(),net,false);else if(net.signum()<0)accounting.fee(u,"FINANCE_LOSS:"+repayment,net.negate());
+        accounting.prepare(u);String repayment="FILL:"+fillId;BigDecimal net=value.subtract(principal).subtract(interest).subtract(fee);if(net.signum()>0)accounting.pending(u,"FINANCE_CLOSE:"+repayment,((Number)p.get("stock_id")).longValue()>0?stocks.findById(((Number)p.get("stock_id")).longValue()).orElseThrow().getExchange():"NSE","EQUITY",accounting.tradeDate(),net,false);else if(net.signum()<0)accounting.fee(u,"FINANCE_LOSS:"+repayment,net.negate());
         db.update("UPDATE paper_financing SET quantity=quantity-?,cost_amount=cost_amount-?,principal=principal-?,interest=interest-?,realized_pnl=realized_pnl+?,last_price=?,mark_at=? WHERE id=?",quantity,cost,principal,interest,value.subtract(cost).subtract(interest),price,Timestamp.from(now()),p.get("id"));
         event(repayment,(String)p.get("id"),u.getId(),"REPAY",principal.negate(),interest,now());
     }
@@ -276,7 +295,7 @@ public class PaperTrading {
         Quote q=quote(t);db.update("UPDATE paper_financing SET last_price=?,mark_at=?,last_error=NULL WHERE id=?",q.price(),Timestamp.from(now()),id);
         BigDecimal value=q.price().multiply(BigDecimal.valueOf(number(p,"quantity"))),equity=value.subtract(amount(p,"principal")).subtract(amount(p,"interest"));
         boolean close=Boolean.TRUE.equals(p.get("close_requested"))||equity.compareTo(value.multiply(policy.maintenance))<=0||("COVER".equals(p.get("product"))&&(q.price().compareTo(amount(p,"stop_price"))<=0||!india().toLocalTime().isBefore(LocalTime.of(15,20))||((Timestamp)p.get("created_at")).toInstant().atZone(OptionMarket.INDIA).toLocalDate().isBefore(india().toLocalDate())));
-        if(close){db.update("UPDATE paper_financing SET close_requested=TRUE WHERE id=?",id);sessions.requireOpenSession(q.key().startsWith("BSE")?"BSE":"NSE");for(var pending:db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND position_id=? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",user.getId(),id))release(user,view(pending),"CANCELLED");closeFinance(user,p,number(p,"quantity"),q.price(),policy.fee(value));String ticket=UUID.randomUUID().toString();db.update("INSERT INTO paper_tickets(id,user_id,request_id,stock_id,instrument_key,position_id,side,product,variety,order_kind,validity,quantity,filled_units,legs,filled_legs,lot_size,ceiling_price,reserved_cash,status,fill_value,fees,policy_version,expires_at,created_at) VALUES(?,?,?,?,?,?,'SELL',?,'REGULAR','MARKET','DAY',?,?,1,1,1,?,0,'FILLED',?,?,?,?,?)",ticket,user.getId(),ticket,t.stockId(),q.key(),id,t.product(),t.quantity(),t.quantity(),q.price(),value,policy.fee(value),policy.version(),Timestamp.from(now()),Timestamp.from(now()));db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,created_at) VALUES(?,?,?,0,?,?,?,?)",UUID.randomUUID().toString(),ticket,user.getId(),t.quantity(),q.price(),policy.fee(value),Timestamp.from(now()));}
+        if(close){db.update("UPDATE paper_financing SET close_requested=TRUE WHERE id=?",id);sessions.requireOpenSession(q.key().startsWith("BSE")?"BSE":"NSE");for(var pending:db.queryForList("SELECT * FROM paper_tickets WHERE user_id=? AND position_id=? AND status IN ('PENDING','TRIGGERED','PART_FILLED')",user.getId(),id))release(user,view(pending),"CANCELLED");String ticket=UUID.randomUUID().toString(),fillId=UUID.randomUUID().toString();closeFinance(user,p,number(p,"quantity"),q.price(),policy.fee(value),fillId);db.update("INSERT INTO paper_tickets(id,user_id,request_id,stock_id,instrument_key,position_id,side,product,variety,order_kind,validity,quantity,filled_units,legs,filled_legs,lot_size,ceiling_price,reserved_cash,status,fill_value,fees,policy_version,expires_at,created_at) VALUES(?,?,?,?,?,?,'SELL',?,'REGULAR','MARKET','DAY',?,?,1,1,1,?,0,'FILLED',?,?,?,?,?)",ticket,user.getId(),ticket,t.stockId(),q.key(),id,t.product(),t.quantity(),t.quantity(),q.price(),value,policy.fee(value),policy.version(),Timestamp.from(now()),Timestamp.from(now()));db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,created_at) VALUES(?,?,?,0,?,?,?,?)",fillId,ticket,user.getId(),t.quantity(),q.price(),policy.fee(value),Timestamp.from(now()));}
     }
     public void financingFailure(String id){db.update("UPDATE paper_financing SET last_error=? WHERE id=? AND quantity>0","Executable quote/session unavailable; financing/closure remains retryable.",id);}
     @Transactional public void requestClose(String email,String id){var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();if(intraday.positionOwned(id,u.getId())){intraday.requestClose(email,id);return;}position(id,u.getId());db.update("UPDATE paper_financing SET close_requested=TRUE WHERE id=?",id);}

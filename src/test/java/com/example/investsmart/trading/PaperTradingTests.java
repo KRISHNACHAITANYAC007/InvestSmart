@@ -228,4 +228,46 @@ class PaperTradingTests {
         assertEquals(before,cash());
         paper.cancel(user.getEmail(),(String)next.get("id"));cash("10000");
     }
+
+    @Test void financingAccrualIgnoresForeignEventsAndRejectsCorruptOwnedHistory(){
+        String ticket=submit(ticket("MTF","MARKET",10,null,null,null));
+        String id=(String)order(ticket).get("position_id");
+        long uid=user.getId(),foreign=uid+1000000L;
+        String key=UUID.randomUUID().toString();
+        db.update("INSERT INTO paper_finance_events(event_key,position_id,user_id,event_type,principal_delta,amount,occurred_at) VALUES(?,?,?,'BORROW',99999,1,?)",
+            key,id,foreign,java.sql.Timestamp.from(clock.instant()));
+        try{
+            clock.at=clock.at.plus(Duration.ofDays(1));
+            paper.accruePosition(id);
+            assertEquals(new BigDecimal("0.16"),db.queryForObject("SELECT interest FROM paper_financing WHERE id=?",BigDecimal.class,id));
+            db.update("UPDATE paper_financing SET principal=principal+1 WHERE id=?",id);
+            clock.at=clock.at.plus(Duration.ofDays(1));
+            var failure=assertThrows(ResponseStatusException.class,()->paper.accruePosition(id));
+            assertEquals(503,failure.getStatusCode().value());
+            assertEquals(new BigDecimal("0.16"),db.queryForObject("SELECT interest FROM paper_financing WHERE id=?",BigDecimal.class,id));
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_finance_events WHERE position_id=? AND user_id=? AND event_type='INTEREST'",Integer.class,id,uid));
+            db.update("UPDATE paper_financing SET principal=principal-1 WHERE id=?",id);
+            paper.accruePosition(id);
+            assertEquals(new BigDecimal("0.32"),db.queryForObject("SELECT interest FROM paper_financing WHERE id=?",BigDecimal.class,id));
+        }finally{db.update("DELETE FROM paper_finance_events WHERE event_key=?",key);}
+    }
+    @Test void financingRepaymentUsesExactAutomaticAndManualFillIdentity(){
+        for(boolean automatic:List.of(true,false)){
+            String opening=submit(ticket("MTF","MARKET",10,null,null,null));
+            String position=(String)order(opening).get("position_id");
+            String exit;
+            if(automatic){
+                paper.requestClose(user.getEmail(),position);paper.manage(position);
+                exit=db.queryForObject("SELECT id FROM paper_tickets WHERE user_id=? AND position_id=? AND side='SELL'",String.class,user.getId(),position);
+            }else{
+                var sell=new PaperTrading.Ticket(stock.getId(),null,null,10,"SELL","MTF","REGULAR","MARKET","DAY",null,null,1,null,null,position,UUID.randomUUID().toString());
+                exit=submit(sell);
+            }
+            String fill=db.queryForObject("SELECT id FROM paper_fills WHERE ticket_id=?",String.class,exit);
+            String key="FILL:"+fill;
+            assertEquals(key,db.queryForObject("SELECT event_key FROM paper_finance_events WHERE user_id=? AND position_id=? AND event_type='REPAY'",String.class,user.getId(),position));
+            assertEquals(new BigDecimal("499.70"),db.queryForObject("SELECT amount FROM settlement_obligations WHERE user_id=? AND source_key=?",BigDecimal.class,user.getId(),"FINANCE_CLOSE:"+key));
+        }
+    }
+
 }

@@ -535,4 +535,43 @@ class FundExecutionsTests {
         db.update("DELETE FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?",uid,kind,ref);
         db.update("DELETE FROM settlement_journal WHERE user_id=? AND reference_kind=? AND reference_id=?",uid,kind,ref);
     }
+
+    @Test void linkedFinanceRepaymentRejectsMissingOrContradictoryCashEvidence(){
+        long uid=owner.getId();String position=UUID.randomUUID().toString(),ticket=UUID.randomUUID().toString(),fill=UUID.randomUUID().toString(),event="FILL:"+fill;
+        var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO paper_financing(id,user_id,stock_id,product,quantity,cost_amount,principal,interest_rate,created_at,last_accrued_date)
+            VALUES(?,?,1,'MTF',0,0,0,0,?,?)
+            """,position,uid,at,java.sql.Date.valueOf(NAV));
+        try{
+            db.update("""
+                INSERT INTO paper_tickets(id,user_id,request_id,stock_id,position_id,side,product,variety,order_kind,validity,
+                    quantity,filled_units,legs,filled_legs,lot_size,ceiling_price,reserved_cash,status,fill_value,fees,policy_version,expires_at,created_at)
+                VALUES(?,?,?,1,?,'SELL','MTF','REGULAR','MARKET','DAY',2,2,1,1,1,100,0,'FILLED',200,5,'synthetic',?,?)
+                """,ticket,uid,ticket,position,at,at);
+            db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,created_at) VALUES(?,?,?,0,2,100,5,?)",fill,ticket,uid,at);
+            db.update("INSERT INTO paper_finance_events(event_key,position_id,user_id,event_type,principal_delta,amount,occurred_at) VALUES(?,?,?,'REPAY',-100,10,?)",event,position,uid,at);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.pending(u,"FINANCE_CLOSE:"+event,"NSE","EQUITY",NAV,n("85.00"),false);
+            });
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            db.update("UPDATE paper_finance_events SET amount=11 WHERE event_key=?",event);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+            db.update("UPDATE paper_finance_events SET amount=10 WHERE event_key=?",event);
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            db.update("UPDATE paper_fills SET user_id=? WHERE id=?",other.getId(),fill);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+        }finally{
+            db.update("DELETE FROM paper_finance_events WHERE event_key=?",event);
+            db.update("DELETE FROM paper_fills WHERE id=?",fill);
+            db.update("DELETE FROM paper_tickets WHERE id=?",ticket);
+            db.update("DELETE FROM paper_financing WHERE id=?",position);
+        }
+    }
+
 }

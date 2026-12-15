@@ -164,4 +164,16 @@ class AfterMarketExecutionTests {
         db.update("UPDATE paper_amo_queue SET last_reason='private arbitrary text' WHERE id=?",id);assertNull(orders.inspect(owner.getEmail(),id).waitingReason());
         assertEquals(new BigDecimal("9819.95"),cash());assertEquals(1,journal("SPEND"));
     }
+
+    @Test void savedAmoFeeIsEmbeddedInExactSpendNotASeparateCharge(){
+        assertEquals("FILLED",execution.execute(owner.getId(),id,quote("90")).status());
+        long uid=owner.getId();String key="SPEND:PAPER_AMO:"+id+":FILL";
+        assertTrue(com.example.investsmart.investment.SavedPaperFeeCashEvidence.reconciles(db,uid));
+        db.update("UPDATE settlement_journal SET amount=amount-0.05 WHERE user_id=? AND event_key=?",uid,key);
+        try{assertFalse(com.example.investsmart.investment.SavedPaperFeeCashEvidence.reconciles(db,uid));}
+        finally{db.update("UPDATE settlement_journal SET amount=amount+0.05 WHERE user_id=? AND event_key=?",uid,key);}
+        assertTrue(com.example.investsmart.investment.SavedPaperFeeCashEvidence.reconciles(db,uid));
+        assertEquals(new BigDecimal("9819.95"),cash());
+    }
+
 }

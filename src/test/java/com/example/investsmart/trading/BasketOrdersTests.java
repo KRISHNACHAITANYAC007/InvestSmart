@@ -607,4 +607,18 @@ class BasketOrdersTests {
         assertEquals(new BigDecimal("1000.00"),settlement.summary(owner.getId()).purchasable());
         assertEquals(0,settlement.summary(owner.getId()).reserved().signum());
     }
+
+    @Test void savedBasketFeeIsEmbeddedInExactSpendAndFrozenTerms(){
+        reviewedCalendar();var basket=orders.submit(owner.getEmail(),request("basket-fee-cash-0001",2));
+        String leg=basket.legs().getFirst().id();long uid=owner.getId();
+        assertEquals("FILLED",execution.execute(uid,basket.id(),leg,quote(first,"90.00")).status());
+        assertTrue(com.example.investsmart.investment.SavedPaperFeeCashEvidence.reconciles(db,uid));
+        String key="SPEND:PAPER_BASKET:"+leg+":FILL";
+        db.update("UPDATE settlement_journal SET amount=amount-0.05 WHERE user_id=? AND event_key=?",uid,key);
+        try{assertFalse(com.example.investsmart.investment.SavedPaperFeeCashEvidence.reconciles(db,uid));}
+        finally{db.update("UPDATE settlement_journal SET amount=amount+0.05 WHERE user_id=? AND event_key=?",uid,key);}
+        assertTrue(com.example.investsmart.investment.SavedPaperFeeCashEvidence.reconciles(db,uid));
+        assertEquals(new BigDecimal("619.89"),settlement.summary(uid).purchasable());
+    }
+
 }

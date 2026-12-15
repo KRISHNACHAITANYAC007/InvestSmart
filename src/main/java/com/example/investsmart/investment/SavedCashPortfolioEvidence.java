@@ -41,7 +41,7 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
         if(settled==null||wallet==null||credits.invalid()!=0||allocations.invalid()!=0||
             credits.reusable().signum()<0||credits.restricted().signum()<0||allocations.reserved().signum()<0||
             credits.cashCount()>10000000000L||credits.deliveryCount()>10000000000L||
-            wallet.compareTo(settled.add(credits.reusable()))!=0||!allocationsReconcile(db,uid)||!SavedOrderReservationEvidence.reconciles(db,uid)||!SavedProductCashIdentity.reconciles(db,uid)||!SavedFundingChronology.reconciles(db,uid)||!creditOriginsReconcile(db,uid)||!SavedDeliveryEvidence.reconciles(db,uid)||!SavedDeliveryEvidence.dependenciesReconcile(db,uid)||!SavedTerminalSettlementEvidence.reconciles(db,uid)||!SavedCashConservation.reconciles(db,uid,settled.add(credits.reusable()).add(credits.restricted()).add(allocations.reserved())))return unavailable("INCOMPLETE_EVIDENCE");
+            wallet.compareTo(settled.add(credits.reusable()))!=0||!allocationsReconcile(db,uid)||!SavedOrderReservationEvidence.reconciles(db,uid)||!SavedProductCashIdentity.reconciles(db,uid)||!SavedPaperFeeCashEvidence.reconciles(db,uid)||!SavedFundingChronology.reconciles(db,uid)||!creditOriginsReconcile(db,uid)||!SavedDeliveryEvidence.reconciles(db,uid)||!SavedDeliveryEvidence.dependenciesReconcile(db,uid)||!SavedTerminalSettlementEvidence.reconciles(db,uid)||!SavedCashConservation.reconciles(db,uid,settled.add(credits.reusable()).add(credits.restricted()).add(allocations.reserved())))return unavailable("INCOMPLETE_EVIDENCE");
         BigDecimal zero=new BigDecimal("0.00");
         try{
             return new SavedCashPortfolioEvidence("SAVED_BALANCE_PROJECTION",false,new Amounts(
@@ -64,8 +64,13 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
                 OR EXISTS(SELECT 1 FROM option_orders WHERE user_id=? LIMIT 1 OFFSET 1000)
                 OR EXISTS(SELECT 1 FROM paper_intraday_events WHERE user_id=? LIMIT 1 OFFSET 1000)
                 OR EXISTS(SELECT 1 FROM paper_finance_events WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM paper_tickets WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM paper_fills WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM paper_amo_queue WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM paper_basket_legs WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM paper_fills f JOIN paper_tickets t ON t.id=f.ticket_id WHERE t.user_id=? LIMIT 1 OFFSET 1000)
                 THEN FALSE ELSE TRUE END
-            """,Boolean.class,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid));
+            """,Boolean.class,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid));
     }
     private record Allocation(String source,BigDecimal amount,BigDecimal remaining,BigDecimal reserved,
         BigDecimal resolved,long invalid){}

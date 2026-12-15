@@ -664,4 +664,40 @@ class FundExecutionsTests {
         }finally{db.update("DELETE FROM option_orders WHERE id=?",id);}
     }
 
+
+    @Test void cashTicketFeeRequiresOwnedFillAndNamedChargeInBothDirections(){
+        long uid=owner.getId();String id=UUID.randomUUID().toString(),fill=UUID.randomUUID().toString();
+        var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO paper_tickets(id,user_id,request_id,stock_id,side,product,variety,order_kind,validity,
+                quantity,filled_units,legs,filled_legs,lot_size,ceiling_price,reserved_cash,status,fill_value,fees,policy_version,expires_at,created_at)
+            VALUES(?,?,?,1,'BUY','CASH','REGULAR','MARKET','DAY',2,2,1,1,1,100,0,'FILLED',200,5,'synthetic',?,?)
+            """,id,uid,id,at,at);
+        try{
+            db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,created_at) VALUES(?,?,?,0,2,100,5,?)",fill,id,uid,at);
+            assertFalse(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.fee(u,"PAPER_FEE:"+id+":0",n("5.00"));
+            });
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,other.getId()));
+            db.update("UPDATE paper_fills SET fee=4 WHERE id=?",fill);
+            db.update("UPDATE paper_tickets SET fees=4 WHERE id=?",id);
+            assertFalse(SavedPaperFeeCashEvidence.reconciles(db,uid)); // matching receipt fields alone are not cash proof
+            db.update("UPDATE paper_fills SET fee=5 WHERE id=?",fill);
+            db.update("UPDATE paper_tickets SET fees=5 WHERE id=?",id);
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            db.update("DELETE FROM paper_fills WHERE id=?",fill);
+            assertFalse(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            db.update("DELETE FROM paper_tickets WHERE id=?",id);
+            assertFalse(SavedPaperFeeCashEvidence.reconciles(db,uid)); // orphan ledger charge
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,other.getId()));
+        }finally{
+            db.update("DELETE FROM paper_fills WHERE id=?",fill);
+            db.update("DELETE FROM paper_tickets WHERE id=?",id);
+        }
+    }
+
 }

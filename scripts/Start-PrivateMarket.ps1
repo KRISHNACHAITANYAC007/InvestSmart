@@ -1,4 +1,6 @@
 # Owner-local runtime only. Run in a new Windows PowerShell process.
+[CmdletBinding()]
+param([switch]$UpdateTokenOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if (git status --porcelain) { throw 'Unexpected worktree changes.' }
@@ -7,6 +9,38 @@ if (Get-ChildItem frontend -Force -File -Filter '.env*' | Where-Object { $_.Name
 Get-ChildItem Env: | Where-Object {
     $_.Name -match '^(SPRING_|INVESTSMART_|UPSTOX_|JWT_|DB_|PRIVATE_MARKET_|AI_|SMTP_|VITE_|MYSQL_|PUBLIC_URL$|CORS_ORIGINS$|SECURITY_ENCRYPTION_KEY$|JAVA_TOOL_OPTIONS$|JDK_JAVA_OPTIONS$|_JAVA_OPTIONS$|MAVEN_OPTS$|MAVEN_ARGS$)'
 } | ForEach-Object { Remove-Item ("Env:" + $_.Name) }
+# The token is a separate DPAPI-protected file, outside the checkout and Docker.
+$tokenDir = Join-Path $env:LOCALAPPDATA 'InvestSmart-PrivateMarket'
+$tokenFile = Join-Path $tokenDir 'upstox-analytics-token.dpapi'
+function Save-UpstoxToken {
+    $value = Read-Host 'Enter read-only Upstox Analytics Token (hidden)' -AsSecureString
+    $ptr = [IntPtr]::Zero
+    $temp = $null
+    try {
+        $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($value)
+        if ([string]::IsNullOrWhiteSpace([Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr))) {
+            throw 'Token missing; saved token unchanged.'
+        }
+        New-Item -ItemType Directory -Path $tokenDir -Force | Out-Null
+        $temp = Join-Path $tokenDir ('token-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        $value | ConvertFrom-SecureString | Set-Content -LiteralPath $temp -Encoding ASCII
+        if (Test-Path -LiteralPath $tokenFile) {
+            [IO.File]::Replace($temp, $tokenFile, $null)
+        } else {
+            [IO.File]::Move($temp, $tokenFile)
+        }
+        Write-Host 'Read-only token saved locally with Windows DPAPI.'
+    } finally {
+        if ($temp -and (Test-Path -LiteralPath $temp)) { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+        if ($ptr -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+        $value.Dispose()
+    }
+}
+if ($UpdateTokenOnly) {
+    Save-UpstoxToken
+    Write-Host 'Restart the private application to use the replacement token.'
+    return
+}
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Use the local Docker Desktop context without endpoint overrides.' }
 $context = docker context show
 if ($LASTEXITCODE -ne 0) { throw 'Docker context unavailable.' }
@@ -21,6 +55,13 @@ function Assert-PortFree([int]$port) {
 }
 Assert-PortFree 8080
 Assert-PortFree 5173
+if (!(Test-Path -LiteralPath $tokenFile)) { Save-UpstoxToken }
+# Verify the stored DPAPI value is readable before creating runtime resources.
+try {
+    $probe = ConvertTo-SecureString (Get-Content -LiteralPath $tokenFile -Raw).Trim()
+    try { if ($probe.Length -eq 0) { throw 'Empty token.' } }
+    finally { $probe.Dispose() }
+} catch { throw 'Saved token cannot be read. Run this script with -UpdateTokenOnly.' }
 
 # Verify only affected tests without any Upstox token.
 & .\mvnw.cmd '-Dtest=PrivateMarketAccessTests' test
@@ -160,7 +201,10 @@ try {
     Write-Host 'Private mailbox: http://localhost:8026'
     Write-Host 'Register owner@investsmart.invalid and verify using local mailbox and normal desktop passkey.'
     Write-Host 'No public access, tunnel, real orders or existing account database.'
-    $secret = Read-Host 'Enter read-only Upstox Analytics Token (hidden)' -AsSecureString
+    try {
+        $secret = ConvertTo-SecureString (Get-Content -LiteralPath $tokenFile -Raw).Trim()
+    } catch { throw 'Saved token cannot be read. Run this script with -UpdateTokenOnly.' }
+    Write-Host 'Using the saved owner-local read-only token.'
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
     try {
         $env:UPSTOX_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)

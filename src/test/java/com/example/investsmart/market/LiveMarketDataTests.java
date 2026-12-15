@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named="investsmart.live-check",matches="true")
 @ActiveProfiles("local")
 @SpringBootTest(properties={
-        "spring.datasource.url=jdbc:h2:mem:investsmart-live-check;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:investsmart-live-check;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
         "spring.jpa.show-sql=false", "investsmart.ipo.scheduler.enabled=false"})

@@ -17,3 +17,7 @@ Owner-local seven GET probes returned HTTP 200 and success/data-present true on 
 
 ### 15 December 2026 — targeted security evidence
 Owner-local Maven screenshot: 48/48 passed, zero failures/errors/skips, exit 0; SecurityIntegrationTests 40/40. Prescribed source 1a45e5b, HEAD and remaining per-class XML confirmation pending. Actual private runtime and live integration not yet accepted. See [scoped evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md). No application change or frozen criterion promotion.
+
+
+### 15 December 2026 — live H2 harness correction
+The first selected live test context failed on MySQL inline INDEX in SecuritySchema because H2 was not in MySQL mode. LiveMarketDataTests now uses MODE=MySQL and DB_CLOSE_ON_EXIT=FALSE, matching the existing isolated test configuration. No main source/schema changes or assertion weakening. Corrective six-method run pending; see [evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md).

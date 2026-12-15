@@ -29,3 +29,7 @@ The explicit private-market profile and PrivateMarketAccess filter add a local, 
 
 ### 15 December 2026 — token storage increment
 Source `dc1bba472280da7fc733d732c90a68d9e152053e`: [private launcher](../../scripts/Start-PrivateMarket.ps1) uses current-user DPAPI storage and explicit token rotation. Static source preparation only; Windows start/restart/rotation and browser price rendering not verified. Coverage remains partial.
+
+
+**15 December 2026 — private Mailpit delivery defect corrected (not runtime-tested).** Owner output confirms private mail/DB containers healthy, 1026 and 8026 reachable over loopback. Source review identifies AccountMail.configured() requiring nonblank SMTP username/password despite explicit no-auth private Mailpit config. Source `49c5b2e27c98b50f82f4f5802c74cc95ea6cca6b` preserves existing authenticated SMTP rule and allows credential-free SMTP solely on exclusive private-market profile, exact loopback host/port and DB/bind settings, all SMTP auth/STARTTLS flags false; one targeted positive/negative regression added, not executed. Prior desktop launch successful; Windows token rotation null-path correction 006ae8a pending verification. Next verify targeted guard tests, restart only private app processes, resend once and confirm owner email via Mailpit. No bypass, database reset, token disclosure, live price acceptance or frozen promotion. Production NO-GO, SEC-03 OPEN, Quant/AI HOLD, INR0.
+

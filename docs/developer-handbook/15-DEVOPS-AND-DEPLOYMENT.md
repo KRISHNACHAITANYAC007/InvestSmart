@@ -23,3 +23,7 @@ Deploy -> web -> backend -> private database -> volumes -> restore and release g
 
 ### 15 December 2026 — private-market isolation increment (unverified)
 The explicit private-market profile and PrivateMarketAccess filter add a local, single-owner boundary after ordinary JWT authentication; separate loopback MySQL and local mail capture are required. Six targeted guard tests authored, not run. Seven read-only provider GET probes prepared, no requests made. Existing financial test scope unchanged; depth source absent and live derivative display unverified. See [private activation evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md). Source basis: 644af248 plus this implementation increment; no live/production certification.
+
+
+## Private owner-local token storage
+Source: [launcher](../../scripts/Start-PrivateMarket.ps1), `dc1bba472280da7fc733d732c90a68d9e152053e`. Windows DPAPI encrypts the saved Analytics Token for the current user, outside the repository. On later starts, only the backend launch receives the decrypted token; frontend startup precedes loading. The explicit update-only switch changes the saved credential; restart the backend to use it. DPAPI does not protect from malicious code running as the same Windows user; provider expiry/revocation still applies. This workflow is prepared, not Windows-tested.

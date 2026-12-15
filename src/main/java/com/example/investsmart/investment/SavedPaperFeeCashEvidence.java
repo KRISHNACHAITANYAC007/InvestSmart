@@ -46,13 +46,22 @@ public final class SavedPaperFeeCashEvidence {
                 (SELECT COUNT(*) FROM tickets t LEFT JOIN totals d ON d.ticket_id=t.id
                     WHERE t.quantity<=0 OR t.legs<1 OR t.legs>10 OR t.filled_units<0 OR t.filled_units>t.quantity
                         OR t.filled_legs<0 OR t.filled_legs>t.legs OR t.fill_value<0 OR t.fees<0
+                        OR t.lot_size<=0 OR MOD(t.quantity,NULLIF(t.lot_size,0))<>0 OR t.quantity<CAST(t.lot_size AS DECIMAL(19,0))*t.legs
                         OR t.filled_legs<>COALESCE(d.fill_count,0) OR t.filled_legs<>COALESCE(d.leg_count,0)
                         OR t.filled_units<>COALESCE(d.units,0) OR t.fill_value<>COALESCE(d.gross,0) OR t.fees<>COALESCE(d.fees,0)
                         OR COALESCE(d.invalid,0)<>0 OR (d.fill_count>0 AND (d.first_leg<>0 OR d.last_leg<>t.filled_legs-1))
                         OR (t.status='FILLED' AND (t.filled_units<>t.quantity OR t.filled_legs<>t.legs))
                         OR (t.status IN ('PENDING','TRIGGERED','REPLACED') AND (t.filled_units<>0 OR t.filled_legs<>0))
                         OR (t.status='PART_FILLED' AND (t.filled_units<=0 OR t.filled_units>=t.quantity OR t.filled_legs<=0 OR t.filled_legs>=t.legs))
+                        OR (t.status IN ('CANCELLED','EXPIRED','OCO_CANCELLED','POLICY_CHANGED') AND NOT
+                            ((t.filled_units=0 AND t.filled_legs=0) OR
+                             (t.filled_units>0 AND t.filled_units<t.quantity AND t.filled_legs>0 AND t.filled_legs<t.legs)))
                         OR t.status NOT IN ('FILLED','PENDING','TRIGGERED','REPLACED','PART_FILLED','CANCELLED','EXPIRED','OCO_CANCELLED','POLICY_CHANGED'))
+                +(SELECT COUNT(*) FROM details d JOIN tickets t ON t.id=d.ticket_id
+                    WHERE d.quantity<>(t.quantity-MOD(t.quantity,NULLIF(CAST(t.lot_size AS DECIMAL(19,0))*t.legs,0)))/NULLIF(t.legs,0)
+                        +CASE WHEN CAST(d.leg_number AS DECIMAL(19,0))*t.lot_size<MOD(t.quantity,NULLIF(CAST(t.lot_size AS DECIMAL(19,0))*t.legs,0)) THEN t.lot_size ELSE 0 END)
+                +(SELECT COUNT(*) FROM paper_fills f WHERE f.user_id=?
+                    AND NOT EXISTS(SELECT 1 FROM paper_tickets t WHERE t.id=f.ticket_id AND t.user_id=f.user_id))
                 +(SELECT COUNT(*) FROM direct_fees d LEFT JOIN settlement_journal j ON j.user_id=d.user_id AND j.event_key=d.journal_key
                     WHERE (j.event_key IS NOT NULL AND (d.fee<=0 OR j.amount<>d.fee OR j.action<>'REALIZED_CHARGE' OR j.reference_kind IS NOT NULL OR j.reference_id IS NOT NULL))
                         OR (d.created_at>=d.filled_at_boundary AND d.fee>0 AND j.event_key IS NULL))
@@ -72,6 +81,6 @@ public final class SavedPaperFeeCashEvidence {
                     AND NOT EXISTS(SELECT 1 FROM deferred d WHERE d.route='PAPER_AMO' AND d.id=q.id AND d.user_id=q.user_id AND d.id=q.execution_ticket_id))
                 +(SELECT COUNT(*) FROM paper_basket_legs b WHERE b.user_id=? AND b.status='FILLED'
                     AND NOT EXISTS(SELECT 1 FROM deferred d WHERE d.route='PAPER_BASKET' AND d.id=b.id AND d.user_id=b.user_id AND d.id=b.execution_ticket_id))
-            """,Long.class,owner,owner,owner,owner),0L);
+            """,Long.class,owner,owner,owner,owner,owner),0L);
     }
 }

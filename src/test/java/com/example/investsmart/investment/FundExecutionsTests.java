@@ -700,4 +700,44 @@ class FundExecutionsTests {
         }
     }
 
+
+    @Test void cashReceiptRejectsIncorrectLegDistributionAndImpossibleTerminalState(){
+        long uid=owner.getId();String id=UUID.randomUUID().toString(),first=UUID.randomUUID().toString(),second=UUID.randomUUID().toString();
+        var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO paper_tickets(id,user_id,request_id,stock_id,side,product,variety,order_kind,validity,
+                quantity,filled_units,legs,filled_legs,lot_size,ceiling_price,reserved_cash,status,fill_value,fees,policy_version,expires_at,created_at)
+            VALUES(?,?,?,1,'BUY','CASH','ICEBERG','LIMIT','DAY',10,10,2,2,2,100,0,'FILLED',1000,0,'synthetic',?,?)
+            """,id,uid,id,at,at);
+        try{
+            db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,created_at) VALUES(?,?,?,0,6,100,0,?)",first,id,uid,at);
+            db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,created_at) VALUES(?,?,?,1,4,100,0,?)",second,id,uid,at);
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            db.update("UPDATE paper_fills SET quantity=4 WHERE id=?",first);
+            db.update("UPDATE paper_fills SET quantity=6 WHERE id=?",second);
+            assertFalse(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            db.update("UPDATE paper_fills SET quantity=6 WHERE id=?",first);
+            db.update("UPDATE paper_fills SET quantity=4 WHERE id=?",second);
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            for(String status:List.of("CANCELLED","EXPIRED","OCO_CANCELLED","POLICY_CHANGED")){
+                db.update("UPDATE paper_tickets SET status=? WHERE id=?",status,id);
+                assertFalse(SavedPaperFeeCashEvidence.reconciles(db,uid),status);
+            }
+            db.update("UPDATE paper_tickets SET status='FILLED' WHERE id=?",id);
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,other.getId()));
+        }finally{db.update("DELETE FROM paper_fills WHERE ticket_id=?",id);db.update("DELETE FROM paper_tickets WHERE id=?",id);}
+    }
+
+    @Test void orphanFillWithoutFeeCannotCertifySavedCash(){
+        long uid=owner.getId();String id=UUID.randomUUID().toString(),fill=UUID.randomUUID().toString();
+        db.update("INSERT INTO paper_fills(id,ticket_id,user_id,leg_number,quantity,price,fee,created_at) VALUES(?,?,?,0,1,100,0,?)",fill,id,uid,java.sql.Timestamp.from(POSTED));
+        try{
+            assertFalse(SavedPaperFeeCashEvidence.reconciles(db,uid));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            assertTrue(SavedPaperFeeCashEvidence.reconciles(db,other.getId()));
+        }finally{db.update("DELETE FROM paper_fills WHERE id=?",fill);}
+        assertTrue(SavedPaperFeeCashEvidence.reconciles(db,uid));
+    }
+
 }

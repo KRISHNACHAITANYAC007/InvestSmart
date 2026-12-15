@@ -1,5 +1,9 @@
 # Private owner-only market activation — 15 December 2026
 
+## 15 December 2026 — targeted security verification PASS (48/48)
+
+Owner supplied terminal screenshot of the prescribed no-token Maven batch targeting PrivateMarketAccessTests, SecurityIntegrationTests and BrowserCsrfTests in InvestSmart-PrivateMarket. Visible aggregate: 48 tests, 0 failures, 0 errors, 0 skipped; SecurityIntegrationTests 40 tests, 0 failures/errors/skips; BUILD SUCCESS, Maven exit 0; elapsed 1:48, finished 16:33:02 IST. Prescribed isolated checkout 1a45e5b; screenshot does not display source SHA or the two other individual class counts. Recover local HEAD and three Surefire XML summaries before running the six selected live methods; no rerun needed absent invalidation. This is owner-supplied local execution evidence, not an independently executed test or actual bound private runtime acceptance. No credential, raw market response or account information retained. Next: isolated H2 application integration with read-only Analytics Token, account-profile and debt tests excluded; then real private website startup and authenticated UI verification. Depth and derivative discovery remain pending. Financial baseline untouched. All frozen acceptance and safety gates unchanged.
+
 ## 15 December 2026 — owner-local Analytics entitlement probe PASS (7/7)
 
 Source checkpoint: 1a45e5b1d8198c00d2cbceed3b35796701d25ae7. Owner supplied the sanitized output of scripts/Test-PrivateMarketEntitlement.ps1 after running the prescribed isolated worktree procedure. Each check returned HTTP 200, ProviderSuccess=True and DataPresent=True; no token or provider payload supplied.

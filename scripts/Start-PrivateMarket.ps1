@@ -25,7 +25,9 @@ function Save-UpstoxToken {
         $temp = Join-Path $tokenDir ('token-' + [guid]::NewGuid().ToString('N') + '.tmp')
         $value | ConvertFrom-SecureString | Set-Content -LiteralPath $temp -Encoding ASCII
         if (Test-Path -LiteralPath $tokenFile) {
-            [IO.File]::Replace($temp, $tokenFile, $null)
+            # Windows PowerShell 5.1 coerces a plain $null string argument to ''.
+            # NullString.Value supplies an actual CLR null (no backup file).
+            [IO.File]::Replace($temp, $tokenFile, [System.Management.Automation.Language.NullString]::Value)
         } else {
             [IO.File]::Move($temp, $tokenFile)
         }

@@ -1,0 +1,24 @@
+# Market data integration and trust
+
+Source review: `7de6517ab9782617067cd93d054be37be5b31541` (15 December 2026). This is a first-pass learning chapter, not production or release certification. See [coverage](COVERAGE-MATRIX.md).
+
+## Topics
+1. Provider — source of quotes/history.
+2. Instrument identity — listing-specific identifier.
+3. Freshness — age and validity of an observation.
+
+[src/main/java/com/example/investsmart/market/MarketDataService.java](../../src/main/java/com/example/investsmart/market/MarketDataService.java) exposes getQuote by symbol or MarketInstrument, history, search, indices, heatmap, exchange status and classification methods. Tree inspection identifies MarketDataProvider, UpstoxMarketDataProvider and DemoMarketDataProvider. The provider implementation details and fallback policy remain to be reviewed.
+
+```mermaid
+flowchart LR
+  U[Browser chart or market screen] --> M[MarketDataService]
+  M --> P[MarketDataProvider interface]
+  P --> A[Upstox provider]
+  P --> B[Demo provider]
+  M --> S[Consumer: display or validated execution]
+```
+
+Symbol is a human-friendly label; a listing-specific identity matters because similar names can refer to different instruments. Trading must separately validate the session and execution price. Do not substitute a missing quote with zero. Upstox credentials stay outside Git. Private owner-only authorized use is separate from public redistribution rights; no data licensing or live connectivity is certified here.
+
+## Revision tree
+Market data -> provider -> instrument identity -> freshness -> display/execution gates.

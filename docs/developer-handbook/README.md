@@ -1,0 +1,37 @@
+# InvestSmart — Living Developer Handbook
+
+**Start here.** This is KC's source-linked study textbook for an AI-assisted project, designed for independent technical interviews. The first batch is usable but incomplete. Reviewed implementation checkpoint: `7de6517ab9782617067cd93d054be37be5b31541`. Read the [coverage matrix](COVERAGE-MATRIX.md) for exact gaps before relying on claims.
+
+## Chapters
+- [00 PROJECT AT A GLANCE](00-PROJECT-AT-A-GLANCE.md)
+- [01 PROJECT HISTORY](01-PROJECT-HISTORY.md)
+- [02 SYSTEM ARCHITECTURE](02-SYSTEM-ARCHITECTURE.md)
+- [03 TECHNOLOGY STACK](03-TECHNOLOGY-STACK.md)
+- [04 BACKEND DEEP DIVE](04-BACKEND-DEEP-DIVE.md)
+- [05 FRONTEND DEEP DIVE](05-FRONTEND-DEEP-DIVE.md)
+- [06 DATABASE DESIGN](06-DATABASE-DESIGN.md)
+- [07 AUTHENTICATION AND SECURITY](07-AUTHENTICATION-AND-SECURITY.md)
+- [08 FINANCIAL CONCEPTS](08-FINANCIAL-CONCEPTS.md)
+- [09 FINANCIAL IMPLEMENTATION](09-FINANCIAL-IMPLEMENTATION.md)
+- [10 API REFERENCE](10-API-REFERENCE.md)
+- [11 CONCURRENCY AND TRANSACTIONS](11-CONCURRENCY-AND-TRANSACTIONS.md)
+- [12 MARKET DATA INTEGRATION](12-MARKET-DATA-INTEGRATION.md)
+- [13 TESTING AND VERIFICATION](13-TESTING-AND-VERIFICATION.md)
+- [15 DEVOPS AND DEPLOYMENT](15-DEVOPS-AND-DEPLOYMENT.md)
+- [19 INTERVIEW QUESTIONS](19-INTERVIEW-QUESTIONS.md)
+- [20 PROJECT INTERVIEW PITCH](20-PROJECT-INTERVIEW-PITCH.md)
+- [21 PRACTICAL CODE WALKTHROUGHS](21-PRACTICAL-CODE-WALKTHROUGHS.md)
+- [22 QUANT AND AI ROADMAP](22-QUANT-AND-AI-ROADMAP.md)
+- [23 KNOWN LIMITATIONS](23-KNOWN-LIMITATIONS.md)
+- [24 STUDY AND REVISION PLAN](24-STUDY-AND-REVISION-PLAN.md)
+- [GLOSSARY](GLOSSARY.md)
+- [Coverage matrix](COVERAGE-MATRIX.md)
+- [Changelog](CHANGELOG.md)
+
+## Suggested order
+Start at 00, 02, 03, then trace a buy (04), security (07), database (06), concurrency (11), finance (08–09), and interview questions (19). Do the exercises (21) without AI. Use the 30-day plan (24).
+
+## Maintenance contract
+On each meaningful source change, update affected chapter explanations, diagrams, API/schema/financial examples, evidence and limitations, interview questions, coverage and changelog. Record the implementation commit being documented. Documentation-only updates are not release certification. Preserve historical evidence, never invent contributions, do not commit secrets. For an incomplete batch, checkpoint exact gaps rather than claiming completeness. No automatic AI refresh workflow has been verified.
+
+GitHub is the canonical copy. Bookmark this branch URL or use a desktop shortcut; local copies only update when refreshed. If active development changes branches, update the bookmark/shortcut deliberately.

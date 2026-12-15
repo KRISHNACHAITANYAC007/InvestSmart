@@ -1,0 +1,25 @@
+# Testing: read evidence without overstating it
+
+Source review: `7de6517ab9782617067cd93d054be37be5b31541` (15 December 2026). This is a first-pass learning chapter, not production or release certification. See [coverage](COVERAGE-MATRIX.md).
+
+## Topics
+1. Unit test — isolated behavior.
+2. Integration test — interactions between real components.
+3. Regression — safeguard for an observed defect.
+4. Acceptance — evidence that a scoped requirement was met.
+
+| Evidence recorded by freeze directive | Scope |
+|---|---|
+| 1119 passed / 125 skipped | Earlier backend run, not necessarily exact current source |
+| 13/13 | Supplemental scope |
+| 76 tables / 31 migrations | Earlier schema lifecycle evidence; not inventory of every SQL file |
+| 187 frontend and 65 Chromium | Earlier scoped evidence |
+| 24/24 Stage 5 | Owner-confirmed desktop scope |
+| 10 original MySQL nonpasses corrected; last assignment 1/1 | Targeted reruns; full 97-test result unknown |
+
+Source: [docs/preparation/PREQUANT_SCOPE_FREEZE_2026-12-15.md](../../docs/preparation/PREQUANT_SCOPE_FREEZE_2026-12-15.md). No application tests run for this handbook change. H2 can catch many service errors but cannot prove MySQL-specific lock/dialect behavior. SQLite standalone copied predicates do not certify Spring transaction behavior.
+
+Testing exercise: seed virtual ₹1,000, launch two independent requests each spending ₹800, assert at most one succeeds and inspect journal, holding and balance. This is an exercise, not a claim about a specific test method. Next review actual test inventory and exact assertions.
+
+## Revision tree
+Tests -> unit -> H2 -> MySQL -> browser -> acceptance -> gates.

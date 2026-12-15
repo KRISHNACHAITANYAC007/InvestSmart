@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS option_orders (
  units INT NOT NULL,side VARCHAR(12) NOT NULL,order_kind VARCHAR(20) NOT NULL,
  trigger_price DECIMAL(19,2),reserved_cash DECIMAL(19,2) NOT NULL,status VARCHAR(20) NOT NULL,
  fill_price DECIMAL(19,2),realized_pnl DECIMAL(19,2),created_at TIMESTAMP NOT NULL,filled_at TIMESTAMP,last_checked_at TIMESTAMP,
+ expiry_close_basis VARCHAR(128),expiry_cost_basis DECIMAL(19,2),
  CONSTRAINT uq_option_request UNIQUE(user_id,request_id)
 );
 

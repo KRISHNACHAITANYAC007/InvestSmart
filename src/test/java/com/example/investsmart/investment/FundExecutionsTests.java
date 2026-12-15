@@ -638,4 +638,30 @@ class FundExecutionsTests {
         }
     }
 
+
+    @Test void exactExpiryBasisRequiresItsCashEvenWhenRoundedUnitPayoutIsZero(){
+        long uid=owner.getId();String id=UUID.randomUUID().toString();var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO option_orders(id,user_id,request_id,instrument_key,symbol,expiry,strike_price,option_type,
+                lot_size,units,side,order_kind,reserved_cash,status,fill_price,realized_pnl,created_at,filled_at,expiry_close_basis,expiry_cost_basis)
+            VALUES(?,?,?,?,?,?,24000,'CE',50,50,'SETTLEMENT','EXPIRY_CLOSE',0,'FILLED',0,-499.80,?,?,'24000.004',500)
+            """,id,uid,id,"synthetic-expiry","SYNTHETIC",java.sql.Date.valueOf(NAV),at,at);
+        try{
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.pending(u,"OPTION_EXPIRY:"+id,"NSE","FNO",NAV,n("0.20"),true);
+            });
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            db.update("UPDATE option_orders SET expiry_close_basis='24000.003' WHERE id=?",id);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+            db.update("UPDATE option_orders SET expiry_close_basis=NULL,expiry_cost_basis=NULL WHERE id=?",id);
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid)); // compatible legacy interval, not exact provenance
+            db.update("UPDATE option_orders SET fill_price=1 WHERE id=?",id);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+        }finally{db.update("DELETE FROM option_orders WHERE id=?",id);}
+    }
+
 }

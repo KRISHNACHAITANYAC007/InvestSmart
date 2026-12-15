@@ -129,10 +129,13 @@ public class OptionTrading {
         // Missing date/price leaves settlement pending; never use a later quote or fabricate zero.
         BigDecimal close=prices.getHistory("NIFTY 50","1Y").stream().filter(c->c.getTimestamp()!=null&&c.getTimestamp().toLocalDate().equals(date)&&c.getPrice()!=null&&c.getPrice().signum()>0).map(c->c.getPrice()).findFirst().orElse(null);if(close==null)return;
         for(var pending:db.queryForList("SELECT * FROM option_orders WHERE user_id=? AND instrument_key=? AND expiry=? AND status='PENDING'",userId,key,date))release(user,pending,"EXPIRED");
-        var position=rows.getFirst();BigDecimal strike=decimal(position,"strike_price");BigDecimal payout=("CE".equals(position.get("option_type"))?close.subtract(strike):strike.subtract(close)).max(BigDecimal.ZERO);
-        BigDecimal amount=money(payout.multiply(BigDecimal.valueOf(units(position))));accounting.prepare(user);
+        var position=rows.getFirst();BigDecimal strike=decimal(position,"strike_price"),cost=decimal(position,"cost_amount");
+        String closeBasis=close.toString();OptionExpiryCash.Evidence evidence;
+        try{evidence=OptionExpiryCash.calculate(closeBasis,strike,(String)position.get("option_type"),units(position),cost);}
+        catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Expiry price or position evidence unavailable.");}
+        BigDecimal payout=evidence.unitPrice(),amount=evidence.cash();accounting.prepare(user);
         String id=UUID.randomUUID().toString();accounting.pending(user,"OPTION_EXPIRY:"+id,"NSE","FNO",date,amount,true);
-        db.update("INSERT INTO option_orders(id,user_id,request_id,instrument_key,symbol,expiry,strike_price,option_type,lot_size,units,side,order_kind,reserved_cash,status,fill_price,realized_pnl,created_at,filled_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,userId,id,key,position.get("symbol"),date,strike,position.get("option_type"),position.get("lot_size"),units(position),"SETTLEMENT","EXPIRY_CLOSE",BigDecimal.ZERO,"FILLED",payout,amount.subtract(decimal(position,"cost_amount")),Timestamp.from(clock.instant()),Timestamp.from(clock.instant()));
+        db.update("INSERT INTO option_orders(id,user_id,request_id,instrument_key,symbol,expiry,strike_price,option_type,lot_size,units,side,order_kind,reserved_cash,status,fill_price,realized_pnl,created_at,filled_at,expiry_close_basis,expiry_cost_basis) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,userId,id,key,position.get("symbol"),date,strike,position.get("option_type"),position.get("lot_size"),units(position),"SETTLEMENT","EXPIRY_CLOSE",BigDecimal.ZERO,"FILLED",payout,evidence.realized(),Timestamp.from(clock.instant()),Timestamp.from(clock.instant()),closeBasis,cost);
         db.update("UPDATE option_positions SET units=0,cost_amount=0,last_price=?,mark_at=? WHERE user_id=? AND instrument_key=? AND expiry=?",payout,Timestamp.from(clock.instant()),userId,key,date);
     }
     private static BigDecimal percentage(BigDecimal value,BigDecimal total){return total==null||total.signum()==0?BigDecimal.ZERO:value.multiply(BigDecimal.valueOf(100)).divide(total,2,RoundingMode.HALF_UP);}

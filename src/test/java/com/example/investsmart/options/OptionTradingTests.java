@@ -123,4 +123,20 @@ class OptionTradingTests {
         assertEquals(new BigDecimal("5000.02"),remaining);
         assertEquals(cost,removed.add(OptionTrading.removedCost(remaining,500001,500001)));
     }
+
+    @Test void fractionalPaiseExpiryPersistsExactCloseAndCostWithSingleCashRounding(){
+        LocalDate date=LocalDate.now(OptionMarket.INDIA).minusDays(1);
+        db.update("INSERT INTO option_positions(user_id,instrument_key,symbol,expiry,strike_price,option_type,lot_size,units,cost_amount,last_price,mark_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",user.getId(),contract.instrumentKey(),contract.symbol(),date,contract.strike(),"CE",50,50,new BigDecimal("500"),BigDecimal.TEN,java.sql.Timestamp.from(Instant.now()));
+        var candle=new MarketPriceHistory();candle.setTimestamp(date.atStartOfDay());candle.setPrice(new BigDecimal("24000.004"));
+        when(prices.getHistory("NIFTY 50","1Y")).thenReturn(List.of(candle));
+        trading.settle(user.getId(),contract.instrumentKey(),date);trading.settle(user.getId(),contract.instrumentKey(),date);
+        var row=db.queryForMap("SELECT * FROM option_orders WHERE user_id=? AND side='SETTLEMENT'",user.getId());
+        assertEquals("24000.004",row.get("expiry_close_basis"));
+        assertEquals(new BigDecimal("500.00"),row.get("expiry_cost_basis"));
+        assertEquals(new BigDecimal("0.00"),row.get("fill_price"));
+        assertEquals(new BigDecimal("-499.80"),row.get("realized_pnl"));
+        assertEquals(new BigDecimal("0.20"),db.queryForObject("SELECT amount FROM settlement_obligations WHERE user_id=? AND source_key=?",BigDecimal.class,user.getId(),"OPTION_EXPIRY:"+row.get("id")));
+        assertEquals(0,held());cash("10000");
+    }
+
 }

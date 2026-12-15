@@ -26,7 +26,8 @@ final class SavedProductCashIdentity {
                 OR (r.ref LIKE 'PENDING:OPTION!_EXPIRY:%' ESCAPE '!' AND NOT EXISTS(
                     SELECT 1 FROM option_orders p WHERE p.user_id=? AND p.status='FILLED'
                         AND p.side='SETTLEMENT' AND p.order_kind='EXPIRY_CLOSE'
-                        AND CONCAT('PENDING:OPTION_EXPIRY:',p.id)=r.ref))
+                        AND CONCAT('PENDING:OPTION_EXPIRY:',p.id)=r.ref
+                        AND r.action='PENDING_CREDIT' AND r.amount>0))
                 OR ((r.ref LIKE 'PENDING:MIS!_PROFIT:%' ESCAPE '!'
                     OR r.ref LIKE 'CREDIT:MIS!_RETURN:%' ESCAPE '!'
                     OR r.ref LIKE 'CHARGE:MIS!_LOSS:%' ESCAPE '!'
@@ -50,7 +51,53 @@ final class SavedProductCashIdentity {
                     WHERE e.user_id=? AND e.event_type='REPAY' AND e.principal_delta<=0 AND e.amount>=0 AND r.amount>0 AND (
                         (CONCAT('PENDING:FINANCE_CLOSE:',e.event_key)=r.ref AND r.action='PENDING_CREDIT')
                         OR (CONCAT('CHARGE:FINANCE_LOSS:',e.event_key)=r.ref AND r.action='REALIZED_CHARGE'))))
-            """,Long.class,owner,owner,owner,owner,owner,owner),0L) && linkedRepaymentsReconcile(db,owner) && expectedCashReconciles(db,owner);
+            """,Long.class,owner,owner,owner,owner,owner,owner),0L) && linkedRepaymentsReconcile(db,owner) && expectedCashReconciles(db,owner) && expiryCashReconciles(db,owner);
+    }
+
+    /** Exact new expiry provenance; legacy rounded unit prices only bound possible cash.
+     * Strictly pre-opening legacy rows with no cash evidence are not reconstructed.
+     */
+    private static boolean expiryCashReconciles(JdbcTemplate db,long owner){
+        var rows=db.queryForList("""
+            SELECT p.units,p.fill_price,p.strike_price,p.option_type,p.expiry_close_basis,p.expiry_cost_basis,
+                p.realized_pnl,p.expiry,p.filled_at,j.event_key AS journal_key,j.amount AS journal_amount,
+                j.action,j.reference_kind,j.reference_id,o.id AS obligation_id,o.amount AS obligation_amount,
+                o.obligation_kind,o.credit_policy,o.exchange_code,o.segment_code,o.trade_date,
+                CASE WHEN p.filled_at<a.initialized_at THEN 1 ELSE 0 END AS before_opening
+            FROM option_orders p JOIN settlement_accounts a ON a.user_id=p.user_id
+            LEFT JOIN settlement_journal j ON j.user_id=p.user_id AND j.event_key=CONCAT('PENDING:OPTION_EXPIRY:',p.id)
+            LEFT JOIN settlement_obligations o ON o.user_id=p.user_id AND o.source_key=CONCAT('OPTION_EXPIRY:',p.id)
+            WHERE p.user_id=? AND p.status='FILLED' AND p.side='SETTLEMENT' AND p.order_kind='EXPIRY_CLOSE'
+            LIMIT 1001
+            """,owner);
+        if(rows.size()>1000)return false;
+        for(var r:rows){
+            String close=(String)r.get("expiry_close_basis");
+            var cost=(java.math.BigDecimal)r.get("expiry_cost_basis");
+            boolean journal=r.get("journal_key")!=null,obligation=r.get("obligation_id")!=null;
+            if(close==null&&cost==null&&!journal&&!obligation&&((Number)r.get("before_opening")).intValue()==1)continue;
+            if((close==null)!=(cost==null)||journal!=obligation||r.get("filled_at")==null)return false;
+            var cash=journal?(java.math.BigDecimal)r.get("journal_amount"):java.math.BigDecimal.ZERO;
+            if(journal&&(cash==null||cash.signum()<=0||!same(cash,r.get("obligation_amount"))
+                ||!"PENDING_CREDIT".equals(r.get("action"))||r.get("reference_kind")!=null||r.get("reference_id")!=null
+                ||!"CASH_CREDIT".equals(r.get("obligation_kind"))||!"RESTRICTED".equals(r.get("credit_policy"))
+                ||!"NSE".equals(r.get("exchange_code"))||!"FNO".equals(r.get("segment_code"))
+                ||!java.util.Objects.equals(r.get("expiry"),r.get("trade_date"))))return false;
+            int units=((Number)r.get("units")).intValue();
+            var unit=(java.math.BigDecimal)r.get("fill_price");
+            if(close==null){
+                if(!com.example.investsmart.options.OptionExpiryCash.legacyPossible(unit,units,cash))return false;
+            }else{
+                try{
+                    var expected=com.example.investsmart.options.OptionExpiryCash.calculate(close,(java.math.BigDecimal)r.get("strike_price"),(String)r.get("option_type"),units,cost);
+                    if(!same(expected.cash(),cash)||!same(expected.unitPrice(),unit)||!same(expected.realized(),r.get("realized_pnl")))return false;
+                }catch(IllegalArgumentException invalid){return false;}
+            }
+        }
+        return true;
+    }
+    private static boolean same(java.math.BigDecimal value,Object other){
+        return value!=null&&other instanceof java.math.BigDecimal b&&value.compareTo(b)==0;
     }
 
     /** Product-to-ledger direction: a deleted receipt must not look like a zero-cash event.

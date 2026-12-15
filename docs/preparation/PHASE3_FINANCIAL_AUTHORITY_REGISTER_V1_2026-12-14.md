@@ -1,5 +1,8 @@
 # Phase 3 financial authority register v1 — 14 December 2026
 
+**15 December 2026 — bounded independent financial audit closed; consolidated Codex execution ready.** Source `630459f4e38b6201dd5e4a481b72292794c922e9`; [closure and execution handoff](PHASE3_FINANCIAL_CLOSURE_HANDOFF_2026-12-15.md), [exact regression inventory](PHASE3_FINANCIAL_REGRESSION_INVENTORY_2026-12-15.md). Final receipt guard: orphan fills, terminal states and iceberg lots; actual standalone SQLite 4,873/4,873 PASS (includes prior checks); two additional regression methods NOT RUN. Verified baseline 47 main Java, three main SQL, one shipping SQL, 88 new @Test methods across 22 classes, 23 changed test classes, zero removed baseline methods in those classes. Dated official fee research updated, current complete tariff/authority gated. No exact-source application/CI pass. Codex application, migration, reports/export/browser and candidate verification required. No further demonstrated defect in enumerated independent queue; reopen on concrete failure or new evidence, not blanket certification. 110 unique IDs, 77 COMPLETE/23 PARTIAL/10 OPEN unchanged; INR0, SEC-03 OPEN, C02 no replay, C03 offline, Stage 5 separate, production NO-GO, Quant/AI HOLD. No new owner action.
+
+
 **15 December 2026 — CASH ticket fees and deferred receipt reconciliation (NOT exhausted).** Source `7b654e8536af709018b1fc23a3d711dfe96526a6`: ordinary CASH fill/fee/charge identity and amount in both directions, AMO/basket embedded spend and frozen fee reconciliation, bounded receipt histories. Scoped fee readers and shared JSON report/export mapper reviewed; no account-wide expense or application acceptance claim. Actual SQLite synthetic 4144/4144 PASS, not H2/MySQL/Spring. Three additional application regression methods NOT RUN. Baseline 47 changed main Java, three main SQL, one shipping SQL, 86 cumulative new tests across 22 classes (23 changed test classes). [Evidence](PHASE3_CASH_TICKET_FEE_RECONCILIATION_2026-12-15.md). Resume final remaining financial authority and exhaustion review, including residual cross-product and reporting checks; actual application/export/migration acceptance remains Codex-owned. 110 unique IDs, 77 COMPLETE/23 PARTIAL/10 OPEN unchanged; INR0, SEC-03 OPEN, C02 no replay, C03 offline, Stage 5 separate, production NO-GO, Quant/AI HOLD.
 
 
@@ -67,6 +70,9 @@ VERIFIED = bounded official rule directly inspected this session, not permission
 | S16 | RBI G-sec primer; NCL PFMI March 2024 | publication date primer not captured; PFMI 2024-03 | https://www.rbi.org.in/commonman/english/scripts/FAQs.aspx?Id=711 ; https://www.nseclearing.in/sites/default/files/disclosure-doc/2024-07/NCL%20PFMI%20Disclosure_March%202024.pdf | prior P04 review; specific bond terms necessary |
 | S17 | Zerodha charges | current page; effective historical fee versions unavailable | https://zerodha.com/charges/ | broker-specific example only; not InvestSmart or universal |
 | S18 | SEBI ASBA FAQ | publication/effective date not captured | official SEBI ASBA FAQ; exact locator not retained; retrieve before runtime use | eligible individual UPI cap ₹5 lakh, not retail category threshold |
+| S19 | NSE/FA/61137 | 2024-03-14; effective 2024-04-01 | https://nsearchives.nseindia.com/content/circulars/FA61137.pdf | historical slab schedule, pages 1–2 visually reviewed; not current |
+| S20 | NSE/FA/64232; SEBI true-to-label | 2024-09-27; effective 2024-10-01 | https://nsearchives.nseindia.com/content/circulars/FA64232.pdf | dated uniform NSE schedule, page visually reviewed; no complete current tariff inferred |
+| S21 | SEBI distributor charge circular; DSP draft SID | 2025-08-08; draft 2026-11-20 | https://www.sebi.gov.in/legal/circulars/aug-2025/transaction-charges-paid-to-mutual-fund-distributors_95950.html ; https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1795169710186.pdf | dated regulator locator and draft SID page 93 visually reviewed; no actual scheme charge or complete current master inferred |
 
 ## Rule register
 
@@ -102,7 +108,7 @@ Per-row sources inherit authority/document ID, publication, effective date and U
 | MF-03 funds | normal redemption 3 working days; qualifying overseas schemes 5; exception handling | S14 | FundExecutions | PARTIALLY VERIFIED; actual payout, no deadline-as-payment |
 | MF-04 funds | purchase amount less fee divided by applicable NAV; fractional units; actual scheme precision and residual | S14 | FundPurchasePolicy | IMPLEMENTED synthetic DOWN rounding only; actual allotment rules/precision required |
 | MF-05 funds | exit load conditional on scheme/holding period; NAV publication and settlement distinct | S14 | FundExecutions | PARTIALLY VERIFIED; SID/addenda, actual NAV/load |
-| MF-06 funds | stamp/transaction charges, scheme-specific minimum and restrictions | S14 | FundPurchasePolicy | UNAVAILABLE exact applicable charge and rule version; no universal rate applied |
+| MF-06 funds | stamp/transaction charges, scheme-specific minimum and restrictions | S14,S21 | FundPurchasePolicy | PARTIALLY VERIFIED dated distributor-charge boundary and draft issuance stamp example; exact applicable charge and rule version unavailable; no universal rate applied |
 | SIP-01 SIP | registration minimum, frequency, installments, holiday/skip/fail, amend/cancel determined by scheme/mandate | S14 | SipSchedules | PARTIALLY VERIFIED; issuer evidence; no invented recurrence |
 | SIP-02 SIP | reviewed due date and actual realization/NAV; owner and revision guard; idempotent recovery | S14 | SipSchedules,FundPurchasePolicy | IMPLEMENTED synthetic boundary; actual mandate, transaction and unit postings |
 | ETF-01 ETF | secondary-market price not NAV or AMC creation/redemption | S15 | ListedInvestmentPreview,ListedExecutions / ListedExecutionsTests | PARTIALLY VERIFIED; dated exchange/ISIN/lot/tick/settlement class |
@@ -134,8 +140,8 @@ Per-row sources inherit authority/document ID, publication, effective date and U
 | FEE-13 SEBI turnover | non-debt 0.0001%, debt 0.000025% | S02 | PeriodChargeAdapter | VERIFIED table rates; aggregation/version |
 | FEE-14 GST | 18% on taxable stockbroker services, not trade value | S02 | PeriodChargeAdapter; F | VERIFIED rate; component-specific taxable base |
 | FEE-15 brokerage/DP | broker-specific tariff, DP sell/debit and tax depend on broker and event | S17 | PaperPolicy | PARTIALLY VERIFIED example only; no universal tariff |
-| FEE-16 exchange fees | segment/date/exchange-specific transaction charges, settlement and exercise charges | — | PeriodChargeGrouper | UNAVAILABLE complete official fee schedule/rounding |
-| FEE-17 MF | scheme-specific transaction charges, issuance stamp and exit load | S14 | FundPurchasePolicy | UNAVAILABLE complete charge schedule and exact scheme |
+| FEE-16 exchange fees | segment/date/exchange-specific transaction charges, settlement and exercise charges | S19,S20 | PeriodChargeGrouper | PARTIALLY VERIFIED dated NSE member schedule; complete current tariff/rounding and actual posting unavailable |
+| FEE-17 MF | scheme-specific issuance stamp and exit load; prior distributor transaction charge discontinued | S14,S21 | FundPurchasePolicy | PARTIALLY VERIFIED distributor-charge boundary; complete scheme terms, rounding and actual receipt unavailable |
 | FEE-18 paper | internal fee min(0.0003×notional, ₹20), configurable; not statutory | internal | PaperPolicy | IMPLEMENTED synthetic model, no new config |
 | ACC-01 all | WAC, realized cost, unrealized value, fee grouping; never duplicate a journal parent and children | internal | SettlementAccounting,PeriodChargeAdapter,PeriodChargeGrouper / ChargeEvidenceReconcilerTests | IMPLEMENTED prior synthetic boundary; no new all-product runtime reconciliation |
 

@@ -80,4 +80,22 @@ class PrivateMarketAccessTests {
     @Test void anonymousStillNeedsOrdinarySecurityChain() throws Exception {
         assertNotNull(request("127.0.0.1", null, false, 200).getRequest());
     }
+
+    @Test void unauthenticatedMailIsRestrictedToPrivateLoopback() {
+        var env = environment()
+            .withProperty("spring.mail.properties.mail.smtp.auth", "false")
+            .withProperty("spring.mail.properties.mail.smtp.starttls.enable", "false")
+            .withProperty("spring.mail.properties.mail.smtp.starttls.required", "false");
+        assertTrue(AccountMail.privateLoopbackMail(env,"127.0.0.1",1026,"",""));
+        assertFalse(AccountMail.privateLoopbackMail(env,"smtp.example.invalid",1026,"",""));
+        assertFalse(AccountMail.privateLoopbackMail(env,"127.0.0.1",587,"",""));
+        assertFalse(AccountMail.privateLoopbackMail(env,"127.0.0.1",1026,"user",""));
+        env.withProperty("spring.mail.properties.mail.smtp.auth","true");
+        assertFalse(AccountMail.privateLoopbackMail(env,"127.0.0.1",1026,"",""));
+        env.withProperty("spring.mail.properties.mail.smtp.auth","false");
+        env.setActiveProfiles("private-market","prod");
+        assertFalse(AccountMail.privateLoopbackMail(env,"127.0.0.1",1026,"",""));
+        env.setActiveProfiles("prod");
+        assertFalse(AccountMail.privateLoopbackMail(env,"127.0.0.1",1026,"",""));
+    }
 }

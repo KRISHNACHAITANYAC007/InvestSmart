@@ -32,6 +32,7 @@ $dbName = 'investsmart-private-market-db'
 $mailName = 'investsmart-private-market-mail'
 $volume = 'investsmart-private-market-data'
 $label = 'investsmart.private-market=owner-local-20261215'
+$network = 'investsmart-private-market-net'
 $existing = @(docker ps -a --format '{{.Names}}')
 if ($LASTEXITCODE -ne 0) { throw 'Cannot list containers.' }
 function New-Key { return ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')) }
@@ -55,9 +56,24 @@ if (!(Test-Path $stateFile)) {
     } | ConvertTo-Json | Set-Content -Path $stateFile -Encoding UTF8
 }
 $state = Get-Content $stateFile -Raw | ConvertFrom-Json
+$networks = @(docker network ls --format '{{.Name}}')
+if ($LASTEXITCODE -ne 0) { throw 'Cannot list Docker networks.' }
+if ($networks -notcontains $network) {
+    docker network create --driver bridge --label $label $network | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated private network.' }
+}
+$netLabels = docker network inspect --format '{{json .Labels}}' $network | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $netLabels.'investsmart.private-market' -ne 'owner-local-20261215') { throw 'Unexpected private network.' }
+$attached = docker network inspect --format '{{json .Containers}}' $network | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect private network members.' }
+foreach ($member in $attached.PSObject.Properties) {
+    if ($member.Value.Name -notin @($dbName,$mailName)) { throw 'Unexpected container on private network.' }
+}
 function Confirm-Container([string]$name, [hashtable]$bindings) {
-    $mark = docker inspect --format '{{index .Config.Labels "investsmart.private-market"}}' $name
-    if ($LASTEXITCODE -ne 0 -or $mark -ne 'owner-local-20261215') { throw "Unrecognized container $name." }
+    $labels = docker inspect --format '{{json .Config.Labels}}' $name | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $labels.'investsmart.private-market' -ne 'owner-local-20261215') { throw "Unrecognized container $name." }
+    $memberships = docker inspect --format '{{json .NetworkSettings.Networks}}' $name | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or @($memberships.PSObject.Properties).Count -ne 1 -or $memberships.PSObject.Properties.Name -notcontains $network) { throw "Unexpected network membership: $name." }
     $ports = docker inspect --format '{{json .HostConfig.PortBindings}}' $name | ConvertFrom-Json
     if (@($ports.PSObject.Properties).Count -ne $bindings.Count) { throw "Unexpected bindings: $name." }
     foreach ($key in $bindings.Keys) {
@@ -84,8 +100,9 @@ $env:INVESTSMART_SECURITY_ENCRYPTION_KEY = Read-Key $state.encryption
 try {
     if ($existing -contains $dbName) {
         Confirm-Container $dbName @{ '3306/tcp' = '13309' }
-        $mount = docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/mysql"}}{{.Name}}{{end}}{{end}}' $dbName
-        if ($LASTEXITCODE -ne 0 -or $mount -ne $volume) { throw 'Unexpected database volume.' }
+        $mounts = @(docker inspect --format '{{json .Mounts}}' $dbName | ConvertFrom-Json)
+        $mount = @($mounts | Where-Object { $_.Destination -eq '/var/lib/mysql' })
+        if ($LASTEXITCODE -ne 0 -or $mount.Count -ne 1 -or $mount[0].Name -ne $volume) { throw 'Unexpected database volume.' }
         Start-KnownContainer $dbName @(13309)
     } else {
         Assert-PortFree 13309
@@ -94,7 +111,7 @@ try {
         $env:MYSQL_PASSWORD = $env:PRIVATE_MARKET_DB_PASSWORD
         $env:MYSQL_ROOT_PASSWORD = Read-Key $state.root
         try {
-            docker run -d --name $dbName --label $label -p '127.0.0.1:13309:3306' --mount "type=volume,source=$volume,target=/var/lib/mysql" -e MYSQL_DATABASE -e MYSQL_USER -e MYSQL_PASSWORD -e MYSQL_ROOT_PASSWORD --health-cmd 'mysqladmin ping -h 127.0.0.1 --silent' --health-interval 5s --health-timeout 3s --health-retries 40 mysql:8.4 | Out-Null
+            docker run -d --name $dbName --label $label --network $network -p '127.0.0.1:13309:3306' --mount "type=volume,source=$volume,target=/var/lib/mysql" -e MYSQL_DATABASE -e MYSQL_USER -e MYSQL_PASSWORD -e MYSQL_ROOT_PASSWORD --health-cmd 'mysqladmin ping -h 127.0.0.1 --silent' --health-interval 5s --health-timeout 3s --health-retries 40 mysql:8.4 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Database creation failed.' }
         } finally {
             foreach ($name in @('MYSQL_DATABASE','MYSQL_USER','MYSQL_PASSWORD','MYSQL_ROOT_PASSWORD')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
@@ -122,7 +139,7 @@ try {
     } else {
         Assert-PortFree 1026
         Assert-PortFree 8026
-        docker run -d --name $mailName --label $label -p '127.0.0.1:1026:1025' -p '127.0.0.1:8026:8025' axllent/mailpit:latest | Out-Null
+        docker run -d --name $mailName --label $label --network $network -p '127.0.0.1:1026:1025' -p '127.0.0.1:8026:8025' axllent/mailpit:latest | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Mail capture startup failed.' }
         Confirm-Container $mailName @{ '1025/tcp' = '1026'; '8025/tcp' = '8026' }
     }

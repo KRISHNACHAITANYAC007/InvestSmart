@@ -50,7 +50,53 @@ final class SavedProductCashIdentity {
                     WHERE e.user_id=? AND e.event_type='REPAY' AND e.principal_delta<=0 AND e.amount>=0 AND r.amount>0 AND (
                         (CONCAT('PENDING:FINANCE_CLOSE:',e.event_key)=r.ref AND r.action='PENDING_CREDIT')
                         OR (CONCAT('CHARGE:FINANCE_LOSS:',e.event_key)=r.ref AND r.action='REALIZED_CHARGE'))))
-            """,Long.class,owner,owner,owner,owner,owner,owner),0L) && linkedRepaymentsReconcile(db,owner);
+            """,Long.class,owner,owner,owner,owner,owner,owner),0L) && linkedRepaymentsReconcile(db,owner) && expectedCashReconciles(db,owner);
+    }
+
+    /** Product-to-ledger direction: a deleted receipt must not look like a zero-cash event.
+     * Strictly pre-opening events are outside integrated history; timestamp ties are not exempt.
+     */
+    private static boolean expectedCashReconciles(JdbcTemplate db,long owner){
+        return java.util.Objects.equals(db.queryForObject("""
+            WITH sales AS (
+                SELECT p.id,p.user_id,p.units,p.fill_price
+                FROM option_orders p JOIN settlement_accounts a ON a.user_id=p.user_id
+                WHERE p.user_id=? AND p.status='FILLED' AND p.side='SELL'
+                    AND (p.filled_at IS NULL OR p.filled_at>=a.initialized_at)
+            ), closes AS (
+                SELECT e.event_key,e.user_id,e.units,e.collateral_delta,e.realized_pnl,e.fee,p.id AS owned_position
+                FROM paper_intraday_events e JOIN settlement_accounts a ON a.user_id=e.user_id
+                LEFT JOIN paper_intraday_positions p ON p.user_id=e.user_id AND p.id=e.position_id
+                WHERE e.user_id=? AND e.event_type='CLOSE' AND e.occurred_at>=a.initialized_at
+            ), expected AS (
+                SELECT user_id,CONCAT('PENDING:OPTION_SELL:',id) AS journal_key,
+                    CONCAT('OPTION_SELL:',id) AS source_key,'PENDING_CREDIT' AS action,
+                    fill_price*units AS amount,'FNO' AS segment FROM sales
+                UNION ALL
+                SELECT user_id,CONCAT('PENDING:MIS_PROFIT:',event_key),CONCAT('MIS_PROFIT:',event_key),
+                    'PENDING_CREDIT',CASE WHEN realized_pnl>0 THEN realized_pnl ELSE 0 END,'EQUITY' FROM closes
+                UNION ALL
+                SELECT user_id,CONCAT('CREDIT:MIS_RETURN:',event_key),NULL,'SETTLED_CREDIT',
+                    CASE WHEN -collateral_delta+CASE WHEN realized_pnl<0 THEN realized_pnl ELSE 0 END>0
+                        THEN -collateral_delta+CASE WHEN realized_pnl<0 THEN realized_pnl ELSE 0 END ELSE 0 END,NULL FROM closes
+                UNION ALL
+                SELECT user_id,CONCAT('CHARGE:MIS_LOSS:',event_key),NULL,'REALIZED_CHARGE',
+                    CASE WHEN collateral_delta-realized_pnl>0 THEN collateral_delta-realized_pnl ELSE 0 END,NULL FROM closes
+                UNION ALL
+                SELECT user_id,CONCAT('CHARGE:MIS_FEE:',event_key),NULL,'REALIZED_CHARGE',fee,NULL FROM closes
+            )
+            SELECT (SELECT COUNT(*) FROM sales WHERE units<=0 OR fill_price IS NULL OR fill_price<=0)
+                +(SELECT COUNT(*) FROM closes WHERE owned_position IS NULL OR units<=0 OR collateral_delta>0 OR fee<0)
+                +COUNT(*) FROM expected e
+            LEFT JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.journal_key
+            LEFT JOIN settlement_obligations o ON o.user_id=e.user_id AND o.source_key=e.source_key
+            WHERE e.amount IS NULL OR e.amount<0
+                OR (e.amount=0 AND (j.event_key IS NOT NULL OR o.id IS NOT NULL))
+                OR (e.amount>0 AND (j.event_key IS NULL OR j.action<>e.action OR j.amount<>e.amount
+                    OR j.reference_kind IS NOT NULL OR j.reference_id IS NOT NULL
+                    OR (e.source_key IS NOT NULL AND (o.id IS NULL OR o.amount<>e.amount
+                        OR o.obligation_kind<>'CASH_CREDIT' OR o.credit_policy<>'RESTRICTED' OR o.segment_code<>e.segment))))
+            """,Long.class,owner,owner),0L);
     }
 
     /** New repayments identify the exact execution fill. Legacy UUID-only events cannot be matched by guesswork. */

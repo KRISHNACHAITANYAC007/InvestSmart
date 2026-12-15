@@ -574,4 +574,68 @@ class FundExecutionsTests {
         }
     }
 
+
+    @Test void reverseOptionSaleRequiresJournalAndObligationAfterOpening(){
+        long uid=owner.getId();String id=UUID.randomUUID().toString();
+        var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO option_orders(id,user_id,request_id,instrument_key,symbol,expiry,strike_price,option_type,
+                lot_size,units,side,order_kind,reserved_cash,status,fill_price,realized_pnl,created_at,filled_at)
+            VALUES(?,?,?,?,?,?,?,'CE',1,2,'SELL','MARKET',0,'FILLED',50,10,?,?)
+            """,id,uid,id,"synthetic-option","SYNTHETIC",java.sql.Date.valueOf(NAV),n("100.00"),at,at);
+        try{
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+            db.update("UPDATE option_orders SET filled_at=? WHERE id=?",java.sql.Timestamp.from(POSTED.minusSeconds(1)),id);
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            db.update("UPDATE option_orders SET filled_at=? WHERE id=?",at,id);
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.pending(u,"OPTION_SELL:"+id,"NSE","FNO",NAV,n("100.00"),true);
+            });
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            db.update("UPDATE settlement_obligations SET credit_policy='REUSABLE' WHERE user_id=? AND source_key=?",uid,"OPTION_SELL:"+id);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            db.update("UPDATE settlement_obligations SET credit_policy='RESTRICTED' WHERE user_id=? AND source_key=?",uid,"OPTION_SELL:"+id);
+            db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",uid,"PENDING:OPTION_SELL:"+id);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+        }finally{db.update("DELETE FROM option_orders WHERE user_id=? AND id=?",uid,id);}
+    }
+
+    @Test void reverseMisCloseRequiresEveryNonzeroCashEvent(){
+        long uid=owner.getId();String position=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();
+        var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO paper_intraday_positions(id,user_id,stock_id,direction,quantity,entry_price,collateral,
+                realized_pnl,trade_date,created_at) VALUES(?,?,1,'LONG',0,50,0,20,?,?)
+            """,position,uid,java.sql.Date.valueOf(NAV),at);
+        try{
+            db.update("""
+                INSERT INTO paper_intraday_events(event_key,user_id,position_id,event_type,units,
+                    collateral_delta,realized_pnl,fee,occurred_at) VALUES(?,?,?,'CLOSE',2,-100,20,5,?)
+                """,event,uid,position,at);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.credit(u,"MIS_RETURN:"+event,n("100.00"));
+                accounting.pending(u,"MIS_PROFIT:"+event,"NSE","EQUITY",NAV,n("20.00"),true);
+            });
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.fee(u,"MIS_FEE:"+event,n("5.00"));
+            });
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+            db.update("DELETE FROM settlement_journal WHERE user_id=? AND event_key=?",uid,"CREDIT:MIS_RETURN:"+event);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+        }finally{
+            db.update("DELETE FROM paper_intraday_events WHERE user_id=? AND event_key=?",uid,event);
+            db.update("DELETE FROM paper_intraday_positions WHERE user_id=? AND id=?",uid,position);
+        }
+    }
+
 }

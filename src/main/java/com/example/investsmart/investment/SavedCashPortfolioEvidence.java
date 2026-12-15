@@ -61,8 +61,11 @@ public record SavedCashPortfolioEvidence(String status,boolean completeFinancial
                 OR EXISTS(SELECT 1 FROM settlement_allocation_events WHERE user_id=? LIMIT 1 OFFSET 10000)
                 OR EXISTS(SELECT 1 FROM settlement_lot_events WHERE user_id=? LIMIT 1 OFFSET 10000)
                 OR EXISTS(SELECT 1 FROM settlement_lots WHERE user_id=? LIMIT 1 OFFSET 10000)
+                OR EXISTS(SELECT 1 FROM option_orders WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM paper_intraday_events WHERE user_id=? LIMIT 1 OFFSET 1000)
+                OR EXISTS(SELECT 1 FROM paper_finance_events WHERE user_id=? LIMIT 1 OFFSET 1000)
                 THEN FALSE ELSE TRUE END
-            """,Boolean.class,uid,uid,uid,uid,uid,uid,uid));
+            """,Boolean.class,uid,uid,uid,uid,uid,uid,uid,uid,uid,uid));
     }
     private record Allocation(String source,BigDecimal amount,BigDecimal remaining,BigDecimal reserved,
         BigDecimal resolved,long invalid){}

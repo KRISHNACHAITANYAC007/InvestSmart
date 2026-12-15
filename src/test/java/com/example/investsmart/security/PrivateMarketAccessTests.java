@@ -1,0 +1,83 @@
+package com.example.investsmart.security;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PrivateMarketAccessTests {
+    private MockEnvironment environment() {
+        var env = new MockEnvironment();
+        env.setActiveProfiles(PrivateMarketAccess.PROFILE);
+        return env.withProperty("server.address", "127.0.0.1")
+            .withProperty("server.forward-headers-strategy", "none")
+            .withProperty("spring.datasource.url", PrivateMarketAccess.DATABASE)
+            .withProperty("spring.datasource.username", "private_user")
+            .withProperty("spring.datasource.password", "unit-test-placeholder")
+            .withProperty("investsmart.public-url", "http://127.0.0.1:5173")
+            .withProperty("investsmart.cors.origins", "http://127.0.0.1:5173")
+            .withProperty("upstox.api.base-url", "https://api.upstox.com")
+            .withProperty("upstox.api.token", "unit-test-placeholder")
+            .withProperty("spring.mail.host", "127.0.0.1")
+            .withProperty("spring.mail.port", "1026")
+            .withProperty("investsmart.private-market.owner-email", "owner@example.invalid");
+    }
+    @AfterEach void clear() { SecurityContextHolder.clearContext(); }
+
+    @Test void ordinaryProfilesRemainUnchanged() {
+        var env = new MockEnvironment();
+        env.setActiveProfiles("test");
+        assertNull(PrivateMarketAccess.forEnvironment(env));
+    }
+    @Test void privateProfileMustBeExclusive() {
+        var env = environment();
+        env.setActiveProfiles("private-market", "prod");
+        assertThrows(IllegalStateException.class, () -> PrivateMarketAccess.forEnvironment(env));
+    }
+    @Test void rejectsUnsafeOverridesAndMissingToken() {
+        for (var key : List.of("server.address", "server.forward-headers-strategy",
+                "spring.datasource.url", "spring.datasource.username", "spring.datasource.password",
+                "investsmart.public-url", "investsmart.cors.origins", "upstox.api.base-url",
+                "upstox.api.token", "spring.mail.host", "spring.mail.port",
+                "investsmart.private-market.owner-email")) {
+            var env = environment().withProperty(key, "");
+            assertThrows(IllegalStateException.class, () -> PrivateMarketAccess.forEnvironment(env), key);
+        }
+        assertThrows(IllegalStateException.class, () -> PrivateMarketAccess.forEnvironment(
+            environment().withProperty("spring.datasource.username", "root")));
+    }
+
+    private MockFilterChain request(String remote, String principal, boolean forwarded, int status) throws Exception {
+        var filter = PrivateMarketAccess.forEnvironment(environment());
+        var req = new MockHttpServletRequest("GET", "/market/quotes");
+        req.setRemoteAddr(remote);
+        if (forwarded) req.addHeader("X-Forwarded-For", "127.0.0.1");
+        SecurityContextHolder.clearContext();
+        if (principal != null) SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+        filter.doFilter(req, response, chain);
+        assertEquals(status, response.getStatus());
+        assertEquals("no-store", response.getHeader("Cache-Control"));
+        return chain;
+    }
+
+    @Test void onlyConfiguredOwnerPassesAuthenticatedRequests() throws Exception {
+        assertNotNull(request("127.0.0.1", "OWNER@example.invalid", false, 200).getRequest());
+        assertNull(request("127.0.0.1", "other@example.invalid", false, 403).getRequest());
+    }
+    @Test void rejectsRemoteAndForwardedRequestsEvenForOwner() throws Exception {
+        assertNull(request("192.0.2.1", "owner@example.invalid", false, 403).getRequest());
+        assertNull(request("127.0.0.1", "owner@example.invalid", true, 403).getRequest());
+    }
+    @Test void anonymousStillNeedsOrdinarySecurityChain() throws Exception {
+        assertNotNull(request("127.0.0.1", null, false, 200).getRequest());
+    }
+}

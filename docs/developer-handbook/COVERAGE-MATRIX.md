@@ -21,3 +21,7 @@ Implementation source: `7de6517ab9782617067cd93d054be37be5b31541`. All current e
 | Quant/AI | [22-QUANT-AND-AI-ROADMAP](22-QUANT-AND-AI-ROADMAP.md) | Tree and App flag, freeze | Existing foundation source review; no implementation authorized |
 
 Pending dedicated chapters (not empty templates): 14-PERFORMANCE-AND-SCALABILITY, 16-DESIGN-DECISIONS-AND-TRADEOFFS, 17-BUGS-AND-ENGINEERING-LESSONS, 18-CORE-CS-CONNECTIONS. Also pending full diagrams folder and exact source-linked test/commit coverage per subsystem. Next batch: core schema catalog, active paper ticket API and equity/conditional flows; then auth and product-by-product lifecycle.
+
+
+### 15 December 2026 — private-market isolation increment (unverified)
+The explicit private-market profile and PrivateMarketAccess filter add a local, single-owner boundary after ordinary JWT authentication; separate loopback MySQL and local mail capture are required. Six targeted guard tests authored, not run. Seven read-only provider GET probes prepared, no requests made. Existing financial test scope unchanged; depth source absent and live derivative display unverified. See [private activation evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md). Source basis: 644af248 plus this implementation increment; no live/production certification.

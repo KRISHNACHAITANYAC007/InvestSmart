@@ -1,0 +1,41 @@
+# Private owner-only market activation — 15 December 2026
+
+## Current checkpoint — implementation prepared, not activated
+Reviewed pinned source 644af248aa36926099f0ce88c7989827b1f10d9b; compared with tested ec862cfca3ddccd9773082a2dc13dc6b75680ba3: intervening changes documentation only. Financial verification remains scoped to ec862cf. Existing SecurityConfig requires ordinary authenticated accounts for market routes, but did not restrict authenticated accounts to the owner; frontend loopback alone did not establish backend binding. New explicit private-market profile and additional filter enforce loopback, exclusive profile, exact dedicated DB endpoint, exact local CORS/public origin, fixed HTTPS Upstox origin and one configured owner principal. No production or regression profile changed. Unit tests authored, NOT RUN; actual protected route verification required. The filter is not a substitute for authentication, isolated local OS access or prohibiting reverse proxies/tunnels. Never enable this profile publicly.
+
+## Official source review (15 December 2026)
+- [Usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/): private own analysis, local storage and virtual paper trading permitted; other-user access and redistribution prohibited.
+- [Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/): free, read-only GET, one active token, one year; market quote, history, options, IPO and market information without static IP. User/account APIs require static IP. Do not generate a replacement token unless needed; never send credentials to GPT or GitHub.
+- [Rate limits](https://upstox.com/developer/api-documentation/rate-limiting/): standard 50/s, 500/min, 2000/30min; max 500 quote keys; expired instruments and D30 paid, not authorized.
+- [Full quote V3](https://upstox.com/developer/api-documentation/get-full-market-quote-v3/), [history V3](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/), [search](https://upstox.com/developer/api-documentation/instrument-search/), [option contracts](https://upstox.com/developer/api-documentation/get-option-contracts/), [IPO list](https://upstox.com/developer/api-documentation/get-ipos/). No broker account endpoint, order, payment, paid product or private response copied.
+
+## Capability disposition
+| Capability | Current state |
+|---|---|
+| Stock quotes and prices | Implemented, awaiting local Analytics entitlement and runtime evidence |
+| Indices | Implemented, awaiting local configuration and live evidence |
+| Historical candles | Implemented, awaiting configuration, identity/range/freshness evidence |
+| Instrument search/listings | Implemented equity search and catalog, awaiting configuration |
+| Watchlist prices | Implemented stored prices/refresh, awaiting authenticated UI and freshness checks |
+| Heatmaps | Implemented snapshot and catalog, awaiting configuration and stale/identity checks |
+| Featured instruments | Implemented cached snapshot, awaiting configuration |
+| Depth | Controller/policy and frontend exist, source adapter unregistered; disabled; must verify documented book timestamp, session, levels, quantity and owner watchlist identity before enabling. Standard D5 supported by provider; D30 paid excluded. |
+| Derivatives | Provider documents read-only contracts/chain; existing saved paper contract paths are not a live derivative market catalog. Deferred pending minimal authorized display integration/verification; no settlement or execution activation. |
+| IPO information | Implemented list/detail read-only service; awaiting entitlement and protected UI checks. |
+
+No capability labeled live PASS. No synthetic fallback may be represented as real. Quote/candle timestamps and stale indications need actual data verification; receipt time alone is not exchange event time. No live execution authorization follows from display data.
+
+## Local first action
+Run scripts/Test-PrivateMarketEntitlement.ps1 in a separate PowerShell process. Enter Analytics Token only at hidden local prompt. Share only the resulting check names, HTTP codes, success/data-present booleans and UTC times. The seven bounded GETs do not start Spring, access the database or request account data. Successful responses show availability, not data correctness. 401 means credential review, 403 entitlement review, 429 stop/review quota; no automatic retries. Historical day may be nontrading, empty data is not failure by itself.
+
+## Eight gated LiveMarketDataTests methods (not run)
+- Eligible for scoped run after token probe and isolation confirmation: IPO discovery, NIFTY constituents, indices and INFY listings, NIFTY/SENSEX history, exchange status/session guard. 
+- Refresh persists both listings: local H2 writes only; eligible after confirming read-only provider calls, isolated H2, no existing local config or scheduled jobs.
+- Debt catalog discovery: separate catalog and reference terms; not needed for ten requested display capabilities, defer unless applicable and authorized.
+- Configured account enables NSE/BSE: calls /v2/user/profile; Analytics Token account APIs require static IP. Do not run on dynamic IP or request profile information solely to pass a test.
+- Current @ActiveProfiles("local") can load an ignored local config. Run selected tests only in a clean isolated checkout with known explicit H2 settings and disabled jobs, never from a retained acceptance runtime. No broad live suite invocation.
+
+## Runtime boundary and next acceptance
+Dedicated MySQL database investsmart_private_market on IPv4 loopback port 13309 with a non-root account, separate local mail capture SMTP 1026/UI 8026, backend 8080 and Vite 5173 on IPv4 loopback. Verify no port conflicts, no network exposure/tunnels, no other accounts with access, no retained data, no external SMTP, no real broker order calls. Set process-local JWT and security keys and private owner/DB credentials locally; supply only Analytics Token to the private process. Do not run with local/prod/test or existing application-local config. Verify anonymous denial, non-owner denial, owner access, no-store, source and stale states, and inspect UI after market entitlement confirmed. Do not enable depth, paper schedulers or Quant/AI to pass checks. Stop private process before release packaging; exclude credentials/configuration/evidence with provider payloads from release. The profile and guard are not a production readiness claim.
+
+Production NO-GO; SEC-03 OPEN; C02 no replay; C03 offline; Quant/AI HOLD until P10 after exams. Frozen 77/23/10 unchanged. INR0. No runtime, provider requests, paid CI or new test results from this commit.

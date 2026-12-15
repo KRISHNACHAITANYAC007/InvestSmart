@@ -23,3 +23,7 @@ Testing exercise: seed virtual ₹1,000, launch two independent requests each sp
 
 ## Revision tree
 Tests -> unit -> H2 -> MySQL -> browser -> acceptance -> gates.
+
+
+### 15 December 2026 — private-market isolation increment (unverified)
+The explicit private-market profile and PrivateMarketAccess filter add a local, single-owner boundary after ordinary JWT authentication; separate loopback MySQL and local mail capture are required. Six targeted guard tests authored, not run. Seven read-only provider GET probes prepared, no requests made. Existing financial test scope unchanged; depth source absent and live derivative display unverified. See [private activation evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md). Source basis: 644af248 plus this implementation increment; no live/production certification.

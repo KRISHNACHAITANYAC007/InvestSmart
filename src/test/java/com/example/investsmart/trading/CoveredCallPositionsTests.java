@@ -414,12 +414,14 @@ class CoveredCallPositionsTests {
         var p=calls.open(owner.getEmail(),req("saved-buyback-guard",10));closeSource.calendar=source.calendar;
         var saved=closures.close(owner.getEmail(),k,p.id());closeSource.missing=true;
         var balance=settlement.summary(owner.getId());
-        assertEquals(1,db.update("UPDATE paper_secured_option_closures SET close_price=5 WHERE user_id=? AND position_id=?",owner.getId(),p.id()));
+        var originalTick=db.queryForObject("SELECT price_tick FROM paper_secured_option_closures WHERE user_id=? AND position_id=?",BigDecimal.class,owner.getId(),p.id());
+        assertNotEquals(0,originalTick.compareTo(saved.price()));
+        assertEquals(1,db.update("UPDATE paper_secured_option_closures SET price_tick=close_price WHERE user_id=? AND position_id=?",owner.getId(),p.id()));
         try{
             assertEquals(503,assertThrows(ResponseStatusException.class,()->closures.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
             assertEquals(503,assertThrows(ResponseStatusException.class,()->closures.close(owner.getEmail(),k,p.id())).getStatusCode().value());
             assertEquals(503,assertThrows(ResponseStatusException.class,()->positionStatus.inspect(owner.getEmail(),k,p.id())).getStatusCode().value());
-        }finally{db.update("UPDATE paper_secured_option_closures SET close_price=? WHERE user_id=? AND position_id=?",saved.price(),owner.getId(),p.id());}
+        }finally{db.update("UPDATE paper_secured_option_closures SET price_tick=? WHERE user_id=? AND position_id=?",originalTick,owner.getId(),p.id());}
         String key="SPEND:PAYMENT:SECURED_CLOSE:"+p.id()+":FULL";
         assertEquals(1,db.update("UPDATE settlement_journal SET amount=16 WHERE user_id=? AND event_key=?",owner.getId(),key));
         try{

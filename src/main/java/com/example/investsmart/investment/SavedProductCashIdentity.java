@@ -108,13 +108,13 @@ final class SavedProductCashIdentity {
             WITH sales AS (
                 SELECT p.id,p.user_id,p.units,p.fill_price
                 FROM option_orders p JOIN settlement_accounts a ON a.user_id=p.user_id
-                WHERE p.user_id=? AND p.status='FILLED' AND p.side='SELL'
+                WHERE p.status='FILLED' AND p.side='SELL'
                     AND (p.filled_at IS NULL OR p.filled_at>=a.initialized_at)
             ), closes AS (
                 SELECT e.event_key,e.user_id,e.units,e.collateral_delta,e.realized_pnl,e.fee,p.id AS owned_position
                 FROM paper_intraday_events e JOIN settlement_accounts a ON a.user_id=e.user_id
                 LEFT JOIN paper_intraday_positions p ON p.user_id=e.user_id AND p.id=e.position_id
-                WHERE e.user_id=? AND e.event_type='CLOSE' AND e.occurred_at>=a.initialized_at
+                WHERE e.event_type='CLOSE' AND e.occurred_at>=a.initialized_at
             ), expected AS (
                 SELECT user_id,CONCAT('PENDING:OPTION_SELL:',id) AS journal_key,
                     CONCAT('OPTION_SELL:',id) AS source_key,'PENDING_CREDIT' AS action,
@@ -132,18 +132,18 @@ final class SavedProductCashIdentity {
                 UNION ALL
                 SELECT user_id,CONCAT('CHARGE:MIS_FEE:',event_key),NULL,'REALIZED_CHARGE',fee,NULL FROM closes
             )
-            SELECT (SELECT COUNT(*) FROM sales WHERE units<=0 OR fill_price IS NULL OR fill_price<=0)
-                +(SELECT COUNT(*) FROM closes WHERE owned_position IS NULL OR units<=0 OR collateral_delta>0 OR fee<0)
+            SELECT (SELECT COUNT(*) FROM sales WHERE user_id=? AND (units<=0 OR fill_price IS NULL OR fill_price<=0))
+                +(SELECT COUNT(*) FROM closes WHERE user_id=? AND (owned_position IS NULL OR units<=0 OR collateral_delta>0 OR fee<0))
                 +COUNT(*) FROM expected e
             LEFT JOIN settlement_journal j ON j.user_id=e.user_id AND j.event_key=e.journal_key
             LEFT JOIN settlement_obligations o ON o.user_id=e.user_id AND o.source_key=e.source_key
-            WHERE e.amount IS NULL OR e.amount<0
+            WHERE e.user_id=? AND (e.amount IS NULL OR e.amount<0
                 OR (e.amount=0 AND (j.event_key IS NOT NULL OR o.id IS NOT NULL))
                 OR (e.amount>0 AND (j.event_key IS NULL OR j.action<>e.action OR j.amount<>e.amount
                     OR j.reference_kind IS NOT NULL OR j.reference_id IS NOT NULL
                     OR (e.source_key IS NOT NULL AND (o.id IS NULL OR o.amount<>e.amount
-                        OR o.obligation_kind<>'CASH_CREDIT' OR o.credit_policy<>'RESTRICTED' OR o.segment_code<>e.segment))))
-            """,Long.class,owner,owner),0L);
+                        OR o.obligation_kind<>'CASH_CREDIT' OR o.credit_policy<>'RESTRICTED' OR o.segment_code<>e.segment)))))
+            """,Long.class,owner,owner,owner),0L);
     }
 
     /** New repayments identify the exact execution fill. Legacy UUID-only events cannot be matched by guesswork. */

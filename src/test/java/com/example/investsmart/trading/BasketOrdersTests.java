@@ -383,13 +383,15 @@ class BasketOrdersTests {
             assertEquals(before,settlement.summary(uid));assertEquals(journal,count("settlement_journal",uid));
         }finally{db.update("UPDATE paper_tickets SET side='BUY' WHERE id=?",leg);}
         var pending=basket.legs().getLast();
-        db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash-1 WHERE id=?",pending.id());
+        assertEquals(1,db.update("UPDATE settlement_allocations SET remaining_amount=remaining_amount-1 WHERE user_id=? AND reference_kind='PAPER_BASKET' AND reference_id=?",uid,pending.id()));
+        var inconsistentBalance=settlement.summary(uid);
         try{
             assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.inspect(owner.getEmail(),basket.id())).getStatusCode().value());
             assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.submit(owner.getEmail(),input)).getStatusCode().value());
             assertEquals(503,assertThrows(ResponseStatusException.class,()->orders.cancel(owner.getEmail(),basket.id())).getStatusCode().value());
-            assertEquals(before,settlement.summary(uid));assertEquals(journal,count("settlement_journal",uid));
-        }finally{db.update("UPDATE paper_basket_legs SET reserved_cash=reserved_cash+1 WHERE id=?",pending.id());}
+            assertEquals(inconsistentBalance,settlement.summary(uid));assertEquals(journal,count("settlement_journal",uid));
+        }finally{db.update("UPDATE settlement_allocations SET remaining_amount=remaining_amount+1 WHERE user_id=? AND reference_kind='PAPER_BASKET' AND reference_id=?",uid,pending.id());}
+        assertEquals(before,settlement.summary(uid));
         source.unavailable=true;assertEquals("PARTIAL_SUCCESS",orders.cancel(owner.getEmail(),basket.id()).status());
         assertEquals(new BigDecimal("819.95"),settlement.summary(uid).purchasable());assertEquals(0,settlement.summary(uid).reserved().signum());
     }

@@ -482,9 +482,11 @@ class ListedExecutionsTests {
 
     @Test void savedCouponRejectsCrossBondRedemptionPaymentIdentityConflict(){
         var owner=user();var foreign=user();
-        var buy=req("coupon-cross-payment-buy",true,ListedExecutions.Side.BUY,2);
+        String couponIsin="INE000000082";
+        var buy=new ListedExecutions.Request("coupon-cross-payment-buy",ListedInvestmentPreview.Product.BOND,
+            "NSE_EQ|"+couponIsin,ListedExecutions.Side.BUY,2);
         review(owner,buy,"coupon-cross-buy","100.00","1.00",true);listed.apply(owner.getEmail(),buy);
-        var coupon=new BondCoupons.Request(BOND.substring(7),"cross-payment-coupon");
+        var coupon=new BondCoupons.Request(couponIsin,"cross-payment-coupon");
         couponSource.entitlement=new BondCoupons.EntitlementReview(owner.getId(),coupon,NOW,SETTLED,2,n("5.25"),"terms","record",true);
         coupons.record(owner.getEmail(),coupon);
         couponSource.payment=new BondCoupons.PaymentReview(owner.getId(),coupon,"cross-coupon-payment","payment",NOW,n("10.50"),true);

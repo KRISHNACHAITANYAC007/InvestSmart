@@ -75,7 +75,7 @@ class SecurityIntegrationTests {
     private AccountMail testMailer(org.springframework.mail.javamail.JavaMailSender sender){
         var factory=new org.springframework.beans.factory.support.StaticListableBeanFactory();
         factory.addBean("sender",sender);
-        return new AccountMail(db,crypto,factory.getBeanProvider(org.springframework.mail.javamail.JavaMailSender.class),null,"https://example.invalid","sender@example.invalid","smtp.example.invalid",587,"sender","test-only-password");
+        return new AccountMail(db,crypto,factory.getBeanProvider(org.springframework.mail.javamail.JavaMailSender.class),null,"https://example.invalid","sender@example.invalid","smtp.example.invalid",587,"sender","test-only-password",new org.springframework.mock.env.MockEnvironment().withProperty("spring.profiles.active","test"));
     }
     @Test void obsoleteActionMailIsDiscardedBeforeSmtpIncludingLegacyMessages(){
         var sender=org.mockito.Mockito.mock(org.springframework.mail.javamail.JavaMailSender.class);

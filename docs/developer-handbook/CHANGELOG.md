@@ -25,3 +25,7 @@ The first selected live test context failed on MySQL inline INDEX in SecuritySch
 
 ### 15 December 2026 — private market launch preparation
 Owner-local six live integration methods passed on prescribed 760c929. Existing WebAuthn/mail canonicalization requires localhost; private profile/guard/fixture now use that exact origin, sockets remain IPv4 loopback. New startup helper and guard rerun pending. No live UI or acceptance promotion. See [evidence](../preparation/PHASE3_PRIVATE_MARKET_ACTIVATION_2026-12-15.md).
+
+
+### 15 December 2026 — private launcher token persistence
+Source `dc1bba472280da7fc733d732c90a68d9e152053e`. Added encrypted owner-local persistence and explicit rotation; no API, database schema, finance, frontend or production gate changes. Windows runtime and UI verification pending.

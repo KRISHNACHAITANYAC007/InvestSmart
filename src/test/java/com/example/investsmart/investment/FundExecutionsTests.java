@@ -472,6 +472,63 @@ class FundExecutionsTests {
             assertEquals("SAVED_BALANCE_PROJECTION",SavedCashPortfolioEvidence.read(db,uid).status());
         }
     }
+
+    @Test void namedOptionSaleMustMatchOwnedExecutedAmount(){
+        long uid=owner.getId();String id=UUID.randomUUID().toString();
+        var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO option_orders(id,user_id,request_id,instrument_key,symbol,expiry,strike_price,option_type,
+                lot_size,units,side,order_kind,reserved_cash,status,fill_price,realized_pnl,created_at,filled_at)
+            VALUES(?,?,?,?,?,?,?,'CE',1,2,'SELL','MARKET',0,'FILLED',50,10,?,?)
+            """,id,uid,id,"synthetic-option","SYNTHETIC",java.sql.Date.valueOf(NAV),n("100.00"),at,at);
+        try{
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.pending(u,"OPTION_SELL:"+id,"NSE","FNO",NAV,n("100.00"),true);
+            });
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            db.update("UPDATE option_orders SET fill_price=49 WHERE user_id=? AND id=?",uid,id);
+            assertFalse(SavedProductCashIdentity.reconciles(db,uid));
+            assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+            assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+            db.update("UPDATE option_orders SET fill_price=50 WHERE user_id=? AND id=?",uid,id);
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+        }finally{db.update("DELETE FROM option_orders WHERE user_id=? AND id=?",uid,id);}
+    }
+
+    @Test void namedIntradayCashMustMatchSavedCloseAmounts(){
+        long uid=owner.getId();String position=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();
+        var at=java.sql.Timestamp.from(POSTED);
+        db.update("""
+            INSERT INTO paper_intraday_positions(id,user_id,stock_id,direction,quantity,entry_price,collateral,
+                realized_pnl,trade_date,created_at) VALUES(?,?,1,'LONG',0,50,0,20,?,?)
+            """,position,uid,java.sql.Date.valueOf(NAV),at);
+        try{
+            db.update("""
+                INSERT INTO paper_intraday_events(event_key,user_id,position_id,event_type,units,
+                    collateral_delta,realized_pnl,fee,occurred_at) VALUES(?,?,?,'CLOSE',2,-100,20,5,?)
+                """,event,uid,position,at);
+            new TransactionTemplate(transactions).executeWithoutResult(tx->{
+                var u=users.findByIdForUpdate(uid).orElseThrow();
+                accounting.credit(u,"MIS_RETURN:"+event,n("100.00"));
+                accounting.pending(u,"MIS_PROFIT:"+event,"NSE","EQUITY",NAV,n("20.00"),true);
+                accounting.fee(u,"MIS_FEE:"+event,n("5.00"));
+            });
+            assertTrue(SavedProductCashIdentity.reconciles(db,uid));
+            for(String field:List.of("collateral_delta","realized_pnl","fee")){
+                db.update("UPDATE paper_intraday_events SET "+field+"="+field+"+1 WHERE user_id=? AND event_key=?",uid,event);
+                assertFalse(SavedProductCashIdentity.reconciles(db,uid),field);
+                assertEquals("INCOMPLETE_EVIDENCE",SavedCashPortfolioEvidence.read(db,uid).status());
+                assertTrue(SavedProductCashIdentity.reconciles(db,other.getId()));
+                db.update("UPDATE paper_intraday_events SET "+field+"="+field+"-1 WHERE user_id=? AND event_key=?",uid,event);
+                assertTrue(SavedProductCashIdentity.reconciles(db,uid),field);
+            }
+        }finally{
+            db.update("DELETE FROM paper_intraday_events WHERE user_id=? AND event_key=?",uid,event);
+            db.update("DELETE FROM paper_intraday_positions WHERE user_id=? AND id=?",uid,position);
+        }
+    }
+
     // Remove only the deliberately fabricated, fully refunded fixture history, not real ledger rows.
     private void removeSyntheticReleasedReference(long uid,String kind,String ref){
         db.update("DELETE FROM settlement_allocation_events WHERE user_id=? AND allocation_id IN (SELECT id FROM settlement_allocations WHERE user_id=? AND reference_kind=? AND reference_id=?)",uid,uid,kind,ref);

@@ -165,7 +165,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         <div><label>Recover committed request <input value={recoveryId} maxLength={80} disabled={!canAct} onChange={e=>setRecoveryId(e.target.value)}/></label>{" "}
             <button type="button" disabled={!canAct||!validFuturesRequestId(recoveryId.trim())} onClick={recoverRequest}>Find saved request</button>
             <p>Read-only recovery by request ID. No provider call or new order. A missing result is not permission to submit a different request after an uncertain outcome.</p></div>
-        {history&&<p>Settled cash: {cash(history.settled)} · {history.initialized?"Initialized settlement account":"Settlement account not initialized; opening disabled"}</p>}
+        {history&&<p>Account-wide settled cash: {cash(history.settled)} · Account-wide reserved cash: {cash(history.reserved)} · {history.initialized?"Initialized settlement account":"Settlement account not initialized; opening disabled"}</p>}
         {indexContract(selected)&&<>
             <h3>New simulated market position · {selected.tradingSymbol}</h3>
             <label>Side <select value={side} disabled={!canAct||!!pending} onChange={e=>{setSide(e.target.value);setPreview(null);}}><option>LONG</option><option>SHORT</option></select></label>{" "}
@@ -219,7 +219,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         {position&&<section aria-label="Selected simulated position">
             <h3>{position.instrumentKey} · {position.side} · {position.status}</h3>
             <dl><dt>Position ID</dt><dd>{position.id}</dd><dt>Request ID</dt><dd>{position.requestId}</dd><dt>Units</dt><dd>{position.units}</dd>
-                <dt>Entry</dt><dd>{cash(position.entryPrice)}</dd><dt>Last posted mark</dt><dd>{cash(position.lastPrice)}</dd>
+                <dt>Opened at</dt><dd>{new Date(position.openedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</dd><dt>Entry</dt><dd>{cash(position.entryPrice)}</dd><dt>Opening fee</dt><dd>{cash(position.openingFee)}</dd><dt>Last posted mark</dt><dd>{cash(position.lastPrice)}</dd>
                 <dt>Reserved margin</dt><dd>{cash(position.reservedMargin)}</dd><dt>Posted variation</dt><dd>{cash(position.postedVariation)}</dd>
                 <dt>Recorded simulated charges</dt><dd>{cash(position.recordedFees)}</dd><dt>Posted net</dt><dd>{cash(position.postedNet)}</dd>
                 <dt>Next scenario mark</dt><dd>{position.nextMarkDate??"Unavailable / terminal"}</dd></dl>
@@ -231,8 +231,9 @@ export default function LocalFuturesTrading({selected,marketBusy}){
                     <button type="button" disabled={!canAct||!validPrice(scenario)} onClick={mark}>Post scenario mark {position.nextMarkDate===position.expiry?"(final settlement)":""}</button>
                     <p>Scenario only, not authoritative daily or final settlement. This changes the virtual wallet; no automatic mark or liquidation.</p></div>}
             </>}
-            {position.marks?.length>0&&<div className="market-table-scroll"><table className="market-equities-table"><thead><tr><th>Scenario date</th><th>Price</th><th>Variation</th><th>Fee</th><th>Margin after</th></tr></thead><tbody>{position.marks.map(m=><tr key={m.date}><td>{m.date}</td><td>{cash(m.price)}</td><td>{cash(m.variation)}</td><td>{cash(m.fee)}</td><td>{cash(m.marginAfter)}</td></tr>)}</tbody></table></div>}
-            {position.closure&&<p>Closed {position.closure.date} at {cash(position.closure.price)} · Final variation {cash(position.closure.variation)} · Fee {cash(position.closure.fee)} · Released {cash(position.closure.marginReleased)}</p>}
+            <h4>Selected position cash lifecycle</h4><p>Opening, daily scenario marks and terminal closure are reconciled stored receipts, not an additional cash balance or exchange contract note. Combined financial reports retain their own bounded coverage.</p>
+            {position.marks?.length>0&&<div className="market-table-scroll"><table className="market-equities-table"><thead><tr><th>Scenario date</th><th>Price</th><th>Variation</th><th>Fee</th><th>Margin spent</th><th>Uncovered loss</th><th>Margin added</th><th>Margin released</th><th>Margin after</th></tr></thead><tbody>{position.marks.map(m=><tr key={m.date}><td>{m.date}</td><td>{cash(m.price)}</td><td>{cash(m.variation)}</td><td>{cash(m.fee)}</td><td>{cash(m.marginSpent)}</td><td>{cash(m.uncoveredLoss)}</td><td>{cash(m.marginAdded)}</td><td>{cash(m.marginReleased)}</td><td>{cash(m.marginAfter)}</td></tr>)}</tbody></table></div>}
+            {position.closure&&<p>Closed {position.closure.date} at {cash(position.closure.price)} · Final variation {cash(position.closure.variation)} · Fee {cash(position.closure.fee)} · Margin spent {cash(position.closure.marginSpent)} · Uncovered loss {cash(position.closure.uncoveredLoss)} · Released {cash(position.closure.marginReleased)}</p>}
         </section>}
         {busy&&<p role="status">Checking virtual futures evidence…</p>}{message&&<p role="status">{message}</p>}
     </section>;

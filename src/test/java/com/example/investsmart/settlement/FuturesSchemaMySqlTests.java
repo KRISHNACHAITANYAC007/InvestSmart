@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="V3_FUTURES_MYSQL",matches="true")
 @ResourceLock("investsmart-journal-synthetic-lifecycle")
 class FuturesSchemaMySqlTests {
-    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql","20261208_futures_decision_provenance.sql","20261208_futures_event_review_marker.sql"};
+    static final String[] FILES={"20261207_futures_positions.sql","20261207_futures_marks.sql","20261207_futures_terminal_closures.sql","20261208_futures_decision_provenance.sql","20261208_futures_event_review_marker.sql","20261216_local_futures_limits.sql"};
     @BeforeEach void start()throws Exception{SettlementJournalMySqlTests.start();}
     @AfterEach void stop()throws Exception{SettlementJournalMySqlTests.cleanup();}
     void apply(DataSource source)throws Exception{
@@ -65,6 +65,15 @@ class FuturesSchemaMySqlTests {
         assertEquals("status,last_mark_date,id",columns(db,"paper_futures_positions","ix_futures_due"));
         assertEquals("user_id,mark_date,position_id",columns(db,"paper_futures_marks","ix_futures_mark_owner"));
         assertEquals(123456000,db.queryForObject("SELECT applied_at FROM paper_futures_marks WHERE position_id='a'",java.sql.Timestamp.class).getNanos());
+        String intent="INSERT INTO paper_local_futures_limits(request_id,user_id,contract_key,side_code,units,lot_size,limit_price,session_date,expiry_date,created_at,expires_at,status) VALUES(?,?,'NSE_FO|12345','LONG',10,5,100,'2026-12-07','2026-12-17','2026-12-07 05:00:00','2026-12-07 10:00:00','PENDING')";
+        db.update(intent,"limit-schema",1);db.update(intent,"limit-schema",2);
+        assertThrows(DataAccessException.class,()->db.update(intent,"limit-schema",1));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_local_futures_limits SET status='FILLED',ended_at='2026-12-07 05:10:00' WHERE user_id=1"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_local_futures_limits SET status='FILLED',position_id='a',ended_at='2026-12-07 05:10:00' WHERE user_id=2"));
+        assertThrows(DataAccessException.class,()->db.update("UPDATE paper_local_futures_limits SET status='EXPIRED',ended_at='2026-12-07 05:10:00' WHERE user_id=1"));
+        db.update("UPDATE paper_local_futures_limits SET status='FILLED',position_id='a',ended_at='2026-12-07 05:10:00' WHERE user_id=1");
+        db.update("UPDATE paper_local_futures_limits SET status='EXPIRED',ended_at='2026-12-07 10:00:00' WHERE user_id=2");
+        assertEquals("user_id,created_at,request_id",columns(db,"paper_local_futures_limits","ix_local_future_limit_owner"));
     }
     @Test @Timeout(180) void managedUpgradePreservesFinancialRowsAndReplays()throws Exception{
         var source=SettlementJournalMySqlTests.readySource();
@@ -97,7 +106,8 @@ class FuturesSchemaMySqlTests {
             var marks=f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date");
             var closures=f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id");
             var decisions=f.db.queryForList("SELECT * FROM paper_futures_decisions ORDER BY position_id,session_date");
-            apply(source);assertEquals(decisions,f.db.queryForList("SELECT * FROM paper_futures_decisions ORDER BY position_id,session_date"));assertEquals(positions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));assertEquals(marks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date"));
+            var limits=f.db.queryForList("SELECT * FROM paper_local_futures_limits ORDER BY user_id,request_id");
+            apply(source);assertEquals(limits,f.db.queryForList("SELECT * FROM paper_local_futures_limits ORDER BY user_id,request_id"));assertEquals(decisions,f.db.queryForList("SELECT * FROM paper_futures_decisions ORDER BY position_id,session_date"));assertEquals(positions,f.db.queryForList("SELECT * FROM paper_futures_positions ORDER BY id"));assertEquals(marks,f.db.queryForList("SELECT * FROM paper_futures_marks ORDER BY position_id,mark_date"));
             assertEquals(closures,f.db.queryForList("SELECT * FROM paper_futures_closures ORDER BY position_id"));
             assertEquals(legacy,ReportingIndexTestSupport.rows(f.db));assertEquals(reports,ReportingIndexTestSupport.reports(f));
             for(String file:FILES){

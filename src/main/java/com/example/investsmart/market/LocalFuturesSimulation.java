@@ -40,9 +40,9 @@ public class LocalFuturesSimulation {
                Instant openedAt,Instant updatedAt){}
     record View(String id,String requestId,String instrumentKey,String side,int units,int lotSize,LocalDate openedDate,LocalDate expiry,
                 BigDecimal entryPrice,BigDecimal lastPrice,String policy,String status,BigDecimal reservedMargin,
-                BigDecimal postedVariation,BigDecimal recordedFees,BigDecimal postedNet,LocalDate nextMarkDate,
+                BigDecimal postedVariation,BigDecimal recordedFees,BigDecimal postedNet,BigDecimal openingFee,Instant openedAt,LocalDate nextMarkDate,
                 List<FuturesPositionReport.Mark> marks,FuturesPositionReport.Closure closure){}
-    record History(BigDecimal settled,boolean initialized,List<View> positions){}
+    record History(BigDecimal settled,BigDecimal reserved,boolean initialized,List<View> positions){}
     record LotBatch(String requestId,String instrumentKey,String side,int units,List<View> positions){
         LotBatch{positions=List.copyOf(positions);}
     }
@@ -375,7 +375,7 @@ public class LocalFuturesSimulation {
         }
         return new View(p.id(),p.requestId(),p.key(),p.side(),p.units(),p.lot(),p.opened(),p.expiry(),p.entry(),
             p.lastPrice(),p.policy(),report.status(),report.reservedMargin(),report.postedVariation(),report.recordedFees(),
-            report.postedVariationLessFees(),next,report.marks(),report.closure());
+            report.postedVariationLessFees(),p.openingFee(),p.openedAt(),next,report.marks(),report.closure());
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public History history(String email,int offset){
@@ -383,7 +383,7 @@ public class LocalFuturesSimulation {
         var u=user(email,false);long uid=u.getId();
         var rows=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND contract_version IN ('SIM_INDEX_V1:NIFTY','SIM_INDEX_V1:BANKNIFTY') ORDER BY opened_at DESC,id DESC LIMIT 10 OFFSET ?",LocalFuturesSimulation::row,uid,offset);
         var cash=settlement.summary(uid);
-        return new History(cash.settled(),cash.initialized(),rows.stream().map(p->view(uid,email,p,false)).toList());
+        return new History(cash.settled(),cash.reserved(),cash.initialized(),rows.stream().map(p->view(uid,email,p,false)).toList());
     }
     /** Recover a committed opening by owner-scoped request ID, even when the browser or provider is unavailable. */
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)

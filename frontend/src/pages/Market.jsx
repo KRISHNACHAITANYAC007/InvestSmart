@@ -22,7 +22,7 @@ const currency = new Intl.NumberFormat("en-IN", {
 
 function Market() {
     const {user}=useAuth();
-    const futuresEnabled=import.meta.env.VITE_PRIVATE_FUTURES_CATALOG_ENABLED === "true";
+    const futuresEnabled=import.meta.env.DEV || import.meta.env.VITE_PRIVATE_FUTURES_CATALOG_ENABLED === "true";
     const tab=usePageTab(["explore","watchlist","ipos","bonds","options",...(futuresEnabled?["futures"]:[])],"explore");
     const [quotes, setQuotes] = useState([]);
     const [loading, setLoading] = useState(true);

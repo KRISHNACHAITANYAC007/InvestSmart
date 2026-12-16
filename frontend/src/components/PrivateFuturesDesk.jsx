@@ -15,12 +15,12 @@ export default function PrivateFuturesDesk(){
             if(data?.source!=="UPSTOX_INSTRUMENT_SEARCH"||!Array.isArray(data.contracts))throw new Error("Unavailable");
             setResult(data);
         }catch{
-            setError("Contract metadata unavailable. No prices or synthetic contracts substituted.");
+            setError("Contract metadata unavailable. Check the owner-local preview configuration and provider access. No prices or synthetic contracts substituted.");
         }finally{setBusy(false);}
     }
     return <section className="market-starter-section" aria-labelledby="private-futures-title">
         <h2 id="private-futures-title">Futures contract catalog</h2>
-        <p>Private read-only discovery. Search NIFTY, BANKNIFTY or an NSE equity ticker. No orders or executable prices.</p>
+        <p>Owner-local read-only discovery. Search NIFTY, BANKNIFTY or an NSE equity ticker. No orders or executable prices. The backend requires the private or local market preview profile.</p>
         <form onSubmit={search}>
             <label htmlFor="private-futures-symbol">Underlying symbol</label>{" "}
             <input id="private-futures-symbol" value={symbol} maxLength={30} required

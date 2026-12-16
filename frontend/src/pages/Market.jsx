@@ -52,7 +52,7 @@ function Market() {
                 </div>
             </header>
             <PageTabs label="Market sections" selected={tab} tabs={[["explore","Explore"],["watchlist","Watchlist"],["options","Options"],["ipos","IPOs"],["bonds","Bonds"],...(futuresEnabled?[["futures","Futures"]]:[])]} />
-            {futuresEnabled && tab === "futures" ? <PrivateFuturesDesk /> : tab === "options" ? <OptionsDesk trading /> : tab === "watchlist" ? (user?<WatchlistPanel key={user.id??user.email??"signed-out"} />:null) : tab === "ipos" ? <InvestmentMarket key="IPO" kind="IPO" /> : tab === "bonds" ? <InvestmentMarket key="BOND" kind="BOND" /> : (
+            {futuresEnabled && tab === "futures" ? <PrivateFuturesDesk key={user?.id??user?.email??"signed-out"} /> : tab === "options" ? <OptionsDesk trading /> : tab === "watchlist" ? (user?<WatchlistPanel key={user.id??user.email??"signed-out"} />:null) : tab === "ipos" ? <InvestmentMarket key="IPO" kind="IPO" /> : tab === "bonds" ? <InvestmentMarket key="BOND" kind="BOND" /> : (
                 <div className="market-overview-layout">
                     <div className="market-primary-column">
                         <section className="market-search" aria-labelledby="market-search-title">

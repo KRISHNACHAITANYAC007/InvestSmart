@@ -1,0 +1,10 @@
+.private-futures-desk .terminal-chart-wrapper{display:flex;flex-direction:column;min-width:0;margin:16px 0;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden}
+.private-futures-desk .terminal-chart-container{height:400px;min-height:280px;width:100%;position:relative;overflow:hidden}
+.private-futures-desk .terminal-candle-details{min-height:48px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;border-bottom:1px solid #cbd5e1}
+.private-futures-desk .terminal-candle-values{display:flex;flex-wrap:wrap;gap:12px}
+.private-futures-desk .terminal-candle-values>span{display:flex;gap:4px;align-items:baseline}
+.private-futures-desk .terminal-candle-hint,.private-futures-desk .terminal-candle-date{font-size:12px}
+.private-futures-desk dl{display:grid;grid-template-columns:minmax(100px,180px) 1fr;gap:8px;margin-block:16px}
+.private-futures-desk dd{margin:0;font-variant-numeric:tabular-nums}
+.private-futures-desk button{margin-block:4px}
+@media(max-width:600px){.private-futures-desk .terminal-chart-container{height:300px}}

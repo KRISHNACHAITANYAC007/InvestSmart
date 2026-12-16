@@ -2,6 +2,7 @@ import {useState,useRef,useEffect,lazy,Suspense} from "react";
 import api from "../api/api.js";
 import {currentSessionEpoch} from "../context/sessionLifetime.js";
 import {practicePnl,validPracticeLots} from "../api/futuresPractice.js";
+import "./PrivateFuturesDesk.css";
 const Chart=lazy(()=>import("./MarketCandlestickChart.jsx"));
 const base="/market/private/futures";
 const money=value=>value==null?"Unavailable":Number(value).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:4});
@@ -30,6 +31,7 @@ export default function PrivateFuturesDesk(){
             }else{
                 if(data?.instrumentKey!==params.instrumentKey||data.period!==params.period||!Array.isArray(data.history))throw Error("Chart unavailable");
                 setHistory(data.history);
+                if(data.history.length===0)setMessage("No candles returned for this period.");
             }
         }catch(e){
             if(current())setMessage(e.response?.status===409?"Search contracts again before requesting data.":e.response?.status===429?"Provider or application rate limit. Wait before refreshing.":"Data unavailable. Check local preview configuration, provider access, or wait before trying again.");
@@ -49,14 +51,14 @@ export default function PrivateFuturesDesk(){
     function refreshQuote(){if(!selected||busy)return;setQuote(null);void request("quote",{instrumentKey:selected.instrumentKey});}
     function loadChart(next){if(!selected||busy)return;setPeriod(next);setHistory([]);void request("chart",{instrumentKey:selected.instrumentKey,period:next});}
     function openPractice(){
-        if(!selected||!quote||practice||!validPracticeLots(lots,selected.lotSize))return;
+        if(!selected||!quote||practice||!validPracticeLots(lots,selected.lotSize)||practicePnl(side,Number(lots)*selected.lotSize,quote.lastPrice,quote.lastPrice)===null)return;
         setPractice({side,units:Number(lots)*selected.lotSize,entry:quote.lastPrice,at:quote.lastTradeAt,closed:false});
     }
     function closePractice(){
-        if(!practice||practice.closed||!quote)return;
+        if(!practice||practice.closed||!quote||Date.parse(quote.lastTradeAt)<Date.parse(practice.at)||practicePnl(practice.side,practice.units,practice.entry,quote.lastPrice)===null)return;
         setPractice({...practice,exit:quote.lastPrice,exitAt:quote.lastTradeAt,closed:true});
     }
-    return <section className="market-starter-section" aria-labelledby="private-futures-title">
+    return <section className="market-starter-section private-futures-desk" aria-labelledby="private-futures-title">
         <h2 id="private-futures-title">Futures market</h2>
         <p>Owner-local Upstox market snapshots. No broker orders. Prices are last trades, not executable quotes.</p>
         <form onSubmit={search}>
@@ -83,10 +85,10 @@ export default function PrivateFuturesDesk(){
             <p>Session-only hypothetical positions using selected last-trade snapshots. No wallet, margin, fees, settlement, order execution or portfolio writes. Refresh the price to mark or close a practice position.</p>
             <label>Side <select value={side} disabled={!!practice||busy} onChange={e=>setSide(e.target.value)}><option>LONG</option><option>SHORT</option></select></label>{" "}
             <label>Lots <input inputMode="numeric" value={lots} disabled={!!practice||busy} onChange={e=>setLots(e.target.value)}/></label>{" "}
-            <button type="button" disabled={!quote||!!practice||busy||!validPracticeLots(lots,selected.lotSize)} onClick={openPractice}>Open practice position</button>
+            <button type="button" disabled={!quote||!!practice||busy||!validPracticeLots(lots,selected.lotSize)||practicePnl(side,Number(lots)*selected.lotSize,quote?.lastPrice,quote?.lastPrice)===null} onClick={openPractice}>Open practice position</button>
             {practice&&<><p>{practice.side} · {practice.units} units · Entry {money(practice.entry)} at {fmt(practice.at)} IST</p>
                 <p>{practice.closed?"Closed hypothetical gross P/L":"Hypothetical gross P/L"}: {practice.closed||quote?money(practicePnl(practice.side,practice.units,practice.entry,practice.closed?practice.exit:quote.lastPrice)):"Refresh price"}</p>
-                <button type="button" disabled={practice.closed||!quote||busy} onClick={closePractice}>Close practice position</button>{" "}
+                <button type="button" disabled={practice.closed||!quote||busy||Date.parse(quote?.lastTradeAt)<Date.parse(practice.at)||practicePnl(practice.side,practice.units,practice.entry,quote?.lastPrice)===null} onClick={closePractice}>Close practice position</button>{" "}
                 <button type="button" disabled={busy} onClick={()=>setPractice(null)}>Reset practice</button>
             </>}
             <p>Integrated paper-wallet trading remains unavailable until reviewed contract, margin, fee and settlement evidence is registered.</p>

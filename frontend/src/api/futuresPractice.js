@@ -10,5 +10,7 @@ export function practicePnl(side,units,entry,exit){
         const [whole,fraction=""]=s.split(".");return BigInt(whole)*10000n+BigInt(fraction.padEnd(4,"0"));
     };
     const a=scaled(entry),b=scaled(exit);if(a===null||b===null||a<=0n||b<=0n)return null;
-    return Number((b-a)*BigInt(units)*(side==="LONG"?1n:-1n))/10000;
+    const amount=(b-a)*BigInt(units)*(side==="LONG"?1n:-1n);
+    if(amount>BigInt(Number.MAX_SAFE_INTEGER)||amount< -BigInt(Number.MAX_SAFE_INTEGER))return null;
+    return Number(amount)/10000;
 }

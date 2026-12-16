@@ -80,9 +80,9 @@ public class AdminService {
         // rows before positions; otherwise a filled intent blocks deletion and pending intents orphan.
         if(Boolean.TRUE.equals(db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection->{
             var metadata=connection.getMetaData();
-            for(String name:List.of("paper_local_futures_limits","PAPER_LOCAL_FUTURES_LIMITS")){
-                try(var tables=metadata.getTables(connection.getCatalog(),connection.getSchema(),name,new String[]{"TABLE"})){
-                    while(tables.next())if(name.equalsIgnoreCase(tables.getString("TABLE_NAME")))return true;
+            for(String tableName:List.of("paper_local_futures_limits","PAPER_LOCAL_FUTURES_LIMITS")){
+                try(var tables=metadata.getTables(connection.getCatalog(),connection.getSchema(),tableName,new String[]{"TABLE"})){
+                    while(tables.next())if(tableName.equalsIgnoreCase(tables.getString("TABLE_NAME")))return true;
                 }
             }
             return false;

@@ -33,6 +33,7 @@ function Dashboard() {
                     <article className="dashboard-stat"><span>Holdings value</span><strong>{money(portfolio?.holdingsValue)}</strong><small className={portfolio?.unrealizedPnl == null ? "" : portfolio.unrealizedPnl >= 0 ? "positive" : "negative"}>Unrealized P&amp;L {money(portfolio?.unrealizedPnl)}</small></article>
                     <article className="dashboard-stat"><span>Available cash</span><strong>{money(balance)}</strong><Link to="/portfolio?tab=funds">Manage virtual funds →</Link></article>
                 </section>
+                {portfolio?.futuresExposure?.historyPresent&&<p className="dashboard-account-note">Futures reserved margin: {money(portfolio.futuresExposure.reservedMargin)}. <Link to="/market?tab=futures">Inspect virtual futures →</Link></p>}
                 {(Number(portfolio?.reservedIpoFunds) > 0 || Number(portfolio?.unlistedIpoCost) > 0) && <p className="dashboard-account-note">IPO reservations: {money(portfolio.reservedIpoFunds)} · Unlisted cost: {money(portfolio.unlistedIpoCost)}. <Link to="/orders?tab=ipos">View applications</Link></p>}
                 <MarketDataStatus info={refreshInfo} />
                 <div className="dashboard-holdings-grid">

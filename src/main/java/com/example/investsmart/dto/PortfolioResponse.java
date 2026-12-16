@@ -7,6 +7,9 @@ public class PortfolioResponse {
     private com.example.investsmart.settlement.SettlementStatus.Summary settlement;
     public com.example.investsmart.settlement.SettlementStatus.Summary getSettlement(){return settlement;}
     public void setSettlement(com.example.investsmart.settlement.SettlementStatus.Summary value){settlement=value;}
+    private com.example.investsmart.settlement.SettlementStatus.FuturesExposure futuresExposure;
+    public com.example.investsmart.settlement.SettlementStatus.FuturesExposure getFuturesExposure(){return futuresExposure;}
+    public void setFuturesExposure(com.example.investsmart.settlement.SettlementStatus.FuturesExposure value){futuresExposure=value;}
     private BigDecimal reservedPaperFunds=BigDecimal.ZERO;
     private java.util.Map<String,Object> paperTrading=java.util.Map.of();
     public BigDecimal getReservedPaperFunds(){return reservedPaperFunds;}public void setReservedPaperFunds(BigDecimal value){reservedPaperFunds=value;}
@@ -26,7 +29,7 @@ public class PortfolioResponse {
     public void setReservedIpoFunds(BigDecimal v){reservedIpoFunds=v;}
     public BigDecimal getUnlistedIpoCost(){return unlistedIpoCost;}
     public void setUnlistedIpoCost(BigDecimal v){unlistedIpoCost=v;}
-    public BigDecimal getTotalCash(){return balance == null ? null : balance.add(settlement==null?BigDecimal.ZERO:settlement.restricted()).add(reservedIpoFunds).add(reservedOptionsFunds).add(reservedOrderFunds).add(reservedPaperFunds);}
+    public BigDecimal getTotalCash(){return balance == null || (futuresExposure!=null&&!futuresExposure.reconciled()) ? null : balance.add(futuresExposure==null?BigDecimal.ZERO:futuresExposure.reservedMargin()).add(settlement==null?BigDecimal.ZERO:settlement.restricted()).add(reservedIpoFunds).add(reservedOptionsFunds).add(reservedOrderFunds).add(reservedPaperFunds);}
     public List<com.example.investsmart.investment.IpoApplicationView> getIpoApplications(){return ipoApplications;}
     public void setIpoApplications(List<com.example.investsmart.investment.IpoApplicationView> v){ipoApplications=v;}
 

@@ -74,7 +74,7 @@ public class LocalFuturesSimulationController {
     @PostMapping(value="/open",consumes="application/json") public ResponseEntity<LocalFuturesSimulation.View> open(Principal p,HttpServletRequest r,@RequestBody String body){
         String email=owner(p,r,true,Set.of());var n=input(body,Set.of("requestId","instrumentKey","side","units","confirmedPrice","confirmedTotal","policy"));
         var intent=intent(n);var price=decimal(n.path("confirmedPrice").asText());var total=decimal(n.path("confirmedTotal").asText());
-        var recovered=simulation.recover(email,intent);if(recovered.isPresent())return view(recovered.get());
+        var recovered=simulation.recover(email,intent,price,total,n.path("policy").asText());if(recovered.isPresent())return view(recovered.get());
         var c=catalog.selectedForOwner(email,intent.contractKey());
         return view(simulation.open(email,c,intent,provider.privateFuturesQuote(intent.contractKey()),price,total,n.path("policy").asText()));
     }

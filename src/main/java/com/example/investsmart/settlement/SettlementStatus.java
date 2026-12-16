@@ -32,6 +32,28 @@ public class SettlementStatus {
         BigDecimal zero=new BigDecimal("0.00");
         return new Summary(settled,reusable,restricted,reserved,settled==null?null:settled.signum()<0?zero:settled.add(reusable),settled==null?null:settled.max(zero),initialized,"18:00 Asia/Kolkata on reviewed T+1 settlement day; simulation only");
     }
+    /** Bounded exposure signal, not live valuation. Reserved funds are verified through existing lifecycle reports. */
+    public record FuturesExposure(int activeCount,boolean historyPresent,BigDecimal reservedMargin,boolean reconciled){}
+    public FuturesExposure futuresExposure(long owner,String email){
+        var ids=db.queryForList("SELECT id FROM paper_futures_positions WHERE user_id=? ORDER BY id LIMIT 11",String.class,owner);
+        if(com.example.investsmart.trading.FuturesPositionReport.hasOrphanFinancialEvidence(db,owner)||ids.size()>10)
+            return new FuturesExposure(0,true,null,false);
+        var reader=new com.example.investsmart.trading.FuturesPositionReport(users,db);
+        BigDecimal reserved=new BigDecimal("0.00");int active=0,marks=0;
+        try{
+            for(String id:ids){
+                var report=reader.read(email,id);marks+=report.marks().size();
+                if(marks>1000)return new FuturesExposure(0,true,null,false);
+                if(java.util.Set.of("OPEN","MARGIN_DEFICIT").contains(report.status())){
+                    active++;reserved=reserved.add(report.reservedMargin());
+                }
+            }
+            return new FuturesExposure(active,!ids.isEmpty(),reserved,true);
+        }catch(org.springframework.web.server.ResponseStatusException unavailable){
+            if(unavailable.getStatusCode().value()!=404&&unavailable.getStatusCode().value()!=503)throw unavailable;
+            return new FuturesExposure(0,true,null,false);
+        }
+    }
     public List<Entry> history(long user,int page){
         if(page<1||page>100000)throw new com.example.investsmart.exception.BadRequestException("Invalid settlement history page.");
         return db.query("SELECT id,obligation_kind,credit_policy,amount,remaining_credit,status,trade_date,expected_date,cutoff_at,settled_at,calendar_version FROM settlement_obligations WHERE user_id=? ORDER BY created_at DESC,id LIMIT 50 OFFSET ?",(rs,n)->new Entry(rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getString(6),rs.getDate(7).toLocalDate(),rs.getDate(8)==null?null:rs.getDate(8).toLocalDate(),rs.getTimestamp(9)==null?null:rs.getTimestamp(9).toInstant(),rs.getTimestamp(10)==null?null:rs.getTimestamp(10).toInstant(),rs.getString(11)),user,(page-1)*50);

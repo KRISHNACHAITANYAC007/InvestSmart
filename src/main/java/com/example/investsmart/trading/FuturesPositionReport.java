@@ -88,6 +88,11 @@ public class FuturesPositionReport {
     static void verifyLocked(JdbcTemplate db,long owner,String id){
         readOwned(db,owner,id,true);
     }
+    /** Internal adapter: caller must already hold the shared owner and selected position locks. */
+    public static Report readUnderOwnerLock(JdbcTemplate db,long owner,String id){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Transaction required.");
+        return readOwned(db,owner,id,true);
+    }
     private static Report readOwned(JdbcTemplate db,long uid,String id,boolean locked){
         if(id==null||!id.matches("[0-9a-f-]{36}"))throw inconsistent();
         String lock=locked?" FOR UPDATE":"";

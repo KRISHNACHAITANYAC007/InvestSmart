@@ -175,6 +175,16 @@ public class PortfolioService {
         if(options!=null)options.enrich(response,userId);
         if(paper!=null)paper.enrich(response,userId);
         if(settlementStatus!=null){var settlement=settlementStatus.summary(userId);response.setSettlement(settlement);if(response.getTotalValue()!=null){response.setTotalValue(response.getTotalValue().add(settlement.restricted()));if(response.getTotalValue().signum()>0&&response.getCashAllocationPercent()!=null){response.setCashAllocationPercent(response.getTotalCash().multiply(new BigDecimal("100")).divide(response.getTotalValue(),2,RoundingMode.HALF_UP));response.setInvestedAllocationPercent(response.getHoldingsValue().multiply(new BigDecimal("100")).divide(response.getTotalValue(),2,RoundingMode.HALF_UP));}}}
+        if(settlementStatus!=null){
+            var futures=settlementStatus.futuresExposure(userId,user.getEmail());response.setFuturesExposure(futures);
+            // Open futures have no trusted live portfolio valuation. Never treat locked margin as a loss
+            // or combine posted lifecycle values with the equity-only realized/unrealized P&L.
+            if(futures.historyPresent()){response.setRealizedPnl(null);response.setPerformanceAvailable(false);}
+            if(!futures.reconciled()||futures.activeCount()>0){
+                response.setTotalValue(null);response.setUnrealizedPnl(null);
+                response.setCashAllocationPercent(null);response.setInvestedAllocationPercent(null);
+            }
+        }
         return response;
     }
 

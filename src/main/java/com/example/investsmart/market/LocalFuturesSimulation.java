@@ -36,7 +36,7 @@ public class LocalFuturesSimulation {
     record Preview(String instrumentKey,int units,String side,BigDecimal price,BigDecimal notional,BigDecimal margin,BigDecimal fee,
                    BigDecimal total,BigDecimal settled,boolean initialized,boolean affordable,String policy,Instant lastTradeAt){}
     record Row(String id,String requestId,String key,String side,int units,int lot,LocalDate opened,LocalDate expiry,
-               LocalDate last,BigDecimal entry,BigDecimal lastPrice,BigDecimal tick,String version,String policy,
+               LocalDate last,BigDecimal entry,BigDecimal lastPrice,BigDecimal tick,BigDecimal initialMargin,BigDecimal openingFee,String version,String policy,
                Instant openedAt,Instant updatedAt){}
     record View(String id,String requestId,String instrumentKey,String side,int units,int lotSize,LocalDate openedDate,LocalDate expiry,
                 BigDecimal entryPrice,BigDecimal lastPrice,String policy,String status,BigDecimal reservedMargin,
@@ -44,6 +44,7 @@ public class LocalFuturesSimulation {
                 List<FuturesPositionReport.Mark> marks,FuturesPositionReport.Closure closure){}
     record History(BigDecimal settled,boolean initialized,List<View> positions){}
     private static ResponseStatusException fail(HttpStatus status,String message){return new ResponseStatusException(status,message);}
+    private static BigDecimal checkedPrice(BigDecimal price){try{return LocalFuturesSimulationPolicy.price(price);}catch(ArithmeticException|IllegalArgumentException invalid){throw fail(HttpStatus.BAD_REQUEST,"Unsupported simulation price.");}}
     private static ResponseStatusException unavailable(String message){return fail(HttpStatus.SERVICE_UNAVAILABLE,message);}
     private com.example.investsmart.entity.User user(String email,boolean lock){
         var u=(lock?users.findByEmailForUpdate(email):users.findByEmailIgnoreCase(email))
@@ -53,7 +54,7 @@ public class LocalFuturesSimulation {
         return new Row(r.getString("id"),r.getString("request_id"),r.getString("contract_key"),r.getString("side_code"),
             r.getInt("units"),r.getInt("lot_size"),r.getDate("opened_date").toLocalDate(),r.getDate("expiry_date").toLocalDate(),
             r.getDate("last_mark_date").toLocalDate(),r.getBigDecimal("entry_price"),r.getBigDecimal("last_price"),
-            r.getBigDecimal("price_tick"),r.getString("contract_version"),r.getString("margin_version"),
+            r.getBigDecimal("price_tick"),r.getBigDecimal("initial_margin"),r.getBigDecimal("opening_fee"),r.getString("contract_version"),r.getString("margin_version"),
             r.getTimestamp("opened_at").toInstant(),r.getTimestamp("updated_at").toInstant());
     }
     private static boolean simulation(Row p){
@@ -115,14 +116,14 @@ public class LocalFuturesSimulation {
             policy.version(),q.lastTradeAt());
     }
     @Transactional(readOnly=true)
-    public Optional<View> recover(String email,FuturesPositions.Request request){
-        var u=user(email,false);return prior(u.getId(),request,false).map(p->view(u.getId(),email,p));
+    public Optional<View> recover(String email,FuturesPositions.Request request,BigDecimal price,BigDecimal total,String version){
+        var u=user(email,false);return prior(u.getId(),request,false).map(p->{confirmReplay(p,price,total,version);return view(u.getId(),email,p,false);});
     }
     @Transactional
     public View open(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,PrivateFuturesDisplay.Quote q,
                      BigDecimal confirmedPrice,BigDecimal confirmedTotal,String confirmedPolicy){
         var u=user(email,true);long uid=u.getId();
-        var existing=prior(uid,r,true);if(existing.isPresent())return view(uid,email,existing.get());
+        var existing=prior(uid,r,true);if(existing.isPresent()){confirmReplay(existing.get(),confirmedPrice,confirmedTotal,confirmedPolicy);return view(uid,email,existing.get(),true);}
         Instant now=clock.instant();var cost=validate(c,r,q,now);
         if(!policy.version().equals(confirmedPolicy)||q.lastPrice().compareTo(confirmedPrice)!=0||cost.total().compareTo(confirmedTotal)!=0)
             throw fail(HttpStatus.CONFLICT,"Quote or simulation estimate changed; preview and confirm again.");
@@ -136,7 +137,7 @@ public class LocalFuturesSimulation {
         var engine=new FuturesPositions(users,db,accounting,settlement,clock,(intent,at)->
             intent.equals(r)&&LocalFuturesSimulationPolicy.fresh(q.lastTradeAt(),q.receivedAt(),at)?Optional.of(e):Optional.empty());
         var position=engine.open(email,r);
-        return view(uid,email,owned(uid,position.id(),true));
+        return view(uid,email,owned(uid,position.id(),true),true);
     }
     private LocalDate next(long uid,Row p,String cal){
         int count=db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,uid,p.id());
@@ -144,8 +145,12 @@ public class LocalFuturesSimulation {
             (rs,n)->rs.getDate(1).toLocalDate(),cal,p.last(),p.expiry());
         return dates.isEmpty()?null:dates.getFirst();
     }
-    private View view(long uid,String email,Row p){
-        var report=new FuturesPositionReport(users,db).read(email,p.id());
+    private static void confirmReplay(Row p,BigDecimal price,BigDecimal total,String version){
+        if(!p.policy().equals(version)||p.entry().compareTo(price)!=0||p.initialMargin().add(p.openingFee()).compareTo(total)!=0)
+            throw fail(HttpStatus.CONFLICT,"Request ID already used with different confirmation terms.");
+    }
+    private View view(long uid,String email,Row p,boolean locked){
+        var report=locked?FuturesPositionReport.readUnderOwnerLock(db,uid,p.id()):new FuturesPositionReport(users,db).read(email,p.id());
         LocalDate next=null;
         if(Set.of("OPEN","MARGIN_DEFICIT").contains(report.status())){
             try{next=next(uid,p,calendar(p.last(),p.expiry(),false));}
@@ -161,16 +166,16 @@ public class LocalFuturesSimulation {
         var u=user(email,false);long uid=u.getId();
         var rows=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND contract_version IN ('SIM_INDEX_V1:NIFTY','SIM_INDEX_V1:BANKNIFTY') ORDER BY opened_at DESC,id DESC LIMIT 10 OFFSET ?",LocalFuturesSimulation::row,uid,offset);
         var cash=settlement.summary(uid);
-        return new History(cash.settled(),cash.initialized(),rows.stream().map(p->view(uid,email,p)).toList());
+        return new History(cash.settled(),cash.initialized(),rows.stream().map(p->view(uid,email,p,false)).toList());
     }
     @Transactional(readOnly=true)
     public View position(String email,String id){
-        var u=user(email,false);return view(u.getId(),email,owned(u.getId(),id,false));
+        var u=user(email,false);return view(u.getId(),email,owned(u.getId(),id,false),false);
     }
     @Transactional
     public View close(String email,String id,PrivateFuturesDisplay.Quote q,BigDecimal confirmedPrice){
         var u=user(email,true);long uid=u.getId();var p=owned(uid,id,true);
-        var before=view(uid,email,p);
+        var before=view(uid,email,p,true);
         if(before.closure()!=null){
             if(before.closure().price().compareTo(confirmedPrice)!=0)throw fail(HttpStatus.CONFLICT,"Position already closed at a different price.");
             return before;
@@ -182,7 +187,7 @@ public class LocalFuturesSimulation {
             throw unavailable("Fresh confirmed quote and an open pre-expiry position required.");
         String cal=calendar(p.last(),p.expiry(),true);requireTradingDay(cal,date);
         if(!date.equals(next(uid,p,cal)))throw unavailable("Complete earlier simulation marks before closing.");
-        var price=LocalFuturesSimulationPolicy.price(q.lastPrice());
+        var price=checkedPrice(q.lastPrice());
         var cost=LocalFuturesSimulationPolicy.cost(LocalFuturesSimulationPolicy.Policy.parse(p.policy()),price,p.units());
         var side="LONG".equals(p.side())?FuturesMarkPolicy.Side.SHORT:FuturesMarkPolicy.Side.LONG;
         var e=new FuturesEarlyClosure.Evidence(id,p.key(),p.version(),side,p.units(),date,price,cost.fee(),cal,
@@ -195,13 +200,13 @@ public class LocalFuturesSimulation {
             key.equals(id)&&LocalFuturesSimulationPolicy.fresh(q.lastTradeAt(),q.receivedAt(),at)?Optional.of(e):Optional.empty(),
             (candidate,at)->candidate.equals(proposal)&&at.isBefore(LocalFuturesSimulationPolicy.tradeEnd(date))?Optional.of(decision):Optional.empty());
         engine.close(email,id);
-        return view(uid,email,owned(uid,id,true));
+        return view(uid,email,owned(uid,id,true),true);
     }
     /** Explicit scenario-only daily/final input. Not a provider or clearing receipt, never automatic. */
     @Transactional
     public View mark(String email,String id,LocalDate date,BigDecimal scenarioPrice){
-        var u=user(email,true);long uid=u.getId();var p=owned(uid,id,true);var before=view(uid,email,p);
-        var price=LocalFuturesSimulationPolicy.price(scenarioPrice);
+        var u=user(email,true);long uid=u.getId();var p=owned(uid,id,true);var before=view(uid,email,p,true);
+        var price=checkedPrice(scenarioPrice);
         var prior=before.marks().stream().filter(m->m.date().equals(date)).findFirst();
         if(prior.isPresent()){
             if(prior.get().price().compareTo(price)!=0)throw fail(HttpStatus.CONFLICT,"Simulation date already marked at a different price.");
@@ -224,6 +229,6 @@ public class LocalFuturesSimulation {
             (key,day,at)->key.equals(p.key())&&day.equals(date)?Optional.of(e):Optional.empty(),
             (candidate,at)->candidate.equals(proposal)&&!at.isBefore(LocalFuturesSimulationPolicy.markAfter(date))?Optional.of(decision):Optional.empty());
         engine.apply(uid,id,date);
-        return view(uid,email,owned(uid,id,true));
+        return view(uid,email,owned(uid,id,true),true);
     }
 }

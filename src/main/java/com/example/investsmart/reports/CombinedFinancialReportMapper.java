@@ -24,7 +24,7 @@ public class CombinedFinancialReportMapper {
                 "Buybacks and unassigned expiries are selected stored option lifecycle results; not period totals, and exclude assignments and open positions.",
                 "Fund cash and embedded fees are selected saved execution amounts by local application time; not cost basis or profit. Do not subtract fees a second time.",
                 "ETF and bond execution cash excludes pending reservations, coupons and maturity receipts. Purchase cash and net sale proceeds already include fees; no cost basis or profit is inferred.",
-                "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only.",
+                "Assignment net premium is not total economic P&L; futures posted variation less fees is selected posted evidence only and can include explicitly simulated margin, charges and settlement inputs.",
                 "Unavailable is not zero. No complete account history, account P&L, historical balances, unrealized P&L, tax or account-wide expense total.",
                 "Limits: 1000 journal rows, 1000 combined trade records, 100 assignments, 10 futures positions and 1000 aggregate marks, 20 saved coupon records and 20 redemption receipts; scan cost not certified.",
                 "Amounts are exact decimal strings. Export requests read a fresh snapshot; results can differ from earlier requests."));

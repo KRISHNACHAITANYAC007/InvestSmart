@@ -13,12 +13,13 @@ import "./Portfolio.css";
 import {useAuth} from "../context/useAuth.js";
 import SavedListedPortfolio from "../components/SavedListedPortfolio.jsx";
 import SavedDerivativeHistory from "../components/SavedDerivativeHistory.jsx";
+import LocalFuturesTrading from "../components/LocalFuturesTrading.jsx";
 import SipManagement from "../components/SipManagement.jsx";
 import FundExecutionManagement from "../components/FundExecutionManagement.jsx";
 
 import ListedExecutionManagement from "../components/ListedExecutionManagement.jsx";
 
-const portfolioTabs=[...(import.meta.env.VITE_LISTED_EXECUTIONS_ENABLED==="true"?[["listed-executions","Paper ETF and bond requests"]]:[]),...(import.meta.env.VITE_FUND_EXECUTION_ENABLED==="true"?[["fund-executions","Paper mutual fund execution"]]:[]),...(import.meta.env.VITE_SIP_MANAGEMENT_ENABLED==="true"?[["sip-schedules","Paper SIP schedules"]]:[]),["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"],["listed","Saved ETFs and bonds"],["saved-funds","Saved mutual funds"],["saved-combined","Combined saved investments"],...(import.meta.env.VITE_SAVED_DERIVATIVES_ENABLED==="true"?[["saved-futures","Saved futures"],["saved-options","Saved secured options"]]:[])];
+const portfolioTabs=[...(import.meta.env.VITE_LISTED_EXECUTIONS_ENABLED==="true"?[["listed-executions","Paper ETF and bond requests"]]:[]),...(import.meta.env.VITE_FUND_EXECUTION_ENABLED==="true"?[["fund-executions","Paper mutual fund execution"]]:[]),...(import.meta.env.VITE_SIP_MANAGEMENT_ENABLED==="true"?[["sip-schedules","Paper SIP schedules"]]:[]),["holdings","Holdings"],["options","Options"],["insights","Insights"],["funds","Funds"],["listed","Saved ETFs and bonds"],["saved-funds","Saved mutual funds"],["saved-combined","Combined saved investments"],...(import.meta.env.DEV?[["local-futures","Futures simulation"]]:[]),...(import.meta.env.VITE_SAVED_DERIVATIVES_ENABLED==="true"?[["saved-futures","Saved futures"],["saved-options","Saved secured options"]]:[])];
 
 function formatCurrency(value) {
     if (value == null) {
@@ -55,6 +56,7 @@ function Portfolio() {
     if(tab==="fund-executions")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><FundExecutionManagement key={user?.id??user?.email??"signed-out"}/></div>;
     if(tab==="listed-executions")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><ListedExecutionManagement key={user?.id??user?.email??"signed-out"}/></div>;
     if(tab==="sip-schedules")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><SipManagement key={user?.id??user?.email??"signed-out"}/></div>;
+    if(tab==="local-futures")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><LocalFuturesTrading key={user?.id??user?.email??"signed-out"} marketBusy={false}/></div>;
     if(tab==="saved-futures"||tab==="saved-options")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs}/><SavedDerivativeHistory key={tab+":"+(user?.id??user?.email??"signed-out")} kind={tab==="saved-futures"?"futures":"options"}/></div>;
     if(tab==="listed"||tab==="saved-funds"||tab==="saved-combined")return <div className="portfolio-page"><h1>Portfolio</h1><PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} /><SavedListedPortfolio key={tab+":"+(user?.id??user?.email??"signed-out")} kind={tab==="saved-combined"?"combined":tab==="saved-funds"?"funds":"listed"} /></div>;
     return <LegacyPortfolio tab={tab}/>;
@@ -82,6 +84,7 @@ function LegacyPortfolio({tab}) {
 
             <PageTabs label="Portfolio sections" selected={tab} tabs={portfolioTabs} />
             {error && <p role="alert">{error}</p>}<MarketDataStatus info={refreshInfo} />
+            {portfolio.futuresExposure?.historyPresent&&<div className="portfolio-data-notice"><strong>Futures lifecycle evidence</strong><p>Reserved futures margin: {formatCurrency(portfolio.futuresExposure.reservedMargin)} · {portfolio.futuresExposure.reconciled?portfolio.futuresExposure.activeCount+" active positions":"Reconciliation unavailable"}. Aggregate profit and open-position valuation are not inferred. <Link to="/market?tab=futures">Manage futures</Link></p></div>}
             {(Number(portfolio.reservedOptionsFunds)>0||Number(portfolio.reservedOrderFunds)>0||Number(portfolio.optionsCost)>0)&&<div className="portfolio-data-notice"><strong>Options and pending orders</strong><p>Option positions: {formatCurrency(portfolio.optionsValue)} · Option cost: {formatCurrency(portfolio.optionsCost)} · Reserved for options: {formatCurrency(portfolio.reservedOptionsFunds)} · Reserved for equity orders: {formatCurrency(portfolio.reservedOrderFunds)}</p><p>Portfolio totals include these positions and reserved cash. An expired option awaiting its exact dated settlement close makes total valuation unavailable.</p><Link to="/portfolio?tab=options">View option positions</Link> · <Link to="/orders">Manage orders</Link></div>}
             {(Number(portfolio.reservedIpoFunds) > 0 || Number(portfolio.unlistedIpoCost) > 0) && <div className="portfolio-data-notice"><strong>IPOs</strong><p>Reserved virtual cash: {formatCurrency(portfolio.reservedIpoFunds)} · Unlisted allocations at cost: {formatCurrency(portfolio.unlistedIpoCost)} · Total cash including reservations: {formatCurrency(portfolio.totalCash)}</p><Link to="/orders?tab=ipos">View IPO applications →</Link></div>}
             {tab === "funds" ? <><PaperActivity compact /><FundsPanel balance={portfolio.balance} onChanged={reload} /><SettlementPanel funds revision={portfolio} /></> : <>
@@ -127,7 +130,7 @@ function LegacyPortfolio({tab}) {
                 </div>
             </div>
 
-            {portfolio.valuationAvailable === false && <p className="portfolio-data-notice" role="status">Some holdings or unlisted IPO allocations have no reliable market price. Total valuation, allocation and unrealized P&amp;L are unavailable. Known invested cost and available cash remain visible.</p>}
+            {portfolio.valuationAvailable === false && <p className="portfolio-data-notice" role="status">Some holdings, futures positions or unlisted IPO allocations lack reliable valuation evidence. Total valuation, allocation and unrealized P&amp;L are unavailable. Known invested cost and available cash remain visible.</p>}
             {!portfolio.performanceAvailable && (
                 <div className="portfolio-data-notice" role="status">
                     Some cost-basis and profit/loss figures are unavailable

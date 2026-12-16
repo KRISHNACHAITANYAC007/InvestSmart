@@ -21,9 +21,9 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();
         const options={signal:controller.signal,timeout:20000};
         setBusy(true);setMessage("");
-        try{await action(options,current);if(write)accountChanged(epoch);}
+        try{await action(write?{timeout:20000}:options,current);}
         catch(e){if(current())setMessage(e.response?.status===404?"Wallet simulation disabled or position unavailable. Enable the verified owner-local simulation profile.":e.response?.status===409?"Quote/estimate changed, or intent conflicted. Reconcile the saved request before retrying.":e.response?.status===400?"Invalid intent or insufficient settled funds.":e.response?.status===503?"Simulation unavailable: fresh trade, reviewed calendar, initialized settlement account or next mark evidence is missing.": "Outcome unavailable. Retain the request ID and refresh saved positions before retrying. No automatic retry.");}
-        finally{if(active.current===controller)active.current=null;if(current())setBusy(false);}
+        finally{if(write)accountChanged(epoch);if(active.current===controller)active.current=null;if(current())setBusy(false);}
     }
     function loadHistory(next=0){
         void run(async(o,current)=>{const {data}=await api.get(base,{...o,params:{offset:next}});if(current()){setHistory(data);setOffset(next);}});

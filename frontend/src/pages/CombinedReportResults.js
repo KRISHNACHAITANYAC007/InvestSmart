@@ -29,7 +29,7 @@ export default function CombinedReportResults({report}){
     return h('section',{'aria-label':'Stored product financial evidence'},
         h('h2',null,'Separate product evidence'),
         h('p',null,'Do not add journal changes to these figures or sum notional, collateral and premium measures. Assignment net premium is not total economic P&L.'),
-        h('p',null,'No complete account history, total account profit, historical balances, unrealized profit or tax figures are available.'),
+        h('p',null,'No complete account history, total account profit, historical balances, unrealized profit or tax figures are available. Futures totals can include owner-local simulated margins, charges and settlement marks, not exchange-authoritative data.'),
         h('p',null,'Evidence limits: 100 assignments, 10 futures positions, 1,000 marks, 20 saved coupon records and 20 saved redemption receipts; database scan cost is not certified.'),
         product('Option assignments',report.assignment,assignmentLabels),product('Futures',report.futures,futuresLabels),
         periodProduct('Option buybacks and unassigned expiries',report.optionTerminals,'VERIFIED_SELECTED_LIFECYCLES',{buybackCount:'Verified buybacks',expiryCount:'Verified unassigned expiries',grossPremium:'Gross premium',openingFees:'Opening fees',terminalFees:'Terminal fees',buybackCost:'Buyback cost',netOptionPnl:'Net selected option P&L'},'Stored results for at most ten buybacks and unassigned expiries, not journal-period or total account P&L. Excludes assignments and open positions.'),

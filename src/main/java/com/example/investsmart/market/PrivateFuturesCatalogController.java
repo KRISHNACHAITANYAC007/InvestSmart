@@ -68,4 +68,8 @@ public class PrivateFuturesCatalogController {
         if(!PrivateFuturesDisplay.validPeriod(period))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Chart(instrumentKey,period,provider.privateFuturesCandles(instrumentKey,period)));
     }
+    @GetMapping("/depth") public ResponseEntity<PrivateFuturesDepth.View> depth(Principal principal,HttpServletRequest request,@RequestParam String instrumentKey){
+        requireSelected(principal,request,instrumentKey,1);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(provider.privateFuturesDepth(instrumentKey));
+    }
 }

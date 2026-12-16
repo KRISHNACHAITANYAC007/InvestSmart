@@ -607,6 +607,13 @@ public class UpstoxMarketDataProvider
         catch(IllegalArgumentException invalid){throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures quote unavailable.",null);}
     }
 
+    PrivateFuturesDepth.View privateFuturesDepth(String key){
+        if(!PrivateFuturesDisplay.validKey(key))throw new IllegalArgumentException("Invalid futures key.");
+        var bytes=futuresDisplayGet("/v3/market-quote/quotes?instrument_key="+key.replace("|","%7C"));
+        try{return PrivateFuturesDepth.parse(bytes,key,Instant.now());}
+        catch(IllegalArgumentException invalid){throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures depth snapshot unavailable.",null);}
+    }
+
     List<PrivateFuturesDisplay.Candle> privateFuturesCandles(String key,String period){
         if(!PrivateFuturesDisplay.validKey(key)||!PrivateFuturesDisplay.validPeriod(period))throw new IllegalArgumentException("Invalid futures chart request.");
         var today=LocalDate.now(PrivateFuturesDisplay.INDIA);

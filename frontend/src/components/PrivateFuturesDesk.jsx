@@ -3,13 +3,14 @@ import api from "../api/api.js";
 import {currentSessionEpoch} from "../context/sessionLifetime.js";
 import {practicePnl,validPracticeLots} from "../api/futuresPractice.js";
 import "./PrivateFuturesDesk.css";
+import LocalFuturesTrading from "./LocalFuturesTrading.jsx";
 const Chart=lazy(()=>import("./MarketCandlestickChart.jsx"));
 const base="/market/private/futures";
 const money=value=>value==null?"Unavailable":Number(value).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:4});
 const fmt=value=>value==null?"Unavailable":new Date(value).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});
 export default function PrivateFuturesDesk(){
     const [symbol,setSymbol]=useState("NIFTY"),[catalog,setCatalog]=useState(null),[selected,setSelected]=useState(null);
-    const [quote,setQuote]=useState(null),[history,setHistory]=useState([]),[period,setPeriod]=useState("1M");
+    const [quote,setQuote]=useState(null),[history,setHistory]=useState([]),[period,setPeriod]=useState("1M"),[depth,setDepth]=useState(null);
     const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
     const [lots,setLots]=useState("1"),[side,setSide]=useState("LONG"),[practice,setPractice]=useState(null);
     const active=useRef(null);
@@ -28,6 +29,9 @@ export default function PrivateFuturesDesk(){
             }else if(kind==="quote"){
                 if(data?.instrumentKey!==params.instrumentKey||!(Number(data.lastPrice)>0)||!Number.isFinite(Date.parse(data.lastTradeAt)))throw Error("Quote unavailable");
                 setQuote(data);
+            }else if(kind==="depth"){
+                if(data?.instrumentKey!==params.instrumentKey||data.executable!==false||!Array.isArray(data.bids)||!Array.isArray(data.asks))throw Error("Depth unavailable");
+                setDepth(data);
             }else{
                 if(data?.instrumentKey!==params.instrumentKey||data.period!==params.period||!Array.isArray(data.history))throw Error("Chart unavailable");
                 setHistory(data.history);
@@ -42,7 +46,7 @@ export default function PrivateFuturesDesk(){
     }
     function search(event){
         event.preventDefault();if(busy)return;
-        setCatalog(null);setSelected(null);setQuote(null);setHistory([]);setPractice(null);
+        setCatalog(null);setSelected(null);setQuote(null);setHistory([]);setDepth(null);setPractice(null);
         void request("catalog",{symbol:symbol.trim().toUpperCase()});
     }
     function select(contract){
@@ -78,9 +82,20 @@ export default function PrivateFuturesDesk(){
             <h3>{selected.tradingSymbol}</h3><p>{selected.instrumentKey} · Lot {selected.lotSize} · Expiry {selected.expiry}</p>
             <button type="button" disabled={busy} onClick={refreshQuote}>Refresh price</button>{" "}
             <button type="button" disabled={busy} onClick={()=>loadChart("1D")}>Today · 5 min</button>{" "}
-            <button type="button" disabled={busy} onClick={()=>loadChart("1M")}>30 days · Daily</button>
+            <button type="button" disabled={busy} onClick={()=>loadChart("1M")}>30 days · Daily</button>{" "}
+            <button type="button" disabled={busy} onClick={()=>{setDepth(null);void request("depth",{instrumentKey:selected.instrumentKey});}}>D5 snapshot</button>
             {quote&&<dl><dt>Last traded price</dt><dd>{money(quote.lastPrice)}</dd><dt>Last trade (IST)</dt><dd>{fmt(quote.lastTradeAt)}</dd><dt>Received (IST)</dt><dd>{fmt(quote.receivedAt)}</dd><dt>Net change</dt><dd>{money(quote.netChange)}</dd><dt>Volume</dt><dd>{quote.volume??"Unavailable"}</dd><dt>Open interest</dt><dd>{quote.openInterest??"Unavailable"}</dd></dl>}
             {history.length>0&&<Suspense fallback={<p>Loading chart…</p>}><Chart history={history} period={period} loading={false} theme="light" latestPrice={quote?.lastPrice}/></Suspense>}
+            {depth&&<section aria-label="Five-level market depth">
+                <h3>Provider D5 snapshot — not executable</h3>
+                <p>Response generated {fmt(depth.responseGeneratedAt)} IST · received {fmt(depth.receivedAt)} IST. Exchange-book freshness is unverified; no order-fill inference.</p>
+                {depth.status==="STALE_PROVIDER_RESPONSE"?<p>Stale provider response — levels withheld.</p>:<div className="market-table-scroll"><table className="market-equities-table">
+                    <thead><tr><th>Bid price</th><th>Bid quantity</th><th>Orders</th><th>Ask price</th><th>Ask quantity</th><th>Orders</th></tr></thead>
+                    <tbody>{Array.from({length:Math.max(depth.bids.length,depth.asks.length)},(_,i)=><tr key={i}>
+                        <td>{money(depth.bids[i]?.price)}</td><td>{depth.bids[i]?.quantity??"—"}</td><td>{depth.bids[i]?.orders??"—"}</td>
+                        <td>{money(depth.asks[i]?.price)}</td><td>{depth.asks[i]?.quantity??"—"}</td><td>{depth.asks[i]?.orders??"—"}</td></tr>)}</tbody>
+                </table></div>}
+            </section>}
             <h3>Practice long / short</h3>
             <p>Session-only hypothetical positions using selected last-trade snapshots. No wallet, margin, fees, settlement, order execution or portfolio writes. Refresh the price to mark or close a practice position.</p>
             <label>Side <select value={side} disabled={!!practice||busy} onChange={e=>setSide(e.target.value)}><option>LONG</option><option>SHORT</option></select></label>{" "}
@@ -91,7 +106,8 @@ export default function PrivateFuturesDesk(){
                 <button type="button" disabled={practice.closed||!quote||busy||Date.parse(quote?.lastTradeAt)<Date.parse(practice.at)||practicePnl(practice.side,practice.units,practice.entry,quote?.lastPrice)===null} onClick={closePractice}>Close practice position</button>{" "}
                 <button type="button" disabled={busy} onClick={()=>setPractice(null)}>Reset practice</button>
             </>}
-            <p>Integrated paper-wallet trading remains unavailable until reviewed contract, margin, fee and settlement evidence is registered.</p>
+
         </section>}
+        <LocalFuturesTrading selected={selected} marketBusy={busy}/>
     </section>;
 }

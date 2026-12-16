@@ -1,0 +1,130 @@
+package com.example.investsmart.market;
+
+import com.example.investsmart.entity.User;
+import com.example.investsmart.repository.UserRepository;
+import com.example.investsmart.settlement.*;
+import com.example.investsmart.trading.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.*;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Disposable H2 and explicit test-only bean; never enables the owner-local HTTP routes or provider. */
+@SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:local-futures-simulation-${random.uuid};MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE"})
+@ActiveProfiles("test") @Import(LocalFuturesSimulationIntegrationTests.Config.class) @DirtiesContext
+class LocalFuturesSimulationIntegrationTests {
+    static final LocalDate DAY=LocalDate.of(2026,12,16), EXPIRY=DAY.plusDays(2);
+    static final Instant START=Instant.parse("2026-12-16T05:00:00Z");
+    static final String KEY="NSE_FO|12345";
+    static BigDecimal money(String s){return new BigDecimal(s);}
+    static final class MutableClock extends Clock{
+        volatile Instant now=START;
+        public Instant instant(){return now;}
+        public ZoneId getZone(){return ZoneOffset.UTC;}
+        public Clock withZone(ZoneId zone){return Clock.fixed(now,zone);}
+    }
+    @TestConfiguration static class Config{
+        @Bean @Primary MutableClock simulationTestClock(){return new MutableClock();}
+        @Bean LocalFuturesSimulation localSimulationTest(UserRepository users,JdbcTemplate db,SettlementAccounting accounting,
+                SettlementStatus settlement,SettlementFunds funds,Clock clock){
+            return new LocalFuturesSimulation(users,db,accounting,settlement,funds,clock,2000,5,2000);
+        }
+    }
+    @Autowired MutableClock clock; @Autowired LocalFuturesSimulation simulation;
+    @Autowired UserRepository users; @Autowired SettlementCalendar calendar;
+    @Autowired SettlementAccounting accounting; @Autowired SettlementStatus settlement;
+    @Autowired PlatformTransactionManager transactions; @Autowired JdbcTemplate db;
+    User owner,other;
+    User account(){
+        var user=new User();user.setEmail(UUID.randomUUID()+"@example.invalid");user.setRole("USER");
+        user.setEmailVerified(true);user.setVirtualBalance(money("1000.00"));
+        var saved=users.saveAndFlush(user);
+        new TransactionTemplate(transactions).executeWithoutResult(s->accounting.prepare(users.findByIdForUpdate(saved.getId()).orElseThrow()));
+        return saved;
+    }
+    @BeforeEach void setup(){
+        clock.now=START;owner=account();other=account();
+        calendar.activate(new ReviewedCalendar("NSE","FNO","https://example.invalid/synthetic.csv","e".repeat(64),
+            List.of(new ReviewedCalendar.Day(DAY,true,true,"synthetic"),
+                    new ReviewedCalendar.Day(DAY.plusDays(1),false,false,"synthetic"),
+                    new ReviewedCalendar.Day(EXPIRY,true,true,"synthetic"))),"TEST","Synthetic simulation calendar");
+    }
+    PrivateFuturesCatalog.Contract contract(){
+        return new PrivateFuturesCatalog.Contract(KEY,"NSE_INDEX|Nifty 50","NIFTY FUT 18 DEC 26",EXPIRY,5,"5","UNVERIFIED");
+    }
+    PrivateFuturesDisplay.Quote quote(String price){
+        return new PrivateFuturesDisplay.Quote(KEY,money(price),clock.now.minusSeconds(1),clock.now,null,null,null);
+    }
+    FuturesPositions.Request request(FuturesMarkPolicy.Side side){return new FuturesPositions.Request(UUID.randomUUID().toString(),KEY,side,10);}
+    void cash(User user,String settled,String reserved){
+        var summary=settlement.summary(user.getId());
+        assertEquals(0,money(settled).compareTo(summary.settled()));
+        assertEquals(0,money(reserved).compareTo(summary.reserved()));
+    }
+    int status(Runnable call){return assertThrows(ResponseStatusException.class,call::run).getStatusCode().value();}
+    LocalFuturesSimulation.View open(FuturesPositions.Request request){
+        var q=quote("100.00");var p=simulation.preview(owner.getEmail(),contract(),request,q);
+        assertTrue(p.affordable());assertEquals(money("200.00"),p.margin());assertEquals(money("20.50"),p.fee());
+        return simulation.open(owner.getEmail(),contract(),request,q,p.price(),p.total(),p.policy());
+    }
+    @Test void longOpeningReplayIsolationAndFullClose(){
+        var request=request(FuturesMarkPolicy.Side.LONG);
+        var p=open(request);assertEquals("OPEN",p.status());cash(owner,"779.50","200.00");cash(other,"1000.00","0.00");
+        var q=quote("100.00");
+        var again=simulation.open(owner.getEmail(),contract(),request,q,money("100.00"),money("220.50"),p.policy());
+        assertEquals(p.id(),again.id());
+        assertEquals(409,status(()->simulation.recover(owner.getEmail(),request,money("100.05"),money("220.50"),p.policy())));
+        assertEquals(404,status(()->simulation.position(other.getEmail(),p.id())));
+        assertTrue(simulation.history(other.getEmail(),0).positions().isEmpty());
+        var exposure=settlement.futuresExposure(owner.getId(),owner.getEmail());
+        assertTrue(exposure.reconciled());assertEquals(1,exposure.activeCount());assertEquals(money("200.00"),exposure.reservedMargin());
+        clock.now=START.plusSeconds(120);
+        var closed=simulation.close(owner.getEmail(),p.id(),quote("110.00"),money("110.00"));
+        assertEquals("CLOSED",closed.status());assertEquals(money("58.95"),closed.postedNet());
+        cash(owner,"1058.95","0.00");cash(other,"1000.00","0.00");
+        assertEquals(closed.id(),simulation.close(owner.getEmail(),p.id(),null,money("110.00")).id());
+        assertEquals(409,status(()->simulation.close(owner.getEmail(),p.id(),null,money("110.05"))));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,owner.getId()));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,owner.getId()));
+        cash(owner,"1058.95","0.00");
+    }
+    @Test void shortScenarioLossAndExpiryReleaseAreSequentialAndIdempotent(){
+        var p=open(request(FuturesMarkPolicy.Side.SHORT));
+        assertEquals(503,status(()->simulation.mark(owner.getEmail(),p.id(),DAY,money("110.00"))));
+        clock.now=DAY.atTime(16,0).atZone(LocalFuturesSimulationPolicy.INDIA).toInstant();
+        var mark=simulation.mark(owner.getEmail(),p.id(),DAY,money("110.00"));
+        assertEquals("OPEN",mark.status());assertEquals(money("-100.00"),mark.postedVariation());
+        assertEquals(EXPIRY,mark.nextMarkDate());cash(owner,"659.50","220.00");
+        assertEquals(mark.id(),simulation.mark(owner.getEmail(),p.id(),DAY,money("110.00")).id());
+        assertEquals(409,status(()->simulation.mark(owner.getEmail(),p.id(),DAY,money("111.00"))));
+        clock.now=EXPIRY.atTime(16,0).atZone(LocalFuturesSimulationPolicy.INDIA).toInstant();
+        var settled=simulation.mark(owner.getEmail(),p.id(),EXPIRY,money("90.00"));
+        assertEquals("SETTLED",settled.status());assertEquals(money("100.00"),settled.postedVariation());
+        assertEquals(money("59.05"),settled.postedNet());cash(owner,"1059.05","0.00");
+        assertEquals(2,settled.marks().size());assertNull(settled.nextMarkDate());
+        cash(other,"1000.00","0.00");
+    }
+    @Test void invalidOrStaleInputsNeverReserveCash(){
+        var request=request(FuturesMarkPolicy.Side.LONG);
+        var stale=new PrivateFuturesDisplay.Quote(KEY,money("100.00"),clock.now.minusSeconds(61),clock.now,null,null,null);
+        assertEquals(503,status(()->simulation.preview(owner.getEmail(),contract(),request,stale)));
+        var stock=new PrivateFuturesCatalog.Contract(KEY,"NSE_EQ|INE000000001","STOCK FUT 18 DEC 26",EXPIRY,5,"5","UNVERIFIED");
+        assertEquals(400,status(()->simulation.preview(owner.getEmail(),stock,request,quote("100.00"))));
+        var tooLarge=new FuturesPositions.Request(UUID.randomUUID().toString(),KEY,FuturesMarkPolicy.Side.LONG,100);
+        var preview=simulation.preview(owner.getEmail(),contract(),tooLarge,quote("100.00"));assertFalse(preview.affordable());
+        assertEquals(400,status(()->simulation.open(owner.getEmail(),contract(),tooLarge,quote("100.00"),preview.price(),preview.total(),preview.policy())));
+        assertTrue(simulation.history(owner.getEmail(),0).positions().isEmpty());
+        cash(owner,"1000.00","0.00");
+    }
+}

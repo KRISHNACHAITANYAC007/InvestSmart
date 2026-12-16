@@ -1,0 +1,12 @@
+{
+  "sourceCommit": "97677ce12f7132a972ac10236ac5fab21b0482ad",
+  "gitTree": "35b1d284ef34b2b8ba1e6165b09edc4102b0dd1a",
+  "sourceArchive": "InvestSmart-source-97677ce12f71.zip",
+  "sourceSha256": "2af142f228d866484b4a6686ed1abc1836400f735f54053837f3fe1686ac8461",
+  "sourceArchivePrivateOnly": true,
+  "releasePackageValidated": true,
+  "productionLaunchApproved": false,
+  "runtimeArchive": "InvestSmart-v2-nmwyM6.tar.gz",
+  "runtimeSha256": "469eea467c8176bb09ae6fdbed3bc46742a20a40cf22ae7238a3612db06e079b",
+  "verifiedPayloads": 101
+}

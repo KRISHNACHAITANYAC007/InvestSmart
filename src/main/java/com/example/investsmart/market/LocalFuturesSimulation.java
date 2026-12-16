@@ -111,11 +111,13 @@ public class LocalFuturesSimulation {
         var day=now.atZone(LocalFuturesSimulationPolicy.INDIA).toLocalDate();
         String cal=calendar(day,c.expiry(),false);requireTradingDay(cal,day);requireTradingDay(cal,c.expiry());
         var cash=settlement.summary(u.getId());
+        // Match the engine's account-wide margin-deficit opening restriction.
+        boolean deficit=db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions p WHERE p.user_id=? AND p.status='MARGIN_DEFICIT' AND NOT EXISTS (SELECT 1 FROM paper_futures_closures c WHERE c.position_id=p.id AND c.user_id=p.user_id)",Integer.class,u.getId())>0;
         return new Preview(r.contractKey(),r.units(),r.side().name(),LocalFuturesSimulationPolicy.price(q.lastPrice()),cost.notional(),cost.margin(),
-            cost.fee(),cost.total(),cash.settled(),cash.initialized(),cash.initialized()&&cash.settled()!=null&&cash.settled().compareTo(cost.total())>=0,
+            cost.fee(),cost.total(),cash.settled(),cash.initialized(),!deficit&&cash.initialized()&&cash.settled()!=null&&cash.settled().compareTo(cost.total())>=0,
             policy.version(),q.lastTradeAt());
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Optional<View> recover(String email,FuturesPositions.Request request,BigDecimal price,BigDecimal total,String version){
         var u=user(email,false);return prior(u.getId(),request,false).map(p->{confirmReplay(p,price,total,version);return view(u.getId(),email,p,false);});
     }
@@ -160,7 +162,7 @@ public class LocalFuturesSimulation {
             p.lastPrice(),p.policy(),report.status(),report.reservedMargin(),report.postedVariation(),report.recordedFees(),
             report.postedVariationLessFees(),next,report.marks(),report.closure());
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public History history(String email,int offset){
         if(offset<0||offset>10000)throw fail(HttpStatus.BAD_REQUEST,"Invalid history offset.");
         var u=user(email,false);long uid=u.getId();
@@ -168,7 +170,17 @@ public class LocalFuturesSimulation {
         var cash=settlement.summary(uid);
         return new History(cash.settled(),cash.initialized(),rows.stream().map(p->view(uid,email,p,false)).toList());
     }
-    @Transactional(readOnly=true)
+    /** Recover a committed opening by owner-scoped request ID, even when the browser or provider is unavailable. */
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public View positionByRequest(String email,String requestId){
+        if(requestId==null||!requestId.matches("[a-z0-9-]{16,80}"))
+            throw fail(HttpStatus.BAD_REQUEST,"Invalid simulation request ID.");
+        var u=user(email,false);long uid=u.getId();
+        var rows=db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND request_id=?",LocalFuturesSimulation::row,uid,requestId);
+        if(rows.size()!=1||!simulation(rows.getFirst()))throw fail(HttpStatus.NOT_FOUND,"Simulation position unavailable.");
+        return view(uid,email,rows.getFirst(),false);
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public View position(String email,String id){
         var u=user(email,false);return view(u.getId(),email,owned(u.getId(),id,false),false);
     }

@@ -84,6 +84,9 @@ class LocalFuturesSimulationIntegrationTests {
         var q=quote("100.00");
         var again=simulation.open(owner.getEmail(),contract(),request,q,money("100.00"),money("220.50"),p.policy());
         assertEquals(p.id(),again.id());
+        assertEquals(p.id(),simulation.positionByRequest(owner.getEmail(),request.requestId()).id());
+        assertEquals(404,status(()->simulation.positionByRequest(other.getEmail(),request.requestId())));
+        assertEquals(400,status(()->simulation.positionByRequest(owner.getEmail(),"invalid")));
         assertEquals(409,status(()->simulation.recover(owner.getEmail(),request,money("100.05"),money("220.50"),p.policy())));
         assertEquals(404,status(()->simulation.position(other.getEmail(),p.id())));
         assertTrue(simulation.history(other.getEmail(),0).positions().isEmpty());
@@ -98,6 +101,7 @@ class LocalFuturesSimulationIntegrationTests {
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,owner.getId()));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,owner.getId()));
         cash(owner,"1058.95","0.00");
+        assertEquals("CLOSED",simulation.positionByRequest(owner.getEmail(),request.requestId()).status());
     }
     @Test void shortScenarioLossAndExpiryReleaseAreSequentialAndIdempotent(){
         var p=open(request(FuturesMarkPolicy.Side.SHORT));

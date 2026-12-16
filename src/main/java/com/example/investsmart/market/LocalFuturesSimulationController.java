@@ -78,6 +78,10 @@ public class LocalFuturesSimulationController {
         var c=catalog.selectedForOwner(email,intent.contractKey());
         return view(simulation.open(email,c,intent,provider.privateFuturesQuote(intent.contractKey()),price,total,n.path("policy").asText()));
     }
+    @GetMapping("/requests/{requestId}")
+    public ResponseEntity<LocalFuturesSimulation.View> request(Principal p,HttpServletRequest r,@PathVariable String requestId){
+        return view(simulation.positionByRequest(owner(p,r,false,Set.of()),requestId));
+    }
     @GetMapping("/{id}") public ResponseEntity<LocalFuturesSimulation.View> position(Principal p,HttpServletRequest r,@PathVariable String id){
         return view(simulation.position(owner(p,r,false,Set.of()),id));
     }

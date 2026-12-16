@@ -2,6 +2,7 @@ import {useState,useRef,useEffect} from "react";
 import api from "../api/api.js";
 import {currentSessionEpoch,publishAccountChange} from "../context/sessionLifetime.js";
 import {practicePnl,validPracticeLots} from "../api/futuresPractice.js";
+import {freshPositionQuote,validFuturesRequestId} from "../api/futuresRecovery.mjs";
 const base="/market/private/futures/simulation";
 const cash=value=>value==null?"Unavailable":Number(value).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 const decimal=value=>Number(value).toFixed(2);
@@ -11,7 +12,9 @@ const validPrice=v=>/^(0|[1-9][0-9]{0,7})([.][0-9]{1,2})?$/.test(v)&&Number(v)>0
 export default function LocalFuturesTrading({selected,marketBusy}){
     const [lots,setLots]=useState("1"),[side,setSide]=useState("LONG"),[preview,setPreview]=useState(null),[pending,setPending]=useState(null);
     const [history,setHistory]=useState(null),[offset,setOffset]=useState(0),[position,setPosition]=useState(null),[quote,setQuote]=useState(null),[scenario,setScenario]=useState("");
-    const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
+    const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[recoveryId,setRecoveryId]=useState("");
+    const [quoteNow,setQuoteNow]=useState(Date.now);
+    useEffect(()=>{if(!quote)return;setQuoteNow(Date.now());const timer=setInterval(()=>setQuoteNow(Date.now()),1000);return ()=>clearInterval(timer);},[quote]);
     const active=useRef(null);useEffect(()=>()=>active.current?.abort(),[]);
     const canAct=!busy&&!marketBusy;
     const accountChanged=epoch=>publishAccountChange(epoch,()=>window.dispatchEvent(new Event("investsmart-account-changed")));
@@ -28,6 +31,18 @@ export default function LocalFuturesTrading({selected,marketBusy}){
     function loadHistory(next=0){
         void run(async(o,current)=>{const {data}=await api.get(base,{...o,params:{offset:next}});if(current()){setHistory(data);setOffset(next);}});
     }
+    function recoverRequest(){
+        const id=recoveryId.trim();if(!validFuturesRequestId(id))return;
+        void run(async(o,current)=>{
+            const {data}=await api.get(base+"/requests/"+encodeURIComponent(id),o);
+            if(data.requestId!==id)throw Error("Wrong request");
+            if(current()){
+                selectPosition(data);
+                if(pending?.intent.requestId===id){setPending(null);setPreview(null);}
+                setMessage("Recovered saved simulation position: "+data.id+". No new order submitted.");
+            }
+        });
+    }
     function prepare(){
         if(!indexContract(selected)||!validPracticeLots(lots,selected.lotSize)||pending)return;
         const intent={requestId:crypto.randomUUID(),instrumentKey:selected.instrumentKey,side,units:String(Number(lots)*selected.lotSize)};
@@ -41,7 +56,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         const ticket=pending??preview;
         if(!ticket||!ticket.data.affordable||(!pending&&selected?.instrumentKey!==ticket.intent.instrumentKey))return;
         if(!window.confirm("Open simulated "+ticket.intent.side+" "+ticket.intent.units+" units at "+cash(ticket.data.price)+"? Reserve "+cash(ticket.data.margin)+", charge "+cash(ticket.data.fee)+". No broker order. Margin, fee and settlement assumptions are simulated."))return;
-        setPending(ticket);
+        setPending(ticket);setRecoveryId(ticket.intent.requestId);
         void run(async(o,current)=>{
             const {data}=await api.post(base+"/open",{...ticket.intent,confirmedPrice:decimal(ticket.data.price),confirmedTotal:decimal(ticket.data.total),policy:ticket.data.policy},o);
             if(data.requestId!==ticket.intent.requestId||data.instrumentKey!==ticket.intent.instrumentKey||data.units!==Number(ticket.intent.units)||data.side!==ticket.intent.side)throw Error("Unconfirmed");
@@ -58,7 +73,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         });
     }
     function close(){
-        if(!position||!quote||!openState(position))return;
+        if(!position||!openState(position)||!freshPositionQuote(quote,position.instrumentKey))return;
         if(!window.confirm("Confirm full virtual closure at "+cash(quote.lastPrice)+"? Price must still match a fresh server quote. Simulated fees apply."))return;
         const id=position.id;
         void run(async(o,current)=>{const {data}=await api.post(base+"/"+id+"/close",{confirmedPrice:decimal(quote.lastPrice)},o);
@@ -76,12 +91,16 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         },true);
     }
     const estimate=preview?.data;
-    const pnl=position&&quote&&openState(position)?practicePnl(position.side,position.units,position.lastPrice,quote.lastPrice):null;
+    const quoteFresh=position&&freshPositionQuote(quote,position.instrumentKey,quoteNow);
+    const pnl=quoteFresh&&openState(position)?practicePnl(position.side,position.units,position.lastPrice,quote.lastPrice):null;
     return <section className="market-starter-section" aria-label="Owner wallet futures simulation">
         <h2>Wallet-integrated futures simulation</h2>
         <p>Index futures only. Market-price reference is a fresh Upstox last trade, not an executable quote. The configured margin, tick, charges and manual daily/final settlement prices are hypothetical. Virtual wallet only; no actual broker order or automatic liquidation.</p>
         <p>Open and close 09:15–15:30 IST (conservative simulation window), reviewed trading calendar required through expiry. Manual scenario marks after 15:45 IST, in sequence. Stock futures are read-only.</p>
         <button type="button" disabled={!canAct} onClick={()=>loadHistory()}>Refresh saved positions and balance</button>
+        <div><label>Recover committed request <input value={recoveryId} maxLength={80} disabled={!canAct} onChange={e=>setRecoveryId(e.target.value)}/></label>{" "}
+            <button type="button" disabled={!canAct||!validFuturesRequestId(recoveryId.trim())} onClick={recoverRequest}>Find saved request</button>
+            <p>Read-only recovery by request ID. No provider call or new order. A missing result is not permission to submit a different request after an uncertain outcome.</p></div>
         {history&&<p>Settled cash: {cash(history.settled)} · {history.initialized?"Initialized settlement account":"Settlement account not initialized; opening disabled"}</p>}
         {indexContract(selected)&&<>
             <h3>New simulated market position · {selected.tradingSymbol}</h3>
@@ -93,7 +112,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
                 <dt>Reference price</dt><dd>{cash(estimate.price)}</dd><dt>Notional</dt><dd>{cash(estimate.notional)}</dd>
                 <dt>Simulated initial margin</dt><dd>{cash(estimate.margin)}</dd><dt>Simulated aggregate opening fee</dt><dd>{cash(estimate.fee)}</dd>
                 <dt>Total required</dt><dd>{cash(estimate.total)}</dd><dt>Settled cash</dt><dd>{cash(estimate.settled)}</dd>
-                <dt>Policy</dt><dd>{estimate.policy}</dd><dt>Funds</dt><dd>{estimate.affordable?"Sufficient at preview":"Insufficient or uninitialized"}</dd>
+                <dt>Policy</dt><dd>{estimate.policy}</dd><dt>Opening eligibility</dt><dd>{estimate.affordable?"Sufficient at preview":"Insufficient, uninitialized, or existing futures margin deficit"}</dd>
             </dl>}
         </>}
         {(pending||preview&&preview.intent.instrumentKey===selected?.instrumentKey)&&<div>
@@ -117,8 +136,8 @@ export default function LocalFuturesTrading({selected,marketBusy}){
                 <dt>Next scenario mark</dt><dd>{position.nextMarkDate??"Unavailable / terminal"}</dd></dl>
             {openState(position)&&<>
                 <button type="button" disabled={!canAct} onClick={refreshPositionQuote}>Refresh position price</button>
-                {quote&&<p>Last trade {cash(quote.lastPrice)} · {new Date(quote.lastTradeAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST · Unposted variation {cash(pnl)}</p>}
-                <button type="button" disabled={!canAct||!quote} onClick={close}>Confirm full simulated close</button>
+                {quote&&<p>Last trade {cash(quote.lastPrice)} · {new Date(quote.lastTradeAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST · {quoteFresh?"Unposted variation "+cash(pnl):"Reference expired or clock inconsistent; refresh before valuation or close."}</p>}
+                <button type="button" disabled={!canAct||!quoteFresh} onClick={close}>Confirm full simulated close</button>
                 {position.nextMarkDate&&<div><label>Hypothetical settlement price for {position.nextMarkDate} <input inputMode="decimal" value={scenario} disabled={!canAct} onChange={e=>setScenario(e.target.value)}/></label>{" "}
                     <button type="button" disabled={!canAct||!validPrice(scenario)} onClick={mark}>Post scenario mark {position.nextMarkDate===position.expiry?"(final settlement)":""}</button>
                     <p>Scenario only, not authoritative daily or final settlement. This changes the virtual wallet; no automatic mark or liquidation.</p></div>}

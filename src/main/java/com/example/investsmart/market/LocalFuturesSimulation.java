@@ -337,6 +337,8 @@ public class LocalFuturesSimulation {
             return limitView(uid,email,row,true,clock.instant());
         }
         requirePendingLimit(row,c,q,clock.instant());
+        if(prior(uid,limitRequest(row),true).isPresent())
+            throw fail(HttpStatus.CONFLICT,"Pending limit has an unexpected saved position; reconcile before executing.");
         var position=openOne(email,c,limitRequest(row),q,confirmedPrice,confirmedTotal,version);
         Instant ended=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if(!ended.isBefore(row.expires()))throw unavailable("Limit session ended before confirmation.");

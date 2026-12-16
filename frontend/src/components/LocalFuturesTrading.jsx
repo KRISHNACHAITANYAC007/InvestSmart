@@ -16,7 +16,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
     const [quoteNow,setQuoteNow]=useState(Date.now),[splitLots,setSplitLots]=useState(false),[batch,setBatch]=useState(null);
     const [limitPrice,setLimitPrice]=useState(""),[pendingLimit,setPendingLimit]=useState(null),[activeLimit,setActiveLimit]=useState(null),[limitPreview,setLimitPreview]=useState(null);
     const [limitRows,setLimitRows]=useState(null),[limitOffset,setLimitOffset]=useState(0);
-    useEffect(()=>{if(!quote)return;setQuoteNow(Date.now());const timer=setInterval(()=>setQuoteNow(Date.now()),1000);return ()=>clearInterval(timer);},[quote]);
+    useEffect(()=>{if(!quote)return;const timer=setInterval(()=>setQuoteNow(Date.now()),1000);return ()=>clearInterval(timer);},[quote]);
     const active=useRef(null);useEffect(()=>()=>active.current?.abort(),[]);
     const canAct=!busy&&!marketBusy;
     const validLots=validPracticeLots(lots,selected?.lotSize)&&(!splitLots||(Number(lots)>=2&&Number(lots)<=5));
@@ -133,7 +133,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         const id=position.id;setQuote(null);
         void run(async(o,current)=>{const {data}=await api.get(base+"/"+id+"/quote",o);
             if(data.instrumentKey!==position.instrumentKey)throw Error("Wrong contract");
-            if(current())setQuote(data);
+            if(current()){setQuoteNow(Date.now());setQuote(data);}
         });
     }
     function close(){

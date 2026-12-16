@@ -50,18 +50,27 @@ public final class PrivateMarketAccess extends OncePerRequestFilter {
             throw new IllegalStateException("Invalid private market isolation setting: " + key);
     }
 
+    String denialReason(HttpServletRequest request, org.springframework.security.core.Authentication auth) {
+        if (!"127.0.0.1".equals(request.getRemoteAddr())) return "NON_IPV4_LOOPBACK";
+        if (request.getHeader("Forwarded") != null
+                || request.getHeader("X-Forwarded-For") != null
+                || request.getHeader("X-Forwarded-Host") != null
+                || request.getHeader("X-Forwarded-Proto") != null) return "FORWARDED_HEADER";
+        if (auth != null && !(auth instanceof AnonymousAuthenticationToken)
+                && auth.isAuthenticated() && !ownerEmail.equals(SecurityAccounts.normalize(auth.getName())))
+            return "NON_OWNER_PRINCIPAL";
+        return null;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         response.setHeader("Cache-Control", "no-store");
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (!"127.0.0.1".equals(request.getRemoteAddr())
-                || request.getHeader("Forwarded") != null
-                || request.getHeader("X-Forwarded-For") != null
-                || request.getHeader("X-Forwarded-Host") != null
-                || request.getHeader("X-Forwarded-Proto") != null
-                || (auth != null && !(auth instanceof AnonymousAuthenticationToken)
-                    && auth.isAuthenticated() && !ownerEmail.equals(SecurityAccounts.normalize(auth.getName())))) {
+        String denial = denialReason(request, auth);
+        if (denial != null) {
+            // Fixed categories only: no address, principal, request path, headers or credentials.
+            logger.debug("Private market access denied: " + denial);
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.setContentType("application/json");
             response.getWriter().write("{\"status\":403,\"message\":\"Private market access denied.\"}");

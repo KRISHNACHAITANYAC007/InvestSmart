@@ -81,6 +81,28 @@ class PrivateMarketAccessTests {
         assertNotNull(request("127.0.0.1", null, false, 200).getRequest());
     }
 
+    @Test void denialDiagnosticsAreFixedCategoriesAndPreservePrecedence() {
+        var filter = PrivateMarketAccess.forEnvironment(environment());
+        var owner = new UsernamePasswordAuthenticationToken("OWNER@example.invalid", null, List.of());
+        var other = new UsernamePasswordAuthenticationToken("other@example.invalid", null, List.of());
+        var req = new MockHttpServletRequest();
+        req.setRemoteAddr("127.0.0.1");
+        assertNull(filter.denialReason(req, owner));
+        assertNull(filter.denialReason(req, null));
+        assertEquals("NON_OWNER_PRINCIPAL", filter.denialReason(req, other));
+        for (String header : List.of("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto")) {
+            var forwarded = new MockHttpServletRequest();
+            forwarded.setRemoteAddr("127.0.0.1");
+            forwarded.addHeader(header, "untrusted");
+            assertEquals("FORWARDED_HEADER", filter.denialReason(forwarded, owner));
+            assertEquals("FORWARDED_HEADER", filter.denialReason(forwarded, other));
+            forwarded.setRemoteAddr("192.0.2.1");
+            assertEquals("NON_IPV4_LOOPBACK", filter.denialReason(forwarded, other));
+        }
+        req.setRemoteAddr("::1");
+        assertEquals("NON_IPV4_LOOPBACK", filter.denialReason(req, owner));
+    }
+
     @Test void unauthenticatedMailIsRestrictedToPrivateLoopback() {
         var env = environment()
             .withProperty("spring.mail.properties.mail.smtp.auth", "false")

@@ -45,6 +45,7 @@ class LocalFuturesSimulationIntegrationTests {
     @Autowired UserRepository users; @Autowired SettlementCalendar calendar;
     @Autowired SettlementAccounting accounting; @Autowired SettlementStatus settlement;
     @Autowired PlatformTransactionManager transactions; @Autowired JdbcTemplate db;
+    @Autowired com.example.investsmart.security.AdminService admin;
     User owner,other;
     User account(){
         var user=new User();user.setEmail(UUID.randomUUID()+"@example.invalid");user.setRole("USER");
@@ -218,6 +219,36 @@ class LocalFuturesSimulationIntegrationTests {
         if(saved.status().equals("FILLED")){assertEquals(List.of("FILLED","REJECTED"),results);cash(owner,"779.50","200.00");}
         else{assertEquals("CANCELLED",saved.status());assertEquals(List.of("REJECTED","CANCELLED"),results);cash(owner,"1000.00","0.00");}
         cash(other,"1000.00","0.00");
+    }
+    @Test void adminDeletionRemovesFilledAndPendingIntentsAtomicallyAndPreservesOtherOwner(){
+        var filledRequest=new FuturesPositions.Request("limit-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.LONG,10);
+        var pendingRequest=new FuturesPositions.Request("limit-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.SHORT,10);
+        var otherRequest=new FuturesPositions.Request("limit-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.LONG,10);
+        simulation.createLimit(owner.getEmail(),contract(),filledRequest,money("100.00"));
+        simulation.createLimit(owner.getEmail(),contract(),pendingRequest,money("100.00"));
+        simulation.createLimit(other.getEmail(),contract(),otherRequest,money("100.00"));
+        var q=quote("100.00");var preview=simulation.previewLimit(owner.getEmail(),filledRequest.requestId(),contract(),q);
+        simulation.fillLimit(owner.getEmail(),filledRequest.requestId(),contract(),q,preview.price(),preview.total(),preview.policy());
+        var actor=account();actor.setRole("ADMIN");actor=users.saveAndFlush(actor);
+        String actorEmail=actor.getEmail(),session=UUID.randomUUID().toString();
+        Instant current=Instant.now();var ts=java.sql.Timestamp.from(current);
+        db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,revoked,reauth_at,factor_completed) VALUES(?,?,?,?,?,FALSE,?,TRUE)",
+            session,actor.getId(),java.sql.Timestamp.from(current.plusSeconds(600)),ts,ts,ts);
+        var request=new org.springframework.mock.web.MockHttpServletRequest("DELETE","/admin/users/"+owner.getId());
+        request.setAttribute("sessionId",session);
+        long uid=owner.getId();
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            admin.deleteUser(actorEmail,uid,owner.getEmail(),"synthetic rollback",request);
+            assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_local_futures_limits WHERE user_id=?",Integer.class,uid));
+            tx.setRollbackOnly();
+        });
+        assertTrue(users.existsById(uid));assertEquals("FILLED",simulation.limit(owner.getEmail(),filledRequest.requestId()).status());
+        assertEquals("PENDING",simulation.limit(owner.getEmail(),pendingRequest.requestId()).status());cash(owner,"779.50","200.00");
+        admin.deleteUser(actorEmail,uid,owner.getEmail(),"synthetic deletion",request);
+        assertFalse(users.existsById(uid));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_local_futures_limits WHERE user_id=?",Integer.class,uid));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,uid));
+        assertEquals("PENDING",simulation.limit(other.getEmail(),otherRequest.requestId()).status());cash(other,"1000.00","0.00");
     }
     @Test void invalidOrStaleInputsNeverReserveCash(){
         var request=request(FuturesMarkPolicy.Side.LONG);

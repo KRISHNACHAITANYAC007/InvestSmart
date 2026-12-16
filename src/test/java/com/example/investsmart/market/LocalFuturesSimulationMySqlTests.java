@@ -19,8 +19,16 @@ import org.springframework.test.context.DynamicPropertySource;
 @EnabledIfEnvironmentVariable(named="V3_FUTURES_MYSQL",matches="true")
 @ResourceLock("investsmart-journal-synthetic-lifecycle")
 class LocalFuturesSimulationMySqlTests extends LocalFuturesSimulationIntegrationTests {
+    private static String expectedUrl;
+    @org.springframework.beans.factory.annotation.Autowired javax.sql.DataSource pooledSource;
+    @org.junit.jupiter.api.BeforeEach @Override void setup(){
+        org.junit.jupiter.api.Assertions.assertEquals(expectedUrl,
+            org.junit.jupiter.api.Assertions.assertInstanceOf(com.zaxxer.hikari.HikariDataSource.class,pooledSource).getJdbcUrl());
+        org.junit.jupiter.api.Assertions.assertEquals("investsmart_journal_synthetic",db.queryForObject("SELECT DATABASE()",String.class));
+        super.setup();
+    }
     @DynamicPropertySource static void mysql(DynamicPropertyRegistry registry)throws Exception{
-        var source=FuturesAdapterMySqlFixture.start();
+        var source=FuturesAdapterMySqlFixture.start();expectedUrl=source.getUrl();
         registry.add("spring.datasource.url",source::getUrl);
         registry.add("spring.datasource.username",source::getUsername);
         registry.add("spring.datasource.password",source::getPassword);

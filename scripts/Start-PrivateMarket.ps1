@@ -1,13 +1,28 @@
 # Owner-local runtime only. Run in a new Windows PowerShell process.
 [CmdletBinding()]
-param([switch]$UpdateTokenOnly, [switch]$DiagnoseAccess)
+param([switch]$UpdateTokenOnly, [switch]$DiagnoseAccess, [switch]$SameCheckout, [switch]$EnableFuturesCatalog)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if (git status --porcelain) { throw 'Unexpected worktree changes.' }
-if (Get-ChildItem src -Recurse -File -Filter 'application-local.*' | Select-Object -First 1) { throw 'Unexpected local config.' }
-if (Get-ChildItem frontend -Force -File -Filter '.env*' | Where-Object { $_.Name -notlike '*.example' }) { throw 'Unexpected frontend config.' }
+# Same-checkout is explicit: preserve ordinary local settings, never activate them.
+# Spring config location and Vite mode below are fixed for both launch modes.
+$localConfigs = @(Get-ChildItem src -Recurse -File -Filter 'application-local.*')
+$frontendConfigs = @(Get-ChildItem frontend -Force -File -Filter '.env*' | Where-Object { $_.Name -notlike '*.example' })
+if (!$SameCheckout -and ($localConfigs.Count -gt 0 -or $frontendConfigs.Count -gt 0)) { throw 'Unexpected local configuration; use the explicit same-checkout option only in your trusted IDE checkout.' }
+if ($SameCheckout) {
+    $resourceDir = (Resolve-Path -LiteralPath '.\src\main\resources').Path
+    foreach ($file in $localConfigs) {
+        if ($file.DirectoryName -ne $resourceDir -or $file.Name -notin @('application-local.properties','application-local.yml','application-local.yaml') -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Unexpected local Spring configuration path.'
+        }
+    }
+    foreach ($file in $frontendConfigs) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked frontend configuration is unsupported.' }
+    }
+    Write-Host 'Same-checkout mode: ordinary local settings preserved but not loaded by private runtime.'
+}
 Get-ChildItem Env: | Where-Object {
-    $_.Name -match '^(SPRING_|INVESTSMART_|UPSTOX_|JWT_|DB_|PRIVATE_MARKET_|AI_|SMTP_|VITE_|MYSQL_|PUBLIC_URL$|CORS_ORIGINS$|SECURITY_ENCRYPTION_KEY$|JAVA_TOOL_OPTIONS$|JDK_JAVA_OPTIONS$|_JAVA_OPTIONS$|MAVEN_OPTS$|MAVEN_ARGS$)'
+    $_.Name -match '^(SPRING_|INVESTSMART_|UPSTOX_|JWT_|DB_|PRIVATE_MARKET_|AI_|SMTP_|VITE_|MYSQL_|SERVER_|MANAGEMENT_|LOGGING_|MAIL_FROM$|PUBLIC_URL$|CORS_ORIGINS$|SECURITY_ENCRYPTION_KEY$|JAVA_TOOL_OPTIONS$|JDK_JAVA_OPTIONS$|_JAVA_OPTIONS$|MAVEN_OPTS$|MAVEN_ARGS$)'
 } | ForEach-Object { Remove-Item ("Env:" + $_.Name) }
 # The token is a separate DPAPI-protected file, outside the checkout and Docker.
 $tokenDir = Join-Path $env:LOCALAPPDATA 'InvestSmart-PrivateMarket'
@@ -66,7 +81,8 @@ try {
 } catch { throw 'Saved token cannot be read. Run this script with -UpdateTokenOnly.' }
 
 # Verify only affected tests without any Upstox token.
-& .\mvnw.cmd '-Dtest=PrivateMarketAccessTests' test
+$testSelection = if ($EnableFuturesCatalog) { 'PrivateMarketAccessTests,PrivateFuturesCatalogTests,PrivateFuturesCatalogHttpTests' } else { 'PrivateMarketAccessTests' }
+& .\mvnw.cmd "-Dtest=$testSelection" test
 if ($LASTEXITCODE -ne 0) { throw 'Private access regression failed; no runtime started.' }
 
 $stateDir = Join-Path $env:LOCALAPPDATA 'InvestSmart-PrivateMarket'
@@ -192,7 +208,8 @@ try {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
     try {
-        $cmd = '$ErrorActionPreference = "Stop"; $env:VITE_API_URL = "http://localhost:8080"; $env:VITE_EQUITY_DEPTH_ENABLED = "false"; npm.cmd ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }; npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort'
+        $cmd = '$ErrorActionPreference = "Stop"; $env:VITE_API_URL = "http://localhost:8080"; $env:VITE_EQUITY_DEPTH_ENABLED = "false"; $env:VITE_PRIVATE_FUTURES_CATALOG_ENABLED = "false"; npm.cmd ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }; npm.cmd run dev -- --mode private-market --host 127.0.0.1 --port 5173 --strictPort'
+        if ($EnableFuturesCatalog) { $cmd = $cmd.Replace('VITE_PRIVATE_FUTURES_CATALOG_ENABLED = "false"', 'VITE_PRIVATE_FUTURES_CATALOG_ENABLED = "true"') }
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
         Start-Process powershell.exe -WorkingDirectory (Join-Path (Get-Location) 'frontend') -ArgumentList '-NoProfile','-NoExit','-EncodedCommand',$encoded
     } finally {
@@ -211,11 +228,16 @@ try {
     try {
         $env:UPSTOX_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
         if ([string]::IsNullOrWhiteSpace($env:UPSTOX_API_TOKEN)) { throw 'Token missing.' }
-        if ($DiagnoseAccess) {
-            & .\mvnw.cmd '-Dspring-boot.run.profiles=private-market' '-Dspring-boot.run.arguments=--logging.level.com.example.investsmart.security.PrivateMarketAccess=DEBUG' spring-boot:run
-        } else {
-        & .\mvnw.cmd '-Dspring-boot.run.profiles=private-market' spring-boot:run
+        # Only the checked-in classpath application properties and the exclusive profile.
+        # Spring Boot resolves the private-market variant of this explicit location.
+        $arguments = '--spring.config.location=classpath:/application.properties --investsmart.private-market.futures-catalog-enabled=false'
+        if ($EnableFuturesCatalog) {
+            $arguments = $arguments.Replace('futures-catalog-enabled=false','futures-catalog-enabled=true')
         }
+        if ($DiagnoseAccess) {
+            $arguments += ' --logging.level.com.example.investsmart.security.PrivateMarketAccess=DEBUG'
+        }
+        & .\mvnw.cmd '-Dspring-boot.run.profiles=private-market' "-Dspring-boot.run.arguments=$arguments" spring-boot:run
         if ($LASTEXITCODE -ne 0) { throw 'Private backend failed. Inspect sanitized error.' }
     } finally {
         Remove-Item Env:UPSTOX_API_TOKEN -ErrorAction SilentlyContinue

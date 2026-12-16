@@ -2,7 +2,7 @@ import {useState,useRef,useEffect} from "react";
 import api from "../api/api.js";
 import {currentSessionEpoch,publishAccountChange} from "../context/sessionLifetime.js";
 import {practicePnl,validPracticeLots} from "../api/futuresPractice.js";
-import {freshPositionQuote,validFuturesRequestId,validLotBatchId,validLotBatchReceipt} from "../api/futuresRecovery.mjs";
+import {freshPositionQuote,validFuturesRequestId,validLotBatchId,validLotBatchReceipt,validLimitRequestId,validLimitReceipt} from "../api/futuresRecovery.mjs";
 const base="/market/private/futures/simulation";
 const cash=value=>value==null?"Unavailable":Number(value).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 const decimal=value=>Number(value).toFixed(2);
@@ -14,6 +14,8 @@ export default function LocalFuturesTrading({selected,marketBusy}){
     const [history,setHistory]=useState(null),[offset,setOffset]=useState(0),[position,setPosition]=useState(null),[quote,setQuote]=useState(null),[scenario,setScenario]=useState("");
     const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[recoveryId,setRecoveryId]=useState("");
     const [quoteNow,setQuoteNow]=useState(Date.now),[splitLots,setSplitLots]=useState(false),[batch,setBatch]=useState(null);
+    const [limitPrice,setLimitPrice]=useState(""),[pendingLimit,setPendingLimit]=useState(null),[activeLimit,setActiveLimit]=useState(null),[limitPreview,setLimitPreview]=useState(null);
+    const [limitRows,setLimitRows]=useState(null),[limitOffset,setLimitOffset]=useState(0);
     useEffect(()=>{if(!quote)return;setQuoteNow(Date.now());const timer=setInterval(()=>setQuoteNow(Date.now()),1000);return ()=>clearInterval(timer);},[quote]);
     const active=useRef(null);useEffect(()=>()=>active.current?.abort(),[]);
     const canAct=!busy&&!marketBusy;
@@ -25,9 +27,9 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         const controller=new AbortController();active.current=controller;const epoch=currentSessionEpoch();
         const current=()=>!controller.signal.aborted&&epoch===currentSessionEpoch();
         const options={signal:controller.signal,timeout:20000};
-        setBusy(true);setMessage("");
+        setBusy(true);setMessage("");if(write)setHistory(null);
         try{await action(write?{timeout:20000}:options,current);}
-        catch(e){if(current())setMessage(e.response?.status===404?"Wallet simulation disabled or position unavailable. Enable the verified owner-local simulation profile.":e.response?.status===409?"Quote/estimate changed, or intent conflicted. Reconcile the saved request before retrying.":e.response?.status===400?"Invalid intent or insufficient settled funds.":e.response?.status===503?"Simulation unavailable: fresh trade, reviewed calendar, initialized settlement account or next mark evidence is missing.": "Outcome unavailable. Retain the request ID and refresh saved positions before retrying. No automatic retry.");}
+        catch(e){if(current())setMessage(e.response?.status===404?"Wallet simulation disabled or position unavailable. Enable the verified owner-local simulation profile.":e.response?.status===409?"Quote/estimate changed, or intent conflicted. Reconcile the saved request before retrying.":e.response?.status===400?"Invalid intent or insufficient settled funds.":e.response?.status===503?"Simulation unavailable: check fresh trade, limit condition, reviewed calendar, initialized settlement account or next mark evidence.": "Outcome unavailable. Retain the request ID and refresh saved positions before retrying. No automatic retry.");}
         finally{if(write)accountChanged(epoch);if(active.current===controller)active.current=null;if(current())setBusy(false);}
     }
     function loadHistory(next=0){
@@ -36,15 +38,73 @@ export default function LocalFuturesTrading({selected,marketBusy}){
     function recoverRequest(){
         const id=recoveryId.trim();if(!validFuturesRequestId(id))return;
         void run(async(o,current)=>{
-            const isBatch=validLotBatchId(id),{data}=await api.get(base+(isBatch?"/lots":"")+"/requests/"+encodeURIComponent(id),o);
-            if(data.requestId!==id||(isBatch&&!validLotBatchReceipt(data,id)))throw Error("Wrong request");
+            const isBatch=validLotBatchId(id),isLimit=validLimitRequestId(id);
+            const {data}=await api.get(base+(isLimit?"/limits/":(isBatch?"/lots":"")+"/requests/")+encodeURIComponent(id),o);
+            if(data.requestId!==id||(isBatch&&!validLotBatchReceipt(data,id))||(isLimit&&!validLimitReceipt(data,id)))throw Error("Wrong request");
             if(current()){
-                if(isBatch){setBatch(data);selectPosition(data.positions[0]);}
+                if(isLimit){selectLimit(data);if(pendingLimit?.requestId===id)setPendingLimit(null);}
+                else if(isBatch){setBatch(data);selectPosition(data.positions[0]);}
                 else {setBatch(null);selectPosition(data);}
                 if(pending?.intent.requestId===id){setPending(null);setPreview(null);}
                 setMessage("Recovered committed simulation request. No new order submitted.");
             }
         });
+    }
+    function selectLimit(row){
+        setActiveLimit(row);setLimitPreview(null);
+        if(row.position){setBatch(null);selectPosition(row.position);}
+    }
+    function saveLimitRow(row){
+        selectLimit(row);setLimitRows(old=>old&&old.some(x=>x.requestId===row.requestId)?old.map(x=>x.requestId===row.requestId?row:x):null);
+    }
+    function loadLimits(next=0){
+        void run(async(o,current)=>{
+            const {data}=await api.get(base+"/limits",{...o,params:{offset:next}});
+            if(!Array.isArray(data)||data.length>10||!data.every(row=>validLimitReceipt(row,row?.requestId)))throw Error("Invalid limit history");
+            if(current()){setLimitRows(data);setLimitOffset(next);}
+        });
+    }
+    function createLimit(){
+        if(!pendingLimit&&(!indexContract(selected)||!validPracticeLots(lots,selected.lotSize)||!validPrice(limitPrice)))return;
+        const intent=pendingLimit??{requestId:"limit-"+crypto.randomUUID(),instrumentKey:selected.instrumentKey,side,units:String(Number(lots)*selected.lotSize),limitPrice:decimal(limitPrice)};
+        if(!window.confirm("Save a manual DAY "+intent.side+" limit intent at "+cash(intent.limitPrice)+" for "+intent.units+" units? No funds reserved, no automatic fill and no broker order."))return;
+        setPendingLimit(intent);setRecoveryId(intent.requestId);
+        void run(async(o,current)=>{
+            const {data}=await api.post(base+"/limits/create",intent,o);
+            if(!validLimitReceipt(data,intent.requestId)||data.instrumentKey!==intent.instrumentKey||data.side!==intent.side||data.units!==Number(intent.units)||Number(data.limitPrice)!==Number(intent.limitPrice))throw Error("Invalid limit receipt");
+            if(current()){saveLimitRow(data);setPendingLimit(null);setMessage("Saved manual limit intent "+data.requestId+". No funds reserved.");}
+        },true);
+    }
+    function previewSavedLimit(){
+        if(activeLimit?.status!=="PENDING")return;
+        const row=activeLimit;setLimitPreview(null);
+        void run(async(o,current)=>{
+            const {data}=await api.get(base+"/limits/"+row.requestId+"/preview",o);
+            if(data.instrumentKey!==row.instrumentKey||data.units!==row.units||data.side!==row.side
+                ||!validPrice(String(data.price))||(row.side==="LONG"?Number(data.price)>Number(row.limitPrice):Number(data.price)<Number(row.limitPrice)))throw Error("Invalid limit estimate");
+            if(current())setLimitPreview({id:row.requestId,data});
+        });
+    }
+    function confirmLimit(){
+        if(activeLimit?.status!=="PENDING"||limitPreview?.id!==activeLimit.requestId||!limitPreview.data.affordable)return;
+        const row=activeLimit,estimate=limitPreview.data;
+        if(!window.confirm("Confirm virtual opening at "+cash(estimate.price)+"? Reserve "+cash(estimate.margin)+", simulated fee "+cash(estimate.fee)+". Price must still satisfy the saved limit and exact confirmation."))return;
+        setRecoveryId(row.requestId);
+        void run(async(o,current)=>{
+            const {data}=await api.post(base+"/limits/"+row.requestId+"/fill",{confirmedPrice:decimal(estimate.price),confirmedTotal:decimal(estimate.total),policy:estimate.policy},o);
+            if(!validLimitReceipt(data,row.requestId)||data.status!=="FILLED")throw Error("Invalid limit fill");
+            if(current()){saveLimitRow(data);setMessage("Simulated limit fill saved. Refresh wallet and positions.");}
+        },true);
+    }
+    function cancelLimit(){
+        if(!["PENDING","EXPIRED"].includes(activeLimit?.status))return;
+        const row=activeLimit;if(!window.confirm("Cancel or record expiry of this unfilled manual limit intent? No wallet release is needed."))return;
+        setRecoveryId(row.requestId);
+        void run(async(o,current)=>{
+            const {data}=await api.post(base+"/limits/"+row.requestId+"/cancel",{acknowledgement:"CANCEL_SIMULATED_LIMIT"},o);
+            if(!validLimitReceipt(data,row.requestId)||!["CANCELLED","EXPIRED"].includes(data.status))throw Error("Invalid cancellation receipt");
+            if(current()){saveLimitRow(data);setMessage("Limit intent "+data.status.toLowerCase()+". No new position.");}
+        },true);
     }
     function prepare(){
         if(!indexContract(selected)||!validLots||pending)return;
@@ -126,6 +186,25 @@ export default function LocalFuturesTrading({selected,marketBusy}){
             <button type="button" disabled={!canAct||!(pending??preview).data.affordable} onClick={confirmOpen}>{pending?"Retry identical confirmed intent":"Confirm virtual opening"}</button>
             {pending&&<button type="button" disabled={!canAct} onClick={()=>{setMessage("Review saved history for the request ID before creating any new intent.");setPending(null);setPreview(null);}}>Clear ticket after reconciliation</button>}
         </div>}
+        <section aria-label="Manual DAY limit simulation">
+            <h3>Manual DAY limit intents</h3>
+            <p>LONG requires a fresh last trade at or below the limit; SHORT requires one at or above it. An intent does not reserve funds or match automatically; refresh and explicitly confirm a qualifying simulated opening during the same session. Unfilled intents expire at 15:30 IST.</p>
+            {indexContract(selected)&&<div><label>Limit price for {side} {lots} lot(s) <input inputMode="decimal" value={limitPrice} disabled={!canAct||!!pendingLimit} onChange={e=>setLimitPrice(e.target.value)}/></label>{" "}
+                <button type="button" disabled={!canAct||!!pendingLimit||!validPracticeLots(lots,selected.lotSize)||!validPrice(limitPrice)||splitLots} onClick={createLimit}>Save manual DAY limit</button>
+                {splitLots&&<p>Separate-lot batch mode is not supported for limit intents.</p>}</div>}
+            {pendingLimit&&<div><p>Uncertain limit creation request: {pendingLimit.requestId}. Recover or retry this exact intent only.</p><button type="button" disabled={!canAct} onClick={createLimit}>Retry identical limit intent</button></div>}
+            <button type="button" disabled={!canAct} onClick={()=>loadLimits()}>Refresh saved limit history</button>
+            {limitRows&&<><ul>{limitRows.map(row=><li key={row.requestId}><button type="button" disabled={!canAct} onClick={()=>selectLimit(row)}>{row.instrumentKey} · {row.side} · {row.units} units · {cash(row.limitPrice)} · {row.status}</button></li>)}</ul>
+                {limitRows.length===0&&<p>No limit intents on this page.</p>}
+                <button type="button" disabled={!canAct||limitOffset===0} onClick={()=>loadLimits(Math.max(0,limitOffset-10))}>Previous</button>{" "}
+                <button type="button" disabled={!canAct||limitRows.length<10||limitOffset>=10000} onClick={()=>loadLimits(limitOffset+10)}>Next</button></>}
+            {activeLimit&&<div><p>Selected intent {activeLimit.requestId} · {activeLimit.status} · {activeLimit.side} · {cash(activeLimit.limitPrice)} · Session {activeLimit.sessionDate}</p>
+                {activeLimit.status==="PENDING"&&<button type="button" disabled={!canAct} onClick={previewSavedLimit}>Check fresh price and margin</button>}
+                {limitPreview?.id===activeLimit.requestId&&<div><p>Reference {cash(limitPreview.data.price)} · Margin {cash(limitPreview.data.margin)} · Fee {cash(limitPreview.data.fee)} · Total {cash(limitPreview.data.total)}</p>
+                    <button type="button" disabled={!canAct||!limitPreview.data.affordable} onClick={confirmLimit}>Confirm simulated limit fill</button></div>}
+                {["PENDING","EXPIRED"].includes(activeLimit.status)&&<button type="button" disabled={!canAct} onClick={cancelLimit}>{activeLimit.status==="EXPIRED"?"Record expiry":"Cancel unfilled intent"}</button>}
+                {activeLimit.position&&<button type="button" disabled={!canAct} onClick={()=>selectPosition(activeLimit.position)}>Inspect linked position</button>}</div>}
+        </section>
         {history&&<><h3>Saved simulated positions</h3>
             {history.positions.length===0?<p>No positions on this page.</p>:<div className="market-table-scroll"><table className="market-equities-table"><thead><tr><th>Contract</th><th>Side</th><th>Units</th><th>State</th><th>Margin</th><th>Posted net</th><th>Details</th></tr></thead>
                 <tbody>{history.positions.map(p=><tr key={p.id}><td>{p.instrumentKey}</td><td>{p.side}</td><td>{p.units}</td><td>{p.status}</td><td>{cash(p.reservedMargin)}</td><td>{cash(p.postedNet)}</td><td><button type="button" disabled={!canAct} onClick={()=>selectPosition(p)}>Inspect</button></td></tr>)}</tbody>

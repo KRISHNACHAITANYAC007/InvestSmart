@@ -166,6 +166,6 @@ public class FuturesPositionReport {
         BigDecimal allocation=FuturesMarginAllocation.read(db,uid,id,locked);
         require(eq(allocation,margin));
         return new Report(id,status,p.openingFee(),result,closure,variation,fees,variation.subtract(fees),margin,false,
-            "Selected posted futures variation and recorded fee magnitudes only. Not complete account history, cash movement totals, unrealized P&L, tax, or attribution of composite-charge cash versus debt."+provenance.finish());
+            "Selected posted futures variation and recorded fee magnitudes only. Not complete account history, cash movement totals, unrealized P&L, tax, or attribution of composite-charge cash versus debt."+(p.version().startsWith("SIM_INDEX_V1:")?" Explicit owner-local simulated execution, margin, charges and scenario settlement; not exchange-authoritative.":"")+provenance.finish());
     }
 }

@@ -50,10 +50,14 @@ public class PrivateFuturesCatalogController {
         events.limit("PRIVATE_FUTURES_DISPLAY_READ",user.getEmail(),request,20,60,user.getId());
         if(request.getParameterMap().size()!=parameterCount||request.getParameterMap().values().stream().anyMatch(v->v.length!=1)
             ||!PrivateFuturesDisplay.validKey(key))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        selectedForOwner(user.getEmail(),key);
+    }
+    PrivateFuturesCatalog.Contract selectedForOwner(String email,String key){
         var snapshot=latest;
-        if(snapshot==null||!snapshot.owner().equals(user.getEmail())||snapshot.receivedAt().isBefore(Instant.now().minusSeconds(900))
-            ||snapshot.contracts().stream().noneMatch(v->v.instrumentKey().equals(key)&&!v.expiry().isBefore(java.time.LocalDate.now(PrivateFuturesDisplay.INDIA))))
+        if(snapshot==null||!snapshot.owner().equals(email)||snapshot.receivedAt().isBefore(Instant.now().minusSeconds(900)))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Search the contract again.");
+        return snapshot.contracts().stream().filter(v->v.instrumentKey().equals(key)&&!v.expiry().isBefore(java.time.LocalDate.now(PrivateFuturesDisplay.INDIA)))
+            .findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Search the contract again."));
     }
     @GetMapping("/quote") public ResponseEntity<PrivateFuturesDisplay.Quote> quote(Principal principal,HttpServletRequest request,@RequestParam String instrumentKey){
         requireSelected(principal,request,instrumentKey,1);

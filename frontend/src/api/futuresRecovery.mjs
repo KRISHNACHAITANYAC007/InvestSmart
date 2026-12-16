@@ -5,3 +5,15 @@ export function freshPositionQuote(quote,key,now=Date.now()){
     const trade=Date.parse(quote.lastTradeAt),received=Date.parse(quote.receivedAt);
     return Number.isFinite(trade)&&Number.isFinite(received)&&trade<=received&&received<=now&&now-trade<=60000&&now-received<=30000;
 }
+
+export const validLotBatchId=id=>typeof id==="string"&&/^batch-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
+export function validLotBatchReceipt(batch,requestId,intent=null){
+    if(!validLotBatchId(requestId)||batch?.requestId!==requestId||!Array.isArray(batch.positions)||batch.positions.length<2||batch.positions.length>5)return false;
+    if(intent&&(batch.instrumentKey!==intent.instrumentKey||batch.side!==intent.side||batch.units!==Number(intent.units)))return false;
+    const ids=new Set(),count=batch.positions.length,lot=batch.positions[0]?.lotSize;
+    if(!Number.isSafeInteger(lot)||lot<1||batch.units!==lot*count)return false;
+    return batch.positions.every((p,i)=>{
+        if(!p||typeof p.id!=="string"||!p.id||ids.has(p.id)||p.requestId!==requestId+"-lot-"+(i+1)+"-of-"+count||p.instrumentKey!==batch.instrumentKey||p.side!==batch.side||p.units!==lot||p.lotSize!==lot)return false;
+        ids.add(p.id);return true;
+    });
+}

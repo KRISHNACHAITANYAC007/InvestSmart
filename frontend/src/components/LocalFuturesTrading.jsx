@@ -2,7 +2,7 @@ import {useState,useRef,useEffect} from "react";
 import api from "../api/api.js";
 import {currentSessionEpoch,publishAccountChange} from "../context/sessionLifetime.js";
 import {practicePnl,validPracticeLots} from "../api/futuresPractice.js";
-import {freshPositionQuote,validFuturesRequestId} from "../api/futuresRecovery.mjs";
+import {freshPositionQuote,validFuturesRequestId,validLotBatchId,validLotBatchReceipt} from "../api/futuresRecovery.mjs";
 const base="/market/private/futures/simulation";
 const cash=value=>value==null?"Unavailable":Number(value).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
 const decimal=value=>Number(value).toFixed(2);
@@ -13,10 +13,12 @@ export default function LocalFuturesTrading({selected,marketBusy}){
     const [lots,setLots]=useState("1"),[side,setSide]=useState("LONG"),[preview,setPreview]=useState(null),[pending,setPending]=useState(null);
     const [history,setHistory]=useState(null),[offset,setOffset]=useState(0),[position,setPosition]=useState(null),[quote,setQuote]=useState(null),[scenario,setScenario]=useState("");
     const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[recoveryId,setRecoveryId]=useState("");
-    const [quoteNow,setQuoteNow]=useState(Date.now);
+    const [quoteNow,setQuoteNow]=useState(Date.now),[splitLots,setSplitLots]=useState(false),[batch,setBatch]=useState(null);
     useEffect(()=>{if(!quote)return;setQuoteNow(Date.now());const timer=setInterval(()=>setQuoteNow(Date.now()),1000);return ()=>clearInterval(timer);},[quote]);
     const active=useRef(null);useEffect(()=>()=>active.current?.abort(),[]);
     const canAct=!busy&&!marketBusy;
+    const validLots=validPracticeLots(lots,selected?.lotSize)&&(!splitLots||(Number(lots)>=2&&Number(lots)<=5));
+    function updatePosition(p){setPosition(p);setBatch(old=>old&&old.positions.some(row=>row.id===p.id)?{...old,positions:old.positions.map(row=>row.id===p.id?p:row)}:old);}
     const accountChanged=epoch=>publishAccountChange(epoch,()=>window.dispatchEvent(new Event("investsmart-account-changed")));
     async function run(action,write=false){
         if(active.current||marketBusy)return;
@@ -34,33 +36,35 @@ export default function LocalFuturesTrading({selected,marketBusy}){
     function recoverRequest(){
         const id=recoveryId.trim();if(!validFuturesRequestId(id))return;
         void run(async(o,current)=>{
-            const {data}=await api.get(base+"/requests/"+encodeURIComponent(id),o);
-            if(data.requestId!==id)throw Error("Wrong request");
+            const isBatch=validLotBatchId(id),{data}=await api.get(base+(isBatch?"/lots":"")+"/requests/"+encodeURIComponent(id),o);
+            if(data.requestId!==id||(isBatch&&!validLotBatchReceipt(data,id)))throw Error("Wrong request");
             if(current()){
-                selectPosition(data);
+                if(isBatch){setBatch(data);selectPosition(data.positions[0]);}
+                else {setBatch(null);selectPosition(data);}
                 if(pending?.intent.requestId===id){setPending(null);setPreview(null);}
-                setMessage("Recovered saved simulation position: "+data.id+". No new order submitted.");
+                setMessage("Recovered committed simulation request. No new order submitted.");
             }
         });
     }
     function prepare(){
-        if(!indexContract(selected)||!validPracticeLots(lots,selected.lotSize)||pending)return;
-        const intent={requestId:crypto.randomUUID(),instrumentKey:selected.instrumentKey,side,units:String(Number(lots)*selected.lotSize)};
+        if(!indexContract(selected)||!validLots||pending)return;
+        const isBatch=splitLots;
+        const intent={requestId:(isBatch?"batch-":"")+crypto.randomUUID(),instrumentKey:selected.instrumentKey,side,units:String(Number(lots)*selected.lotSize)};
         setPreview(null);
-        void run(async(o,current)=>{const {data}=await api.post(base+"/preview",intent,o);
+        void run(async(o,current)=>{const {data}=await api.post(base+(isBatch?"/lots":"")+"/preview",intent,o);
             if(data.instrumentKey!==intent.instrumentKey||data.units!==Number(intent.units)||data.side!==intent.side)throw Error("Invalid estimate");
-            if(current())setPreview({intent,data});
+            if(current())setPreview({intent,data,isBatch});
         });
     }
     function confirmOpen(){
         const ticket=pending??preview;
         if(!ticket||!ticket.data.affordable||(!pending&&selected?.instrumentKey!==ticket.intent.instrumentKey))return;
-        if(!window.confirm("Open simulated "+ticket.intent.side+" "+ticket.intent.units+" units at "+cash(ticket.data.price)+"? Reserve "+cash(ticket.data.margin)+", charge "+cash(ticket.data.fee)+". No broker order. Margin, fee and settlement assumptions are simulated."))return;
+        if(!window.confirm("Open simulated "+ticket.intent.side+" "+ticket.intent.units+" units"+(ticket.isBatch?" as separate one-lot positions, each charged its own opening and closing fee":"")+" at "+cash(ticket.data.price)+"? Reserve "+cash(ticket.data.margin)+", charge "+cash(ticket.data.fee)+". No broker order. Margin, fee and settlement assumptions are simulated."))return;
         setPending(ticket);setRecoveryId(ticket.intent.requestId);
         void run(async(o,current)=>{
-            const {data}=await api.post(base+"/open",{...ticket.intent,confirmedPrice:decimal(ticket.data.price),confirmedTotal:decimal(ticket.data.total),policy:ticket.data.policy},o);
-            if(data.requestId!==ticket.intent.requestId||data.instrumentKey!==ticket.intent.instrumentKey||data.units!==Number(ticket.intent.units)||data.side!==ticket.intent.side)throw Error("Unconfirmed");
-            if(current()){setPosition(data);setQuote(null);setPreview(null);setPending(null);setMessage("Saved simulated position: "+data.id+". Refresh history for wallet balance.");}
+            const {data}=await api.post(base+(ticket.isBatch?"/lots":"")+"/open",{...ticket.intent,confirmedPrice:decimal(ticket.data.price),confirmedTotal:decimal(ticket.data.total),policy:ticket.data.policy},o);
+            if(data.requestId!==ticket.intent.requestId||data.instrumentKey!==ticket.intent.instrumentKey||data.units!==Number(ticket.intent.units)||data.side!==ticket.intent.side||(ticket.isBatch&&!validLotBatchReceipt(data,ticket.intent.requestId,ticket.intent)))throw Error("Unconfirmed");
+            if(current()){setBatch(ticket.isBatch?data:null);selectPosition(ticket.isBatch?data.positions[0]:data);setPreview(null);setPending(null);setMessage("Saved simulated "+(ticket.isBatch?"lot batch: "+data.requestId:"position: "+data.id)+". Refresh history for wallet balance.");}
         },true);
     }
     function selectPosition(p){setPosition(p);setQuote(null);setScenario("");}
@@ -78,7 +82,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         const id=position.id;
         void run(async(o,current)=>{const {data}=await api.post(base+"/"+id+"/close",{confirmedPrice:decimal(quote.lastPrice)},o);
             if(data.id!==id||data.status!=="CLOSED")throw Error("Unconfirmed closure");
-            if(current()){setPosition(data);setQuote(null);setMessage("Full simulated closure saved. Refresh positions and wallet.");}
+            if(current()){updatePosition(data);setQuote(null);setMessage("Full selected-position closure saved. Refresh positions and wallet.");}
         },true);
     }
     function mark(){
@@ -87,7 +91,7 @@ export default function LocalFuturesTrading({selected,marketBusy}){
         if(!window.confirm("Post an explicitly hypothetical scenario mark for "+date+" at "+cash(price)+"? This changes the virtual wallet and cannot be undone. It is NOT an exchange settlement price."))return;
         void run(async(o,current)=>{const {data}=await api.post(base+"/"+id+"/scenario-mark",{date,scenarioPrice:price,acknowledgement:"SIMULATION_NOT_EXCHANGE_SETTLEMENT"},o);
             if(data.id!==id||!data.marks?.some(m=>m.date===date))throw Error("Unconfirmed mark");
-            if(current()){setPosition(data);setQuote(null);setScenario("");setMessage("Simulation mark saved. Refresh wallet and history.");}
+            if(current()){updatePosition(data);setQuote(null);setScenario("");setMessage("Simulation mark saved. Refresh wallet and history.");}
         },true);
     }
     const estimate=preview?.data;
@@ -107,7 +111,9 @@ export default function LocalFuturesTrading({selected,marketBusy}){
             <label>Side <select value={side} disabled={!canAct||!!pending} onChange={e=>{setSide(e.target.value);setPreview(null);}}><option>LONG</option><option>SHORT</option></select></label>{" "}
             <label>Lots <input value={lots} inputMode="numeric" disabled={!canAct||!!pending} onChange={e=>{setLots(e.target.value);setPreview(null);}}/></label>{" "}
             <span>{validPracticeLots(lots,selected.lotSize)?Number(lots)*selected.lotSize:0} units</span>{" "}
-            <button type="button" disabled={!canAct||!!pending||!validPracticeLots(lots,selected.lotSize)} onClick={prepare}>Preview fresh price and margin</button>
+            <label><input type="checkbox" checked={splitLots} disabled={!canAct||!!pending} onChange={e=>{setSplitLots(e.target.checked);setPreview(null);}}/> Open as separately closable lots (2–5 lots)</label>{" "}
+            {splitLots&&<p>One independent position per lot, each with its own simulated opening and closing fee and daily marks. All lots open atomically. Existing single positions cannot be split.</p>}
+            <button type="button" disabled={!canAct||!!pending||!validLots} onClick={prepare}>Preview fresh price and margin</button>
             {estimate&&preview.intent.instrumentKey===selected.instrumentKey&&<dl>
                 <dt>Reference price</dt><dd>{cash(estimate.price)}</dd><dt>Notional</dt><dd>{cash(estimate.notional)}</dd>
                 <dt>Simulated initial margin</dt><dd>{cash(estimate.margin)}</dd><dt>Simulated aggregate opening fee</dt><dd>{cash(estimate.fee)}</dd>
@@ -127,6 +133,10 @@ export default function LocalFuturesTrading({selected,marketBusy}){
             <button type="button" disabled={!canAct||offset===0} onClick={()=>loadHistory(Math.max(0,offset-10))}>Previous</button>{" "}
             <button type="button" disabled={!canAct||history.positions.length<10||offset>=10000} onClick={()=>loadHistory(offset+10)}>Next</button>
         </>}
+        {batch&&<section aria-label="Saved lot batch"><h3>Lot batch · {batch.requestId}</h3>
+            <p>Choose a single lot below to close or mark it independently. This is not a split of an existing position.</p>
+            <ul>{batch.positions.map(p=><li key={p.id}><button type="button" disabled={!canAct} onClick={()=>selectPosition(p)}>{p.units} units · {p.status} · {p.requestId}</button></li>)}</ul>
+        </section>}
         {position&&<section aria-label="Selected simulated position">
             <h3>{position.instrumentKey} · {position.side} · {position.status}</h3>
             <dl><dt>Position ID</dt><dd>{position.id}</dd><dt>Request ID</dt><dd>{position.requestId}</dd><dt>Units</dt><dd>{position.units}</dd>

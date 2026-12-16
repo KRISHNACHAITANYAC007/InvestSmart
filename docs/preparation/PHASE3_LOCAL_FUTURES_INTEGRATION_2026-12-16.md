@@ -24,3 +24,7 @@ Node 22.16.0 `node --test futuresDepth.test.mjs`: 3 passed, 0 failed, 0 skipped;
 ## Remaining before release
 
 Run affected Java, frontend and disposable MySQL tests using existing test profiles; do not target original user database with tests. Verify in original IntelliJ using the existing owner-local preview profile, explicit simulation opt-in, initialized existing wallet and reviewed calendar, no credential output, no database reset. Verify D5 selection switch, quote freshness, confirmed opens, replay, full close, scenario marks, ledger/portfolio isolation and report exports; record exact source and XML. Partial closure, limit orders, supported stock delivery, authoritative fee/tick/margin/settlement and trade journal coverage remain incomplete; do not promote frozen criteria or package a final release until applicable checks pass. No Quant/AI implementation, public deployment, mobile tests or paid services.
+
+
+### Additional regression checkpoint
+Source `f78fdd87e228a9667142692cf5abd953cd387c1b`: three new isolated H2 adapter integration methods in `src/test/java/com/example/investsmart/market/LocalFuturesSimulationIntegrationTests.java` (NOT RUN). Covers exact wallet/margin/fees, LONG full closure/replay, SHORT sequential scenario mark and expiry, owner isolation, stale quotes, insufficient funds, stock rejection and saved position counts. No original database is targeted. Run with the other affected futures classes and separately enable V3_FUTURES_MYSQL only for existing Docker-disposable tests. No new acceptance promotion.

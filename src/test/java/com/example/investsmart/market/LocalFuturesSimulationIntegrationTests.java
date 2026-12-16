@@ -119,6 +119,30 @@ class LocalFuturesSimulationIntegrationTests {
         assertEquals(2,settled.marks().size());assertNull(settled.nextMarkDate());
         cash(other,"1000.00","0.00");
     }
+    private <T> List<T> concurrent(java.util.concurrent.Callable<T> a,java.util.concurrent.Callable<T> b)throws Exception{
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        var barrier=new java.util.concurrent.CyclicBarrier(2);
+        try{
+            var first=pool.submit(()->{barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);return a.call();});
+            var second=pool.submit(()->{barrier.await(10,java.util.concurrent.TimeUnit.SECONDS);return b.call();});
+            return List.of(first.get(30,java.util.concurrent.TimeUnit.SECONDS),second.get(30,java.util.concurrent.TimeUnit.SECONDS));
+        }finally{pool.shutdownNow();assertTrue(pool.awaitTermination(30,java.util.concurrent.TimeUnit.SECONDS));}
+    }
+    @Test @Timeout(90) void simultaneousIdenticalConfirmationsAndClosuresPostOnlyOnce()throws Exception{
+        var request=request(FuturesMarkPolicy.Side.LONG);var q=quote("100.00");
+        var preview=simulation.preview(owner.getEmail(),contract(),request,q);
+        java.util.concurrent.Callable<LocalFuturesSimulation.View> opening=()->simulation.open(owner.getEmail(),contract(),request,q,preview.price(),preview.total(),preview.policy());
+        var opened=concurrent(opening,opening);
+        assertEquals(opened.get(0).id(),opened.get(1).id());
+        var id=opened.getFirst().id();cash(owner,"779.50","200.00");
+        clock.now=START.plusSeconds(120);var exit=quote("110.00");
+        java.util.concurrent.Callable<LocalFuturesSimulation.View> closing=()->simulation.close(owner.getEmail(),id,exit,money("110.00"));
+        var closed=concurrent(closing,closing);
+        assertEquals("CLOSED",closed.get(0).status());assertEquals(closed.get(0),closed.get(1));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,owner.getId()));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,owner.getId()));
+        cash(owner,"1058.95","0.00");cash(other,"1000.00","0.00");
+    }
     @Test void invalidOrStaleInputsNeverReserveCash(){
         var request=request(FuturesMarkPolicy.Side.LONG);
         var stale=new PrivateFuturesDisplay.Quote(KEY,money("100.00"),clock.now.minusSeconds(61),clock.now,null,null,null);

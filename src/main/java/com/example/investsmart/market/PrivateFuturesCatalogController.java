@@ -23,10 +23,13 @@ public class PrivateFuturesCatalogController {
     private final SecurityAccounts accounts;
     private final SecurityEvents events;
     private final Environment environment;
+    private record Catalog(String owner,Instant receivedAt,List<PrivateFuturesCatalog.Contract> contracts){}
+    private volatile Catalog latest;
     public PrivateFuturesCatalogController(UpstoxMarketDataProvider provider,SecurityAccounts accounts,SecurityEvents events,Environment environment){
         this.provider=provider;this.accounts=accounts;this.events=events;this.environment=environment;
     }
     record View(String source,Instant receivedAt,String priceStatus,List<PrivateFuturesCatalog.Contract> contracts){}
+    record Chart(String instrumentKey,String period,List<PrivateFuturesDisplay.Candle> history){}
     @GetMapping public ResponseEntity<View> search(Principal principal,HttpServletRequest request,@RequestParam String symbol){
         if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         if(!LocalFuturesAccess.allowed(environment,request,principal))
@@ -36,7 +39,29 @@ public class PrivateFuturesCatalogController {
         if(!PrivateFuturesCatalog.validSymbol(symbol)||request.getParameterMap().size()!=1
             ||request.getParameterValues("symbol").length!=1)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var contracts=provider.privateFuturesContracts(symbol);
+        Instant now=Instant.now();latest=new Catalog(user.getEmail(),now,contracts);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(new View("UPSTOX_INSTRUMENT_SEARCH",Instant.now(),"UNAVAILABLE",contracts));
+            .body(new View("UPSTOX_INSTRUMENT_SEARCH",now,"ON_DEMAND",contracts));
+    }
+    private void requireSelected(Principal principal,HttpServletRequest request,String key,int parameterCount){
+        if(principal==null)throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        if(!LocalFuturesAccess.allowed(environment,request,principal))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var user=accounts.user(principal.getName());user.requireActive();
+        events.limit("PRIVATE_FUTURES_DISPLAY_READ",user.getEmail(),request,20,60,user.getId());
+        if(request.getParameterMap().size()!=parameterCount||request.getParameterMap().values().stream().anyMatch(v->v.length!=1)
+            ||!PrivateFuturesDisplay.validKey(key))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var snapshot=latest;
+        if(snapshot==null||!snapshot.owner().equals(user.getEmail())||snapshot.receivedAt().isBefore(Instant.now().minusSeconds(900))
+            ||snapshot.contracts().stream().noneMatch(v->v.instrumentKey().equals(key)&&!v.expiry().isBefore(java.time.LocalDate.now(PrivateFuturesDisplay.INDIA))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Search the contract again.");
+    }
+    @GetMapping("/quote") public ResponseEntity<PrivateFuturesDisplay.Quote> quote(Principal principal,HttpServletRequest request,@RequestParam String instrumentKey){
+        requireSelected(principal,request,instrumentKey,1);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(provider.privateFuturesQuote(instrumentKey));
+    }
+    @GetMapping("/chart") public ResponseEntity<Chart> chart(Principal principal,HttpServletRequest request,@RequestParam String instrumentKey,@RequestParam String period){
+        requireSelected(principal,request,instrumentKey,2);
+        if(!PrivateFuturesDisplay.validPeriod(period))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Chart(instrumentKey,period,provider.privateFuturesCandles(instrumentKey,period)));
     }
 }

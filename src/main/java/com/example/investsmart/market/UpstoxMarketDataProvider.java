@@ -573,6 +573,51 @@ public class UpstoxMarketDataProvider
         }
     }
 
+    private Instant futuresDisplayNotBefore=Instant.EPOCH;
+
+    /** One explicit display GET. No retries, no broker endpoint, no use in settlement. */
+    private synchronized byte[] futuresDisplayGet(String path){
+        if(accessToken==null||accessToken.isBlank()||Instant.now().isBefore(futuresDisplayNotBefore))
+            throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures display temporarily unavailable.",null,5);
+        futuresDisplayNotBefore=Instant.now().plusSeconds(2);
+        try{
+            var request=HttpRequest.newBuilder(URI.create(baseUrl+path)).timeout(Duration.ofSeconds(10))
+                .header("Accept","application/json").header("Authorization","Bearer "+accessToken).GET().build();
+            var response=sendTracked(request,BoundedMarketResponse.bytes(PrivateFuturesDisplay.MAX_BYTES,Duration.ofSeconds(10)));
+            if(response.statusCode()==429){
+                int retry=60;
+                try{retry=Math.max(60,Math.min(86400,Integer.parseInt(response.headers().firstValue("Retry-After").orElse("60"))));}
+                catch(NumberFormatException ignored){}
+                futuresDisplayNotBefore=Instant.now().plusSeconds(retry);
+                throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures display rate limited.",null,retry);
+            }
+            if(response.statusCode()!=200)throw new IllegalArgumentException("Provider response unavailable.");
+            return response.body();
+        }catch(InterruptedException interrupted){
+            Thread.currentThread().interrupt();
+            throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures display interrupted.",null);
+        }catch(com.example.investsmart.exception.MarketStatusUnavailableException unavailable){throw unavailable;}
+        catch(Exception failure){throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures display unavailable.",null);}
+    }
+
+    PrivateFuturesDisplay.Quote privateFuturesQuote(String key){
+        if(!PrivateFuturesDisplay.validKey(key))throw new IllegalArgumentException("Invalid futures key.");
+        var bytes=futuresDisplayGet("/v3/market-quote/quotes?instrument_key="+key.replace("|","%7C"));
+        try{return PrivateFuturesDisplay.quote(bytes,key,Instant.now());}
+        catch(IllegalArgumentException invalid){throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures quote unavailable.",null);}
+    }
+
+    List<PrivateFuturesDisplay.Candle> privateFuturesCandles(String key,String period){
+        if(!PrivateFuturesDisplay.validKey(key)||!PrivateFuturesDisplay.validPeriod(period))throw new IllegalArgumentException("Invalid futures chart request.");
+        var today=LocalDate.now(PrivateFuturesDisplay.INDIA);
+        String encoded=key.replace("|","%7C");
+        String path="1D".equals(period)?"/v3/historical-candle/intraday/"+encoded+"/minutes/5":
+            "/v3/historical-candle/"+encoded+"/days/1/"+today+"/"+today.minusDays(30);
+        var bytes=futuresDisplayGet(path);
+        try{return PrivateFuturesDisplay.candles(bytes,period,Instant.now());}
+        catch(IllegalArgumentException invalid){throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures chart unavailable.",null);}
+    }
+
     /** One bounded exact-ISIN search. No quote, suspension or order-permission inference. */
     @Override public java.util.Optional<EquityListingClassification> classifyEquity(MarketInstrument instrument){
         if(accessToken.isBlank()||!UpstoxEquityClassificationParser.validTarget(instrument))return java.util.Optional.empty();

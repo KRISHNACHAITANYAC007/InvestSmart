@@ -532,6 +532,47 @@ public class UpstoxMarketDataProvider
         }
     }
 
+    private Instant futuresSearchNotBefore=Instant.EPOCH;
+
+    /** Explicit private catalog requests only; one bounded GET, no retry or price fallback. */
+    synchronized List<PrivateFuturesCatalog.Contract> privateFuturesContracts(String symbol){
+        if(!PrivateFuturesCatalog.validSymbol(symbol)||accessToken==null||accessToken.isBlank())
+            throw new IllegalArgumentException("Futures catalog unavailable.");
+        Instant now=Instant.now();
+        if(now.isBefore(futuresSearchNotBefore))
+            throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures catalog is temporarily unavailable.",null,60);
+        futuresSearchNotBefore=now.plusSeconds(5);
+        String url=baseUrl+"/v2/instruments/search?query="+URLEncoder.encode(symbol,StandardCharsets.UTF_8)
+            +"&exchanges=NSE&segments=FO&instrument_types=FUT&expiry=current_month,next_month,far_month&page_number=1&records=30";
+        try{
+            var request=HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10)).header("Accept","application/json")
+                .header("Authorization","Bearer "+accessToken).GET().build();
+            var response=sendTracked(request,BoundedMarketResponse.bytes(PrivateFuturesCatalog.MAX_BYTES,Duration.ofSeconds(10)));
+            if(response.statusCode()!=200){
+                int retry=60;
+                if(response.statusCode()==429){
+                    String header=response.headers().firstValue("Retry-After").orElse("");
+                    try{retry=Math.max(60,Integer.parseInt(header));}
+                    catch(NumberFormatException ignored){
+                        try{retry=(int)Math.max(60,Math.min(Integer.MAX_VALUE,Duration.between(Instant.now(),
+                            java.time.ZonedDateTime.parse(header,java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()).getSeconds()));}
+                        catch(java.time.format.DateTimeParseException absent){}
+                    }
+                    futuresSearchNotBefore=Instant.now().plusSeconds(retry);
+                }
+                throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures catalog is temporarily unavailable.",null,retry);
+            }
+            return PrivateFuturesCatalog.parse(response.body(),symbol,LocalDate.now(ZoneId.of("Asia/Kolkata")));
+        }catch(InterruptedException interrupted){
+            Thread.currentThread().interrupt();
+            throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures catalog lookup interrupted.",null);
+        }catch(com.example.investsmart.exception.MarketStatusUnavailableException unavailable){throw unavailable;}
+        catch(Exception failure){
+            recordFailure("FUTURES_CATALOG_UNAVAILABLE");
+            throw new com.example.investsmart.exception.MarketStatusUnavailableException("Futures catalog is unavailable.",null);
+        }
+    }
+
     /** One bounded exact-ISIN search. No quote, suspension or order-permission inference. */
     @Override public java.util.Optional<EquityListingClassification> classifyEquity(MarketInstrument instrument){
         if(accessToken.isBlank()||!UpstoxEquityClassificationParser.validTarget(instrument))return java.util.Optional.empty();

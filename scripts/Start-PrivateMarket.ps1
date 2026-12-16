@@ -1,6 +1,6 @@
 # Owner-local runtime only. Run in a new Windows PowerShell process.
 [CmdletBinding()]
-param([switch]$UpdateTokenOnly)
+param([switch]$UpdateTokenOnly, [switch]$DiagnoseAccess)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if (git status --porcelain) { throw 'Unexpected worktree changes.' }
@@ -211,7 +211,11 @@ try {
     try {
         $env:UPSTOX_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
         if ([string]::IsNullOrWhiteSpace($env:UPSTOX_API_TOKEN)) { throw 'Token missing.' }
+        if ($DiagnoseAccess) {
+            & .\mvnw.cmd '-Dspring-boot.run.profiles=private-market' '-Dspring-boot.run.arguments=--logging.level.com.example.investsmart.security.PrivateMarketAccess=DEBUG' spring-boot:run
+        } else {
         & .\mvnw.cmd '-Dspring-boot.run.profiles=private-market' spring-boot:run
+        }
         if ($LASTEXITCODE -ne 0) { throw 'Private backend failed. Inspect sanitized error.' }
     } finally {
         Remove-Item Env:UPSTOX_API_TOKEN -ErrorAction SilentlyContinue

@@ -10,6 +10,7 @@ import WatchlistPanel from "../components/WatchlistPanel.jsx";
 import MarketIndices from "../components/MarketIndices.jsx";
 import InvestmentMarket from "../components/InvestmentMarket.jsx";
 import OptionsDesk from "../components/OptionsDesk.jsx";
+import PrivateFuturesDesk from "../components/PrivateFuturesDesk.jsx";
 import "./Market.css";
 import {useAuth} from "../context/useAuth.js";
 
@@ -21,7 +22,8 @@ const currency = new Intl.NumberFormat("en-IN", {
 
 function Market() {
     const {user}=useAuth();
-    const tab=usePageTab(["explore","watchlist","ipos","bonds","options"],"explore");
+    const futuresEnabled=import.meta.env.VITE_PRIVATE_FUTURES_CATALOG_ENABLED === "true";
+    const tab=usePageTab(["explore","watchlist","ipos","bonds","options",...(futuresEnabled?["futures"]:[])],"explore");
     const [quotes, setQuotes] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -49,8 +51,8 @@ function Market() {
                     <p className="market-page-subtitle">Track Indian equities and explore market data.</p>
                 </div>
             </header>
-            <PageTabs label="Market sections" selected={tab} tabs={[["explore","Explore"],["watchlist","Watchlist"],["options","Options"],["ipos","IPOs"],["bonds","Bonds"]]} />
-            {tab === "options" ? <OptionsDesk trading /> : tab === "watchlist" ? (user?<WatchlistPanel key={user.id??user.email??"signed-out"} />:null) : tab === "ipos" ? <InvestmentMarket key="IPO" kind="IPO" /> : tab === "bonds" ? <InvestmentMarket key="BOND" kind="BOND" /> : (
+            <PageTabs label="Market sections" selected={tab} tabs={[["explore","Explore"],["watchlist","Watchlist"],["options","Options"],["ipos","IPOs"],["bonds","Bonds"],...(futuresEnabled?[["futures","Futures"]]:[])]} />
+            {futuresEnabled && tab === "futures" ? <PrivateFuturesDesk /> : tab === "options" ? <OptionsDesk trading /> : tab === "watchlist" ? (user?<WatchlistPanel key={user.id??user.email??"signed-out"} />:null) : tab === "ipos" ? <InvestmentMarket key="IPO" kind="IPO" /> : tab === "bonds" ? <InvestmentMarket key="BOND" kind="BOND" /> : (
                 <div className="market-overview-layout">
                     <div className="market-primary-column">
                         <section className="market-search" aria-labelledby="market-search-title">

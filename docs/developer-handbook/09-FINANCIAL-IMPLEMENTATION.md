@@ -1,3 +1,5 @@
+**16 December 2026 — owner-local futures integration candidate; runtime acceptance pending.** Source `19811d0e4cde5c2f9ffaa9203d916499e1badb21` preserves concurrent `e083149` portfolio/replay changes. Wallet-integrated index LONG/SHORT, full close and explicit sequential scenario MTM/expiry use the existing paper engine; simulation policy remains opt-in/default-off, no stock delivery, limit execution, partial closure, automatic liquidation or authoritative settlement. D5 is a non-executable provider snapshot with exchange-book freshness unverified; cross-contract display fixed. Exact Node 22.16.0 helper/test Git blobs matched: 3/3 PASS; application/Java/build/browser NOT RUN on this candidate. Frozen 77 COMPLETE / 23 PARTIAL / 10 OPEN; SEC-03 OPEN, production NO-GO, Quant/AI HOLD, INR0. [Evidence and remaining verification](../preparation/PHASE3_LOCAL_FUTURES_INTEGRATION_2026-12-16.md).
+
 # Financial subsystem map and lifecycle
 
 Source review: `7de6517ab9782617067cd93d054be37be5b31541` (15 December 2026). This is a first-pass learning chapter, not production or release certification. See [coverage](COVERAGE-MATRIX.md).

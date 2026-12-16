@@ -43,6 +43,9 @@ public class LocalFuturesSimulation {
                 BigDecimal postedVariation,BigDecimal recordedFees,BigDecimal postedNet,LocalDate nextMarkDate,
                 List<FuturesPositionReport.Mark> marks,FuturesPositionReport.Closure closure){}
     record History(BigDecimal settled,boolean initialized,List<View> positions){}
+    record LotBatch(String requestId,String instrumentKey,String side,int units,List<View> positions){
+        LotBatch{positions=List.copyOf(positions);}
+    }
     private static ResponseStatusException fail(HttpStatus status,String message){return new ResponseStatusException(status,message);}
     private static BigDecimal checkedPrice(BigDecimal price){try{return LocalFuturesSimulationPolicy.price(price);}catch(ArithmeticException|IllegalArgumentException invalid){throw fail(HttpStatus.BAD_REQUEST,"Unsupported simulation price.");}}
     private static ResponseStatusException unavailable(String message){return fail(HttpStatus.SERVICE_UNAVAILABLE,message);}
@@ -105,9 +108,31 @@ public class LocalFuturesSimulation {
         try{return LocalFuturesSimulationPolicy.cost(policy,q.lastPrice(),r.units());}
         catch(ArithmeticException|IllegalArgumentException invalid){throw unavailable("Price or simulation cost is unsupported.");}
     }
+    private static boolean batchId(String id){return id!=null&&id.matches("batch-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");}
+    private static void ordinary(FuturesPositions.Request r){
+        if(r.requestId().startsWith("batch-"))throw fail(HttpStatus.BAD_REQUEST,"Use the lot-batch endpoint for batch identifiers.");
+    }
+    private static int trancheCount(FuturesPositions.Request r,int lot){
+        if(!batchId(r.requestId())||lot<1||r.units()%lot!=0||r.units()/lot<2||r.units()/lot>5)
+            throw fail(HttpStatus.BAD_REQUEST,"Lot batch requires two to five whole lots.");
+        return r.units()/lot;
+    }
+    private static String childId(String batch,int index,int count){return batch+"-lot-"+index+"-of-"+count;}
+    private LocalFuturesSimulationPolicy.Cost batchCost(BigDecimal price,int lot,int count){
+        var one=LocalFuturesSimulationPolicy.cost(policy,price,lot);var n=BigDecimal.valueOf(count);
+        return new LocalFuturesSimulationPolicy.Cost(one.notional().multiply(n),one.margin().multiply(n),one.fee().multiply(n),one.total().multiply(n));
+    }
     @Transactional(readOnly=true)
     public Preview preview(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,PrivateFuturesDisplay.Quote q){
+        ordinary(r);return previewInternal(email,c,r,q,false);
+    }
+    @Transactional(readOnly=true)
+    public Preview previewLots(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,PrivateFuturesDisplay.Quote q){
+        return previewInternal(email,c,r,q,true);
+    }
+    private Preview previewInternal(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,PrivateFuturesDisplay.Quote q,boolean batch){
         var u=user(email,false);Instant now=clock.instant();var cost=validate(c,r,q,now);
+        if(batch)cost=batchCost(q.lastPrice(),c.lotSize(),trancheCount(r,c.lotSize()));
         var day=now.atZone(LocalFuturesSimulationPolicy.INDIA).toLocalDate();
         String cal=calendar(day,c.expiry(),false);requireTradingDay(cal,day);requireTradingDay(cal,c.expiry());
         var cash=settlement.summary(u.getId());
@@ -119,10 +144,14 @@ public class LocalFuturesSimulation {
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Optional<View> recover(String email,FuturesPositions.Request request,BigDecimal price,BigDecimal total,String version){
-        var u=user(email,false);return prior(u.getId(),request,false).map(p->{confirmReplay(p,price,total,version);return view(u.getId(),email,p,false);});
+        ordinary(request);var u=user(email,false);return prior(u.getId(),request,false).map(p->{confirmReplay(p,price,total,version);return view(u.getId(),email,p,false);});
     }
     @Transactional
     public View open(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,PrivateFuturesDisplay.Quote q,
+                     BigDecimal confirmedPrice,BigDecimal confirmedTotal,String confirmedPolicy){
+        ordinary(r);return openOne(email,c,r,q,confirmedPrice,confirmedTotal,confirmedPolicy);
+    }
+    private View openOne(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,PrivateFuturesDisplay.Quote q,
                      BigDecimal confirmedPrice,BigDecimal confirmedTotal,String confirmedPolicy){
         var u=user(email,true);long uid=u.getId();
         var existing=prior(uid,r,true);if(existing.isPresent()){confirmReplay(existing.get(),confirmedPrice,confirmedTotal,confirmedPolicy);return view(uid,email,existing.get(),true);}
@@ -140,6 +169,68 @@ public class LocalFuturesSimulation {
             intent.equals(r)&&LocalFuturesSimulationPolicy.fresh(q.lastTradeAt(),q.receivedAt(),at)?Optional.of(e):Optional.empty());
         var position=engine.open(email,r);
         return view(uid,email,owned(uid,position.id(),true),true);
+    }
+    // A batch is an atomic set of independently funded one-lot positions. Existing multi-lot
+    // positions remain indivisible. The reserved request namespace carries durable membership.
+    private List<Row> batchRows(long owner,String id,boolean lock){
+        if(!batchId(id))throw fail(HttpStatus.BAD_REQUEST,"Invalid lot-batch request ID.");
+        return db.query("SELECT * FROM paper_futures_positions WHERE user_id=? AND (request_id=? OR request_id LIKE ?) ORDER BY request_id LIMIT 6"+(lock?" FOR UPDATE":""),
+            LocalFuturesSimulation::row,owner,id,id+"-lot-%");
+    }
+    private LotBatch verifiedBatch(long owner,String email,String id,List<Row> rows,boolean lock){
+        if(rows.size()<2||rows.size()>5)throw fail(HttpStatus.CONFLICT,"Incomplete or conflicting lot-batch evidence.");
+        var first=rows.getFirst();int count=rows.size();
+        var views=new ArrayList<View>();
+        for(int i=0;i<count;i++){
+            var row=rows.get(i);
+            if(!simulation(row)||!childId(id,i+1,count).equals(row.requestId())||row.units()!=row.lot()
+                ||row.lot()!=first.lot()||!row.key().equals(first.key())||!row.side().equals(first.side())
+                ||!row.opened().equals(first.opened())||!row.expiry().equals(first.expiry())||!row.policy().equals(first.policy())
+                ||row.entry().compareTo(first.entry())!=0||row.initialMargin().compareTo(first.initialMargin())!=0
+                ||row.openingFee().compareTo(first.openingFee())!=0)
+                throw fail(HttpStatus.CONFLICT,"Incomplete or conflicting lot-batch evidence.");
+            views.add(view(owner,email,row,lock));
+        }
+        return new LotBatch(id,first.key(),first.side(),Math.multiplyExact(first.lot(),count),views);
+    }
+    private LotBatch confirmBatch(long uid,String email,FuturesPositions.Request r,List<Row> rows,BigDecimal price,BigDecimal total,String version,boolean lock){
+        var batch=verifiedBatch(uid,email,r.requestId(),rows,lock);var first=rows.getFirst();
+        if(!batch.instrumentKey().equals(r.contractKey())||!batch.side().equals(r.side().name())||batch.units()!=r.units()
+            ||!first.policy().equals(version)||first.entry().compareTo(price)!=0
+            ||first.initialMargin().add(first.openingFee()).multiply(BigDecimal.valueOf(rows.size())).compareTo(total)!=0)
+            throw fail(HttpStatus.CONFLICT,"Lot-batch request already used with different confirmation terms.");
+        return batch;
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Optional<LotBatch> recoverLots(String email,FuturesPositions.Request r,BigDecimal price,BigDecimal total,String version){
+        long uid=user(email,false).getId();var rows=batchRows(uid,r.requestId(),false);
+        return rows.isEmpty()?Optional.empty():Optional.of(confirmBatch(uid,email,r,rows,price,total,version,false));
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public LotBatch lotBatch(String email,String id){
+        long uid=user(email,false).getId();var rows=batchRows(uid,id,false);
+        if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Lot batch unavailable.");
+        return verifiedBatch(uid,email,id,rows,false);
+    }
+    @Transactional
+    public LotBatch openLots(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,PrivateFuturesDisplay.Quote q,
+                              BigDecimal confirmedPrice,BigDecimal confirmedTotal,String confirmedPolicy){
+        long uid=user(email,true).getId();var rows=batchRows(uid,r.requestId(),true);
+        if(!rows.isEmpty())return confirmBatch(uid,email,r,rows,confirmedPrice,confirmedTotal,confirmedPolicy,true);
+        validate(c,r,q,clock.instant());int count=trancheCount(r,c.lotSize());
+        var aggregate=batchCost(q.lastPrice(),c.lotSize(),count);
+        if(!policy.version().equals(confirmedPolicy)||q.lastPrice().compareTo(confirmedPrice)!=0||aggregate.total().compareTo(confirmedTotal)!=0)
+            throw fail(HttpStatus.CONFLICT,"Quote or lot-batch estimate changed; preview again.");
+        var cash=settlement.summary(uid);
+        if(!cash.initialized()||cash.settled()==null||cash.settled().compareTo(aggregate.total())<0)
+            throw fail(HttpStatus.BAD_REQUEST,"Insufficient settled cash for all lots.");
+        var one=LocalFuturesSimulationPolicy.cost(policy,q.lastPrice(),c.lotSize());
+        for(int i=1;i<=count;i++){
+            var child=new FuturesPositions.Request(childId(r.requestId(),i,count),r.contractKey(),r.side(),c.lotSize());
+            openOne(email,c,child,q,confirmedPrice,one.total(),confirmedPolicy);
+        }
+        // The outer Spring transaction rolls back every tranche on any failure.
+        return confirmBatch(uid,email,r,batchRows(uid,r.requestId(),true),confirmedPrice,confirmedTotal,confirmedPolicy,true);
     }
     private LocalDate next(long uid,Row p,String cal){
         int count=db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,uid,p.id());

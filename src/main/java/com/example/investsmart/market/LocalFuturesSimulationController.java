@@ -78,6 +78,24 @@ public class LocalFuturesSimulationController {
         var c=catalog.selectedForOwner(email,intent.contractKey());
         return view(simulation.open(email,c,intent,provider.privateFuturesQuote(intent.contractKey()),price,total,n.path("policy").asText()));
     }
+    @PostMapping(value="/lots/preview",consumes="application/json")
+    public ResponseEntity<LocalFuturesSimulation.Preview> previewLots(Principal p,HttpServletRequest r,@RequestBody String body){
+        String email=owner(p,r,false,Set.of());var intent=intent(input(body,Set.of("requestId","instrumentKey","side","units")));
+        var c=catalog.selectedForOwner(email,intent.contractKey());
+        return view(simulation.previewLots(email,c,intent,provider.privateFuturesQuote(intent.contractKey())));
+    }
+    @PostMapping(value="/lots/open",consumes="application/json")
+    public ResponseEntity<LocalFuturesSimulation.LotBatch> openLots(Principal p,HttpServletRequest r,@RequestBody String body){
+        String email=owner(p,r,true,Set.of());var n=input(body,Set.of("requestId","instrumentKey","side","units","confirmedPrice","confirmedTotal","policy"));
+        var intent=intent(n);var price=decimal(n.path("confirmedPrice").asText());var total=decimal(n.path("confirmedTotal").asText());String policy=n.path("policy").asText();
+        var recovered=simulation.recoverLots(email,intent,price,total,policy);if(recovered.isPresent())return view(recovered.get());
+        var c=catalog.selectedForOwner(email,intent.contractKey());
+        return view(simulation.openLots(email,c,intent,provider.privateFuturesQuote(intent.contractKey()),price,total,policy));
+    }
+    @GetMapping("/lots/requests/{requestId}")
+    public ResponseEntity<LocalFuturesSimulation.LotBatch> lotBatch(Principal p,HttpServletRequest r,@PathVariable String requestId){
+        return view(simulation.lotBatch(owner(p,r,false,Set.of()),requestId));
+    }
     @GetMapping("/requests/{requestId}")
     public ResponseEntity<LocalFuturesSimulation.View> request(Principal p,HttpServletRequest r,@PathVariable String requestId){
         return view(simulation.positionByRequest(owner(p,r,false,Set.of()),requestId));

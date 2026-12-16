@@ -143,6 +143,33 @@ class LocalFuturesSimulationIntegrationTests {
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_closures WHERE user_id=?",Integer.class,owner.getId()));
         cash(owner,"1058.95","0.00");cash(other,"1000.00","0.00");
     }
+    @Test void lotBatchIsAtomicReplayableAndSupportsClosingOneLot(){
+        var request=new FuturesPositions.Request("batch-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.LONG,10);
+        var q=quote("100.00");var preview=simulation.previewLots(owner.getEmail(),contract(),request,q);
+        assertEquals(money("200.00"),preview.margin());assertEquals(money("40.50"),preview.fee());
+        assertEquals(money("240.50"),preview.total());
+        var batch=simulation.openLots(owner.getEmail(),contract(),request,q,preview.price(),preview.total(),preview.policy());
+        assertEquals(2,batch.positions().size());assertEquals(10,batch.units());cash(owner,"759.50","200.00");
+        var replay=simulation.openLots(owner.getEmail(),contract(),request,null,preview.price(),preview.total(),preview.policy());
+        assertEquals(batch,replay);
+        assertEquals(409,status(()->simulation.recoverLots(owner.getEmail(),request,preview.price(),money("220.50"),preview.policy())));
+        assertEquals(404,status(()->simulation.lotBatch(other.getEmail(),request.requestId())));
+        assertEquals(400,status(()->simulation.open(owner.getEmail(),contract(),request,q,preview.price(),preview.total(),preview.policy())));
+        clock.now=START.plusSeconds(120);
+        var closed=simulation.close(owner.getEmail(),batch.positions().getFirst().id(),quote("110.00"),money("110.00"));
+        assertEquals("CLOSED",closed.status());assertEquals(money("9.47"),closed.postedNet());
+        var recovered=simulation.lotBatch(owner.getEmail(),request.requestId());
+        assertEquals("CLOSED",recovered.positions().getFirst().status());
+        assertEquals("OPEN",recovered.positions().getLast().status());
+        cash(owner,"889.22","100.00");cash(other,"1000.00","0.00");
+    }
+    @Test void insufficientBatchFundsCannotCreateAnyTranche(){
+        var request=new FuturesPositions.Request("batch-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.SHORT,25);
+        var q=quote("300.00");var preview=simulation.previewLots(owner.getEmail(),contract(),request,q);
+        assertFalse(preview.affordable());
+        assertEquals(400,status(()->simulation.openLots(owner.getEmail(),contract(),request,q,preview.price(),preview.total(),preview.policy())));
+        assertTrue(simulation.history(owner.getEmail(),0).positions().isEmpty());cash(owner,"1000.00","0.00");
+    }
     @Test void invalidOrStaleInputsNeverReserveCash(){
         var request=request(FuturesMarkPolicy.Side.LONG);
         var stale=new PrivateFuturesDisplay.Quote(KEY,money("100.00"),clock.now.minusSeconds(61),clock.now,null,null,null);

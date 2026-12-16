@@ -96,6 +96,41 @@ public class LocalFuturesSimulationController {
     public ResponseEntity<LocalFuturesSimulation.LotBatch> lotBatch(Principal p,HttpServletRequest r,@PathVariable String requestId){
         return view(simulation.lotBatch(owner(p,r,false,Set.of()),requestId));
     }
+    @GetMapping("/limits")
+    public ResponseEntity<List<LocalFuturesSimulation.LimitView>> limits(Principal p,HttpServletRequest r,@RequestParam(defaultValue="0") int offset){
+        return view(simulation.limits(owner(p,r,false,Set.of("offset")),offset));
+    }
+    @PostMapping(value="/limits/create",consumes="application/json")
+    public ResponseEntity<LocalFuturesSimulation.LimitView> createLimit(Principal p,HttpServletRequest r,@RequestBody String body){
+        String email=owner(p,r,true,Set.of());var n=input(body,Set.of("requestId","instrumentKey","side","units","limitPrice"));
+        var intent=intent(n);var price=decimal(n.path("limitPrice").asText());
+        var saved=simulation.recoverLimitCreation(email,intent,price);if(saved.isPresent())return view(saved.get());
+        return view(simulation.createLimit(email,catalog.selectedForOwner(email,intent.contractKey()),intent,price));
+    }
+    @GetMapping("/limits/{id}")
+    public ResponseEntity<LocalFuturesSimulation.LimitView> limit(Principal p,HttpServletRequest r,@PathVariable String id){
+        return view(simulation.limit(owner(p,r,false,Set.of()),id));
+    }
+    @GetMapping("/limits/{id}/preview")
+    public ResponseEntity<LocalFuturesSimulation.Preview> previewLimit(Principal p,HttpServletRequest r,@PathVariable String id){
+        String email=owner(p,r,false,Set.of());var saved=simulation.limit(email,id);
+        if(!"PENDING".equals(saved.status()))throw invalid();
+        return view(simulation.previewLimit(email,id,catalog.selectedForOwner(email,saved.instrumentKey()),provider.privateFuturesQuote(saved.instrumentKey())));
+    }
+    @PostMapping(value="/limits/{id}/fill",consumes="application/json")
+    public ResponseEntity<LocalFuturesSimulation.LimitView> fillLimit(Principal p,HttpServletRequest r,@PathVariable String id,@RequestBody String body){
+        String email=owner(p,r,true,Set.of());var n=input(body,Set.of("confirmedPrice","confirmedTotal","policy"));
+        var price=decimal(n.path("confirmedPrice").asText());var total=decimal(n.path("confirmedTotal").asText());String policy=n.path("policy").asText();
+        var recovered=simulation.recoverLimitFill(email,id,price,total,policy);if(recovered.isPresent())return view(recovered.get());
+        var saved=simulation.limit(email,id);if(!"PENDING".equals(saved.status()))throw invalid();
+        return view(simulation.fillLimit(email,id,catalog.selectedForOwner(email,saved.instrumentKey()),provider.privateFuturesQuote(saved.instrumentKey()),price,total,policy));
+    }
+    @PostMapping(value="/limits/{id}/cancel",consumes="application/json")
+    public ResponseEntity<LocalFuturesSimulation.LimitView> cancelLimit(Principal p,HttpServletRequest r,@PathVariable String id,@RequestBody String body){
+        String email=owner(p,r,true,Set.of());var n=input(body,Set.of("acknowledgement"));
+        if(!"CANCEL_SIMULATED_LIMIT".equals(n.path("acknowledgement").asText()))throw invalid();
+        return view(simulation.cancelLimit(email,id));
+    }
     @GetMapping("/requests/{requestId}")
     public ResponseEntity<LocalFuturesSimulation.View> request(Principal p,HttpServletRequest r,@PathVariable String requestId){
         return view(simulation.positionByRequest(owner(p,r,false,Set.of()),requestId));

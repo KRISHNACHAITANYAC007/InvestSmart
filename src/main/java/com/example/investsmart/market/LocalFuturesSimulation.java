@@ -110,7 +110,8 @@ public class LocalFuturesSimulation {
     }
     private static boolean batchId(String id){return id!=null&&id.matches("batch-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");}
     private static void ordinary(FuturesPositions.Request r){
-        if(r.requestId().startsWith("batch-"))throw fail(HttpStatus.BAD_REQUEST,"Use the lot-batch endpoint for batch identifiers.");
+        if(r.requestId().startsWith("batch-")||r.requestId().startsWith("limit-"))
+            throw fail(HttpStatus.BAD_REQUEST,"Use the dedicated endpoint for reserved request identifiers.");
     }
     private static int trancheCount(FuturesPositions.Request r,int lot){
         if(!batchId(r.requestId())||lot<1||r.units()%lot!=0||r.units()/lot<2||r.units()/lot>5)
@@ -232,6 +233,129 @@ public class LocalFuturesSimulation {
         // The outer Spring transaction rolls back every tranche on any failure.
         return confirmBatch(uid,email,r,batchRows(uid,r.requestId(),true),confirmedPrice,confirmedTotal,confirmedPolicy,true);
     }
+    /** Durable manual DAY limit intent. No funds reservation or automatic matching. */
+    record LimitView(String requestId,String instrumentKey,String side,int units,int lotSize,BigDecimal limitPrice,
+                     LocalDate sessionDate,LocalDate expiry,Instant createdAt,Instant expiresAt,String status,View position){}
+    private record LimitRow(String id,String key,String side,int units,int lot,BigDecimal limit,LocalDate day,LocalDate expiry,
+                            Instant created,Instant expires,String status,String position){}
+    private static boolean limitId(String id){return id!=null&&id.matches("limit-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");}
+    private static LimitRow limitRow(java.sql.ResultSet r,int n)throws java.sql.SQLException{
+        return new LimitRow(r.getString("request_id"),r.getString("contract_key"),r.getString("side_code"),r.getInt("units"),r.getInt("lot_size"),
+            r.getBigDecimal("limit_price"),r.getDate("session_date").toLocalDate(),r.getDate("expiry_date").toLocalDate(),
+            r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),r.getString("status"),r.getString("position_id"));
+    }
+    private Optional<LimitRow> findLimit(long uid,String id,boolean lock){
+        if(!limitId(id))throw fail(HttpStatus.BAD_REQUEST,"Invalid limit intent identifier.");
+        return db.query("SELECT * FROM paper_local_futures_limits WHERE user_id=? AND request_id=?"+(lock?" FOR UPDATE":""),LocalFuturesSimulation::limitRow,uid,id).stream().findFirst();
+    }
+    private LimitRow requireLimit(long uid,String id,boolean lock){
+        return findLimit(uid,id,lock).orElseThrow(()->fail(HttpStatus.NOT_FOUND,"Limit intent unavailable."));
+    }
+    private static FuturesPositions.Request limitRequest(LimitRow row){
+        return new FuturesPositions.Request(row.id(),row.key(),FuturesMarkPolicy.Side.valueOf(row.side()),row.units());
+    }
+    private static boolean limitSatisfied(LimitRow row,BigDecimal price){
+        return price!=null&&("LONG".equals(row.side())?price.compareTo(row.limit())<=0:price.compareTo(row.limit())>=0);
+    }
+    private static String effectiveLimitStatus(LimitRow row,Instant now){
+        return row.status().equals("PENDING")&&!now.isBefore(row.expires())?"EXPIRED":row.status();
+    }
+    private LimitView limitView(long uid,String email,LimitRow row,boolean lock,Instant now){
+        View position=null;
+        if(row.status().equals("FILLED")){
+            var p=owned(uid,row.position(),lock);
+            if(!p.requestId().equals(row.id())||!p.key().equals(row.key())||!p.side().equals(row.side())||p.units()!=row.units()
+                ||p.lot()!=row.lot()||!p.opened().equals(row.day())||!p.expiry().equals(row.expiry())||!limitSatisfied(row,p.entry()))
+                throw fail(HttpStatus.CONFLICT,"Saved limit execution does not reconcile.");
+            position=view(uid,email,p,lock);
+        }else if(prior(uid,limitRequest(row),lock).isPresent()){
+            throw fail(HttpStatus.CONFLICT,"Limit intent has an unexpected position.");
+        }
+        return new LimitView(row.id(),row.key(),row.side(),row.units(),row.lot(),row.limit(),row.day(),row.expiry(),
+            row.created(),row.expires(),effectiveLimitStatus(row,now),position);
+    }
+    private static void sameLimit(LimitRow row,FuturesPositions.Request r,BigDecimal price){
+        if(!row.key().equals(r.contractKey())||!row.side().equals(r.side().name())||row.units()!=r.units()||row.limit().compareTo(price)!=0)
+            throw fail(HttpStatus.CONFLICT,"Limit request ID already used with different terms.");
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Optional<LimitView> recoverLimitCreation(String email,FuturesPositions.Request r,BigDecimal price){
+        long uid=user(email,false).getId();
+        return findLimit(uid,r.requestId(),false).map(row->{sameLimit(row,r,price);return limitView(uid,email,row,false,clock.instant());});
+    }
+    @Transactional
+    public LimitView createLimit(String email,PrivateFuturesCatalog.Contract c,FuturesPositions.Request r,BigDecimal limit){
+        long uid=user(email,true).getId();var existing=findLimit(uid,r.requestId(),true);
+        if(existing.isPresent()){sameLimit(existing.get(),r,limit);return limitView(uid,email,existing.get(),true,clock.instant());}
+        if(prior(uid,r,true).isPresent())throw fail(HttpStatus.CONFLICT,"Limit request ID already belongs to a position.");
+        underlying(c);var price=checkedPrice(limit);Instant now=clock.instant();
+        var day=now.atZone(LocalFuturesSimulationPolicy.INDIA).toLocalDate();
+        if(!c.instrumentKey().equals(r.contractKey())||c.lotSize()<1||r.units()%c.lotSize()!=0||!c.expiry().isAfter(day)
+            ||now.isBefore(LocalFuturesSimulationPolicy.open(day))||!now.isBefore(LocalFuturesSimulationPolicy.tradeEnd(day)))
+            throw unavailable("Open reviewed session and selected index contract required.");
+        String cal=calendar(day,c.expiry(),true);requireTradingDay(cal,day);requireTradingDay(cal,c.expiry());
+        db.update("INSERT INTO paper_local_futures_limits(request_id,user_id,contract_key,side_code,units,lot_size,limit_price,session_date,expiry_date,created_at,expires_at,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,'PENDING')",
+            r.requestId(),uid,r.contractKey(),r.side().name(),r.units(),c.lotSize(),price,day,c.expiry(),
+            java.sql.Timestamp.from(now.truncatedTo(java.time.temporal.ChronoUnit.MICROS)),java.sql.Timestamp.from(LocalFuturesSimulationPolicy.tradeEnd(day)));
+        return limitView(uid,email,requireLimit(uid,r.requestId(),true),true,now);
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public LimitView limit(String email,String id){
+        long uid=user(email,false).getId();return limitView(uid,email,requireLimit(uid,id,false),false,clock.instant());
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<LimitView> limits(String email,int offset){
+        if(offset<0||offset>10000)throw fail(HttpStatus.BAD_REQUEST,"Invalid limit history offset.");
+        long uid=user(email,false).getId();Instant now=clock.instant();
+        return db.query("SELECT * FROM paper_local_futures_limits WHERE user_id=? ORDER BY created_at DESC,request_id DESC LIMIT 10 OFFSET ?",LocalFuturesSimulation::limitRow,uid,offset)
+            .stream().map(row->limitView(uid,email,row,false,now)).toList();
+    }
+    private void requirePendingLimit(LimitRow row,PrivateFuturesCatalog.Contract c,PrivateFuturesDisplay.Quote q,Instant now){
+        if(!effectiveLimitStatus(row,now).equals("PENDING")||c==null||!row.key().equals(c.instrumentKey())
+            ||row.lot()!=c.lotSize()||!row.expiry().equals(c.expiry())||!row.day().equals(now.atZone(LocalFuturesSimulationPolicy.INDIA).toLocalDate())
+            ||q==null||!limitSatisfied(row,q.lastPrice()))throw unavailable("Pending same-session intent, matching contract and fresh reference satisfying the limit required.");
+        validate(c,limitRequest(row),q,now);
+    }
+    @Transactional(readOnly=true)
+    public Preview previewLimit(String email,String id,PrivateFuturesCatalog.Contract c,PrivateFuturesDisplay.Quote q){
+        long uid=user(email,false).getId();var row=requireLimit(uid,id,false);requirePendingLimit(row,c,q,clock.instant());
+        return previewInternal(email,c,limitRequest(row),q,false);
+    }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Optional<LimitView> recoverLimitFill(String email,String id,BigDecimal price,BigDecimal total,String version){
+        long uid=user(email,false).getId();var row=requireLimit(uid,id,false);
+        if(!row.status().equals("FILLED"))return Optional.empty();
+        confirmReplay(owned(uid,row.position(),false),price,total,version);
+        return Optional.of(limitView(uid,email,row,false,clock.instant()));
+    }
+    @Transactional
+    public LimitView fillLimit(String email,String id,PrivateFuturesCatalog.Contract c,PrivateFuturesDisplay.Quote q,
+                               BigDecimal confirmedPrice,BigDecimal confirmedTotal,String version){
+        long uid=user(email,true).getId();var row=requireLimit(uid,id,true);
+        if(row.status().equals("FILLED")){
+            confirmReplay(owned(uid,row.position(),true),confirmedPrice,confirmedTotal,version);
+            return limitView(uid,email,row,true,clock.instant());
+        }
+        requirePendingLimit(row,c,q,clock.instant());
+        var position=openOne(email,c,limitRequest(row),q,confirmedPrice,confirmedTotal,version);
+        Instant ended=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if(!ended.isBefore(row.expires()))throw unavailable("Limit session ended before confirmation.");
+        if(db.update("UPDATE paper_local_futures_limits SET status='FILLED',position_id=?,ended_at=? WHERE user_id=? AND request_id=? AND status='PENDING'",
+            position.id(),java.sql.Timestamp.from(ended),uid,id)!=1)throw fail(HttpStatus.CONFLICT,"Limit intent changed.");
+        return limitView(uid,email,requireLimit(uid,id,true),true,ended);
+    }
+    @Transactional
+    public LimitView cancelLimit(String email,String id){
+        long uid=user(email,true).getId();var row=requireLimit(uid,id,true);Instant now=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if(row.status().equals("FILLED"))throw fail(HttpStatus.CONFLICT,"Already filled; manage the saved position instead.");
+        if(row.status().equals("PENDING")){
+            String state=now.isBefore(row.expires())?"CANCELLED":"EXPIRED";
+            if(db.update("UPDATE paper_local_futures_limits SET status=?,ended_at=? WHERE user_id=? AND request_id=? AND status='PENDING'",state,java.sql.Timestamp.from(now),uid,id)!=1)
+                throw fail(HttpStatus.CONFLICT,"Limit intent changed.");
+        }
+        return limitView(uid,email,requireLimit(uid,id,true),true,now);
+    }
+
     private LocalDate next(long uid,Row p,String cal){
         int count=db.queryForObject("SELECT COUNT(*) FROM paper_futures_marks WHERE user_id=? AND position_id=?",Integer.class,uid,p.id());
         var dates=db.query("SELECT calendar_date FROM settlement_calendar_days WHERE version_id=? AND trading_open=TRUE AND calendar_date "+(count==0?">=":">")+" ? AND calendar_date<=? ORDER BY calendar_date LIMIT 1",

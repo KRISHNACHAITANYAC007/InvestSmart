@@ -17,3 +17,13 @@ export function validLotBatchReceipt(batch,requestId,intent=null){
         ids.add(p.id);return true;
     });
 }
+
+export const validLimitRequestId=id=>typeof id==="string"&&/^limit-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
+export function validLimitReceipt(row,id){
+    if(!validLimitRequestId(id)||row?.requestId!==id||!["LONG","SHORT"].includes(row.side)||!["PENDING","CANCELLED","EXPIRED","FILLED"].includes(row.status)
+        ||!Number.isSafeInteger(row.units)||row.units<1||!Number.isSafeInteger(row.lotSize)||row.lotSize<1||row.units%row.lotSize!==0||!Number.isFinite(Number(row.limitPrice))||Number(row.limitPrice)<=0)return false;
+    const p=row.position;
+    if(row.status!=="FILLED")return p==null;
+    return !!p&&p.requestId===id&&p.instrumentKey===row.instrumentKey&&p.side===row.side&&p.units===row.units&&p.lotSize===row.lotSize&&Number.isFinite(Number(p.entryPrice))&&Number(p.entryPrice)>0
+        &&(row.side==="LONG"?Number(p.entryPrice)<=Number(row.limitPrice):Number(p.entryPrice)>=Number(row.limitPrice));
+}

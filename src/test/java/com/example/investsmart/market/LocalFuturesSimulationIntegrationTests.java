@@ -170,6 +170,55 @@ class LocalFuturesSimulationIntegrationTests {
         assertEquals(400,status(()->simulation.openLots(owner.getEmail(),contract(),request,q,preview.price(),preview.total(),preview.policy())));
         assertTrue(simulation.history(owner.getEmail(),0).positions().isEmpty());cash(owner,"1000.00","0.00");
     }
+    @Test void manualLimitIntentPersistsWithoutReservingAndFillsOnlyInsideLimit(){
+        var request=new FuturesPositions.Request("limit-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.LONG,10);
+        var limit=simulation.createLimit(owner.getEmail(),contract(),request,money("100.00"));
+        assertEquals("PENDING",limit.status());cash(owner,"1000.00","0.00");
+        assertEquals(limit,simulation.createLimit(owner.getEmail(),contract(),request,money("100.00")));
+        assertEquals(409,status(()->simulation.createLimit(owner.getEmail(),contract(),request,money("101.00"))));
+        assertEquals(404,status(()->simulation.limit(other.getEmail(),request.requestId())));
+        assertEquals(503,status(()->simulation.previewLimit(owner.getEmail(),request.requestId(),contract(),quote("101.00"))));
+        assertTrue(simulation.history(owner.getEmail(),0).positions().isEmpty());
+        var q=quote("100.00");var preview=simulation.previewLimit(owner.getEmail(),request.requestId(),contract(),q);
+        assertEquals(409,status(()->simulation.fillLimit(owner.getEmail(),request.requestId(),contract(),q,preview.price(),money("221.00"),preview.policy())));
+        cash(owner,"1000.00","0.00");
+        var fill=simulation.fillLimit(owner.getEmail(),request.requestId(),contract(),q,preview.price(),preview.total(),preview.policy());
+        assertEquals("FILLED",fill.status());assertNotNull(fill.position());cash(owner,"779.50","200.00");
+        assertEquals(fill,simulation.fillLimit(owner.getEmail(),request.requestId(),null,null,preview.price(),preview.total(),preview.policy()));
+        assertEquals(409,status(()->simulation.cancelLimit(owner.getEmail(),request.requestId())));
+        assertEquals(1,simulation.limits(owner.getEmail(),0).size());assertTrue(simulation.limits(other.getEmail(),0).isEmpty());
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM paper_futures_positions WHERE user_id=?",Integer.class,owner.getId()));
+    }
+    @Test void shortLimitCancellationExpiryAndNoAutomaticFill(){
+        var a=new FuturesPositions.Request("limit-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.SHORT,10);
+        var b=new FuturesPositions.Request("limit-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.SHORT,10);
+        simulation.createLimit(owner.getEmail(),contract(),a,money("100.00"));simulation.createLimit(owner.getEmail(),contract(),b,money("100.00"));
+        assertEquals(503,status(()->simulation.previewLimit(owner.getEmail(),a.requestId(),contract(),quote("99.00"))));
+        assertTrue(simulation.previewLimit(owner.getEmail(),a.requestId(),contract(),quote("101.00")).affordable());
+        assertEquals("CANCELLED",simulation.cancelLimit(owner.getEmail(),a.requestId()).status());
+        assertEquals("CANCELLED",simulation.cancelLimit(owner.getEmail(),a.requestId()).status());
+        clock.now=DAY.atTime(15,30).atZone(LocalFuturesSimulationPolicy.INDIA).toInstant();
+        assertEquals("EXPIRED",simulation.limit(owner.getEmail(),b.requestId()).status());
+        assertEquals("EXPIRED",simulation.cancelLimit(owner.getEmail(),b.requestId()).status());
+        assertEquals("EXPIRED",db.queryForObject("SELECT status FROM paper_local_futures_limits WHERE user_id=? AND request_id=?",String.class,owner.getId(),b.requestId()));
+        assertTrue(simulation.history(owner.getEmail(),0).positions().isEmpty());cash(owner,"1000.00","0.00");
+    }
+    @Test @Timeout(90) void limitFillAndCancellationRaceCannotBothCommit()throws Exception{
+        var r=new FuturesPositions.Request("limit-"+UUID.randomUUID(),KEY,FuturesMarkPolicy.Side.LONG,10);
+        simulation.createLimit(owner.getEmail(),contract(),r,money("100.00"));var q=quote("100.00");
+        var p=simulation.previewLimit(owner.getEmail(),r.requestId(),contract(),q);
+        var results=concurrent(()->{
+            try{return simulation.fillLimit(owner.getEmail(),r.requestId(),contract(),q,p.price(),p.total(),p.policy()).status();}
+            catch(ResponseStatusException rejected){assertEquals(503,rejected.getStatusCode().value());return "REJECTED";}
+        },()->{
+            try{return simulation.cancelLimit(owner.getEmail(),r.requestId()).status();}
+            catch(ResponseStatusException rejected){assertEquals(409,rejected.getStatusCode().value());return "REJECTED";}
+        });
+        assertTrue(results.contains("REJECTED"));var saved=simulation.limit(owner.getEmail(),r.requestId());
+        if(saved.status().equals("FILLED")){assertEquals(List.of("FILLED","REJECTED"),results);cash(owner,"779.50","200.00");}
+        else{assertEquals("CANCELLED",saved.status());assertEquals(List.of("REJECTED","CANCELLED"),results);cash(owner,"1000.00","0.00");}
+        cash(other,"1000.00","0.00");
+    }
     @Test void invalidOrStaleInputsNeverReserveCash(){
         var request=request(FuturesMarkPolicy.Side.LONG);
         var stale=new PrivateFuturesDisplay.Quote(KEY,money("100.00"),clock.now.minusSeconds(61),clock.now,null,null,null);

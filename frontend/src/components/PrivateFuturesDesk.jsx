@@ -4,6 +4,7 @@ import {currentSessionEpoch} from "../context/sessionLifetime.js";
 import {practicePnl,validPracticeLots} from "../api/futuresPractice.js";
 import "./PrivateFuturesDesk.css";
 import LocalFuturesTrading from "./LocalFuturesTrading.jsx";
+import {depthForContract} from "../api/futuresDepth.mjs";
 const Chart=lazy(()=>import("./MarketCandlestickChart.jsx"));
 const base="/market/private/futures";
 const money=value=>value==null?"Unavailable":Number(value).toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:4});
@@ -30,7 +31,7 @@ export default function PrivateFuturesDesk(){
                 if(data?.instrumentKey!==params.instrumentKey||!(Number(data.lastPrice)>0)||!Number.isFinite(Date.parse(data.lastTradeAt)))throw Error("Quote unavailable");
                 setQuote(data);
             }else if(kind==="depth"){
-                if(data?.instrumentKey!==params.instrumentKey||data.executable!==false||!Array.isArray(data.bids)||!Array.isArray(data.asks))throw Error("Depth unavailable");
+                if(!depthForContract(data,params.instrumentKey))throw Error("Depth unavailable");
                 setDepth(data);
             }else{
                 if(data?.instrumentKey!==params.instrumentKey||data.period!==params.period||!Array.isArray(data.history))throw Error("Chart unavailable");
@@ -50,7 +51,7 @@ export default function PrivateFuturesDesk(){
         void request("catalog",{symbol:symbol.trim().toUpperCase()});
     }
     function select(contract){
-        setSelected(contract);setQuote(null);setHistory([]);setPractice(null);setLots("1");setMessage("");
+        setSelected(contract);setQuote(null);setHistory([]);setDepth(null);setPractice(null);setLots("1");setMessage("");
     }
     function refreshQuote(){if(!selected||busy)return;setQuote(null);void request("quote",{instrumentKey:selected.instrumentKey});}
     function loadChart(next){if(!selected||busy)return;setPeriod(next);setHistory([]);void request("chart",{instrumentKey:selected.instrumentKey,period:next});}
@@ -62,6 +63,7 @@ export default function PrivateFuturesDesk(){
         if(!practice||practice.closed||!quote||Date.parse(quote.lastTradeAt)<Date.parse(practice.at)||practicePnl(practice.side,practice.units,practice.entry,quote.lastPrice)===null)return;
         setPractice({...practice,exit:quote.lastPrice,exitAt:quote.lastTradeAt,closed:true});
     }
+    const selectedDepth=depthForContract(depth,selected?.instrumentKey);
     return <section className="market-starter-section private-futures-desk" aria-labelledby="private-futures-title">
         <h2 id="private-futures-title">Futures market</h2>
         <p>Owner-local Upstox market snapshots. No broker orders. Prices are last trades, not executable quotes.</p>
@@ -86,14 +88,14 @@ export default function PrivateFuturesDesk(){
             <button type="button" disabled={busy} onClick={()=>{setDepth(null);void request("depth",{instrumentKey:selected.instrumentKey});}}>D5 snapshot</button>
             {quote&&<dl><dt>Last traded price</dt><dd>{money(quote.lastPrice)}</dd><dt>Last trade (IST)</dt><dd>{fmt(quote.lastTradeAt)}</dd><dt>Received (IST)</dt><dd>{fmt(quote.receivedAt)}</dd><dt>Net change</dt><dd>{money(quote.netChange)}</dd><dt>Volume</dt><dd>{quote.volume??"Unavailable"}</dd><dt>Open interest</dt><dd>{quote.openInterest??"Unavailable"}</dd></dl>}
             {history.length>0&&<Suspense fallback={<p>Loading chart…</p>}><Chart history={history} period={period} loading={false} theme="light" latestPrice={quote?.lastPrice}/></Suspense>}
-            {depth&&<section aria-label="Five-level market depth">
-                <h3>Provider D5 snapshot — not executable</h3>
-                <p>Response generated {fmt(depth.responseGeneratedAt)} IST · received {fmt(depth.receivedAt)} IST. Exchange-book freshness is unverified; no order-fill inference.</p>
-                {depth.status==="STALE_PROVIDER_RESPONSE"?<p>Stale provider response — levels withheld.</p>:<div className="market-table-scroll"><table className="market-equities-table">
+            {selectedDepth&&<section aria-label="Five-level market depth">
+                <h3>Provider D5 snapshot (as of response time) — not executable</h3>
+                <p>Response generated {fmt(selectedDepth.responseGeneratedAt)} IST · received {fmt(selectedDepth.receivedAt)} IST. Exchange-book freshness is unverified; no order-fill inference.</p>
+                {selectedDepth.status==="STALE_PROVIDER_RESPONSE"?<p>Stale provider response — levels withheld.</p>:<div className="market-table-scroll"><table className="market-equities-table">
                     <thead><tr><th>Bid price</th><th>Bid quantity</th><th>Orders</th><th>Ask price</th><th>Ask quantity</th><th>Orders</th></tr></thead>
-                    <tbody>{Array.from({length:Math.max(depth.bids.length,depth.asks.length)},(_,i)=><tr key={i}>
-                        <td>{money(depth.bids[i]?.price)}</td><td>{depth.bids[i]?.quantity??"—"}</td><td>{depth.bids[i]?.orders??"—"}</td>
-                        <td>{money(depth.asks[i]?.price)}</td><td>{depth.asks[i]?.quantity??"—"}</td><td>{depth.asks[i]?.orders??"—"}</td></tr>)}</tbody>
+                    <tbody>{Array.from({length:Math.max(selectedDepth.bids.length,selectedDepth.asks.length)},(_,i)=><tr key={i}>
+                        <td>{money(selectedDepth.bids[i]?.price)}</td><td>{selectedDepth.bids[i]?.quantity??"—"}</td><td>{selectedDepth.bids[i]?.orders??"—"}</td>
+                        <td>{money(selectedDepth.asks[i]?.price)}</td><td>{selectedDepth.asks[i]?.quantity??"—"}</td><td>{selectedDepth.asks[i]?.orders??"—"}</td></tr>)}</tbody>
                 </table></div>}
             </section>}
             <h3>Practice long / short</h3>

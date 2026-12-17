@@ -48,6 +48,10 @@ public final class ReviewedNseCalendarIntegrationChecks {
                 "FNO", "f857b8d4739c2bfcc972c782801378ee56640bb5320b11d8464a3079365dfad4",
                 "https://www.archive.nseclearing.in/content/circulars/CMPT77279.pdf",
                 "2026-12-29", "2026-12-30", 15);
+        verify(root.resolve("docs/preparation/calendars/NSE_EQUITY_2026-12-01_to_2026-12-31_REVIEW_ONLY.csv"),
+                "EQUITY", "c16d128457729a0474893af24fffd465c02255875f7605fc7401e4c10881e1d4",
+                "https://nsearchives.nseindia.com/content/circulars/CMPT77281.pdf",
+                "2026-12-01", "2026-12-02", 31);
         System.out.println("PASS: " + checks + " exact-byte NSE parser/import-preflight compatibility checks; no database accessed");
     }
 }

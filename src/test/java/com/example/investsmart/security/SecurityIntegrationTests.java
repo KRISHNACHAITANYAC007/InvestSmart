@@ -41,6 +41,97 @@ class SecurityIntegrationTests {
     String body(Object value)throws Exception{return json.writeValueAsString(value);}
     MockHttpServletRequest request(){var r=new MockHttpServletRequest();r.setRemoteAddr("198.51.100.8");r.setRequestURI("/auth/login");return r;}
     void action(User u,String token,String purpose){db.update("INSERT INTO auth_actions(token_hash,user_id,purpose,expires_at) VALUES(?,?,?,?)",crypto.fingerprint(token),u.getId(),purpose,Timestamp.from(Instant.now().plusSeconds(600)));}
+    private String currentCode(String secret){return SecurityCrypto.totp(secret,Instant.now().getEpochSecond()/30);}
+    private String incorrectCode(String secret){
+        long now=Instant.now().getEpochSecond()/30;Set<String> valid=new HashSet<>();
+        for(long i=now-2;i<=now+2;i++)valid.add(SecurityCrypto.totp(secret,i));
+        for(int i=0;i<100;i++){String code=String.format(Locale.ROOT,"%06d",i);if(!valid.contains(code))return code;}
+        throw new AssertionError("Synthetic code generation failed");
+    }
+    private tools.jackson.databind.JsonNode startReplacement(Cookie c,String code)throws Exception{
+        var response=mvc.perform(post("/auth/mfa-replacement/start").cookie(c).with(csrf()).contentType("application/json")
+            .content(body(Map.of("password",PASSWORD,"code",code)))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn();
+        return json.readTree(response.getResponse().getContentAsString());
+    }
+    private Map<String,Object> finishBody(tools.jackson.databind.JsonNode setup,String code){return Map.of("challenge",setup.path("challenge").asText(),"code",code,"recoveryCodesSaved",true);}
+    @Test void ownerReplacementChangesOnlyAfterConfirmationAndRevokesSessions()throws Exception{
+        User owner=user(true,"ADMIN"), regular=user(true,"USER");
+        Cookie c=cookie(owner), other=cookie(owner), regularCookie=cookie(regular);
+        String oldCipher=db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId());
+        action(owner,"prior-login","MFA_LOGIN");
+        var setup=startReplacement(c,currentCode(SECRET));
+        assertEquals(10,setup.path("recoveryCodes").size());
+        assertEquals(oldCipher,db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId()));
+        String next=setup.path("secret").asText(), challenge=setup.path("challenge").asText(), newRecovery=setup.path("recoveryCodes").get(0).asText();
+        mvc.perform(post("/auth/mfa-replacement/finish").cookie(other).with(csrf()).contentType("application/json").content(body(finishBody(setup,currentCode(next))))).andExpect(status().isBadRequest());
+        mvc.perform(post("/auth/mfa-replacement/finish").cookie(c).with(csrf()).contentType("application/json").content(body(finishBody(setup,incorrectCode(next))))).andExpect(status().isUnauthorized());
+        assertEquals(oldCipher,db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId()));
+        mvc.perform(post("/auth/mfa-replacement/finish").cookie(c).with(csrf()).contentType("application/json").content(body(finishBody(setup,SecurityCrypto.totp(next,Instant.now().getEpochSecond()/30-1))))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
+        assertTrue(next.equals(crypto.decrypt(db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId()))),"Replacement secret must commit");
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM auth_sessions WHERE user_id=? AND revoked=FALSE",Integer.class,owner.getId()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM auth_actions WHERE user_id=? AND used=FALSE",Integer.class,owner.getId()));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE action_name='MFA_REPLACED' AND actor_id=?",Integer.class,owner.getId()));
+        mvc.perform(get("/users/me").cookie(c)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/users/me").cookie(other)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/users/me").cookie(regularCookie)).andExpect(status().isOk());
+        mvc.perform(post("/auth/mfa-replacement/finish").cookie(c).with(csrf()).contentType("application/json").content(body(Map.of("challenge",challenge,"code",currentCode(next),"recoveryCodesSaved",true)))).andExpect(status().isUnauthorized());
+        action(owner,"new-totp-login","MFA_LOGIN");
+        mvc.perform(post("/auth/mfa").with(csrf()).contentType("application/json").content(body(Map.of("challenge","new-totp-login","code",currentCode(SECRET))))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/mfa").with(csrf()).contentType("application/json").content(body(Map.of("challenge","new-totp-login","code",currentCode(next))))).andExpect(status().isOk());
+        action(owner,"new-login","MFA_LOGIN");
+        mvc.perform(post("/auth/mfa").with(csrf()).contentType("application/json").content(body(Map.of("challenge","new-login","code","test-recovery-code")))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/mfa").with(csrf()).contentType("application/json").content(body(Map.of("challenge","new-login","code",newRecovery)))).andExpect(status().isOk());
+        action(owner,"new-login-2","MFA_LOGIN");
+        mvc.perform(post("/auth/mfa").with(csrf()).contentType("application/json").content(body(Map.of("challenge","new-login-2","code",newRecovery)))).andExpect(status().isUnauthorized());
+    }
+    @Test void replacementRejectsRegularUserMissingCsrfWrongPasswordAndRecoveryCode()throws Exception{
+        User owner=user(true,"ADMIN"), regular=user(true,"USER");Cookie c=cookie(owner), r=cookie(regular);
+        String valid=body(Map.of("password",PASSWORD,"code",currentCode(SECRET)));
+        mvc.perform(post("/auth/mfa-replacement/start").with(csrf()).contentType("application/json").content(valid)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/mfa-replacement/start").cookie(r).with(csrf()).contentType("application/json").content(valid)).andExpect(status().isForbidden());
+        mvc.perform(post("/auth/mfa-replacement/start").cookie(c).contentType("application/json").content(valid)).andExpect(status().isForbidden());
+        mvc.perform(post("/auth/mfa-replacement/start").cookie(c).with(csrf()).contentType("application/json").content(body(Map.of("password","wrong password","code",currentCode(SECRET))))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/mfa-replacement/start").cookie(c).with(csrf()).contentType("application/json").content(body(Map.of("password",PASSWORD,"code","test-recovery-code")))).andExpect(status().isBadRequest());
+        mvc.perform(get("/auth/passkeys").cookie(c)).andExpect(status().isForbidden());
+        mvc.perform(get("/auth/passkeys").cookie(r)).andExpect(status().isOk());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM auth_actions WHERE purpose='MFA_REPLACE'",Integer.class));
+    }
+    @Test void cancelledOrExpiredReplacementCannotCommit()throws Exception{
+        User owner=user(true,"ADMIN");Cookie c=cookie(owner);var setup=startReplacement(c,currentCode(SECRET));
+        String oldCipher=db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId());
+        String code=currentCode(setup.path("secret").asText());
+        mvc.perform(post("/auth/mfa-replacement/cancel").cookie(c).with(csrf()).contentType("application/json").content(body(Map.of("token",setup.path("challenge").asText())))).andExpect(status().isOk());
+        mvc.perform(post("/auth/mfa-replacement/finish").cookie(c).with(csrf()).contentType("application/json").content(body(finishBody(setup,code)))).andExpect(status().isBadRequest());
+        // Synthetic fixture resets the replay counter only to avoid waiting for a physical next TOTP interval.
+        db.update("UPDATE admin_credentials SET last_step=-1 WHERE user_id=?",owner.getId());
+        var expired=startReplacement(c,currentCode(SECRET));db.update("UPDATE auth_actions SET expires_at=? WHERE token_hash=?",Timestamp.from(Instant.now().minusSeconds(1)),crypto.fingerprint(expired.path("challenge").asText()));
+        mvc.perform(post("/auth/mfa-replacement/finish").cookie(c).with(csrf()).contentType("application/json").content(body(finishBody(expired,currentCode(expired.path("secret").asText()))))).andExpect(status().isBadRequest());
+        assertEquals(oldCipher,db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId()));
+        mvc.perform(get("/users/me").cookie(c)).andExpect(status().isOk());
+    }
+    @Test void replacementTransactionRollsBackCredentialSessionAndAuditChanges()throws Exception{
+        User owner=user(true,"ADMIN");Cookie c=cookie(owner);var setup=startReplacement(c,currentCode(SECRET));
+        String oldCipher=db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId());
+        MockHttpServletRequest req=request();req.setAttribute("sessionId",db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,owner.getId()));
+        assertThrows(IllegalStateException.class,()->new TransactionTemplate(tx).executeWithoutResult(status->{
+            accounts.finishMfaReplacement(owner.getEmail(),setup.path("challenge").asText(),currentCode(setup.path("secret").asText()),req);
+            assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE action_name='MFA_REPLACED'",Integer.class));
+            throw new IllegalStateException("Synthetic post-update rollback");
+        }));
+        assertEquals(oldCipher,db.queryForObject("SELECT secret_cipher FROM admin_credentials WHERE user_id=?",String.class,owner.getId()));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM admin_audit WHERE action_name='MFA_REPLACED'",Integer.class));
+        mvc.perform(get("/users/me").cookie(c)).andExpect(status().isOk());
+        mvc.perform(post("/auth/mfa-replacement/finish").cookie(c).with(csrf()).contentType("application/json").content(body(finishBody(setup,currentCode(setup.path("secret").asText()))))).andExpect(status().isOk());
+    }
+    @Test void concurrentReplacementStartsCannotCreateTwoChallenges()throws Exception{
+        User owner=user(true,"ADMIN");cookie(owner);String session=db.queryForObject("SELECT id FROM auth_sessions WHERE user_id=?",String.class,owner.getId());
+        String code=currentCode(SECRET);var gate=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            Callable<Boolean> attempt=()->{gate.await();var req=request();req.setAttribute("sessionId",session);try{accounts.beginMfaReplacement(owner.getEmail(),PASSWORD,code,req);return true;}catch(org.springframework.web.server.ResponseStatusException ex){assertTrue(Set.of(401,409).contains(ex.getStatusCode().value()));return false;}};
+            var one=pool.submit(attempt);var two=pool.submit(attempt);gate.countDown();assertNotEquals(one.get(15,TimeUnit.SECONDS),two.get(15,TimeUnit.SECONDS));
+        }
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM auth_actions WHERE user_id=? AND purpose='MFA_REPLACE' AND used=FALSE",Integer.class,owner.getId()));
+    }
     @Test void adminOverviewAndUnfilteredUsersPageUseSameRegisteredUserCount()throws Exception{User owner=user(true,"ADMIN");user(true,"USER");user(true,"USER");User legacy=user(true,"USER");legacy.setEmail(null);legacy.setName(null);users.saveAndFlush(legacy);Cookie c=cookie(owner);mvc.perform(get("/admin/overview").cookie(c)).andExpect(status().isOk()).andExpect(jsonPath("$.users").value(4));mvc.perform(get("/admin/users").cookie(c).param("query","").param("status","ALL")).andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(4));}
     @Test void adminCanReviewAndDeleteUnidentifiableAccountWithoutSendingMail()throws Exception{
         User owner=user(true,"ADMIN"),legacy=user(true,"USER");legacy.setName(null);legacy.setEmail(null);legacy.setVirtualBalance(null);users.saveAndFlush(legacy);Cookie ownerCookie=cookie(owner);

@@ -4,6 +4,13 @@ on:
     branches: [work/v3-progress-20261127]
     paths:
       - '.github/workflows/sec03-review-20261217.yml'
+      - 'src/main/java/com/example/investsmart/security/SecurityAccounts.java'
+      - 'src/main/java/com/example/investsmart/controller/AuthController.java'
+      - 'src/main/java/com/example/investsmart/config/SecurityConfig.java'
+      - 'src/test/java/com/example/investsmart/security/SecurityIntegrationTests.java'
+      - 'frontend/src/auth/accountSecurity*'
+      - 'frontend/src/components/AdminAuthenticatorReplacement.jsx'
+      - 'frontend/src/pages/Account.jsx'
       - 'scripts/SecurityKeyRekeyPreflight.java'
       - 'scripts/SecurityKeyRekeyDisposable.java'
       - 'scripts/ConfirmedEquityPaiseChecks.java'
@@ -76,3 +83,21 @@ jobs:
         run: mvn -B -ntp -Dspring.profiles.active=test -Dtest=SecurityIntegrationTests,PhoneVerificationTests,SettlementCalendarTests test
       - name: Broader synthetic regression after targeted passes
         run: mvn -B -ntp -Dspring.profiles.active=test test
+  frontend-account-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: npm ci
+      - working-directory: frontend
+        run: find src -name '*.test.mjs' -print0 | xargs -0 node --test
+      - working-directory: frontend
+        run: npm run build

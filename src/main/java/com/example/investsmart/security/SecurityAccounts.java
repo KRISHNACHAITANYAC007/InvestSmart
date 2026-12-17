@@ -81,6 +81,74 @@ public class SecurityAccounts {
         else verifyMfa(u,code,request);
         db.update("UPDATE auth_actions SET used=TRUE,payload=NULL WHERE token_hash=?",crypto.fingerprint(challenge));issue(u,request,response);events.record("LOGIN_SUCCESS",id,u.getEmail(),request,"Admin MFA");return new LoginResult("SIGNED_IN",view(u),null,null,null,recovery);
     }
+    // Owner-only replacement. Codes are shown before commit so revoking the current session cannot
+    // lose the only copy. They are unusable until the authenticator and recovery hashes commit.
+    public record MfaReplacement(String challenge,String secret,String authenticatorUri,List<String> recoveryCodes){}
+    private static final String MFA_REPLACE="MFA_REPLACE";
+    private User replacementOwner(String email,HttpServletRequest request){
+        var u=users.findByEmailForUpdate(email).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Please sign in again."));
+        u.requireActive();
+        if(!"ADMIN".equals(u.getRole())||!u.isEmailVerified()||u.isPasswordResetRequired()||!isOwner(u.getId())||!hasMfa(u.getId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Enrolled owner administrator required.");
+        if(!(request.getAttribute("sessionId") instanceof String session)||db.queryForList(
+                "SELECT id FROM auth_sessions WHERE id=? AND user_id=? AND revoked=FALSE AND factor_completed=TRUE AND expires_at>? FOR UPDATE",
+                String.class,session,u.getId(),Timestamp.from(Instant.now())).isEmpty())
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Please sign in again.");
+        return u;
+    }
+    @Transactional public MfaReplacement beginMfaReplacement(String email,String password,String code,HttpServletRequest request){
+        User u=replacementOwner(email,request); Long id=u.getId();
+        events.loginAllowed(email,request); events.mfaAllowed(id);
+        if(!passwords.matches(password,u.getPassword())){
+            events.record("LOGIN_FAILURE",id,email,request,"Authenticator replacement confirmation failed");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid password or authenticator code.");
+        }
+        var row=db.queryForMap("SELECT secret_cipher,last_step FROM admin_credentials WHERE user_id=? FOR UPDATE",id);
+        long step=validStep(crypto.decrypt((String)row.get("secret_cipher")),code,((Number)row.get("last_step")).longValue());
+        if(step<0){mfaFailure(u,request);throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid or previously used authenticator code.");}
+        // Serialize enrollment on the owner row. A second tab cannot replace an outstanding challenge.
+        if(db.queryForObject("SELECT COUNT(*) FROM auth_actions WHERE user_id=? AND purpose=? AND used=FALSE AND expires_at>?",
+                Integer.class,id,MFA_REPLACE,Timestamp.from(Instant.now()))>0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"An authenticator replacement is already pending. Cancel it in its original session or wait five minutes.");
+        events.limit("MFA_REPLACE",email,request,3,20,id);
+        db.update("UPDATE auth_actions SET used=TRUE,payload=NULL WHERE user_id=? AND purpose=?",id,MFA_REPLACE);
+        db.update("UPDATE admin_credentials SET last_step=? WHERE user_id=?",step,id);
+        String secret=crypto.newTotpSecret(); List<String> codes=new ArrayList<>();
+        while(codes.size()<10){String token=crypto.randomToken();if(!codes.contains(token))codes.add(token);}
+        String hashes=String.join(",",codes.stream().map(crypto::fingerprint).toList());
+        String payload=request.getAttribute("sessionId")+"\n"+secret+"\n"+hashes;
+        String challenge=action(id,MFA_REPLACE,300,crypto.encrypt(payload));
+        String uri="otpauth://totp/InvestSmart:"+java.net.URLEncoder.encode(u.getEmail(),StandardCharsets.UTF_8)+"?secret="+secret+"&issuer=InvestSmart&algorithm=SHA1&digits=6&period=30";
+        return new MfaReplacement(challenge,secret,uri,List.copyOf(codes));
+    }
+    private String[] replacementPayload(User u,String challenge,HttpServletRequest request){
+        var rows=db.queryForList("SELECT payload FROM auth_actions WHERE token_hash=? AND user_id=? AND purpose=? AND used=FALSE AND expires_at>? FOR UPDATE",
+                crypto.fingerprint(challenge),u.getId(),MFA_REPLACE,Timestamp.from(Instant.now()));
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Replacement challenge is invalid or expired.");
+        String[] values=crypto.decrypt((String)rows.getFirst().get("payload")).split("\n",-1);
+        if(values.length!=3||!values[0].equals(request.getAttribute("sessionId")))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Replacement challenge is invalid or expired.");
+        return values;
+    }
+    @Transactional public void finishMfaReplacement(String email,String challenge,String code,HttpServletRequest request){
+        User u=replacementOwner(email,request); Long id=u.getId();
+        events.mfaAllowed(id);
+        String[] payload=replacementPayload(u,challenge,request);
+        long step=validStep(payload[1],code,-1);
+        if(step<0){mfaFailure(u,request);throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid replacement authenticator code.");}
+        int updated=db.update("UPDATE admin_credentials SET secret_cipher=?,last_step=?,recovery_hashes=? WHERE user_id=?",
+                crypto.encrypt(payload[1]),step,payload[2],id);
+        if(updated!=1)throw new IllegalStateException("Owner credential replacement failed.");
+        revokeAll(id);
+        db.update("UPDATE passkey_challenges SET used=TRUE WHERE user_id=?",id);
+        // Audit commits in the same transaction as the new secret, recovery hashes and revocations.
+        events.audit(id,id,"MFA_REPLACED","Owner authenticator and recovery codes replaced; all sessions revoked.");
+    }
+    @Transactional public void cancelMfaReplacement(String email,String challenge,HttpServletRequest request){
+        User u=replacementOwner(email,request);
+        replacementPayload(u,challenge,request);
+        db.update("UPDATE auth_actions SET used=TRUE,payload=NULL WHERE token_hash=?",crypto.fingerprint(challenge));
+    }
     private long validStep(String secret,String code,long last){if(code==null||!code.matches("[0-9]{6}"))return -1;long now=Instant.now().getEpochSecond()/30;for(long step=now-1;step<=now+1;step++)if(step>last&&java.security.MessageDigest.isEqual(SecurityCrypto.totp(secret,step).getBytes(StandardCharsets.UTF_8),code.getBytes(StandardCharsets.UTF_8)))return step;return -1;}
     @Transactional public LoginResult completePhone(String challenge,String code,HttpServletRequest request,HttpServletResponse response){
         User u=phone.verifyCode(challenge,code,request);issue(u,request,response);return new LoginResult("SIGNED_IN",view(u),null,null,null,null);
@@ -98,10 +166,11 @@ public class SecurityAccounts {
     }
     public String issue(User u,HttpServletRequest request,HttpServletResponse response){String id=crypto.randomToken();Instant now=Instant.now(),expiry=now.plusSeconds("ADMIN".equals(u.getRole())?900:3600);String device=SecurityEvents.bounded(request.getHeader("User-Agent"),160);db.update("INSERT INTO auth_sessions(id,user_id,expires_at,created_at,last_activity_at,reauth_at,source_label,device_label,factor_completed) VALUES(?,?,?,?,?,?,?,?,TRUE)",id,u.getId(),Timestamp.from(expiry),Timestamp.from(now),Timestamp.from(now),Timestamp.from(now),events.masked(request),device);String token=jwt.sessionToken(u.getEmail(),u.getRole(),id,expiry);response.addHeader(HttpHeaders.SET_COOKIE,ResponseCookie.from(COOKIE,token).httpOnly(true).secure(secure).sameSite("Lax").path("/").maxAge(Duration.between(now,expiry)).build().toString());return token;}
     public User authenticate(String token,HttpServletRequest request){String id=jwt.sessionId(token);String email=jwt.extractEmail(token);if(id==null)return null;var u=users.findByEmailIgnoreCase(email).orElse(null);if(u==null||!u.isEmailVerified()||!"ACTIVE".equals(u.getAccountStatus()))return null;Instant now=Instant.now();Integer n=db.queryForObject("SELECT COUNT(*) FROM auth_sessions WHERE id=? AND user_id=? AND revoked=FALSE AND factor_completed=TRUE AND expires_at>?",Integer.class,id,u.getId(),Timestamp.from(now));if(n==0||("ADMIN".equals(u.getRole())&&(!isOwner(u.getId())||!hasMfa(u.getId()))))return null;request.setAttribute("sessionId",id);request.setAttribute("userId",u.getId());db.update("UPDATE auth_sessions SET last_activity_at=? WHERE id=? AND user_id=? AND (last_activity_at IS NULL OR last_activity_at<?)",Timestamp.from(now),id,u.getId(),Timestamp.from(now.minusSeconds(60)));if(db.queryForObject("SELECT COUNT(*) FROM trusted_device_locks WHERE session_id=?",Integer.class,id)>0){request.setAttribute("sessionLocked",true);return null;}return u;}
-    @Transactional public void revokeAll(Long id){users.findByIdForUpdate(id).orElseThrow();db.update("UPDATE auth_actions SET used=TRUE,payload=NULL WHERE user_id=? AND purpose IN ('MFA_LOGIN','MFA_SETUP') AND used=FALSE",id);db.update("UPDATE phone_actions SET used=TRUE,payload=NULL WHERE user_id=?",id);db.update("DELETE FROM phone_sessions WHERE user_id=?",id);db.update("UPDATE auth_actions SET used=TRUE,payload=NULL WHERE user_id=? AND purpose='PHONE_PAIR'",id);db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",id);db.update("UPDATE auth_sessions SET revoked=TRUE WHERE user_id=?",id);}
+    @Transactional public void revokeAll(Long id){users.findByIdForUpdate(id).orElseThrow();db.update("UPDATE auth_actions SET used=TRUE,payload=NULL WHERE user_id=? AND purpose IN ('MFA_LOGIN','MFA_SETUP','MFA_REPLACE') AND used=FALSE",id);db.update("UPDATE phone_actions SET used=TRUE,payload=NULL WHERE user_id=?",id);db.update("DELETE FROM phone_sessions WHERE user_id=?",id);db.update("UPDATE auth_actions SET used=TRUE,payload=NULL WHERE user_id=? AND purpose='PHONE_PAIR'",id);db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",id);db.update("UPDATE auth_sessions SET revoked=TRUE WHERE user_id=?",id);}
     @Transactional public void revokeSession(Long userId,String sessionId){db.update("DELETE FROM trusted_device_locks WHERE session_id=? AND session_id IN (SELECT id FROM auth_sessions WHERE user_id=?)",sessionId,userId);db.update("UPDATE auth_sessions SET revoked=TRUE WHERE id=? AND user_id=?",sessionId,userId);}
     @Transactional public void revokeOtherSessions(Long userId,String currentSessionId){db.update("DELETE FROM trusted_device_locks WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=? AND id<>?)",userId,currentSessionId);db.update("UPDATE auth_sessions SET revoked=TRUE WHERE user_id=? AND id<>?",userId,currentSessionId);}
-    public void logout(HttpServletRequest request,HttpServletResponse response){Object id=request.getAttribute("sessionId");if(id!=null){db.update("UPDATE auth_sessions SET revoked=TRUE WHERE id=?",id);db.update("DELETE FROM trusted_device_locks WHERE session_id=?",id);}response.addHeader(HttpHeaders.SET_COOKIE,ResponseCookie.from(COOKIE,"").httpOnly(true).secure(secure).sameSite("Lax").path("/").maxAge(0).build().toString());}
+    public void logout(HttpServletRequest request,HttpServletResponse response){Object id=request.getAttribute("sessionId");if(id!=null){db.update("UPDATE auth_sessions SET revoked=TRUE WHERE id=?",id);db.update("DELETE FROM trusted_device_locks WHERE session_id=?",id);}clearSessionCookie(response);}
+    public void clearSessionCookie(HttpServletResponse response){response.addHeader(HttpHeaders.SET_COOKIE,ResponseCookie.from(COOKIE,"").httpOnly(true).secure(secure).sameSite("Lax").path("/").maxAge(0).build().toString());}
     public List<Map<String,Object>> sessions(User u,String current){return db.query("SELECT id,created_at,last_activity_at,expires_at,source_label,device_label FROM auth_sessions WHERE user_id=? AND revoked=FALSE AND expires_at>? ORDER BY created_at DESC",(rs,n)->{Map<String,Object> row=new LinkedHashMap<>();row.put("id",rs.getString("id"));row.put("current",rs.getString("id").equals(current));row.put("createdAt",rs.getTimestamp("created_at").toInstant());var activity=rs.getTimestamp("last_activity_at");row.put("lastActivityAt",activity==null?rs.getTimestamp("created_at").toInstant():activity.toInstant());row.put("expiresAt",rs.getTimestamp("expires_at").toInstant());row.put("source",rs.getString("source_label"));row.put("device",rs.getString("device_label"));return row;},u.getId(),Timestamp.from(Instant.now()));}
     @Transactional public void changePassword(String email,String current,String replacement,HttpServletRequest request){var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();events.loginAllowed(email,request);if(!passwords.matches(current,u.getPassword())){events.record("LOGIN_FAILURE",u.getId(),email,request,"Password confirmation failed");throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Current password is incorrect.");}checkPassword(replacement);u.setPassword(passwords.encode(replacement));users.save(u);revokeAll(u.getId());events.record("PASSWORD_CHANGED",u.getId(),email,request,"");}
     @Transactional public void reauthenticate(String email,String password,String code,HttpServletRequest request){var u=users.findByEmailForUpdate(email).orElseThrow();u.requireActive();events.loginAllowed(email,request);if(!passwords.matches(password,u.getPassword())){events.record("LOGIN_FAILURE",u.getId(),email,request,"Admin reauthentication failed");throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid password.");}if(!"ADMIN".equals(u.getRole()))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Administrator required.");verifyMfa(u,code,request);db.update("UPDATE auth_sessions SET reauth_at=? WHERE id=? AND revoked=FALSE",Timestamp.from(Instant.now()),request.getAttribute("sessionId"));}

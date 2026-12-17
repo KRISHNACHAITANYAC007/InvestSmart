@@ -20,6 +20,17 @@ public class AuthController {
     public record ResetRequest(@NotBlank @Size(max=200) String token,@NotBlank @Size(max=100) String password){}
     public record MfaRequest(@NotBlank @Size(max=200) String challenge,@NotBlank @Size(max=100) String code){}
     public record PasskeyResponseRequest(@NotBlank @Size(max=200) String challenge,@NotBlank @Size(max=12000) String credential){}
+    public record MfaReplacementStart(@NotBlank @Size(max=100) String password,@NotBlank @Pattern(regexp="[0-9]{6}") String code){}
+    public record MfaReplacementFinish(@NotBlank @Size(max=200) String challenge,@NotBlank @Pattern(regexp="[0-9]{6}") String code,@AssertTrue boolean recoveryCodesSaved){}
+    @PostMapping("/mfa-replacement/start") public SecurityAccounts.MfaReplacement startReplacement(Principal principal,@Valid @RequestBody MfaReplacementStart body,HttpServletRequest request,HttpServletResponse response){
+        response.setHeader("Cache-Control","no-store");return accounts.beginMfaReplacement(principal.getName(),body.password(),body.code(),request);
+    }
+    @PostMapping("/mfa-replacement/finish") public void finishReplacement(Principal principal,@Valid @RequestBody MfaReplacementFinish body,HttpServletRequest request,HttpServletResponse response){
+        response.setHeader("Cache-Control","no-store");accounts.finishMfaReplacement(principal.getName(),body.challenge(),body.code(),request);accounts.clearSessionCookie(response);
+    }
+    @PostMapping("/mfa-replacement/cancel") public void cancelReplacement(Principal principal,@Valid @RequestBody TokenRequest body,HttpServletRequest request,HttpServletResponse response){
+        response.setHeader("Cache-Control","no-store");accounts.cancelMfaReplacement(principal.getName(),body.token(),request);
+    }
     @GetMapping("/csrf") public Map<String,String> csrf(CsrfToken token){return Map.of("token",token.getToken());}
     @PostMapping("/login") public SecurityAccounts.LoginResult login(@Valid @RequestBody LoginRequest body,HttpServletRequest request,HttpServletResponse response){var result=accounts.login(body.getEmail(),body.getPassword(),request,response);Object mailId=request.getAttribute("phoneMailId");if(mailId instanceof Long id)deliver(id);return result;}
     @PostMapping("/register") public Map<String,String> register(@Valid @RequestBody RegisterRequest body,HttpServletRequest request){deliver(accounts.register(body.getName(),body.getEmail(),body.getPassword(),request));return accepted("VERIFY");}

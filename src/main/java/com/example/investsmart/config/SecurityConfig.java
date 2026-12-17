@@ -24,7 +24,7 @@ public class SecurityConfig {
           .authorizeHttpRequests(a->a
             .requestMatchers(HttpMethod.GET,"/health").permitAll()
             .requestMatchers("/auth/phone/**","/auth/csrf","/auth/login","/auth/register","/auth/verify-email","/auth/resend-verification","/auth/forgot-password","/auth/reset-password","/auth/mfa","/auth/logout","/auth/mail-status","/auth/lock-status","/auth/unlock/**").permitAll()
-            .requestMatchers("/admin/**").hasRole("ADMIN")
+            .requestMatchers("/admin/**","/auth/mfa-replacement/**").hasRole("ADMIN")
             .requestMatchers(HttpMethod.POST,"/stocks/import").authenticated()
             .requestMatchers(HttpMethod.POST,"/stocks").hasRole("ADMIN")
             .requestMatchers(HttpMethod.PUT,"/stocks/**").hasRole("ADMIN")

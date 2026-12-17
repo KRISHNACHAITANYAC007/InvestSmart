@@ -4,7 +4,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Optional;
 
-/** Offline diagnostic only. Not a source adapter, bean, or financial order contract. */
+/** Upstox confirmed NSE_EQ/BSE_EQ tick_size is paise (17 Dec 2026; raw 5 = INR 0.05).
+ * Unit conversion is verified, but the input remains an untrusted/offline preview.
+ * Not a source adapter, bean, or financial order contract. No F&O extrapolation.
+ * Existing mode name is retained to avoid changing private feature gating. */
 public final class ProvisionalEquityTickPolicy {
     public static final String SEARCH_V2 = "/v2/instruments/search";
     public enum Mode { DISABLED, ASSUME_PAISE_FOR_PREVIEW }

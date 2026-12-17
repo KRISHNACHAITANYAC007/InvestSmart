@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS security_key_epoch (
     id TINYINT PRIMARY KEY,
     key_tag CHAR(64) NULL,
     completed_at TIMESTAMP NULL
-);
+) ENGINE=InnoDB;
 INSERT INTO security_key_epoch (id, key_tag, completed_at)
 SELECT 1, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM security_key_epoch WHERE id = 1);

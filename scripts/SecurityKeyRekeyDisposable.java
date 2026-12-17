@@ -59,6 +59,7 @@ public final class SecurityKeyRekeyDisposable {
                 db.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
                 db.setAutoCommit(false);
                 try {
+                    requireTransactionalTables(db);
                     String savedTag=epoch(db,!dry);
                     if(savedTag!=null) {
                         if(next!=null && savedTag.equals(fp(TAG,next))) {
@@ -113,6 +114,27 @@ public final class SecurityKeyRekeyDisposable {
             if(old!=null)Arrays.fill(old,(byte)0); if(next!=null)Arrays.fill(next,(byte)0);
         }
     }
+    /** Fail closed if any table written during the rehearsal is nontransactional. */
+    private static void requireTransactionalTables(Connection db) throws Exception {
+        for (String table : List.of(
+                "security_key_epoch", "admin_credentials", "phone_credentials",
+                "mail_outbox", "auth_actions", "phone_actions", "passkey_challenges",
+                "phone_sessions", "trusted_device_locks", "auth_sessions",
+                "passkey_credentials")) {
+            try (PreparedStatement statement = db.prepareStatement(
+                    "SELECT ENGINE FROM information_schema.TABLES " +
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?")) {
+                statement.setString(1, table);
+                try (ResultSet rows = statement.executeQuery()) {
+                    if (!rows.next() || !"InnoDB".equalsIgnoreCase(rows.getString(1)) || rows.next()) {
+                        throw new IllegalStateException(
+                                "Disposable migration requires an InnoDB table: " + table);
+                    }
+                }
+            }
+        }
+    }
+
     private static String env(String name) {
         String value=System.getenv(name);
         if(value==null||value.isBlank())throw new IllegalStateException("Private configuration unavailable.");

@@ -4,6 +4,12 @@ Repository branch: `work/v3-progress-20261127`; starting commit `da0a2e6174e017c
 This document is evidence and handoff, **not permission to rotate the original key, activate calendars, trade or deploy**.
 Original frozen 110-item matrix remains 77 COMPLETE / 23 PARTIAL / 10 OPEN; SEC-03 OPEN; production NO-GO; Quant/AI HOLD; mobile deferred; no additional paid services.
 
+## Verified GitHub exact-commit CI evidence (completed 17 December)
+
+- New isolated workflow [run 50018006768](https://github.com/KRISHNACHAITANYAC007/InvestSmart/actions/runs/50018006768) on source `3672dcd37891aaa85c679347f90c706c908da842`: **both jobs SUCCESS**. Offline job: exact checked-out Java21 sources compiled, protected paths guard PASS, old-key/new-key synthetic crypto self-tests PASS, 12/12 stored WebAuthn, 32/32 equity paise, 16/16 calendar parser, fixture SHA/tamper guard PASS and forbidden execution modes rejected. Backend job: `mvn -B -ntp -DskipTests compile test-compile` BUILD SUCCESS, targeted `SecurityIntegrationTests,PhoneVerificationTests,SettlementCalendarTests` BUILD SUCCESS, then full `-Dspring.profiles.active=test test`: **1297 discovered / 1162 executed PASS / 135 conditional SKIPPED / 0 failures / 0 errors, BUILD SUCCESS**. This is synthetic-profile Maven regression; skipped MySQL integration is not a database PASS.
+- A separate existing comprehensive core workflow was independently triggered by the tick policy source update; do not equate its status to run 50018006768 or claim its MySQL/browser checks until that run finishes. Later documentation-only updates and loopback alias compatibility patch are not individually tested by this exact-source run; the latter is source-checked but awaits new workflow evidence.
+- The migration harness has **never executed a real disposable MySQL restore/rekey test**; manual operator action below remains mandatory. The original owner's database and cryptographic key remain untouched.
+
 ## Security implementation and limitations
 
 - The original standalone `scripts/SecurityKeyRekeyPreflight.java` now supports read-only `--dry-run-disposable` in addition to the existing owner-loopback `--dry-run` and synthetic `--self-test`. It verifies the existing AES-GCM fields, passkey/phone credential-id HMACs, canonical per-user WebAuthn handles, admin/phone recovery-hash syntax/uniqueness, and aggregate auth/session, mail-link and audit inventories. It prints only counts/status. Both database modes have exact loopback URL allowlists; no mutation option.

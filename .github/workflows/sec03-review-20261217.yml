@@ -1,0 +1,78 @@
+name: SEC-03 and calendars isolated verification (zero-cost public standard runner)
+on:
+  push:
+    branches: [work/v3-progress-20261127]
+    paths:
+      - '.github/workflows/sec03-review-20261217.yml'
+      - 'scripts/SecurityKeyRekeyPreflight.java'
+      - 'scripts/SecurityKeyRekeyDisposable.java'
+      - 'scripts/ConfirmedEquityPaiseChecks.java'
+      - 'scripts/ReviewedNseCalendarIntegrationChecks.java'
+      - 'src/main/java/com/example/investsmart/security/StoredWebAuthnHandle.java'
+      - 'src/main/java/com/example/investsmart/market/ProvisionalEquityTickPolicy.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: investsmart-sec03-review
+  cancel-in-progress: false
+jobs:
+  offline-source-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Reject protected tracked paths
+        run: node scripts/check-protected-tracked-paths.mjs
+      - name: Compile isolated source and test the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/sec03-offline
+          javac -d target/sec03-offline \
+            scripts/SecurityKeyRekeyPreflight.java \
+            scripts/SecurityKeyRekeyDisposable.java \
+            src/main/java/com/example/investsmart/security/StoredWebAuthnHandle.java \
+            scripts/StoredWebAuthnHandleChecks.java \
+            src/main/java/com/example/investsmart/market/EquityListingClassification.java \
+            src/main/java/com/example/investsmart/market/ProvisionalEquityTickPolicy.java \
+            scripts/ConfirmedEquityPaiseChecks.java \
+            src/main/java/com/example/investsmart/settlement/ReviewedCalendar.java \
+            src/main/java/com/example/investsmart/settlement/CalendarImportReview.java \
+            scripts/ReviewedNseCalendarIntegrationChecks.java
+          java -cp target/sec03-offline SecurityKeyRekeyPreflight --self-test
+          java -cp target/sec03-offline SecurityKeyRekeyDisposable --self-test
+          java -cp target/sec03-offline StoredWebAuthnHandleChecks
+          java -cp target/sec03-offline ConfirmedEquityPaiseChecks
+          java -cp target/sec03-offline com.example.investsmart.settlement.ReviewedNseCalendarIntegrationChecks .
+          python3 scripts/verify_reviewed_calendar_fixtures.py
+      - name: Reject unsafe original-database execution modes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if java -cp target/sec03-offline SecurityKeyRekeyPreflight --execute; then exit 1; fi
+          if java -cp target/sec03-offline SecurityKeyRekeyDisposable --execute; then exit 1; fi
+  backend-targeted-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compile production and test sources
+        run: mvn -B -ntp -DskipTests compile test-compile
+      - name: Targeted H2 security, phone and calendar regression
+        run: mvn -B -ntp -Dspring.profiles.active=test -Dtest=SecurityIntegrationTests,PhoneVerificationTests,SettlementCalendarTests test
+      - name: Broader synthetic regression after targeted passes
+        run: mvn -B -ntp -Dspring.profiles.active=test test

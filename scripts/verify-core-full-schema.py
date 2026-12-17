@@ -229,6 +229,12 @@ def main():
         totals = {k:int(ET.parse(report).getroot().attrib[k]) for k in ("tests","failures","errors","skipped")}
         if totals != dict(tests=6, failures=0, errors=0, skipped=0):
             raise RuntimeError("Expected six actual legacy MySQL tests without skips")
+        run(["mvn", "-B", "-ntp", "-Dspring.profiles.active=test", "-Dtest=MfaReplacementMySqlTests", "test"],
+            env=test_env, timeout=600, visible=True)
+        mfa_report = ROOT / "target/surefire-reports/TEST-com.example.investsmart.deployment.MfaReplacementMySqlTests.xml"
+        mfa_totals = {k:int(ET.parse(mfa_report).getroot().attrib[k]) for k in ("tests","failures","errors","skipped")}
+        if mfa_totals != dict(tests=1, failures=0, errors=0, skipped=0):
+            raise RuntimeError("Expected actual MySQL owner MFA concurrency and rollback test without skips")
         migration_evidence = forward_migrations(match[1], test_env)
         # Populate independent synthetic retention rows; no production records or real data.
         sql((ROOT / "deploy/smoke/fixture.sql").read_bytes(), DB)
@@ -249,7 +255,7 @@ def main():
         if schema(RESTORE) != baseline_schema or data_fingerprint(RESTORE) != before:
             raise RuntimeError("Restart changed restored schema or retained rows")
         OUT.write_text(json.dumps({"scope":"synthetic complete fresh/runtime baseline, legacy authenticated operations and populated SQL retention fixture; not retained operator data or production certification",
-            "mysqlVersion":sql("SELECT VERSION();").decode().strip(), "legacyTests":totals,
+            "mysqlVersion":sql("SELECT VERSION();").decode().strip(), "legacyTests":totals, "ownerMfaTests":mfa_totals,
             "schemaTables":len(tables(DB)), "schemaSha256":hashlib.sha256(baseline_schema).hexdigest(),
             "rowCounts":before["counts"], "rowSha256":before["sha256"],
             "freshRuntimeParity":"PASS","dumpRestore":"PASS","restartOriginalAndRestore":"PASS","managedUpgrade":migration_evidence}, indent=2)+"\n")

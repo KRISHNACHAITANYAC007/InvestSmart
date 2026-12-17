@@ -8,6 +8,7 @@ on:
       - '.github/workflows/core-development-check.yml'
       - '.github/workflows/core-full-schema-retention.yml'
       - 'scripts/verify-core-full-schema.py'
+      - 'src/test/java/com/example/investsmart/deployment/MfaReplacementMySqlTests.java'
       - 'scripts/fixtures/core-retained-v3.sql'
       - 'scripts/fixtures/core-pre-v3-security-schema.sql'
   workflow_dispatch:

@@ -6,7 +6,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent / 'docs' / 'preparation' / 'calendars'
 FIXTURES = {
     'NSE_EQUITY_2026-11-13_to_2026-11-17_REVIEW_ONLY.csv': {
         'first': date(2026, 11, 13), 'last': date(2026, 11, 17),

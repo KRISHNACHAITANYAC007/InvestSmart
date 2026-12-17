@@ -1,0 +1,429 @@
+import java.io.Console;
+import java.nio.ByteBuffer;
+import java.nio.file.*;
+import java.io.InputStream;
+import java.security.DigestInputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.sql.*;
+import java.time.Instant;
+import java.util.*;
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+/** Independently guarded copy-on-write ORIGINAL-DATA staging candidate; never writes original MySQL. */
+public final class SecurityKeyRekeyOriginalStage {
+    private static final SecureRandom RNG = new SecureRandom();
+    private static final String URL = "jdbc:mysql://127.0.0.1:13313/investsmart_original_rekey_stage";
+    private static final String STAGE="investsmart_original_rekey_stage", REFERENCE="investsmart_original_rekey_reference";
+    private static final String TAG = "investsmart:security-epoch:v1";
+    private static final String[][] ENCRYPTED = {
+        {"admin_credentials","secret_cipher"}, {"phone_credentials","secret_cipher"},
+        {"mail_outbox","body_cipher"}, {"auth_actions","payload"},
+        {"phone_actions","payload"}, {"passkey_challenges","request_cipher"}
+    };
+    private SecurityKeyRekeyOriginalStage() {}
+
+    public static void main(String[] args) {
+        if (Arrays.equals(args,new String[]{"--self-test"})) {
+            try { selfTest(); System.out.println("PASS: original-stage target, backup integrity and isolated AES-GCM/HMAC checks"); }
+            catch(Exception failure) { System.err.println("FAIL: original-stage self-test"); System.exit(1); }
+            return;
+        }
+        boolean dry=Arrays.equals(args,new String[]{"--dry-run-original-stage"});
+        boolean execute=Arrays.equals(args,new String[]{"--execute-original-stage"});
+        boolean fault=Arrays.equals(args,new String[]{"--execute-original-stage","--inject-rollback"});
+        if (!dry && !execute && !fault) {
+            System.err.println("Only --self-test, --dry-run-original-stage, or --execute-original-stage [--inject-rollback]. In-place original DB and disposable rehearsal are unsupported.");
+            System.exit(2); return;
+        }
+        Console console=System.console();
+        if(console==null) { System.err.println("BLOCKED: physical operator console required."); System.exit(2); return; }
+        int result=0;
+        char[] oldText=null,newText=null;
+        byte[] old=null,next=null;
+        try {
+            requireTarget(env("DB_URL"));
+            String backupHash=verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),env("SEC03_STAGE_BACKUP_SHA256"));
+            String serverUuid=env("SEC03_STAGE_SERVER_UUID");
+            if(!UUID.fromString(serverUuid).toString().equals(serverUuid))throw new IllegalStateException("Invalid server identifier.");
+            if(!"root".equals(env("DB_USERNAME")))throw new IllegalStateException("Stage-only root required to inspect concurrent clients.");
+            oldText=console.readPassword("Existing key (hidden): ");
+            if(oldText==null||oldText.length==0)throw new IllegalStateException("Missing old key.");
+            old=derive(oldText);
+            if(execute||fault) {
+                newText=console.readPassword("Replacement key, at least 32 characters (hidden): ");
+                if(newText==null||newText.length<32)throw new IllegalStateException("Weak/missing replacement key.");
+                next=derive(newText);
+                if(MessageDigest.isEqual(old,next))throw new IllegalStateException("The key has not changed.");
+                String confirmation=console.readLine("Type APPROVE ORIGINAL STAGE followed by the approved backup SHA-256: ");
+                if(!("APPROVE ORIGINAL STAGE "+backupHash).equals(confirmation))throw new IllegalStateException("Operator confirmation missing.");
+                if(!"FRESH STAGE KEY AND CODES ONLY".equals(console.readLine("Confirm no disposable credentials reused: FRESH STAGE KEY AND CODES ONLY: ")))throw new IllegalStateException("Fresh custody confirmation missing.");
+            }
+            DriverManager.setLoginTimeout(10);
+            try(Connection db=DriverManager.getConnection(URL,env("DB_USERNAME"),env("DB_PASSWORD"))) {
+                verifyConnection(db,serverUuid);
+                if(dry) db.setReadOnly(true);
+                db.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+                db.setAutoCommit(false);
+                try {
+                    requireTransactionalTables(db);
+                    String savedTag=epoch(db,!dry);
+                    Map<String,String> referenceFull=snapshot(db,REFERENCE,false);
+                    Map<String,String> referenceProtected=snapshot(db,REFERENCE,true);
+                    if(!referenceProtected.equals(snapshot(db,STAGE,true)))throw new IllegalStateException("Protected parity mismatch.");
+                    if(savedTag==null&&!referenceFull.equals(snapshot(db,STAGE,false)))throw new IllegalStateException("Independent restore mismatch.");
+                    if(savedTag!=null) {
+                        if(next!=null && savedTag.equals(fp(TAG,next))) {
+                            validate(db,next); verifyInvalidation(db); db.rollback();
+                            System.out.println("PASS: migration already committed for supplied replacement key. No database mutation.");
+                            return;
+                        }
+                        throw new IllegalStateException("Migration epoch already present; no fallback or second rotation.");
+                    }
+                    validate(db,old);
+                    if(dry) {
+                        db.rollback();
+                        System.out.println("PASS: old-key inventory, encrypted values, fingerprints, and persisted WebAuthn handles. No data changed.");
+                        return;
+                    }
+                    int events=count(db,"security_events"),alerts=count(db,"security_alerts"),audits=count(db,"admin_audit");
+                    int funds=count(db,"settlement_accounts"), obligations=count(db,"settlement_obligations");
+                    migrateCredentials(db,console,old,next);
+                    if(fault)throw new InjectedRollback();
+                    reencrypt(db,"admin_credentials","user_id","secret_cipher",old,next);
+                    reencrypt(db,"phone_credentials","user_id","secret_cipher",old,next);
+                    reencrypt(db,"mail_outbox","id","body_cipher",old,next);
+                    // Old-key keyed short-lived tokens cannot be reconstructed. Invalidate, never retain active fallback.
+                    update(db,"UPDATE auth_actions SET used=TRUE,payload=NULL WHERE used=FALSE OR payload IS NOT NULL");
+                    update(db,"UPDATE phone_actions SET used=TRUE,payload=NULL WHERE used=FALSE OR payload IS NOT NULL");
+                    update(db,"UPDATE passkey_challenges SET used=TRUE,request_cipher='' WHERE used=FALSE OR request_cipher<>''");
+                    update(db,"DELETE FROM phone_sessions");
+                    update(db,"DELETE FROM trusted_device_locks");
+                    update(db,"UPDATE auth_sessions SET revoked=TRUE WHERE revoked=FALSE");
+                    // Historical HMACs and administrative audit records deliberately remain immutable.
+                    checked(db,"UPDATE security_key_epoch SET key_tag=?,completed_at=? WHERE id=1 AND key_tag IS NULL",
+                            fp(TAG,next),Timestamp.from(Instant.now()));
+                    if(!fp(TAG,next).equals(epoch(db,true)))throw new IllegalStateException("Epoch marker mismatch.");
+                    validate(db,next);
+                    if(count(db,"security_events")!=events||count(db,"security_alerts")!=alerts||count(db,"admin_audit")!=audits
+                            ||count(db,"settlement_accounts")!=funds||count(db,"settlement_obligations")!=obligations)
+                        throw new IllegalStateException("Protected history or financial row count changed.");
+                    if(!referenceProtected.equals(snapshot(db,STAGE,true))||!referenceFull.equals(snapshot(db,REFERENCE,false)))throw new IllegalStateException("Protected row or schema parity mismatch.");
+                    verifyInvalidation(db);
+                    verifyConnectionIdentity(db,serverUuid);
+                    String finalCheck=console.readLine("Confirm fresh original-stage recovery codes are secured; type COMMIT ORIGINAL STAGE ONLY: ");
+                    if(!"COMMIT ORIGINAL STAGE ONLY".equals(finalCheck))throw new IllegalStateException("Operator did not approve commit.");
+                    verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),backupHash);
+                    verifyConnectionIdentity(db,serverUuid);
+                    if(!referenceFull.equals(snapshot(db,REFERENCE,false))||!referenceProtected.equals(snapshot(db,STAGE,true)))throw new IllegalStateException("Final parity mismatch.");
+                    db.commit();
+                    System.out.println("PASS: original-data staging copy rekey committed. No original DB connection. Cutover not approved by this result.");
+                } catch(Exception failure) {
+                    try { db.rollback(); } catch(SQLException rollbackFailure) { throw new IllegalStateException("Rollback could not be confirmed; inspect privately."); }
+                    if(failure instanceof InjectedRollback){
+                        if(!snapshot(db,REFERENCE,false).equals(snapshot(db,STAGE,false))||epoch(db,false)!=null)
+                            throw new IllegalStateException("After rollback parity failed.");
+                        System.out.println("PASS: exact staged injection after credential updates; rollback and full parity verified, epoch unset.");
+                        db.rollback();return;
+                    }
+                    throw failure;
+                }
+            }
+        } catch(Exception failure) {
+            System.err.println("BLOCKED: stage migration did not report a verified commit. Inspect private state; no automatic cutover or original database connection.");
+            result=1;
+        } finally {
+            if(oldText!=null)Arrays.fill(oldText,'\0'); if(newText!=null)Arrays.fill(newText,'\0');
+            if(old!=null)Arrays.fill(old,(byte)0); if(next!=null)Arrays.fill(next,(byte)0);
+        }
+        if(result!=0)System.exit(result);
+    }
+    /** Fail closed if any table written during the rehearsal is nontransactional. */
+    private static final class InjectedRollback extends Exception {}
+    private static final Map<String,Set<String>> MUTABLE_COLUMNS=Map.of(
+        "admin_credentials",Set.of("secret_cipher","recovery_hashes"),
+        "phone_credentials",Set.of("secret_cipher","recovery_hashes","credential_hash"),
+        "mail_outbox",Set.of("body_cipher"),
+        "auth_actions",Set.of("used","payload"),
+        "phone_actions",Set.of("used","payload"),
+        "passkey_challenges",Set.of("used","request_cipher"),
+        "auth_sessions",Set.of("revoked"),
+        "passkey_credentials",Set.of("credential_hash")
+    );
+    private static void requireTarget(String url) {
+        if(!URL.equals(url))throw new IllegalArgumentException("Dedicated original-stage URL required; original, private-market and disposable rehearsal are forbidden.");
+    }
+    private static String verifyBackup(Path file,String expected) throws Exception {
+        if(!expected.matches("[a-f0-9]{64}")||!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||Files.isSymbolicLink(file))
+            throw new IllegalArgumentException("Approved backup file and lowercase digest required.");
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new DigestInputStream(Files.newInputStream(file),digest)){in.transferTo(java.io.OutputStream.nullOutputStream());}
+        if(!MessageDigest.isEqual(digest.digest(),HexFormat.of().parseHex(expected)))throw new IllegalArgumentException("Backup digest mismatch.");
+        return expected;
+    }
+    private static void verifyConnectionIdentity(Connection db,String uuid) throws Exception {
+        try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT @@server_uuid,DATABASE(),VERSION(),@@event_scheduler,CURRENT_USER()")){
+            if(!r.next()||!uuid.equals(r.getString(1))||!STAGE.equals(r.getString(2))||!r.getString(3).startsWith("8.4.")||
+                    !"OFF".equalsIgnoreCase(r.getString(4))||!r.getString(5).startsWith("root@"))
+                throw new IllegalStateException("Wrong isolated server, database, version or maintenance configuration.");
+        }
+        try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA")){
+            Set<String> found=new HashSet<>();while(r.next())found.add(r.getString(1));
+            if(!found.equals(Set.of("mysql","information_schema","performance_schema","sys",STAGE,REFERENCE)))throw new IllegalStateException("Unexpected schemas on staging server.");
+        }
+        try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID<>CONNECTION_ID() AND USER NOT IN ('system user','event_scheduler')")){
+            if(!r.next()||r.getInt(1)!=0)throw new IllegalStateException("Other clients connected to staging MySQL.");
+        }
+        try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA IN ('"+STAGE+"','"+REFERENCE+"')")){
+            if(!r.next()||r.getInt(1)!=0)throw new IllegalStateException("Unexpected staged trigger.");
+        }
+    }
+    private static void verifyConnection(Connection db,String uuid) throws Exception {
+        verifyConnectionIdentity(db,uuid);
+        try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT GET_LOCK('investsmart-original-stage-rekey',0)")){
+            if(!r.next()||r.getInt(1)!=1)throw new IllegalStateException("Another staging operator holds the lock.");
+        }
+    }
+    private static String identifier(String name){
+        if(!name.matches("[a-zA-Z0-9_]+"))throw new IllegalArgumentException("Unexpected schema identifier.");
+        return "`"+name+"`";
+    }
+    private static void hashValue(MessageDigest digest,byte[] bytes){
+        digest.update(ByteBuffer.allocate(4).putInt(bytes==null?-1:bytes.length).array());
+        if(bytes!=null)digest.update(bytes);
+    }
+    /** Order-independent, null-safe, byte-framed digest of all table definitions and selected columns.
+     * Full snapshot excludes only the stage marker. Protected snapshot excludes explicitly mutated fields
+     * and rows in the two cleared session tables. No row, secret or intermediate digest is emitted. */
+    private static Map<String,String> snapshot(Connection db,String schema,boolean projected) throws Exception {
+        if(!Set.of(STAGE,REFERENCE).contains(schema))throw new IllegalArgumentException("Unknown stage schema.");
+        Map<String,String> hashes=new TreeMap<>();
+        List<String> tables=new ArrayList<>();
+        try(PreparedStatement p=db.prepareStatement("SELECT TABLE_NAME,ENGINE,TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME")){
+            p.setString(1,schema);try(ResultSet r=p.executeQuery()){while(r.next()){
+                if(!"BASE TABLE".equals(r.getString(3))||!"InnoDB".equalsIgnoreCase(r.getString(2)))throw new IllegalStateException("Non-InnoDB or unexpected staged view.");
+                String table=r.getString(1);
+                if("security_key_epoch".equals(table)){if(REFERENCE.equals(schema))throw new IllegalStateException("Independent reference already has an epoch.");continue;}
+                tables.add(table);
+            }}
+        }
+        if(tables.isEmpty()||!tables.containsAll(List.of("users","admin_credentials","passkey_credentials","settlement_accounts","settlement_obligations","security_events","security_alerts","admin_audit","phone_sessions","trusted_device_locks")))throw new IllegalStateException("Incomplete staged schema.");
+        for(String table:tables){
+            String qualified=identifier(schema)+"."+identifier(table);
+            MessageDigest tableDigest=MessageDigest.getInstance("SHA-256");
+            try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SHOW CREATE TABLE "+qualified)){
+                if(!r.next())throw new IllegalStateException("Missing staged DDL.");
+                hashValue(tableDigest,r.getBytes(2));
+            }
+            // Cleared session tables still have their definitions compared, but not their deleted rows.
+            if(!(projected&&Set.of("phone_sessions","trusted_device_locks").contains(table))){
+                List<String> rows=new ArrayList<>();
+                try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT * FROM "+qualified)){
+                    ResultSetMetaData metadata=r.getMetaData();List<Integer> selected=new ArrayList<>();
+                    for(int i=1;i<=metadata.getColumnCount();i++){
+                        String col=metadata.getColumnName(i);
+                        if(!projected||!MUTABLE_COLUMNS.getOrDefault(table,Set.of()).contains(col)){
+                            selected.add(i);hashValue(tableDigest,col.getBytes(StandardCharsets.UTF_8));
+                        }
+                    }
+                    if(selected.isEmpty())throw new IllegalStateException("Empty protected projection.");
+                    while(r.next()){MessageDigest row=MessageDigest.getInstance("SHA-256");for(int index:selected)hashValue(row,r.getBytes(index));rows.add(HexFormat.of().formatHex(row.digest()));}
+                }
+                Collections.sort(rows);
+                for(String row:rows)hashValue(tableDigest,HexFormat.of().parseHex(row));
+            }
+            hashes.put(table,HexFormat.of().formatHex(tableDigest.digest()));
+        }
+        return hashes;
+    }
+    private static void verifyInvalidation(Connection db)throws Exception {
+        for(String query:List.of(
+            "SELECT COUNT(*) FROM auth_actions WHERE used=FALSE OR payload IS NOT NULL",
+            "SELECT COUNT(*) FROM phone_actions WHERE used=FALSE OR payload IS NOT NULL",
+            "SELECT COUNT(*) FROM passkey_challenges WHERE used=FALSE OR request_cipher<>''",
+            "SELECT COUNT(*) FROM auth_sessions WHERE revoked=FALSE",
+            "SELECT COUNT(*) FROM phone_sessions",
+            "SELECT COUNT(*) FROM trusted_device_locks")){
+            try(Statement p=db.createStatement();ResultSet r=p.executeQuery(query)){if(!r.next()||r.getInt(1)!=0)throw new IllegalStateException("Stage transient invalidation mismatch.");}
+        }
+    }
+    private static void requireTransactionalTables(Connection db) throws Exception {
+        for (String table : List.of(
+                "security_key_epoch", "admin_credentials", "phone_credentials",
+                "mail_outbox", "auth_actions", "phone_actions", "passkey_challenges",
+                "phone_sessions", "trusted_device_locks", "auth_sessions",
+                "passkey_credentials")) {
+            try (PreparedStatement statement = db.prepareStatement(
+                    "SELECT ENGINE FROM information_schema.TABLES " +
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?")) {
+                statement.setString(1, table);
+                try (ResultSet rows = statement.executeQuery()) {
+                    if (!rows.next() || !"InnoDB".equalsIgnoreCase(rows.getString(1)) || rows.next()) {
+                        throw new IllegalStateException(
+                                "Stage migration requires an InnoDB table: " + table);
+                    }
+                }
+            }
+        }
+    }
+
+    private static String env(String name) {
+        String value=System.getenv(name);
+        if(value==null||value.isBlank())throw new IllegalStateException("Private configuration unavailable.");
+        return value;
+    }
+    private static byte[] derive(char[] raw) throws Exception {
+        byte[] bytes=new String(raw).getBytes(StandardCharsets.UTF_8);
+        try { return MessageDigest.getInstance("SHA-256").digest(bytes); }
+        finally { Arrays.fill(bytes,(byte)0); }
+    }
+    private static String fp(String value,byte[] key) throws Exception {
+        Mac m=Mac.getInstance("HmacSHA256");m.init(new SecretKeySpec(key,"HmacSHA256"));
+        return HexFormat.of().formatHex(m.doFinal(value.getBytes(StandardCharsets.UTF_8)));
+    }
+    private static String cipher(String plain,byte[] key) throws Exception {
+        byte[] iv=new byte[12];RNG.nextBytes(iv);Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,iv));
+        byte[] encrypted=c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+        return Base64.getEncoder().encodeToString(ByteBuffer.allocate(iv.length+encrypted.length).put(iv).put(encrypted).array());
+    }
+    private static String decrypt(String text,byte[] key) throws Exception {
+        byte[] data=Base64.getDecoder().decode(text);
+        if(data.length<29)throw new IllegalStateException("Invalid ciphertext framing.");
+        Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,Arrays.copyOfRange(data,0,12)));
+        return new String(c.doFinal(Arrays.copyOfRange(data,12,data.length)),StandardCharsets.UTF_8);
+    }
+    private static String epoch(Connection db,boolean lock) throws Exception {
+        try(PreparedStatement p=db.prepareStatement("SELECT id,key_tag,completed_at FROM security_key_epoch" + (lock ? " FOR UPDATE" : ""));
+            ResultSet r=p.executeQuery()) {
+            if(!r.next()||r.getInt(1)!=1)throw new IllegalStateException("Stage rekey epoch schema not installed.");
+            String tag=r.getString(2); boolean completed=r.getTimestamp(3)!=null;
+            if((tag!=null)!=completed||(tag!=null&&!tag.matches("[a-f0-9]{64}"))||r.next())throw new IllegalStateException("Invalid stage epoch state.");
+            return tag;
+        }
+    }
+    private static int count(Connection db,String table) throws Exception {
+        try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT COUNT(*) FROM "+table)){r.next();return r.getInt(1);}
+    }
+    private static int update(Connection db,String sql,Object... args) throws Exception {
+        try(PreparedStatement p=db.prepareStatement(sql)){
+            for(int i=0;i<args.length;i++)p.setObject(i+1,args[i]);return p.executeUpdate();
+        }
+    }
+    private static void checked(Connection db,String sql,Object... args) throws Exception {
+        if(update(db,sql,args)!=1)throw new IllegalStateException("Expected exactly one credential/epoch row.");
+    }
+    private static void validate(Connection db,byte[] key) throws Exception {
+        for(String[] pair:ENCRYPTED)try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT "+pair[1]+" FROM "+pair[0])) {
+            while(r.next()){String value=r.getString(1);if(value!=null&&!value.isBlank())decrypt(value,key);}
+        }
+        for(String table:List.of("passkey_credentials","phone_credentials"))
+            try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT credential_id,credential_hash FROM "+table)) {
+                while(r.next())if(!MessageDigest.isEqual(fp(r.getString(1),key).getBytes(StandardCharsets.US_ASCII),
+                        r.getString(2).getBytes(StandardCharsets.US_ASCII)))
+                    throw new IllegalStateException("Credential fingerprint invalid.");
+            }
+        for(String table:List.of("passkey_credentials","phone_credentials")) {
+            Map<Long,String> handles=new HashMap<>();
+            try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT user_id,user_handle FROM "+table)) {
+                while(r.next()) {
+                    long id=r.getLong(1);String h=r.getString(2);
+                    if(h==null||!h.matches("[A-Za-z0-9_-]{43}"))throw new IllegalStateException("Invalid WebAuthn handle.");
+                    byte[] decoded=Base64.getUrlDecoder().decode(h);
+                    if(decoded.length!=32||!Base64.getUrlEncoder().withoutPadding().encodeToString(decoded).equals(h))
+                        throw new IllegalStateException("Malformed WebAuthn handle.");
+                    if(handles.putIfAbsent(id,h)!=null&&!handles.get(id).equals(h))
+                        throw new IllegalStateException("Conflicting WebAuthn handles.");
+                }
+            }
+        }
+    }
+    private static void migrateCredentials(Connection db,Console console,byte[] old,byte[] next) throws Exception {
+        Set<String> allReplacementHashes=new HashSet<>();
+        for(String table:List.of("admin_credentials","phone_credentials")) {
+            List<Object[]> data=new ArrayList<>();
+            try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT user_id,recovery_hashes FROM "+table+" ORDER BY user_id FOR UPDATE")) {
+                while(r.next())data.add(new Object[]{r.getLong(1),r.getString(2)});
+            }
+            for(Object[] row:data) {
+                long id=(Long)row[0];String prior=(String)row[1];
+                if(prior==null||prior.isBlank())continue;
+                String[] oldHashes=prior.split(",",-1);Set<String> oldUnique=new HashSet<>(List.of(oldHashes));
+                if(oldUnique.size()!=oldHashes.length)throw new IllegalStateException("Duplicate recovery hashes.");
+                for(String hash:oldHashes)if(!hash.matches("[a-f0-9]{64}"))throw new IllegalStateException("Recovery hash format invalid.");
+                List<String> rotated=new ArrayList<>();
+                for(int i=0;i<oldHashes.length;i++) {
+                    char[] token=console.readPassword("New securely stored 43-character recovery token for "+table+" user "+id+" #"+(i+1)+" (hidden): ");
+                    if(token==null)throw new IllegalStateException("Recovery replacement missing.");
+                    try {
+                        String value=new String(token);
+                        if(!value.matches("[A-Za-z0-9_-]{43}")||Base64.getUrlDecoder().decode(value).length!=32)
+                            throw new IllegalStateException("Recovery token requires 32 random bytes in canonical base64url.");
+                        if(!Base64.getUrlEncoder().withoutPadding().encodeToString(Base64.getUrlDecoder().decode(value)).equals(value))
+                            throw new IllegalStateException("Recovery token is not canonical.");
+                        if(oldUnique.contains(fp(value,old)))throw new IllegalStateException("Previously issued recovery token cannot be reused.");
+                        String hashed=fp(value,next);
+                        if(!allReplacementHashes.add(hashed))throw new IllegalStateException("Duplicate replacement recovery token.");
+                        rotated.add(hashed);
+                    } finally {Arrays.fill(token,'\0');}
+                }
+                checked(db,"UPDATE "+table+" SET recovery_hashes=? WHERE user_id=? AND recovery_hashes=?",
+                        String.join(",",rotated),id,prior);
+            }
+        }
+        List<String[]> passkeys=new ArrayList<>();
+        try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT credential_id,credential_hash FROM passkey_credentials FOR UPDATE")) {
+            while(r.next())passkeys.add(new String[]{r.getString(1),r.getString(2)});
+        }
+        for(String[] row:passkeys)checked(db,"UPDATE passkey_credentials SET credential_hash=? WHERE credential_hash=?",
+                fp(row[0],next),row[1]);
+        List<String[]> phones=new ArrayList<>();
+        try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT credential_id,credential_hash FROM phone_credentials FOR UPDATE")) {
+            while(r.next())phones.add(new String[]{r.getString(1),r.getString(2)});
+        }
+        for(String[] row:phones)checked(db,"UPDATE phone_credentials SET credential_hash=? WHERE credential_hash=?",
+                fp(row[0],next),row[1]);
+    }
+    private static void reencrypt(Connection db,String table,String idColumn,String col,byte[] old,byte[] next) throws Exception {
+        List<Object[]> values=new ArrayList<>();
+        try(Statement p=db.createStatement();ResultSet r=p.executeQuery("SELECT "+idColumn+","+col+" FROM "+table+" FOR UPDATE")) {
+            while(r.next()){
+                String value=r.getString(2);
+                if(value!=null&&!value.isBlank())values.add(new Object[]{r.getObject(1),value});
+            }
+        }
+        for(Object[] pair:values) {
+            String replacement=cipher(decrypt((String)pair[1],old),next);
+            if(!decrypt(replacement,next).equals(decrypt((String)pair[1],old)))
+                throw new IllegalStateException("Ciphertext rekey roundtrip failed.");
+            checked(db,"UPDATE "+table+" SET "+col+"=? WHERE "+idColumn+"=? AND "+col+"=?",
+                    replacement,pair[0],pair[1]);
+        }
+    }
+    private static void selfTest() throws Exception {
+        requireTarget(URL);
+        for(String forbidden:List.of("jdbc:mysql://127.0.0.1:3306/investsmart","jdbc:mysql://127.0.0.1:13309/investsmart","jdbc:mysql://127.0.0.1:13311/investsmart_rekey_disposable",URL+"?allowMultiQueries=true")){
+            try{requireTarget(forbidden);throw new AssertionError("Forbidden target accepted");}catch(IllegalArgumentException expected){}
+        }
+        Path synthetic=Files.createTempFile("stage-rekey-selftest-", ".txt");
+        try{Files.writeString(synthetic,"synthetic backup test");String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(synthetic)));verifyBackup(synthetic,hash);
+            try{verifyBackup(synthetic,"0".repeat(64));throw new AssertionError("Wrong backup accepted");}catch(IllegalArgumentException expected){}
+        }finally{Files.deleteIfExists(synthetic);}
+        byte[] old=derive("synthetic-test-key-a".toCharArray()),next=derive("synthetic-test-key-b".toCharArray());
+        try {
+            String text=cipher("synthetic ciphertext",old);
+            if(!"synthetic ciphertext".equals(decrypt(text,old)))throw new AssertionError("Roundtrip");
+            try {decrypt(text,next);throw new AssertionError("Wrong key accepted");}
+            catch(javax.crypto.AEADBadTagException expected){}
+            byte[] corrupted=Base64.getDecoder().decode(text);corrupted[corrupted.length-1]^=1;
+            try {decrypt(Base64.getEncoder().encodeToString(corrupted),old);throw new AssertionError("Tamper accepted");}
+            catch(javax.crypto.AEADBadTagException expected){}
+            if(fp("credential",old).equals(fp("credential",next)))throw new AssertionError("HMAC unchanged");
+        } finally {Arrays.fill(old,(byte)0);Arrays.fill(next,(byte)0);}
+    }
+}

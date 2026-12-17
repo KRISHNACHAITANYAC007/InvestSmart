@@ -1,0 +1,53 @@
+name: Original-data staging mechanism — synthetic only
+on:
+  push:
+    branches: [work/v3-progress-20261127]
+    paths:
+      - '.github/workflows/sec03-original-stage.yml'
+      - 'scripts/SecurityKeyRekeyOriginalStage.java'
+      - 'scripts/security_rekey_original_stage_epoch.sql'
+      - 'scripts/test-original-stage-synthetic.py'
+      - 'scripts/fixtures/StageSyntheticCipher.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-stage-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compile stage and original disposable target gates
+        run: |
+          mkdir -p target/stage-ci
+          javac -d target/stage-ci scripts/SecurityKeyRekeyOriginalStage.java scripts/SecurityKeyRekeyDisposable.java scripts/fixtures/StageSyntheticCipher.java
+          java -cp target/stage-ci SecurityKeyRekeyOriginalStage --self-test
+          java -cp target/stage-ci SecurityKeyRekeyDisposable --self-test
+          if java -cp target/stage-ci SecurityKeyRekeyOriginalStage --execute-original; then exit 1; fi
+      - name: Start isolated MySQL 8.4 using only synthetic CI credentials
+        run: |
+          docker run -d --name investsmart-stage-rekey-ci -e MYSQL_ROOT_PASSWORD=synthetic-ci-only -p 127.0.0.1:13313:3306 mysql:8.4 --event-scheduler=OFF
+          for attempt in $(seq 1 60); do
+            if docker exec investsmart-stage-rekey-ci sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -h 127.0.0.1 --protocol=tcp -u root -e "SELECT 1"' >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify rollback, commit, parity and guard on representative synthetic fixture
+        env:
+          DB_URL: jdbc:mysql://127.0.0.1:13313/investsmart_original_rekey_stage
+          DB_USERNAME: root
+          DB_PASSWORD: synthetic-ci-only
+        run: |
+          mvn -B -ntp dependency:copy -Dartifact=com.mysql:mysql-connector-j:9.7.0 -DoutputDirectory=target/stage-ci
+          export STAGE_CLASSPATH="target/stage-ci:target/stage-ci/mysql-connector-j-9.7.0.jar"
+          python3 scripts/test-original-stage-synthetic.py
+      - name: Remove only CI staging instance
+        if: always()
+        run: docker rm -f -v investsmart-stage-rekey-ci

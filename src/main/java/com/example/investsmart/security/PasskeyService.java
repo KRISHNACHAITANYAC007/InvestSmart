@@ -242,7 +242,13 @@ public class PasskeyService implements CredentialRepository {
     }
 
     private ByteArray userHandle(User user) {
-        return new ByteArray(HexFormat.of().parseHex(crypto.fingerprint("passkey-user:"+user.getId())));
+        // Use the original persisted WebAuthn handle for registered authenticators.
+        // Re-deriving it from a rotated HMAC key would silently invalidate them.
+        var stored=db.queryForList("SELECT user_handle FROM passkey_credentials WHERE user_id=?",
+                String.class,user.getId());
+        String generated=Base64.getUrlEncoder().withoutPadding().encodeToString(
+                HexFormat.of().parseHex(crypto.fingerprint("passkey-user:"+user.getId())));
+        return decodeBase64(StoredWebAuthnHandle.choose(stored,generated));
     }
 
     private ResponseStatusException invalidPasskey() {

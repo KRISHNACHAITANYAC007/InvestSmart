@@ -322,7 +322,14 @@ public class PhoneVerification implements CredentialRepository {
     private String cookieValue(HttpServletRequest request,String name){if(request.getCookies()!=null)for(Cookie c:request.getCookies())if(name.equals(c.getName()))return c.getValue();return "";}
     private String hashCookie(HttpServletRequest request,String name){return crypto.fingerprint(cookieValue(request,name));}
     private void cookie(HttpServletResponse response,String name,String value,int seconds){response.addHeader(HttpHeaders.SET_COOKIE,ResponseCookie.from(name,value).httpOnly(true).secure(secure).sameSite("Strict").path("/").maxAge(seconds).build().toString());}
-    private ByteArray handle(User user){return new ByteArray(HexFormat.of().parseHex(crypto.fingerprint("phone-user:"+user.getId())));}
+    private ByteArray handle(User user){
+        // Existing authenticators must keep their registered user handle across key rotations.
+        var stored=db.queryForList("SELECT user_handle FROM phone_credentials WHERE user_id=?",
+                String.class,user.getId());
+        String generated=Base64.getUrlEncoder().withoutPadding().encodeToString(
+                HexFormat.of().parseHex(crypto.fingerprint("phone-user:"+user.getId())));
+        return decode(StoredWebAuthnHandle.choose(stored,generated));
+    }
 
     @Scheduled(fixedDelay=3600000) @Transactional public void cleanup(){
         db.update("DELETE FROM phone_sessions WHERE expires_at<?",Timestamp.from(Instant.now()));

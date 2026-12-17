@@ -1,3 +1,5 @@
+**17 December 2026 — WebAuthn key-rotation continuity guard implemented; Upstox tick unit clarified.** `PasskeyService` and `PhoneVerification` now prefer registered persisted WebAuthn user handles, preventing new HMAC-key derivation from altering an existing authenticator's identity. New fail-closed pure helper and synthetic Java21 regression **12/12 PASS**; Spring/Maven/MySQL not run. Upstox developer Ketan confirmed equity `tick_size` raw 5 = ₹0.05 for NSE_EQ, BSE_EQ and instrument JSON; current preview /100 calculation already correct, not broker-order authority. This **does not complete encryption-key rotation**: credential hashes, encrypted factors/mail, recovery codes and historical security HMAC dependencies remain. [Exact 17-Dec evidence](docs/preparation/PHASE3_WEBAUTHN_TICK_CONTINUITY_2026-12-17.md). Frozen 77/23/10, SEC-03 OPEN, production NO-GO, Quant/AI HOLD, C02 no replay, C03 offline, INR0.
+
 # Authentication and security boundaries
 
 Source review: `7de6517ab9782617067cd93d054be37be5b31541` (15 December 2026). This is a first-pass learning chapter, not production or release certification. See [coverage](COVERAGE-MATRIX.md).

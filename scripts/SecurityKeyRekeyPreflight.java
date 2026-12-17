@@ -46,10 +46,11 @@ public final class SecurityKeyRekeyPreflight {
             String url = requireEnv("DB_URL"), username = requireEnv("DB_USERNAME"), password = requireEnv("DB_PASSWORD");
             // Owner's original local MySQL only. No Docker/test/remote server and no URL parameters.
             boolean disposable = "--dry-run-disposable".equals(args[0]);
-            String requiredUrl = disposable
-                ? "jdbc:mysql://127.0.0.1:13311/investsmart_rekey_disposable"
-                : "jdbc:mysql://127.0.0.1:3306/investsmart";
-            if (!requiredUrl.equals(url))
+            boolean allowed = disposable
+                ? "jdbc:mysql://127.0.0.1:13311/investsmart_rekey_disposable".equals(url)
+                : ("jdbc:mysql://127.0.0.1:3306/investsmart".equals(url)
+                    || "jdbc:mysql://localhost:3306/investsmart".equals(url));
+            if (!allowed)
                 throw new IllegalArgumentException("Only the selected exact loopback database is permitted.");
             DriverManager.setLoginTimeout(10);
             try (Connection connection = DriverManager.getConnection(url, username, password)) {

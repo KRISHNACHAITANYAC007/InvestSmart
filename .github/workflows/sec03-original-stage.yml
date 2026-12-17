@@ -8,13 +8,21 @@ on:
       - 'scripts/security_rekey_original_stage_epoch.sql'
       - 'scripts/test-original-stage-synthetic.py'
       - 'scripts/fixtures/StageSyntheticCipher.java'
+      - 'scripts/test-original-stage-full-schema.py'
+      - 'deploy/mysql-init/*.sql'
+      - 'deploy/smoke/fixture.sql'
+      - 'scripts/fixtures/core-retained-v3.sql'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   original-stage-synthetic:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [representative, full-schema]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +47,7 @@ jobs:
             sleep 2
           done
           exit 1
-      - name: Verify rollback, commit, parity and guard on representative synthetic fixture
+      - name: Verify rollback, commit, parity and guard on synthetic fixture
         env:
           DB_URL: jdbc:mysql://127.0.0.1:13313/investsmart_original_rekey_stage
           DB_USERNAME: root
@@ -47,7 +55,11 @@ jobs:
         run: |
           mvn -B -ntp dependency:copy -Dartifact=com.mysql:mysql-connector-j:9.7.0 -DoutputDirectory=target/stage-ci
           export STAGE_CLASSPATH="target/stage-ci:target/stage-ci/mysql-connector-j-9.7.0.jar"
-          python3 scripts/test-original-stage-synthetic.py
+          if [ '${{ matrix.fixture }}' = 'full-schema' ]; then
+            python3 scripts/test-original-stage-full-schema.py
+          else
+            python3 scripts/test-original-stage-synthetic.py
+          fi
       - name: Remove only CI staging instance
         if: always()
         run: docker rm -f -v investsmart-stage-rekey-ci

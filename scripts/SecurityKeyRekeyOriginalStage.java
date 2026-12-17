@@ -178,8 +178,20 @@ public final class SecurityKeyRekeyOriginalStage {
         try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID<>CONNECTION_ID() AND USER NOT IN ('system user','event_scheduler')")){
             if(!r.next()||r.getInt(1)!=0)throw new IllegalStateException("Other clients connected to staging MySQL.");
         }
-        try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA IN ('"+STAGE+"','"+REFERENCE+"')")){
-            if(!r.next()||r.getInt(1)!=0)throw new IllegalStateException("Unexpected staged trigger.");
+        for(String[] object:List.of(new String[]{"TRIGGERS","TRIGGER_SCHEMA"},new String[]{"ROUTINES","ROUTINE_SCHEMA"},new String[]{"EVENTS","EVENT_SCHEMA"})){
+            try(PreparedStatement p=db.prepareStatement("SELECT COUNT(*) FROM information_schema."+object[0]+" WHERE "+object[1]+" IN (?,?)")){
+                p.setString(1,STAGE);p.setString(2,REFERENCE);
+                try(ResultSet r=p.executeQuery()){if(!r.next()||r.getInt(1)!=0)throw new IllegalStateException("Unexpected staged executable schema object.");}
+            }
+        }
+        // Database defaults also form part of independent restore identity.
+        try(PreparedStatement p=db.prepareStatement("SELECT DEFAULT_CHARACTER_SET_NAME,DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME IN (?,?) ORDER BY SCHEMA_NAME")){
+            p.setString(1,STAGE);p.setString(2,REFERENCE);
+            try(ResultSet r=p.executeQuery()){
+                if(!r.next())throw new IllegalStateException("Stage schema missing.");
+                String charset=r.getString(1),collation=r.getString(2);
+                if(!r.next()||!charset.equals(r.getString(1))||!collation.equals(r.getString(2))||r.next())throw new IllegalStateException("Stage and reference database defaults differ.");
+            }
         }
     }
     private static void verifyConnection(Connection db,String uuid) throws Exception {

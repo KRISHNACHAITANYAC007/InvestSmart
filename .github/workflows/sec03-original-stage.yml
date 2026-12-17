@@ -23,6 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         fixture: [representative, full-schema]
+        mysql: ["8.4", "9.7.2"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,14 +40,25 @@ jobs:
           java -cp target/stage-ci SecurityKeyRekeyOriginalStage --self-test
           java -cp target/stage-ci SecurityKeyRekeyDisposable --self-test
           if java -cp target/stage-ci SecurityKeyRekeyOriginalStage --execute-original; then exit 1; fi
-      - name: Start isolated MySQL 8.4 using only synthetic CI credentials
+      - name: Start isolated MySQL ${{ matrix.mysql }} using only synthetic CI credentials
         run: |
-          docker run -d --name investsmart-stage-rekey-ci -e MYSQL_ROOT_PASSWORD=synthetic-ci-only -p 127.0.0.1:13313:3306 mysql:8.4 --event-scheduler=OFF
+          docker run -d --name investsmart-stage-rekey-ci -e MYSQL_ROOT_PASSWORD=synthetic-ci-only -p 127.0.0.1:13313:3306 mysql:${{ matrix.mysql }} --event-scheduler=OFF --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
           for attempt in $(seq 1 60); do
-            if docker exec investsmart-stage-rekey-ci sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -h 127.0.0.1 --protocol=tcp -u root -e "SELECT 1"' >/dev/null 2>&1; then exit 0; fi
+            if docker exec investsmart-stage-rekey-ci sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -h 127.0.0.1 --protocol=tcp -u root -e "SELECT 1"' >/dev/null 2>&1; then break; fi
             sleep 2
           done
-          exit 1
+          version=$(docker exec investsmart-stage-rekey-ci sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B -e "SELECT VERSION()"')
+          case "${{ matrix.mysql }}:$version" in
+            8.4:8.4.*|9.7.2:9.7.2) ;;
+            *) echo "Unexpected MySQL patch: $version"; exit 1;;
+          esac
+          echo "Verified server: $version"
+          for client in mysql mysqldump; do
+            client_version=$(docker exec investsmart-stage-rekey-ci "$client" --version)
+            echo "$client_version"
+            [[ "$client_version" == *"$version"* ]] || exit 1
+          done
+          echo "SEC03_STAGE_SERVER_VERSION=$version" >> "$GITHUB_ENV"
       - name: Verify rollback, commit, parity and guard on synthetic fixture
         env:
           DB_URL: jdbc:mysql://127.0.0.1:13313/investsmart_original_rekey_stage

@@ -30,7 +30,7 @@ def dump(db):
         'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --default-character-set=utf8mb4 --single-transaction --no-tablespaces --set-gtid-purged=OFF --skip-comments --skip-dump-date --hex-blob --skip-extended-insert --order-by-primary "$@"',"sh",db])
 def restore(db,payload):
     assert db in (stage,ref)
-    sql(f"CREATE DATABASE {db};")
+    sql(f"CREATE DATABASE {db} CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;")
     sql(payload,db)
 def tables(db):
     return set(sql(f"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA='{db}' AND TABLE_TYPE='BASE TABLE'").splitlines())
@@ -39,7 +39,7 @@ def run(*args,**kwargs):
 def wait_ready():
     for attempt in range(60):
         try:
-            if sql("SELECT VERSION();").startswith("8.4."): return
+            if sql("SELECT VERSION();")==os.environ["SEC03_STAGE_SERVER_VERSION"]: return
         except subprocess.CalledProcessError: pass
         time.sleep(2)
     raise AssertionError("MySQL restart unavailable")
@@ -48,8 +48,9 @@ def seed():
     app=(ROOT/"deploy/mysql-init/001-app-schema.sql").read_text()
     security=(ROOT/"deploy/mysql-init/002-security-schema.sql").read_text()
     expected=set(re.findall(r"CREATE TABLE (?:IF NOT EXISTS )?([a-zA-Z0-9_]+)",app+security,re.I))
-    assert len(expected)>=77
-    sql(f"CREATE DATABASE {ref};")
+    assert len(expected)==77
+    assert sql("SELECT VERSION();")==os.environ["SEC03_STAGE_SERVER_VERSION"]
+    sql(f"CREATE DATABASE {ref} CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;")
     sql(app,ref);sql(security,ref)
     assert tables(ref)==expected
     for fixture in ("deploy/smoke/fixture.sql","scripts/fixtures/core-retained-v3.sql"):
@@ -108,6 +109,11 @@ def main():
     run(dry,[],"BLOCKED:",1,{"DB_URL":"jdbc:mysql://127.0.0.1:13312/investsmart_rekey_disposable"})
     run(dry,[],"BLOCKED:",1,{"SEC03_STAGE_BACKUP_SHA256":"0"*64})
     run(dry,old_prompt,"BLOCKED:",1,{"SEC03_STAGE_SERVER_UUID":"00000000-0000-0000-0000-000000000000"})
+    run(dry,[],"BLOCKED:",1,{"SEC03_STAGE_SERVER_VERSION":"9.7.3"})
+    run(dry,[],"BLOCKED:",1,{"SEC03_STAGE_SERVER_VERSION":""})
+    wrong_version="8.4.0" if os.environ["SEC03_STAGE_SERVER_VERSION"]=="9.7.2" else "9.7.2"
+    run(dry,old_prompt,"BLOCKED:",1,{"SEC03_STAGE_SERVER_VERSION":wrong_version})
+    assert dump(stage)==baseline and dump(ref)==backup
     sql(f"CREATE PROCEDURE {ref}.stage_forbidden() SELECT 1;")
     run(dry,old_prompt,"BLOCKED:",1)
     sql(f"DROP PROCEDURE {ref}.stage_forbidden;")
@@ -162,6 +168,6 @@ def main():
     restore(stage,committed)
     assert dump(stage)==committed and dump(ref)==backup
     run(execute,approvals,"PASS: migration already committed")
-    print("PASS: 17 full-schema invocation checks, 3 independent ciphertext checks, exact rollback/cancel/repeat/restart/disaster-restore parity and retained credentials/ledger.")
+    print("PASS: 20 full-schema invocation checks, 3 independent ciphertext checks, exact rollback/cancel/repeat/restart/disaster-restore parity and retained credentials/ledger.")
 
 if __name__=="__main__": main()

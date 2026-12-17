@@ -49,6 +49,8 @@ public final class SecurityKeyRekeyOriginalStage {
             requireTarget(env("DB_URL"));
             String backupHash=verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),env("SEC03_STAGE_BACKUP_SHA256"));
             String serverUuid=env("SEC03_STAGE_SERVER_UUID");
+            String serverVersion=env("SEC03_STAGE_SERVER_VERSION");
+            requireServerVersion(serverVersion);
             if(!UUID.fromString(serverUuid).toString().equals(serverUuid))throw new IllegalStateException("Invalid server identifier.");
             if(!"root".equals(env("DB_USERNAME")))throw new IllegalStateException("Stage-only root required to inspect concurrent clients.");
             oldText=console.readPassword("Existing key (hidden): ");
@@ -65,7 +67,7 @@ public final class SecurityKeyRekeyOriginalStage {
             }
             DriverManager.setLoginTimeout(10);
             try(Connection db=DriverManager.getConnection(URL,env("DB_USERNAME"),env("DB_PASSWORD"))) {
-                verifyConnection(db,serverUuid);
+                verifyConnection(db,serverUuid,serverVersion);
                 if(dry) db.setReadOnly(true);
                 db.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
                 db.setAutoCommit(false);
@@ -114,11 +116,11 @@ public final class SecurityKeyRekeyOriginalStage {
                         throw new IllegalStateException("Protected history or financial row count changed.");
                     if(!referenceProtected.equals(snapshot(db,STAGE,true))||!referenceFull.equals(snapshot(db,REFERENCE,false)))throw new IllegalStateException("Protected row or schema parity mismatch.");
                     verifyInvalidation(db);
-                    verifyConnectionIdentity(db,serverUuid);
+                    verifyConnectionIdentity(db,serverUuid,serverVersion);
                     String finalCheck=console.readLine("Confirm fresh original-stage recovery codes are secured; type COMMIT ORIGINAL STAGE ONLY: ");
                     if(!"COMMIT ORIGINAL STAGE ONLY".equals(finalCheck))throw new IllegalStateException("Operator did not approve commit.");
                     verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),backupHash);
-                    verifyConnectionIdentity(db,serverUuid);
+                    verifyConnectionIdentity(db,serverUuid,serverVersion);
                     if(!referenceFull.equals(snapshot(db,REFERENCE,false))||!referenceProtected.equals(snapshot(db,STAGE,true)))throw new IllegalStateException("Final parity mismatch.");
                     db.commit();
                     System.out.println("PASS: original-data staging copy rekey committed. No original DB connection. Cutover not approved by this result.");
@@ -165,11 +167,24 @@ public final class SecurityKeyRekeyOriginalStage {
         if(!MessageDigest.isEqual(digest.digest(),HexFormat.of().parseHex(expected)))throw new IllegalArgumentException("Backup digest mismatch.");
         return expected;
     }
-    private static void verifyConnectionIdentity(Connection db,String uuid) throws Exception {
+    /** Admit only the previously supported 8.4 community patch series and the exact
+     * owner-source 9.7.2 release. No wildcard for arbitrary 9.x releases.
+     * The operator pins the actual source version separately from the server UUID. */
+    private static void requireServerVersion(String version) {
+        if(version==null||(!version.matches("8\\.4\\.[0-9]+")&&!"9.7.2".equals(version)))
+            throw new IllegalArgumentException("Unsupported isolated MySQL version.");
+    }
+    private static void verifyServerVersion(String expected,String actual) {
+        requireServerVersion(expected);
+        requireServerVersion(actual);
+        if(!expected.equals(actual))throw new IllegalStateException("Staging server version does not match approved source version.");
+    }
+    private static void verifyConnectionIdentity(Connection db,String uuid,String version) throws Exception {
         try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT @@server_uuid,DATABASE(),VERSION(),@@event_scheduler,CURRENT_USER()")){
-            if(!r.next()||!uuid.equals(r.getString(1))||!STAGE.equals(r.getString(2))||!r.getString(3).startsWith("8.4.")||
+            if(!r.next()||!uuid.equals(r.getString(1))||!STAGE.equals(r.getString(2))||
                     !"OFF".equalsIgnoreCase(r.getString(4))||!r.getString(5).startsWith("root@"))
                 throw new IllegalStateException("Wrong isolated server, database, version or maintenance configuration.");
+            verifyServerVersion(version,r.getString(3));
         }
         try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA")){
             Set<String> found=new HashSet<>();while(r.next())found.add(r.getString(1));
@@ -194,8 +209,8 @@ public final class SecurityKeyRekeyOriginalStage {
             }
         }
     }
-    private static void verifyConnection(Connection db,String uuid) throws Exception {
-        verifyConnectionIdentity(db,uuid);
+    private static void verifyConnection(Connection db,String uuid,String version) throws Exception {
+        verifyConnectionIdentity(db,uuid,version);
         try(Statement s=db.createStatement();ResultSet r=s.executeQuery("SELECT GET_LOCK('investsmart-original-stage-rekey',0)")){
             if(!r.next()||r.getInt(1)!=1)throw new IllegalStateException("Another staging operator holds the lock.");
         }
@@ -419,7 +434,14 @@ public final class SecurityKeyRekeyOriginalStage {
     }
     private static void selfTest() throws Exception {
         requireTarget(URL);
-        for(String forbidden:List.of("jdbc:mysql://127.0.0.1:3306/investsmart","jdbc:mysql://127.0.0.1:13309/investsmart","jdbc:mysql://127.0.0.1:13311/investsmart_rekey_disposable",URL+"?allowMultiQueries=true")){
+        for(String supported:List.of("8.4.0","8.4.13","9.7.2")) verifyServerVersion(supported,supported);
+        for(String rejected:List.of("","8.0.42","8.4.","8.4.fake","9.7","9.7.1","9.7.3","9.7.2-custom","9.8.0")) {
+            try{requireServerVersion(rejected);throw new AssertionError("Unsupported version accepted");}catch(IllegalArgumentException expected){}
+        }
+        try{verifyServerVersion("9.7.2","8.4.13");throw new AssertionError("Version mismatch accepted");}catch(IllegalStateException expected){}
+        try{verifyServerVersion("8.4.13","8.4.0");throw new AssertionError("Patch mismatch accepted");}catch(IllegalStateException expected){}
+        System.out.println("PASS: 14 explicit server-version policy checks");
+        for(String forbidden:List.of("jdbc:mysql://127.0.0.1:3306/investsmart","jdbc:mysql://127.0.0.1:13309/investsmart","jdbc:mysql://127.0.0.1:13311/investsmart_rekey_disposable","jdbc:mysql://127.0.0.1:13312/investsmart_rekey_disposable",URL+"?allowMultiQueries=true")){
             try{requireTarget(forbidden);throw new AssertionError("Forbidden target accepted");}catch(IllegalArgumentException expected){}
         }
         Path synthetic=Files.createTempFile("stage-rekey-selftest-", ".txt");

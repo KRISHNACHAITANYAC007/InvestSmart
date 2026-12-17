@@ -1,0 +1,39 @@
+# 17 December 2026 — bounded SEC-03 preflight and review-only NSE calendar fixtures
+
+**Scope:** actual code and static source verification; original owner database never accessed or changed. Reviewed baseline GitHub HEAD `65e4067ad9efd90e7917df43dab3e2161a663074`. No application transaction, calendar activation, external order, deployment or Quant/AI entry.
+
+## Delivered executable guard
+
+`scripts/SecurityKeyRekeyPreflight.java` is an **intentionally read-only** Java 21 command, not a finished encryption-key migration. It requires an interactive system console for the existing key; never accepts key text on arguments or prints it. `--self-test` uses synthetic AES-GCM/HMAC fixtures and proves the old-key round trip, wrong-key rejection, tamper rejection, and keyed-fingerprint difference. `--dry-run` verifies decryption of every nonempty ciphertext in `admin_credentials.secret_cipher`, `phone_credentials.secret_cipher`, `mail_outbox.body_cipher`, `auth_actions.payload`, `phone_actions.payload`, and `passkey_challenges.request_cipher`; compares recomputed HMAC values against `passkey_credentials.credential_hash` and `phone_credentials.credential_hash`; and prints bounded aggregate counts for irreversible recovery hashes, prior events/alerts and transient sessions. It refuses any other command including `--execute`, verifies exact original loopback MySQL JDBC URL, requests private JDBC variables, uses a read-only transaction, and emits no raw DB error details. Local Java crypto self-test PASS; source compilation PASS with Java 21. Original owner MySQL dry-run **NOT RUN**; actual live data and correct old-key custody **unverified by GPT**. The `--execute` rejection was tested.
+
+This preflight is deliberately **not** an authorization to swap keys. Existing Admin/phone recovery hashes cannot be rekeyed from stored values. Passkey and phone WebAuthn `user_handle` is currently derived using `SecurityCrypto.fingerprint` and stored; new key would change live derived handles unless code and stored-handle lookup are migrated. Stored passkey/phone credential hashes can be re-derived from `credential_id` but require consistent relational updates and tests. Encrypted MFA factors and pending mail need re-encryption or invalidation. Security-event/source HMACs are historical irreversible audit evidence and should be retained with an explicit correlation-epoch boundary. Pending challenges, sessions and recovery artifacts need explicit continuity/invalidation policy. Do not silently invalidate saved passkeys or backup recovery methods. A transactional, independently tested **write-capable** migration with owner custody/rollback approvals remains required. SEC-03 OPEN.
+
+### Verified commands on disposable environment (not owner's DB)
+
+```text
+javac scripts/SecurityKeyRekeyPreflight.java  => PASS (JDK 21, compile)
+java -cp scripts SecurityKeyRekeyPreflight --self-test => PASS
+java -cp scripts SecurityKeyRekeyPreflight --execute => refused (intentional)
+python scripts/verify_reviewed_calendar_fixtures.py => 2 fixtures PASS; 2 altered-file rejection checks PASS
+```
+
+**Owner-local DB dry-run:** requires an independently selected compatible MySQL JDBC driver on the runtime classpath and private `DB_URL=jdbc:mysql://127.0.0.1:3306/investsmart`, `DB_USERNAME`, `DB_PASSWORD`. Run only on a stopped/isolated owner setup after reviewing the script and package source; secrets must not be pasted into chat or committed. The code does **not** support migration execution, database writes or automatic credential rotation.
+
+## Review-only NSE trading/settlement files (never auto-activate)
+
+- `docs/preparation/calendars/NSE_EQUITY_2026-11-13_to_2026-11-17_REVIEW_ONLY.csv` — five contiguous days, three open, 13 November normal rolling T+1 trades settle 16 November. Official [NCL/CMPT/76729 Annexure A](https://nsearchives.nseindia.com/content/circulars/CMPT76729.pdf) and [2026 CM settlement holidays NCL/CMPT/71904](https://www.archive.nseclearing.in/content/circulars/CMPT71904.pdf). SHA-256 `11fa0d7118f755843f586fd9d021be466be26d1c043e794b8bae290b0299e395`. Historical **only**; does not cover today's EQUITY calendar.
+- `docs/preparation/calendars/NSE_FNO_2026-12-16_to_2026-12-30_REVIEW_ONLY.csv` — 15 contiguous dates, 10 open and 5 closed, nine next-settlement pairs through 29 December. Official [NCL/CMPT/77279](https://www.archive.nseclearing.in/content/circulars/CMPT77279.pdf) and [F&O settlement holidays NCL/CMPT/71923](https://www.archive.nseclearing.in/content/circulars/CMPT71923.pdf). SHA-256 `f857b8d4739c2bfcc972c782801378ee56640bb5320b11d8464a3079365dfad4`. 29 December 2026 is a *candidate* NIFTY monthly expiry per [NSE/FAOP/68747](https://nsearchives.nseindia.com/content/circulars/FAOP68747.pdf), not a substitute for today's exchange contract master.
+
+The files use exact `ReviewedCalendar` header `date,trading_open,settlement_open,note`, UTF-8, ISO dates, lowercase boolean flags and contiguous coverage. `scripts/verify_reviewed_calendar_fixtures.py` checks exact file SHA-256, dates, flags, settlement pairs and tamper rejection without a DB. All checks PASS locally. The app's own Java `ReviewedCalendar.parse` and real Admin activation are **NOT RUN** on these exact fixture bytes. Primary PDF pages were visually checked via official sources. Source binary SHA-256 values are **not** independently recorded; amendments/special sessions must be checked again before owner signs review. The official December EQUITY document `NCL/CMPT/77281` was identified but its primary PDF was not retrievable in this session; no December EQUITY CSV is fabricated. Never claim source review/approval from shape/hash validation alone.
+
+### Existing owner-local pending obligation
+
+One owner-reported `NSE/EQUITY` 13-Nov-2026 equity delivery is `PENDING`, amount and remaining credit INR0, missing expected date/version. The app's `SettlementCalendar.next()` returns 16-Nov-2026 for a valid reviewed version covering the trade and the subsequent settlement date. This computes expected date **only**, not proof of actual settlement. `SettlementCalendar.activate()` changes active coverage and can cause the bounded worker to recheck prior obligations. The operator must examine actual lifecycle/state and amendments; no direct SQL edit, deletion, forced settlement or import was executed.
+
+## Current virtual NIFTY acceptance gate
+
+Actual `LocalFuturesSimulationPolicy` says `TICK=0.01` as hypothetical simulation precision, 09:15 to before 15:30 IST conservative execution window, quote last trade within 60 seconds and provider receipt within 30 seconds with no future timestamps. `Policy` validates margin bps 100–10000, fees bps 0–100, flat fee paise 0–100000; live configuration overrides/defaults must be inspected at runtime, not inferred as exchange authority. Only a selected permitted NIFTY contract, confirmed expiry and one virtual lot with owner consent may be opened. Reuse the same request ID to recover an uncertain response; no duplicate opening. Full close, fee/variation/reserved reconciliation, reports and JSON require an authorized market session after security and calendar gates. Do not execute a real broker order or make after-hours simulation writes.
+
+## Stop/next
+
+Actual write-capable key migration remains **BLOCKED**, specifically on complete cross-table irreversibility/credential-continuity implementation and an executable owner-local backup/rollback exercise; dry-run does not cure the exposure. Original database is not accessible here, and changes must not be applied without explicit consent. Official calendar files are review-only and no active source verification is certified for Dec EQUITY. Owner's current key must remain unchanged. All original 110 criteria remain **77 COMPLETE / 23 PARTIAL / 10 OPEN**, SEC-03 OPEN, C02 no replay, C03 offline, Quant/AI HOLD pending post-exam P10 and explicit S0, production NO-GO, INR0.

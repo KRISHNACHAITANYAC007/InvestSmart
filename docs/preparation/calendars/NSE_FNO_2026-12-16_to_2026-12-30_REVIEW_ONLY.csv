@@ -1,0 +1,16 @@
+date,trading_open,settlement_open,note
+2026-12-16,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-17,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-18,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-19,false,false,Non-trading-or-non-settlement-date-per-CMPT77279
+2026-12-20,false,false,Non-trading-or-non-settlement-date-per-CMPT77279
+2026-12-21,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-22,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-23,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-24,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-25,false,false,Non-trading-or-non-settlement-date-per-CMPT77279
+2026-12-26,false,false,Non-trading-or-non-settlement-date-per-CMPT77279
+2026-12-27,false,false,Non-trading-or-non-settlement-date-per-CMPT77279
+2026-12-28,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-29,true,true,NCL-CMPT-77279-december-FNO-schedule
+2026-12-30,true,true,NCL-CMPT-77279-december-FNO-schedule

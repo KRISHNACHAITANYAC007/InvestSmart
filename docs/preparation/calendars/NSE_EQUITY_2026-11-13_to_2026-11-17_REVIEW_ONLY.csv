@@ -1,0 +1,6 @@
+date,trading_open,settlement_open,note
+2026-11-13,true,true,NCL-CMPT-76729-annexure-A-normal-Tplus1
+2026-11-14,false,false,No-normal-Tplus1-trade-or-settlement-on-weekend
+2026-11-15,false,false,No-normal-Tplus1-trade-or-settlement-on-weekend
+2026-11-16,true,true,NCL-CMPT-76729-annexure-A-normal-Tplus1
+2026-11-17,true,true,NCL-CMPT-76729-annexure-A-normal-Tplus1

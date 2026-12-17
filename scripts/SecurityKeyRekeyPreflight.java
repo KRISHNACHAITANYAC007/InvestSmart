@@ -32,8 +32,8 @@ public final class SecurityKeyRekeyPreflight {
             catch (Exception failure) { System.err.println("FAIL: isolated crypto self-test."); System.exit(1); }
             return;
         }
-        if (args.length != 1 || !"--dry-run".equals(args[0])) {
-            System.err.println("Only --dry-run and --self-test are available. Key mutation is intentionally unavailable.");
+        if (args.length != 1 || !("--dry-run".equals(args[0]) || "--dry-run-disposable".equals(args[0]))) {
+            System.err.println("Only --dry-run, --dry-run-disposable and --self-test are available. Key mutation is intentionally unavailable.");
             System.exit(2); return;
         }
         Console console = System.console();
@@ -45,8 +45,12 @@ public final class SecurityKeyRekeyPreflight {
             key = derive(old);
             String url = requireEnv("DB_URL"), username = requireEnv("DB_USERNAME"), password = requireEnv("DB_PASSWORD");
             // Owner's original local MySQL only. No Docker/test/remote server and no URL parameters.
-            if (!url.matches("jdbc:mysql://(?:127\\.0\\.0\\.1|localhost):3306/investsmart"))
-                throw new IllegalArgumentException("The original loopback MySQL connection URL is required.");
+            boolean disposable = "--dry-run-disposable".equals(args[0]);
+            String requiredUrl = disposable
+                ? "jdbc:mysql://127.0.0.1:13311/investsmart_rekey_disposable"
+                : "jdbc:mysql://127.0.0.1:3306/investsmart";
+            if (!requiredUrl.equals(url))
+                throw new IllegalArgumentException("Only the selected exact loopback database is permitted.");
             DriverManager.setLoginTimeout(10);
             try (Connection connection = DriverManager.getConnection(url, username, password)) {
                 connection.setReadOnly(true);
@@ -69,16 +73,26 @@ public final class SecurityKeyRekeyPreflight {
                     }
                     int passkeys = verifyFingerprints(connection, key, "passkey_credentials");
                     int phones = verifyFingerprints(connection, key, "phone_credentials");
+                    int registeredHandles = verifyHandles(connection, "passkey_credentials")
+                        + verifyHandles(connection, "phone_credentials");
+                    int adminCodeHashes = verifyRecoveryFormat(connection, "admin_credentials");
+                    int phoneCodeHashes = verifyRecoveryFormat(connection, "phone_credentials");
                     int adminRecoveries = countNonEmpty(connection, "admin_credentials", "recovery_hashes");
                     int phoneRecoveries = countNonEmpty(connection, "phone_credentials", "recovery_hashes");
                     int events = count(connection, "security_events"), alerts = count(connection, "security_alerts");
                     int sessions = count(connection, "auth_sessions");
+                    int mailLinks = count(connection, "mail_action_links");
+                    int deviceLocks = count(connection, "trusted_device_locks");
+                    int phoneSessions = count(connection, "phone_sessions");
                     int transientActions = count(connection, "auth_actions") + count(connection, "phone_actions") + count(connection, "passkey_challenges") + count(connection, "phone_sessions");
                     System.out.println("PASS: old-key decryptability and credential fingerprints checked; encrypted values=" + cipherCount
                         + ", passkeys=" + passkeys + ", phone credentials=" + phones + ".");
                     System.out.println("Irreversible recovery-hash rows (admin/phone)=" + adminRecoveries + "/" + phoneRecoveries
+                        + "; recovery code hashes (admin/phone)=" + adminCodeHashes + "/" + phoneCodeHashes
+                        + "; stable WebAuthn handles=" + registeredHandles
                         + "; historical events/alerts=" + events + "/" + alerts
-                        + "; sessions/transient rows=" + sessions + "/" + transientActions + ".");
+                        + "; sessions/transient rows=" + sessions + "/" + transientActions
+                        + "; mail links/device locks/phone display sessions=" + mailLinks + "/" + deviceLocks + "/" + phoneSessions + ".");
                     System.out.println("BLOCKED: read-only inventory is NOT a rekey operation or authority to change the local encryption key."
                         + " Existing recovery codes, passkey user handles and historical security fingerprints need an approved continuity mechanism.");
                     connection.rollback();
@@ -126,6 +140,49 @@ public final class SecurityKeyRekeyPreflight {
         }
         return found;
     }
+    /** Verify canonical, stable per-user handles without exposing their values. */
+    private static int verifyHandles(Connection c, String table) throws Exception {
+        java.util.Map<Long, String> handles = new java.util.HashMap<>();
+        int count = 0;
+        try (Statement statement = c.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT user_id,user_handle FROM " + table)) {
+            while (rows.next()) {
+                long userId = rows.getLong(1);
+                String handle = rows.getString(2);
+                if (handle == null || !handle.matches("[A-Za-z0-9_-]{43}"))
+                    throw new IllegalStateException("Noncanonical WebAuthn user handle.");
+                byte[] decoded = Base64.getUrlDecoder().decode(handle);
+                if (decoded.length != 32 || !Base64.getUrlEncoder().withoutPadding().encodeToString(decoded).equals(handle))
+                    throw new IllegalStateException("Malformed WebAuthn user handle.");
+                String previous = handles.putIfAbsent(userId, handle);
+                if (previous != null && !previous.equals(handle))
+                    throw new IllegalStateException("Conflicting user handles.");
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Recovery values are one-way HMACs. Inventory shape, never attempt inverse/rekey. */
+    private static int verifyRecoveryFormat(Connection c, String table) throws Exception {
+        int total = 0;
+        try (Statement statement = c.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT recovery_hashes FROM " + table)) {
+            while (rows.next()) {
+                String stored = rows.getString(1);
+                if (stored == null || stored.isBlank()) continue;
+                String[] hashes = stored.split(",", -1);
+                java.util.Set<String> unique = new java.util.HashSet<>();
+                for (String value : hashes) {
+                    if (!value.matches("[0-9a-f]{64}") || !unique.add(value))
+                        throw new IllegalStateException("Invalid or duplicated recovery hash.");
+                    total++;
+                }
+            }
+        }
+        return total;
+    }
+
     private static int countNonEmpty(Connection c, String table, String column) throws SQLException {
         try (Statement statement = c.createStatement();
              ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM " + table + " WHERE " + column + " IS NOT NULL AND " + column + "<>''")) {

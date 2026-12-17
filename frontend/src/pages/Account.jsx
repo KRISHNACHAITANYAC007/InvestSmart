@@ -8,6 +8,9 @@ import { trustedDeviceEligible, loadTrustedDevice } from "../auth/accountSecurit
 import AdminAuthenticatorReplacement from "../components/AdminAuthenticatorReplacement.jsx";
 export default function Account() {
     const { user } = useAuth();
+    return <AccountDetails key={JSON.stringify([user.id,user.role,user.emailVerified])} user={user} />;
+}
+function AccountDetails({user}) {
     const eligible = trustedDeviceEligible(user);
     const [passkeyCooldown,setPasskeyCooldown]=useState(0);
     useEffect(()=>{if(passkeyCooldown<=0)return;const timer=setTimeout(()=>setPasskeyCooldown(n=>Math.max(0,n-1)),1000);return()=>clearTimeout(timer);},[passkeyCooldown]);
@@ -16,7 +19,6 @@ export default function Account() {
     useEffect(() => {
         const c = new AbortController();
         api.get("/users/me/sessions", { signal: c.signal }).then(({ data }) => { if (!c.signal.aborted) setSessions(data); }).catch(() => { if (!c.signal.aborted) setError("Sessions could not be loaded."); });
-        setPasskeys(null); setPlatformAvailable(false);
         loadTrustedDevice(eligible, api, platformAuthenticatorAvailable, c.signal, { setPasskeys, setPlatformAvailable, onError: () => setError("Trusted-device settings could not be loaded.") });
         return () => c.abort();
     }, [revision, user?.id, eligible]);

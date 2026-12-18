@@ -19,6 +19,8 @@ public final class SecurityKeyRekeyOriginalStage {
     private static final SecureRandom RNG = new SecureRandom();
     private static final String URL = "jdbc:mysql://127.0.0.1:13313/investsmart_original_rekey_stage";
     private static final String STAGE="investsmart_original_rekey_stage", REFERENCE="investsmart_original_rekey_reference";
+    private static final String REHEARSAL_UUID="6ecae0ac-fa33-11f1-9a9f-36e8474723ca";
+    private static final String REHEARSAL_BACKUP="d8cf749bd298b46941683296ae7bfa4946be9527398b182caec5f2763918c90d";
     private static final String TAG = "investsmart:security-epoch:v1";
     private static final String[][] ENCRYPTED = {
         {"admin_credentials","secret_cipher"}, {"phone_credentials","secret_cipher"},
@@ -34,7 +36,7 @@ public final class SecurityKeyRekeyOriginalStage {
         FULL_PARITY, EXISTING_KEY_VALIDATION, DRY_RUN_ROLLBACK, ALREADY_COMMITTED_VALIDATION,
         CREDENTIAL_MIGRATION, REKEY_VALUES, TRANSIENT_INVALIDATION, EPOCH_WRITE,
         REPLACEMENT_KEY_VALIDATION, POST_MIGRATION_PARITY, FINAL_APPROVAL, FINAL_CHECKS,
-        COMMIT, ROLLBACK, ROLLBACK_PARITY
+        COMMIT, ROLLBACK, ROLLBACK_PARITY, REHEARSAL_CUSTODY
     }
 
     private static String diagnostic(Phase phase, Exception failure) {
@@ -60,9 +62,10 @@ public final class SecurityKeyRekeyOriginalStage {
         }
         boolean dry=Arrays.equals(args,new String[]{"--dry-run-original-stage"});
         boolean execute=Arrays.equals(args,new String[]{"--execute-original-stage"});
-        boolean fault=Arrays.equals(args,new String[]{"--execute-original-stage","--inject-rollback"});
+        boolean automated=dpapiMode(args);
+        boolean fault=automated||Arrays.equals(args,new String[]{"--execute-original-stage","--inject-rollback"});
         if (!dry && !execute && !fault) {
-            System.err.println("Only --self-test, --dry-run-original-stage, or --execute-original-stage [--inject-rollback]. In-place original DB and disposable rehearsal are unsupported.");
+            System.err.println("Only --self-test, --dry-run-original-stage, or --execute-original-stage [--inject-rollback [--dpapi-rehearsal]]. In-place original DB and disposable rehearsal are unsupported.");
             System.exit(2); return;
         }
         Console console=System.console();
@@ -71,6 +74,7 @@ public final class SecurityKeyRekeyOriginalStage {
         Phase phase=Phase.CONFIG;
         char[] oldText=null,newText=null;
         byte[] old=null,next=null;
+        RehearsalCredentials rehearsal=null;
         try {
             requireTarget(env("DB_URL"));
             phase=Phase.BACKUP;
@@ -81,16 +85,19 @@ public final class SecurityKeyRekeyOriginalStage {
             requireServerVersion(serverVersion);
             if(!UUID.fromString(serverUuid).toString().equals(serverUuid))throw new IllegalStateException("Invalid server identifier.");
             if(!"root".equals(env("DB_USERNAME")))throw new IllegalStateException("Stage-only root required to inspect concurrent clients.");
+            if(automated)requireRehearsalPin(serverUuid,serverVersion,backupHash);
             phase=Phase.KEY_INPUT;
             oldText=console.readPassword("Existing key (hidden): ");
             if(oldText==null||oldText.length==0)throw new IllegalStateException("Missing old key.");
             old=derive(oldText);
             if(execute||fault) {
                 phase=Phase.REPLACEMENT_INPUT;
-                newText=console.readPassword("Replacement key, at least 32 characters (hidden): ");
-                if(newText==null||newText.length<32)throw new IllegalStateException("Weak/missing replacement key.");
-                next=derive(newText);
-                if(MessageDigest.isEqual(old,next))throw new IllegalStateException("The key has not changed.");
+                if(!automated) {
+                    newText=console.readPassword("Replacement key, at least 32 characters (hidden): ");
+                    if(newText==null||newText.length<32)throw new IllegalStateException("Weak/missing replacement key.");
+                    next=derive(newText);
+                    if(MessageDigest.isEqual(old,next))throw new IllegalStateException("The key has not changed.");
+                }
                 String confirmation=console.readLine("Type APPROVE ORIGINAL STAGE followed by the approved backup SHA-256: ");
                 if(!("APPROVE ORIGINAL STAGE "+backupHash).equals(confirmation))throw new IllegalStateException("Operator confirmation missing.");
                 if(!"FRESH STAGE KEY AND CODES ONLY".equals(console.readLine("Confirm no disposable credentials reused: FRESH STAGE KEY AND CODES ONLY: ")))throw new IllegalStateException("Fresh custody confirmation missing.");
@@ -133,10 +140,17 @@ public final class SecurityKeyRekeyOriginalStage {
                         System.out.println("PASS: old-key inventory, encrypted values, fingerprints, and persisted WebAuthn handles. No data changed.");
                         return;
                     }
+                    if(automated) {
+                        phase=Phase.REHEARSAL_CUSTODY;
+                        rehearsal=loadRehearsalCredentials();
+                        next=derive(rehearsal.key());
+                        if(MessageDigest.isEqual(old,next))throw new IllegalStateException("The key has not changed.");
+                    }
                     phase=Phase.CREDENTIAL_MIGRATION;
                     int events=count(db,"security_events"),alerts=count(db,"security_alerts"),audits=count(db,"admin_audit");
                     int funds=count(db,"settlement_accounts"), obligations=count(db,"settlement_obligations");
-                    migrateCredentials(db,console,old,next);
+                    migrateCredentials(db,console,old,next,rehearsal);
+                    if(automated)rehearsal.requireExhausted();
                     if(fault)throw new InjectedRollback();
                     phase=Phase.REKEY_VALUES;
                     reencrypt(db,"admin_credentials","user_id","secret_cipher",old,next);
@@ -172,6 +186,7 @@ public final class SecurityKeyRekeyOriginalStage {
                     verifyConnectionIdentity(db,serverUuid,serverVersion);
                     if(!referenceFull.equals(snapshot(db,REFERENCE,false))||!referenceProtected.equals(snapshot(db,STAGE,true)))throw new IllegalStateException("Final parity mismatch.");
                     phase=Phase.COMMIT;
+                    if(automated)throw new IllegalStateException("Rehearsal cannot commit.");
                     db.commit();
                     System.out.println("PASS: original-data staging copy rekey committed. No original DB connection. Cutover not approved by this result.");
                 } catch(Exception failure) {
@@ -191,6 +206,7 @@ public final class SecurityKeyRekeyOriginalStage {
             System.err.println(diagnostic(phase,failure));
             result=1;
         } finally {
+            if(rehearsal!=null)rehearsal.clear();
             if(oldText!=null)Arrays.fill(oldText,'\0'); if(newText!=null)Arrays.fill(newText,'\0');
             if(old!=null)Arrays.fill(old,(byte)0); if(next!=null)Arrays.fill(next,(byte)0);
         }
@@ -208,6 +224,126 @@ public final class SecurityKeyRekeyOriginalStage {
         "auth_sessions",Set.of("revoked"),
         "passkey_credentials",Set.of("credential_hash")
     );
+
+    private static boolean dpapiMode(String[] args) {
+        return Arrays.equals(args,new String[]{"--execute-original-stage","--inject-rollback","--dpapi-rehearsal"});
+    }
+    private static void requireRehearsalPin(String uuid,String version,String digest) {
+        if(!REHEARSAL_UUID.equals(uuid)||!"9.7.2".equals(version)||!REHEARSAL_BACKUP.equals(digest))
+            throw new IllegalStateException("Automated credentials require the approved rehearsal identity.");
+    }
+    private static final int REHEARSAL_BYTES=11*44;
+    private static final class RehearsalCredentials {
+        private final char[][] values;
+        private int cursor=1;
+        RehearsalCredentials(char[][] values){this.values=values;}
+        char[] key(){return values[0];}
+        char[] takeToken(){
+            if(cursor>=values.length)throw new IllegalStateException("Insufficient rehearsal tokens.");
+            return values[cursor++];
+        }
+        void requireExhausted(){
+            if(cursor!=values.length)throw new IllegalStateException("Unexpected unused rehearsal tokens.");
+        }
+        void clear(){for(char[] value:values)Arrays.fill(value,'\0');}
+    }
+    private static RehearsalCredentials parseRehearsal(byte[] bytes) {
+        if(bytes.length!=REHEARSAL_BYTES)throw new IllegalArgumentException("Invalid rehearsal frame length.");
+        char[][] values=new char[11][43];
+        boolean ok=false;
+        try {
+            for(int i=0;i<11;i++){
+                if(bytes[i*44]!=i)throw new IllegalArgumentException("Invalid rehearsal frame order.");
+                for(int j=0;j<43;j++){
+                    char c=(char)(bytes[i*44+j+1]&255);
+                    if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-'))
+                        throw new IllegalArgumentException("Invalid rehearsal alphabet.");
+                    values[i][j]=c;
+                }
+                if("AEIMQUYcgkosw048".indexOf(values[i][42])<0)
+                    throw new IllegalArgumentException("Noncanonical rehearsal encoding.");
+                for(int j=0;j<i;j++)if(Arrays.equals(values[i],values[j]))
+                    throw new IllegalArgumentException("Duplicate rehearsal credential.");
+            }
+            ok=true;
+            return new RehearsalCredentials(values);
+        } finally {if(!ok)for(char[] value:values)Arrays.fill(value,'\0');}
+    }
+    // Only an anonymous child-process binary pipe carries rehearsal secrets.
+    // The fixed encoded command contains code, never secrets. No terminal output.
+    private static final String DPAPI_CHILD="""
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $bytes = New-Object byte[] 484
+        try {
+            if (-not [Console]::IsOutputRedirected) { throw 'Private pipe required' }
+            $folder = Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'InvestSmart-Security')
+            $file = Get-Item -LiteralPath $env:SEC03_REHEARSAL_XML
+            if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $file.DirectoryName -ine $folder.FullName -or $file.Name -cnotmatch '^Rehearsal-[0-9]{8}-[0-9]{6}[.]xml$') {
+                throw 'Invalid custody path'
+            }
+            $records = @(Import-Clixml -LiteralPath $file.FullName)
+            if ($records.Count -ne 11) { throw 'Invalid custody count' }
+            for ($i=0; $i -lt 11; $i++) {
+                $expected = if ($i -eq 0) { 'REHEARSAL_KEY' } else { "RECOVERY_TOKEN_$i" }
+                if ($records[$i].Name -cne $expected -or
+                    $records[$i].Secret -isnot [System.Security.SecureString] -or
+                    $records[$i].Secret.Length -ne 43) { throw 'Invalid custody entry' }
+                $bytes[$i*44] = [byte]$i
+                $ptr = [Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($records[$i].Secret)
+                try {
+                    for ($j=0; $j -lt 43; $j++) {
+                        $v = [Runtime.InteropServices.Marshal]::ReadInt16($ptr,2*$j)
+                        if ($v -lt 0 -or $v -gt 127) { throw 'Invalid custody encoding' }
+                        $bytes[$i*44+$j+1] = [byte]$v
+                    }
+                } finally { [Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($ptr) }
+            }
+            $out = [Console]::OpenStandardOutput()
+            $out.Write($bytes,0,$bytes.Length)
+            $out.Flush()
+            exit 0
+        } catch { exit 1 }
+        finally {
+            [Array]::Clear($bytes,0,$bytes.Length)
+            foreach ($record in $records) {
+                if ($record.Secret -is [System.Security.SecureString]) { $record.Secret.Dispose() }
+            }
+        }
+        """;
+    private static void readRehearsalFrame(InputStream pipe,byte[] bytes) throws java.io.IOException {
+        if(pipe.readNBytes(bytes,0,bytes.length)!=bytes.length||pipe.read()!=-1)
+            throw new IllegalStateException("Private custody transport interrupted or malformed.");
+    }
+    private static RehearsalCredentials loadRehearsalCredentials() throws Exception {
+        if(!System.getProperty("os.name","").startsWith("Windows"))throw new IllegalStateException("Windows DPAPI required.");
+        String xml=env("SEC03_REHEARSAL_XML");
+        Path executable=Path.of(env("SystemRoot"),"System32","WindowsPowerShell","v1.0","powershell.exe");
+        if(!Files.isRegularFile(executable))throw new IllegalStateException("Windows PowerShell unavailable.");
+        String encoded=Base64.getEncoder().encodeToString(DPAPI_CHILD.getBytes(StandardCharsets.UTF_16LE));
+        ProcessBuilder builder=new ProcessBuilder(executable.toString(),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded);
+        builder.environment().remove("DB_PASSWORD");
+        builder.environment().put("SEC03_REHEARSAL_XML",xml);
+        builder.redirectError(ProcessBuilder.Redirect.DISCARD);
+        Process child=builder.start();
+        byte[] bytes=new byte[REHEARSAL_BYTES];
+        try {
+            child.getOutputStream().close();
+            if(!child.waitFor(30,java.util.concurrent.TimeUnit.SECONDS)||child.exitValue()!=0)
+                throw new IllegalStateException("Private custody child failed or timed out.");
+            try(InputStream pipe=child.getInputStream()){
+                readRehearsalFrame(pipe,bytes);
+            }
+            return parseRehearsal(bytes);
+        } finally {
+            Arrays.fill(bytes,(byte)0);
+            if(child.isAlive())child.destroyForcibly();
+            child.getInputStream().close();
+        }
+    }
+
     private static void requireTarget(String url) {
         if(!URL.equals(url))throw new IllegalArgumentException("Dedicated original-stage URL required; original, private-market and disposable rehearsal are forbidden.");
     }
@@ -422,7 +558,7 @@ public final class SecurityKeyRekeyOriginalStage {
             }
         }
     }
-    private static void migrateCredentials(Connection db,Console console,byte[] old,byte[] next) throws Exception {
+    private static void migrateCredentials(Connection db,Console console,byte[] old,byte[] next,RehearsalCredentials rehearsal) throws Exception {
         Set<String> allReplacementHashes=new HashSet<>();
         for(String table:List.of("admin_credentials","phone_credentials")) {
             List<Object[]> data=new ArrayList<>();
@@ -437,7 +573,7 @@ public final class SecurityKeyRekeyOriginalStage {
                 for(String hash:oldHashes)if(!hash.matches("[a-f0-9]{64}"))throw new IllegalStateException("Recovery hash format invalid.");
                 List<String> rotated=new ArrayList<>();
                 for(int i=0;i<oldHashes.length;i++) {
-                    char[] token=console.readPassword("New securely stored 43-character recovery token for "+table+" user "+id+" #"+(i+1)+" (hidden): ");
+                    char[] token=rehearsal!=null?rehearsal.takeToken():console.readPassword("New securely stored 43-character recovery token for "+table+" user "+id+" #"+(i+1)+" (hidden): ");
                     if(token==null)throw new IllegalStateException("Recovery replacement missing.");
                     try {
                         String value=new String(token);
@@ -484,7 +620,60 @@ public final class SecurityKeyRekeyOriginalStage {
                     replacement,pair[0],pair[1]);
         }
     }
+
+    private static void rejectRehearsalFrame(byte[] bytes) {
+        try{RehearsalCredentials accepted=parseRehearsal(bytes);accepted.clear();throw new AssertionError("Invalid frame accepted");}
+        catch(IllegalArgumentException expected){}
+    }
+    private static void rehearsalSelfTest() throws Exception {
+        byte[] packet=new byte[REHEARSAL_BYTES];
+        for(int i=0;i<11;i++){
+            packet[i*44]=(byte)i;
+            Arrays.fill(packet,i*44+1,i*44+44,(byte)'A');
+            packet[i*44+1]=(byte)('A'+i);
+        }
+        RehearsalCredentials c=parseRehearsal(packet);
+        try {
+            if(c.key()[0]!='A')throw new AssertionError("Key order");
+            try{c.requireExhausted();throw new AssertionError("Unused tokens accepted");}catch(IllegalStateException expected){}
+            for(int i=1;i<11;i++)if(c.takeToken()[0]!='A'+i)throw new AssertionError("Token order");
+            c.requireExhausted();
+            try{c.takeToken();throw new AssertionError("Excess consumption accepted");}catch(IllegalStateException expected){}
+        } finally {c.clear();}
+        if(c.key()[0]!=0)throw new AssertionError("Buffer not cleared");
+        byte[] wire=new byte[REHEARSAL_BYTES];
+        readRehearsalFrame(new java.io.ByteArrayInputStream(packet),wire);
+        if(!Arrays.equals(packet,wire))throw new AssertionError("Pipe frame mismatch");
+        for(int length:new int[]{0,packet.length-1,packet.length+1}){
+            try{readRehearsalFrame(new java.io.ByteArrayInputStream(Arrays.copyOf(packet,length)),wire);throw new AssertionError("Interrupted/extra frame accepted");}
+            catch(IllegalStateException expected){}
+        }
+        Arrays.fill(wire,(byte)0);
+        rejectRehearsalFrame(Arrays.copyOf(packet,packet.length-1));
+        rejectRehearsalFrame(Arrays.copyOf(packet,packet.length+1));
+        byte[] bad=packet.clone();bad[44]=2;rejectRehearsalFrame(bad);
+        bad=packet.clone();bad[1]='!';rejectRehearsalFrame(bad);
+        bad=packet.clone();bad[43]='B';rejectRehearsalFrame(bad);
+        bad=packet.clone();System.arraycopy(bad,1,bad,45,43);rejectRehearsalFrame(bad);
+        if(!dpapiMode(new String[]{"--execute-original-stage","--inject-rollback","--dpapi-rehearsal"}))throw new AssertionError("Mode missing");
+        for(String[] args:List.of(new String[]{"--execute-original-stage","--dpapi-rehearsal"},
+                new String[]{"--dry-run-original-stage","--dpapi-rehearsal"},
+                new String[]{"--inject-rollback","--dpapi-rehearsal"},
+                new String[]{"--execute-original-stage","--inject-rollback","--dpapi-rehearsal","--commit"}))
+            if(dpapiMode(args))throw new AssertionError("Unauthorized mode accepted");
+        requireRehearsalPin(REHEARSAL_UUID,"9.7.2",REHEARSAL_BACKUP);
+        for(String[] pins:List.of(new String[]{"00000000-0000-0000-0000-000000000000","9.7.2",REHEARSAL_BACKUP},
+                new String[]{REHEARSAL_UUID,"8.4.13",REHEARSAL_BACKUP},
+                new String[]{REHEARSAL_UUID,"9.7.2","0".repeat(64)})){
+            try{requireRehearsalPin(pins[0],pins[1],pins[2]);throw new AssertionError("Wrong pin accepted");}
+            catch(IllegalStateException expected){}
+        }
+        Arrays.fill(packet,(byte)0);Arrays.fill(bad,(byte)0);
+        System.out.println("PASS: rehearsal frame, encoding, ordering, duplicate, exhaustion, cleanup and mode/identity guards");
+    }
+
     private static void selfTest() throws Exception {
+        rehearsalSelfTest();
         String sentinel="synthetic-secret-never-emit";
         Exception[] failures={
             new javax.crypto.AEADBadTagException(sentinel),

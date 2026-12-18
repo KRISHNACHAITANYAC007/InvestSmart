@@ -28,3 +28,17 @@ test("historical deletion and permanent-credential deletion prohibited",()=>{
  assert.equal(policy.alerts.delete,false);
  assert.deepEqual(policy.alerts.update,["occurrences","last_at","seen","status"]);
 });
+test("actual Java grant generator exactly matches reviewed column-level policy",()=>{
+ const run=require("node:child_process").spawnSync("java",["-cp","target/acceptance-tools","SecurityAcceptanceAccount","--print-grants-v2"],{encoding:"utf8",cwd:path.join(__dirname,"..")});
+ assert.equal(run.status,0);
+ const target=" TO 'sec03_acceptance'@'%'",schema=" ON investsmart_original_rekey_stage.";
+ const expected=["GRANT SELECT, LOCK TABLES ON investsmart_original_rekey_stage.*"+target];
+ for(const [table,rule] of Object.entries({...policy.controlled,security_alerts:policy.alerts})){
+  const permissions=[];if(rule.insert)permissions.push("INSERT");
+  if(rule.update.length)permissions.push("UPDATE ("+rule.update.join(",")+")");
+  if(rule.delete)permissions.push("DELETE");
+  expected.push("GRANT "+permissions.join(", ")+schema+table+target);
+ }
+ for(const table of policy.historyInsertOnly)expected.push("GRANT INSERT"+schema+table+target);
+ assert.deepEqual(run.stdout.trim().split(/\r?\n/).sort(),expected.sort());
+});

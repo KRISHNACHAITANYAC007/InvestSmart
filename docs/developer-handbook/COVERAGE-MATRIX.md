@@ -69,3 +69,4 @@ Source `dc1bba472280da7fc733d732c90a68d9e152053e`: [private launcher](../../scri
 Step 4.95 private proxy channel: AcceptanceBoundaryTests 5/5, Node channel/runtime harness 3/3 PASS; actual HTTPS/Spring runtime and permitted authentication deltas pending.
 Restricted account custody: Windows 5.1 real DPAPI roundtrip/private framed pipe self-test PASS with synthetic credentials; module-free SecureString construction; live provisioning pending.
 Step 4.95 runtime-custody verifier: actual stage DPAPI key/epoch and negative privilege checks PASS; policy candidate v2 four structural tests PASS, application/transition integration pending.
+V2 approved grant plan: 5 Node policy checks PASS including exact Java generator/JSON policy equality; Windows 5.1 grant-wrapper preflight PASS; actual grant update pending private root prompt.

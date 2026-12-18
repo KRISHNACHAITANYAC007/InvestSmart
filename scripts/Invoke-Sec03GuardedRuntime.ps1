@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Run)
+param([switch]$Run,[switch]$ManagedSession)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
@@ -133,7 +133,11 @@ try{
     Write-Host 'PASS: owned loopback listeners, direct-backend rejection, trusted HTTPS health, signed-out and financial boundaries.'
     [IO.File]::WriteAllText($statusFile,('READY supervisor='+$PID+' backend='+$java.Id+' proxy='+$proxy.Id+'; TLS/health/direct-backend/signed-out/financial/CSRF checks PASS'))
     Write-Host 'Acceptance application is ready at https://localhost:18447. Keep this supervisor open.'
-    Read-Host 'Press Enter only when the authentication session is finished, to stop and verify parity' | Out-Null
+    if($ManagedSession){
+        Write-Host 'Managed acceptance session: owner-only stop signal requests graceful shutdown and parity verification.'
+        while(!$java.HasExited -and !$proxy.HasExited -and !(Test-Path -LiteralPath ($statusFile+'.stop'))){Start-Sleep -Milliseconds 1000}
+        if($java.HasExited -or $proxy.HasExited){throw 'Owned runtime process exited unexpectedly; inspect parity evidence'}
+    }else{Read-Host 'Press Enter only when the authentication session is finished, to stop and verify parity' | Out-Null}
 }finally{
     if($Run){[IO.File]::WriteAllText($statusFile,'STOPPED; inspect session result for final parity status')}
     if($proxy -and !$proxy.HasExited){$proxy.Kill();$proxy.WaitForExit()}

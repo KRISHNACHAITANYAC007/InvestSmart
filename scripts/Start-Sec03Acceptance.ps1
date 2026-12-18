@@ -1,7 +1,8 @@
 [CmdletBinding()]
-param([switch]$Run)
+param([switch]$Run,[switch]$ManagedSession)
 
 $ErrorActionPreference = 'Stop'
+if($PSVersionTable.PSVersion.Major -eq 5){$env:PSModulePath=$PSHOME+'\Modules'}
 
 $root = Split-Path -Parent $PSScriptRoot
 $stage = 'investsmart-original-stage-db'
@@ -69,7 +70,7 @@ try {
         'scripts\SecurityAcceptanceDeltaTest.java' = '699CDB66AA45D2B161396A14195522999BD5B943DAFE20659B2795BE5DCC49FB'
         'scripts\SecurityAcceptanceDelta.java' = 'BE9914CCD1F1888E82A456BC5F81D2297064E5B736E05E9D743E0F5E0A8384C5'
         'scripts\SecurityAcceptanceRuntime.java' = 'FD859638B1B093E0E677154FFDA8BDC870DF937C804102E8965E9A8156B7D656'
-        'scripts\Invoke-Sec03GuardedRuntime.ps1' = '8FC060176F316B774DF4D9EBE9566C27E9A5BE55A38D972133DE6F6446843442'
+        'scripts\Invoke-Sec03GuardedRuntime.ps1' = 'BF142456ED14F7B4045E1E073B79611716B330C84C17DE0D2CCAF370D55F8326'
         'scripts\sec03-proxy-channel.cjs' = '429AB59F08CBDF8D68FCFBC76B982A3C0BCABE386F11437C5FEE0022791C124B'
         'scripts\sec03-https-proxy.cjs' = 'DB7B68C8E0212A208D2AA8433B2EE631CA4B3978E43DF10530A7CEC5B8E27FF4'
         'target\InvestSmart-0.0.1-SNAPSHOT.jar' = '03767EC4FD4FEA00ADDF385EEC1EF3C8F26AD296CA8D97A788472978D6DF9966'
@@ -137,7 +138,7 @@ try {
             "Acceptance port $port available"
     }
 
-    & (Join-Path $PSScriptRoot 'Invoke-Sec03GuardedRuntime.ps1') -Run:$Run
+    & (Join-Path $PSScriptRoot 'Invoke-Sec03GuardedRuntime.ps1') -Run:$Run -ManagedSession:$ManagedSession
 }
 finally {
     Pop-Location

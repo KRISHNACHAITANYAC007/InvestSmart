@@ -71,3 +71,4 @@ Restricted account custody: Windows 5.1 real DPAPI roundtrip/private framed pipe
 Step 4.95 runtime-custody verifier: actual stage DPAPI key/epoch and negative privilege checks PASS; policy candidate v2 four structural tests PASS, application/transition integration pending.
 V2 approved grant plan: 5 Node policy checks PASS including exact Java generator/JSON policy equality; Windows 5.1 grant-wrapper preflight PASS; actual grant update pending private root prompt.
 SEC03 guarded acceptance: 6 Java boundary tests, 15 Java delta checks, 8 Node tests PASS; actual Windows/DB/trusted HTTPS no-start supervisor preflight PASS. First Spring startup/physical acceptance pending. See SEC03-ACCEPTANCE.md.
+Actual managed Spring/HTTPS startup checks PASS: health/DB, owned loopback listeners, direct-backend403, signed-out401, financial403, secure CSRF/missing-CSRF403; Chrome login rendered. Physical owner acceptance and final shutdown parity pending.

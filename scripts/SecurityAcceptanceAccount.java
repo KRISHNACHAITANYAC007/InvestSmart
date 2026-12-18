@@ -25,6 +25,11 @@ public final class SecurityAcceptanceAccount {
                 if(grants().size()!=10||grants().stream().anyMatch(s->s.contains("3306")||s.contains("ALL PRIVILEGES")||s.contains("GRANT OPTION")))throw new IllegalStateException();
                 System.out.println("PASS: fixed stage-only privilege plan; no financial DML grants");return;
             }
+            if(Arrays.equals(args,new String[]{"--transport-self-test"})){
+                var input=new DataInputStream(System.in);
+                if(!"synthetic-root".equals(frame(input))||!"a".repeat(43).equals(frame(input))||input.read()!=-1)throw new IllegalStateException();
+                System.out.println("PASS: synthetic private pipe transport verified; no database connection");return;
+            }
             if(args.length!=0)throw new IllegalArgumentException();
             var input=new DataInputStream(System.in);String root=frame(input),password=frame(input);
             if(input.read()!=-1||!password.matches("[A-Za-z0-9_-]{43}"))throw new IllegalArgumentException();

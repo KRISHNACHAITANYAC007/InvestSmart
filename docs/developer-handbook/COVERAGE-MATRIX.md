@@ -67,3 +67,4 @@ Source `dc1bba472280da7fc733d732c90a68d9e152053e`: [private launcher](../../scri
 
 `scripts/SecurityAcceptanceBaseline.java`: Step 4.95.73 read-only hash collector, based on f2715d1; six synthetic checks PASS. Controlled authentication deltas, live DB capture and least-privilege enforcement pending.
 Step 4.95 private proxy channel: AcceptanceBoundaryTests 5/5, Node channel/runtime harness 3/3 PASS; actual HTTPS/Spring runtime and permitted authentication deltas pending.
+Restricted account custody: Windows 5.1 real DPAPI roundtrip/private framed pipe self-test PASS with synthetic credentials; module-free SecureString construction; live provisioning pending.

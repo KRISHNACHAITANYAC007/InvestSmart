@@ -1,2 +1,25 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+
+# SEC03 integrity pins authenticate exact bytes; preserve them across Windows checkouts.
+/scripts/Sec03RuntimeHead.ps1 -text
+/scripts/SecurityAcceptanceCheckpoint.java -text
+/scripts/SecurityAcceptanceCheckpointStore.java -text
+/scripts/SecurityAcceptanceMigrationReview.java -text
+/scripts/SecurityAcceptanceLiveReview.java -text
+/scripts/sec03-auth-table-policy.candidate.json -text
+/scripts/Test-Sec03RuntimeCustody.ps1 -text
+/scripts/SecurityAcceptanceBaseline.java -text
+/scripts/SecurityAcceptanceAccount.java -text
+/scripts/SecurityAcceptanceDeltaTest.java -text
+/scripts/SecurityAcceptanceDelta.java -text
+/scripts/SecurityAcceptanceRuntime.java -text
+/scripts/Invoke-Sec03GuardedRuntime.ps1 -text
+/scripts/sec03-proxy-channel.cjs -text
+/scripts/sec03-https-proxy.cjs -text
+/src/main/resources/application-sec03-acceptance.properties -text
+/src/main/java/com/example/investsmart/security/AcceptanceBoundary.java -text
+/scripts/sec03-frontend-integrity.json -text
+/scripts/Start-Sec03Acceptance.ps1 -text
+/scripts/sec03-protected-tables.txt -text
+/scripts/sec03-auth-table-policy.json -text

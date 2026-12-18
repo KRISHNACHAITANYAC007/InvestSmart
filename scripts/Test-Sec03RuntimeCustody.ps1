@@ -3,7 +3,8 @@ param([switch]$V2,[switch]$ApplyApprovedPolicyV2,[switch]$PreflightOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
-if((git branch --show-current) -cne 'work/sec03-isolated-acceptance'){throw 'Wrong checkout'}
+$branch=git branch --show-current
+if($branch -cnotin @('work/sec03-isolated-acceptance','work/v3-progress-20261127') -or ($ApplyApprovedPolicyV2 -and $branch -cne 'work/sec03-isolated-acceptance')){throw 'Wrong checkout'}
 if((docker port investsmart-original-stage-db '3306/tcp') -cne '127.0.0.1:13313'){throw 'Wrong binding'}
 $folder=Join-Path $env:LOCALAPPDATA 'InvestSmart-Security'
 $runtime=Import-Clixml -LiteralPath (Join-Path $folder 'Acceptance-Evidence\runtime-account.xml')

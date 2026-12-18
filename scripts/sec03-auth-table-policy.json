@@ -1,0 +1,19 @@
+{
+    "admin_audit":  "HISTORY_PRESERVE",
+    "admin_credentials":  "AUTH_CONTROLLED",
+    "admin_runtime_health":  "UNCHANGED",
+    "auth_actions":  "AUTH_CONTROLLED",
+    "auth_sessions":  "AUTH_CONTROLLED",
+    "mail_action_links":  "UNCHANGED",
+    "mail_delivery_failures":  "UNCHANGED",
+    "mail_outbox":  "UNCHANGED",
+    "passkey_challenges":  "AUTH_CONTROLLED",
+    "passkey_credentials":  "AUTH_CONTROLLED",
+    "phone_actions":  "UNCHANGED",
+    "phone_credentials":  "UNCHANGED",
+    "phone_sessions":  "UNCHANGED",
+    "security_alerts":  "HISTORY_CONTROLLED",
+    "security_events":  "HISTORY_PRESERVE",
+    "security_mutex":  "UNCHANGED",
+    "trusted_device_locks":  "AUTH_CONTROLLED"
+}

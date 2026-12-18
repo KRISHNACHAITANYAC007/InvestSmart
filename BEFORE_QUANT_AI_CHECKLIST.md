@@ -1,3 +1,18 @@
+**18 December 2026 — milestone 3 COMPLETE (owner terminal evidence).** Actual-stage Prepare, DPAPI custody, owner-approved rotation and separate read-only epoch/replacement-key/protected-parity verification passed, exit 0. Original port 3306 remains protected; no cutover approved. Synthetic CI 50224497365 SUCCESS. Step 4.95 starts milestone 4, physical authentication acceptance on isolated rotated stage. 3/10 milestones complete; 7 remaining; frozen 77 COMPLETE / 23 PARTIAL / 10 OPEN (70%), SEC-03 OPEN, production NO-GO, Quant/AI HOLD, INR0.
+
+| No. | Major milestone | Status |
+|---:|---|---|
+| 1 | Encrypted original backup | COMPLETE |
+| 2 | Independent original-data restoration | COMPLETE |
+| 3 | Staged key rotation and parity | COMPLETE |
+| 4 | Physical authentication acceptance | IN PROGRESS |
+| 5 | Original database cutover | PENDING |
+| 6 | SEC-03 closure | PENDING |
+| 7 | Financial authority verification | PENDING |
+| 8 | Desktop and deployment readiness | PENDING |
+| 9 | Final regression and acceptance audit | PENDING |
+| 10 | Quant/AI readiness approval | PENDING |
+
 **18 December 2026 — actual-stage DPAPI preparation and guarded rotation/verification candidate compiled; owner-local execution NOT RUN.** Actual-stage preparation now has a standalone tested Java candidate and separate Windows launcher with fresh independent DPAPI custody, explicit UUID/digest-bound approval and post-commit verification. Actual stage identity/dry run and Windows integration pending; no rotation or cutover approval. 77/23/10, SEC-03 OPEN, production NO-GO, Quant/AI HOLD.
 
 **18 December 2026 — original-data duplicate-stage DPAPI injected rollback PASS (owner terminal evidence).** Owner terminal evidence confirms the isolated injected rollback and a subsequent full-parity old-key dry run passed with exit 0. Rehearsal submilestone complete; actual stage rotation, authentication and cutover remain gated. Frozen acceptance 77/23/10, SEC-03 OPEN, production NO-GO, Quant/AI HOLD.

@@ -5,7 +5,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import java.time.Clock;
 
 @Configuration
-@EnableScheduling
 public class InvestmentConfiguration {
+    @Configuration
+    @Profile("!sec03-acceptance")
+    @EnableScheduling
+    static class ScheduledRuntime {}
     @Bean public Clock investmentClock() { return Clock.systemUTC(); }
 }

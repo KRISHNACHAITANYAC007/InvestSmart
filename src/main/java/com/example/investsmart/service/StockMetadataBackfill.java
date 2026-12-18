@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Idempotently fills metadata from existing keys without replacing any stock or account records. */
+@org.springframework.context.annotation.Profile("!sec03-acceptance")
 @Component
 public class StockMetadataBackfill {
     private final StockRepository stocks;

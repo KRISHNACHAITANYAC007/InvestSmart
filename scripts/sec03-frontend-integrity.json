@@ -1,0 +1,82 @@
+﻿[
+    {
+        "Path":  "assets\\Admin-Chx0EKLd.js",
+        "SHA256":  "F1BD947F23BC2DF224B94C1B7E1F5815C11EF01784AE8E53D07AC71602E6DC47"
+    },
+    {
+        "Path":  "assets\\Admin-Dcm5CqjG.css",
+        "SHA256":  "0D29BA531B73EAFF5E612B49725B731427D9DFB750E220382899F22CA4CA1255"
+    },
+    {
+        "Path":  "assets\\AfterMarketOrders-BJam-rbn.css",
+        "SHA256":  "F4839044343D39EF95E47F9443710325E711FC5053B9AB8C4E6FE2A4AE3C8596"
+    },
+    {
+        "Path":  "assets\\AfterMarketOrders-BmH8BQTS.js",
+        "SHA256":  "1EEEC73B59BF57193202C451FF721D9C9CB47F862B8FB6E3503D32A83DB01FB0"
+    },
+    {
+        "Path":  "assets\\AgentConversation-BjMbDNQZ.css",
+        "SHA256":  "E904DA4D32E3E548EBAEECAB4FA49E1068B1642F1CF351FDAA507D4E6A9EE8CB"
+    },
+    {
+        "Path":  "assets\\AgentConversation-JjgwCT9a.js",
+        "SHA256":  "10204B7D6B37D1FAC3AF995520735C8EAB1F50E1FF4CAB5D3EE1D497FBB34785"
+    },
+    {
+        "Path":  "assets\\BasketOrders-BX0gTBlp.css",
+        "SHA256":  "E109D190A3E3664B67CD7745DDB16752CDFA214AE9D1E2DDC6E8E8E79B2F22C3"
+    },
+    {
+        "Path":  "assets\\BasketOrders-CGMP2Ax9.js",
+        "SHA256":  "6AD45D468BF362C513E4A819FEDB5C05AED7E496183117B5FAA6953E9D5CC464"
+    },
+    {
+        "Path":  "assets\\index-DP6KVQSi.css",
+        "SHA256":  "5FAFFDEB7872BE5FFB7E0FE19C116BA8D1F862E97511A7A08956DEDC589B110C"
+    },
+    {
+        "Path":  "assets\\index-Hz75_jIK.js",
+        "SHA256":  "30C1F9305D8246C4F39A33C80403CEB8D1AD581E3F8C5F5F8D55EB4D5EDC58AA"
+    },
+    {
+        "Path":  "assets\\jsx-runtime-Wy9s6hX0.js",
+        "SHA256":  "BCB9F6586CD973C2FB2FAA4A2D38D4B06660E2FE2806AAA0DE1C39306FF0F69A"
+    },
+    {
+        "Path":  "assets\\MarketCandlestickChart-BpvKy-_e.js",
+        "SHA256":  "DE240C5909026C8EDAB6C69169B735605108F932C932B4816897954432971499"
+    },
+    {
+        "Path":  "assets\\MarketChartTerminal-CT9aaxqX.js",
+        "SHA256":  "850AAE046D34BEA8C419B0EE400809E0308A59AF3B3D97B30A73E35E46DD993F"
+    },
+    {
+        "Path":  "assets\\MarketChartTerminal-joL49Mvw.css",
+        "SHA256":  "CD9C6452B70556BFDFA8CF573C3D9B0E03B59C1459CC466DD62365FEF60AEB56"
+    },
+    {
+        "Path":  "assets\\PriceAlerts-CUUoTKkV.js",
+        "SHA256":  "31EF5E22EF20FD6ED5398029F93A19742A26AB7E56F0053E266AC567ED8B8007"
+    },
+    {
+        "Path":  "assets\\Reports-CCJxi0l7.css",
+        "SHA256":  "FA6775E7CB1C4CC84AF5932C435D9AE5F85BA0EE5D5B0430CDC5CF0894500E8D"
+    },
+    {
+        "Path":  "assets\\Reports-D-22IkCo.js",
+        "SHA256":  "D8FF8CD410634C15173BE2B38E9F699A8C470D8C0162C9C27F54B29142EFC8C3"
+    },
+    {
+        "Path":  "favicon.svg",
+        "SHA256":  "61BC9A161DE58248288E6905425D7180F0624C2865007B97D763FDAC12043A66"
+    },
+    {
+        "Path":  "icons.svg",
+        "SHA256":  "7CA2D67C9C3AEBF50CDC8709EE8AACF8CDB8CC7EA6325EA94939CAEF5DA1C53D"
+    },
+    {
+        "Path":  "index.html",
+        "SHA256":  "755610D4333706439244DB423E03DD6E28A7BE4843FCDA6597677AE4144BAE51"
+    }
+]

@@ -36,7 +36,7 @@ public final class SecurityKeyRekeyOriginalStage {
         FULL_PARITY, EXISTING_KEY_VALIDATION, DRY_RUN_ROLLBACK, ALREADY_COMMITTED_VALIDATION,
         CREDENTIAL_MIGRATION, REKEY_VALUES, TRANSIENT_INVALIDATION, EPOCH_WRITE,
         REPLACEMENT_KEY_VALIDATION, POST_MIGRATION_PARITY, FINAL_APPROVAL, FINAL_CHECKS,
-        COMMIT, ROLLBACK, ROLLBACK_PARITY, REHEARSAL_CUSTODY
+        COMMIT, ROLLBACK, ROLLBACK_PARITY, REHEARSAL_CUSTODY, ACTUAL_CUSTODY
     }
 
     private static String diagnostic(Phase phase, Exception failure) {
@@ -61,11 +61,13 @@ public final class SecurityKeyRekeyOriginalStage {
             return;
         }
         boolean dry=Arrays.equals(args,new String[]{"--dry-run-original-stage"});
-        boolean execute=Arrays.equals(args,new String[]{"--execute-original-stage"});
+        boolean actual=actualDpapiMode(args);
+        boolean verifyActual=Arrays.equals(args,new String[]{"--verify-actual-stage-dpapi"});
+        boolean execute=actual||Arrays.equals(args,new String[]{"--execute-original-stage"});
         boolean automated=dpapiMode(args);
         boolean fault=automated||Arrays.equals(args,new String[]{"--execute-original-stage","--inject-rollback"});
-        if (!dry && !execute && !fault) {
-            System.err.println("Only --self-test, --dry-run-original-stage, or --execute-original-stage [--inject-rollback [--dpapi-rehearsal]]. In-place original DB and disposable rehearsal are unsupported.");
+        if (!dry && !execute && !fault && !verifyActual) {
+            System.err.println("Only existing guarded modes, --execute-original-stage --dpapi-actual-stage, or --verify-actual-stage-dpapi. In-place original DB is unsupported.");
             System.exit(2); return;
         }
         Console console=System.console();
@@ -86,21 +88,28 @@ public final class SecurityKeyRekeyOriginalStage {
             if(!UUID.fromString(serverUuid).toString().equals(serverUuid))throw new IllegalStateException("Invalid server identifier.");
             if(!"root".equals(env("DB_USERNAME")))throw new IllegalStateException("Stage-only root required to inspect concurrent clients.");
             if(automated)requireRehearsalPin(serverUuid,serverVersion,backupHash);
+            if(actual||verifyActual)requireActualPin(serverUuid,serverVersion,backupHash);
             phase=Phase.KEY_INPUT;
-            oldText=console.readPassword("Existing key (hidden): ");
-            if(oldText==null||oldText.length==0)throw new IllegalStateException("Missing old key.");
-            old=derive(oldText);
+            if(verifyActual) {
+                if(!actualApproval("VERIFY",serverUuid,backupHash).equals(console.readLine("Type VERIFY ACTUAL STAGE followed by UUID and approved backup SHA-256: ")))
+                    throw new IllegalStateException("Operator confirmation missing.");
+            } else {
+                oldText=console.readPassword("Existing key (hidden): ");
+                if(oldText==null||oldText.length==0)throw new IllegalStateException("Missing old key.");
+                old=derive(oldText);
+            }
             if(execute||fault) {
                 phase=Phase.REPLACEMENT_INPUT;
-                if(!automated) {
+                if(!automated&&!actual) {
                     newText=console.readPassword("Replacement key, at least 32 characters (hidden): ");
                     if(newText==null||newText.length<32)throw new IllegalStateException("Weak/missing replacement key.");
                     next=derive(newText);
                     if(MessageDigest.isEqual(old,next))throw new IllegalStateException("The key has not changed.");
                 }
-                String confirmation=console.readLine("Type APPROVE ORIGINAL STAGE followed by the approved backup SHA-256: ");
-                if(!("APPROVE ORIGINAL STAGE "+backupHash).equals(confirmation))throw new IllegalStateException("Operator confirmation missing.");
-                if(!"FRESH STAGE KEY AND CODES ONLY".equals(console.readLine("Confirm no disposable credentials reused: FRESH STAGE KEY AND CODES ONLY: ")))throw new IllegalStateException("Fresh custody confirmation missing.");
+                String confirmation=console.readLine(actual?"Type APPROVE ACTUAL STAGE followed by UUID and approved backup SHA-256: ":"Type APPROVE ORIGINAL STAGE followed by the approved backup SHA-256: ");
+                if(!(actual?actualApproval("APPROVE",serverUuid,backupHash):"APPROVE ORIGINAL STAGE "+backupHash).equals(confirmation))throw new IllegalStateException("Operator confirmation missing.");
+                String fresh=actual?"FRESH ACTUAL STAGE KEY AND CODES ONLY":"FRESH STAGE KEY AND CODES ONLY";
+                if(!fresh.equals(console.readLine("Confirm fresh independent custody: "+fresh+": ")))throw new IllegalStateException("Fresh custody confirmation missing.");
             }
             phase=Phase.JDBC_CONNECT;
             DriverManager.setLoginTimeout(10);
@@ -108,14 +117,14 @@ public final class SecurityKeyRekeyOriginalStage {
                 phase=Phase.CONNECTION_IDENTITY;
                 verifyConnection(db,serverUuid,serverVersion);
                 phase=Phase.TRANSACTION_SETUP;
-                if(dry) db.setReadOnly(true);
+                if(dry||verifyActual) db.setReadOnly(true);
                 db.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
                 db.setAutoCommit(false);
                 try {
                     phase=Phase.TRANSACTIONAL_TABLES;
                     requireTransactionalTables(db);
                     phase=Phase.EPOCH;
-                    String savedTag=epoch(db,!dry);
+                    String savedTag=epoch(db,!dry&&!verifyActual);
                     phase=Phase.REFERENCE_FULL;
                     Map<String,String> referenceFull=snapshot(db,REFERENCE,false);
                     phase=Phase.PROTECTED_PARITY;
@@ -123,6 +132,23 @@ public final class SecurityKeyRekeyOriginalStage {
                     if(!referenceProtected.equals(snapshot(db,STAGE,true)))throw new IllegalStateException("Protected parity mismatch.");
                     phase=Phase.FULL_PARITY;
                     if(savedTag==null&&!referenceFull.equals(snapshot(db,STAGE,false)))throw new IllegalStateException("Independent restore mismatch.");
+                    if(verifyActual) {
+                        phase=Phase.ACTUAL_CUSTODY;
+                        if(savedTag==null)throw new IllegalStateException("Actual stage has no committed epoch.");
+                        rehearsal=loadRehearsalCredentials(true,serverUuid,backupHash);
+                        next=derive(rehearsal.key());
+                        phase=Phase.REPLACEMENT_KEY_VALIDATION;
+                        if(!savedTag.equals(fp(TAG,next)))throw new IllegalStateException("Committed epoch tag mismatch.");
+                        validate(db,next); verifyInvalidation(db);
+                        phase=Phase.POST_MIGRATION_PARITY;
+                        if(!referenceProtected.equals(snapshot(db,STAGE,true))||!referenceFull.equals(snapshot(db,REFERENCE,false)))
+                            throw new IllegalStateException("Post-commit parity mismatch.");
+                        verifyConnectionIdentity(db,serverUuid,serverVersion);
+                        verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),backupHash);
+                        db.rollback();
+                        System.out.println("PASS: committed actual-stage epoch, replacement key and protected parity verified. No data changed.");
+                        return;
+                    }
                     if(savedTag!=null) {
                         phase=Phase.ALREADY_COMMITTED_VALIDATION;
                         if(next!=null && savedTag.equals(fp(TAG,next))) {
@@ -140,9 +166,9 @@ public final class SecurityKeyRekeyOriginalStage {
                         System.out.println("PASS: old-key inventory, encrypted values, fingerprints, and persisted WebAuthn handles. No data changed.");
                         return;
                     }
-                    if(automated) {
-                        phase=Phase.REHEARSAL_CUSTODY;
-                        rehearsal=loadRehearsalCredentials();
+                    if(automated||actual) {
+                        phase=actual?Phase.ACTUAL_CUSTODY:Phase.REHEARSAL_CUSTODY;
+                        rehearsal=loadRehearsalCredentials(actual,serverUuid,backupHash);
                         next=derive(rehearsal.key());
                         if(MessageDigest.isEqual(old,next))throw new IllegalStateException("The key has not changed.");
                     }
@@ -150,7 +176,7 @@ public final class SecurityKeyRekeyOriginalStage {
                     int events=count(db,"security_events"),alerts=count(db,"security_alerts"),audits=count(db,"admin_audit");
                     int funds=count(db,"settlement_accounts"), obligations=count(db,"settlement_obligations");
                     migrateCredentials(db,console,old,next,rehearsal);
-                    if(automated)rehearsal.requireExhausted();
+                    if(automated||actual)rehearsal.requireExhausted();
                     if(fault)throw new InjectedRollback();
                     phase=Phase.REKEY_VALUES;
                     reencrypt(db,"admin_credentials","user_id","secret_cipher",old,next);
@@ -179,8 +205,8 @@ public final class SecurityKeyRekeyOriginalStage {
                     verifyInvalidation(db);
                     verifyConnectionIdentity(db,serverUuid,serverVersion);
                     phase=Phase.FINAL_APPROVAL;
-                    String finalCheck=console.readLine("Confirm fresh original-stage recovery codes are secured; type COMMIT ORIGINAL STAGE ONLY: ");
-                    if(!"COMMIT ORIGINAL STAGE ONLY".equals(finalCheck))throw new IllegalStateException("Operator did not approve commit.");
+                    String finalCheck=console.readLine(actual?"Confirm fresh actual-stage custody; type COMMIT ACTUAL STAGE followed by UUID and approved backup SHA-256: ":"Confirm fresh original-stage recovery codes are secured; type COMMIT ORIGINAL STAGE ONLY: ");
+                    if(!(actual?actualApproval("COMMIT",serverUuid,backupHash):"COMMIT ORIGINAL STAGE ONLY").equals(finalCheck))throw new IllegalStateException("Operator did not approve commit.");
                     phase=Phase.FINAL_CHECKS;
                     verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),backupHash);
                     verifyConnectionIdentity(db,serverUuid,serverVersion);
@@ -227,6 +253,18 @@ public final class SecurityKeyRekeyOriginalStage {
 
     private static boolean dpapiMode(String[] args) {
         return Arrays.equals(args,new String[]{"--execute-original-stage","--inject-rollback","--dpapi-rehearsal"});
+    }
+    private static boolean actualDpapiMode(String[] args) {
+        return Arrays.equals(args,new String[]{"--execute-original-stage","--dpapi-actual-stage"});
+    }
+    private static void requireActualPin(String uuid,String version,String digest) {
+        if(!UUID.fromString(uuid).toString().equals(uuid)||REHEARSAL_UUID.equals(uuid)
+                ||"00000000-0000-0000-0000-000000000000".equals(uuid)
+                ||!"9.7.2".equals(version)||!REHEARSAL_BACKUP.equals(digest))
+            throw new IllegalStateException("Actual-stage custody requires a distinct approved identity.");
+    }
+    private static String actualApproval(String action,String uuid,String digest) {
+        return action+" ACTUAL STAGE "+uuid+" "+digest;
     }
     private static void requireRehearsalPin(String uuid,String version,String digest) {
         if(!REHEARSAL_UUID.equals(uuid)||!"9.7.2".equals(version)||!REHEARSAL_BACKUP.equals(digest))
@@ -278,16 +316,25 @@ public final class SecurityKeyRekeyOriginalStage {
         try {
             if (-not [Console]::IsOutputRedirected) { throw 'Private pipe required' }
             $folder = Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'InvestSmart-Security')
-            $file = Get-Item -LiteralPath $env:SEC03_REHEARSAL_XML
+            $file = Get-Item -LiteralPath $env:SEC03_PRIVATE_CUSTODY_XML
+            $actual = $env:SEC03_PRIVATE_CUSTODY_ROLE -ceq 'ACTUAL_STAGE'
+            if (-not $actual -and $env:SEC03_PRIVATE_CUSTODY_ROLE -cne 'REHEARSAL') { throw 'Invalid custody role' }
+            $pattern = if ($actual) { '^ActualStage-[0-9]{8}-[0-9]{6}-[a-f0-9]{32}[.]xml$' } else { '^Rehearsal-[0-9]{8}-[0-9]{6}[.]xml$' }
             if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                 $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-                $file.DirectoryName -ine $folder.FullName -or $file.Name -cnotmatch '^Rehearsal-[0-9]{8}-[0-9]{6}[.]xml$') {
+                $file.DirectoryName -ine $folder.FullName -or $file.Name -cnotmatch $pattern) {
                 throw 'Invalid custody path'
             }
             $records = @(Import-Clixml -LiteralPath $file.FullName)
             if ($records.Count -ne 11) { throw 'Invalid custody count' }
             for ($i=0; $i -lt 11; $i++) {
-                $expected = if ($i -eq 0) { 'REHEARSAL_KEY' } else { "RECOVERY_TOKEN_$i" }
+                $expected = if ($actual) {
+                    if ($i -eq 0) { 'ACTUAL_STAGE_KEY' } else { "ACTUAL_RECOVERY_TOKEN_$i" }
+                } else {
+                    if ($i -eq 0) { 'REHEARSAL_KEY' } else { "RECOVERY_TOKEN_$i" }
+                }
+                if ($actual -and ($records[$i].StageUuid -cne $env:SEC03_PRIVATE_CUSTODY_UUID -or
+                        $records[$i].BackupSha256 -cne $env:SEC03_PRIVATE_CUSTODY_HASH)) { throw 'Wrong actual custody binding' }
                 if ($records[$i].Name -cne $expected -or
                     $records[$i].Secret -isnot [System.Security.SecureString] -or
                     $records[$i].Secret.Length -ne 43) { throw 'Invalid custody entry' }
@@ -317,15 +364,20 @@ public final class SecurityKeyRekeyOriginalStage {
         if(pipe.readNBytes(bytes,0,bytes.length)!=bytes.length||pipe.read()!=-1)
             throw new IllegalStateException("Private custody transport interrupted or malformed.");
     }
-    private static RehearsalCredentials loadRehearsalCredentials() throws Exception {
+    private static RehearsalCredentials loadRehearsalCredentials(boolean actual,String uuid,String digest) throws Exception {
         if(!System.getProperty("os.name","").startsWith("Windows"))throw new IllegalStateException("Windows DPAPI required.");
-        String xml=env("SEC03_REHEARSAL_XML");
+        String xml=env(actual?"SEC03_ACTUAL_XML":"SEC03_REHEARSAL_XML");
         Path executable=Path.of(env("SystemRoot"),"System32","WindowsPowerShell","v1.0","powershell.exe");
         if(!Files.isRegularFile(executable))throw new IllegalStateException("Windows PowerShell unavailable.");
         String encoded=Base64.getEncoder().encodeToString(DPAPI_CHILD.getBytes(StandardCharsets.UTF_16LE));
         ProcessBuilder builder=new ProcessBuilder(executable.toString(),"-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",encoded);
         builder.environment().remove("DB_PASSWORD");
-        builder.environment().put("SEC03_REHEARSAL_XML",xml);
+        builder.environment().remove("SEC03_REHEARSAL_XML");
+        builder.environment().remove("SEC03_ACTUAL_XML");
+        builder.environment().put("SEC03_PRIVATE_CUSTODY_XML",xml);
+        builder.environment().put("SEC03_PRIVATE_CUSTODY_ROLE",actual?"ACTUAL_STAGE":"REHEARSAL");
+        builder.environment().put("SEC03_PRIVATE_CUSTODY_UUID",uuid);
+        builder.environment().put("SEC03_PRIVATE_CUSTODY_HASH",digest);
         builder.redirectError(ProcessBuilder.Redirect.DISCARD);
         Process child=builder.start();
         byte[] bytes=new byte[REHEARSAL_BYTES];
@@ -669,7 +721,24 @@ public final class SecurityKeyRekeyOriginalStage {
             catch(IllegalStateException expected){}
         }
         Arrays.fill(packet,(byte)0);Arrays.fill(bad,(byte)0);
-        System.out.println("PASS: rehearsal frame, encoding, ordering, duplicate, exhaustion, cleanup and mode/identity guards");
+        String syntheticUuid="11111111-1111-1111-1111-111111111111";
+        requireActualPin(syntheticUuid,"9.7.2",REHEARSAL_BACKUP);
+        for(String[] pins:List.of(new String[]{REHEARSAL_UUID,"9.7.2",REHEARSAL_BACKUP},
+                new String[]{syntheticUuid,"8.4.13",REHEARSAL_BACKUP},
+                new String[]{syntheticUuid,"9.7.2","0".repeat(64)},
+                new String[]{"00000000-0000-0000-0000-000000000000","9.7.2",REHEARSAL_BACKUP})){
+            try{requireActualPin(pins[0],pins[1],pins[2]);throw new AssertionError("Wrong actual pin accepted");}
+            catch(IllegalStateException expected){}
+        }
+        if(!actualDpapiMode(new String[]{"--execute-original-stage","--dpapi-actual-stage"}))throw new AssertionError("Actual mode missing");
+        for(String[] args:List.of(new String[]{"--execute-original-stage","--inject-rollback","--dpapi-actual-stage"},
+                new String[]{"--execute-original-stage","--dpapi-rehearsal"},
+                new String[]{"--dry-run-original-stage","--dpapi-actual-stage"}))
+            if(actualDpapiMode(args))throw new AssertionError("Unexpected actual mode accepted");
+        if(actualApproval("APPROVE",syntheticUuid,REHEARSAL_BACKUP).equals(actualApproval("COMMIT",syntheticUuid,REHEARSAL_BACKUP))
+            ||!actualApproval("VERIFY",syntheticUuid,REHEARSAL_BACKUP).equals("VERIFY ACTUAL STAGE "+syntheticUuid+" "+REHEARSAL_BACKUP))
+            throw new AssertionError("Actual approval separation failed");
+        System.out.println("PASS: rehearsal and actual custody mode/identity/approval, frame, encoding, ordering, duplicate, exhaustion and cleanup guards");
     }
 
     private static void selfTest() throws Exception {

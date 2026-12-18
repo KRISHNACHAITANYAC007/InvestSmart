@@ -27,6 +27,31 @@ public final class SecurityKeyRekeyOriginalStage {
     };
     private SecurityKeyRekeyOriginalStage() {}
 
+    // Diagnostics contain only fixed phase/category labels, never exception text or data.
+    private enum Phase {
+        CONFIG, BACKUP, KEY_INPUT, REPLACEMENT_INPUT, JDBC_CONNECT, CONNECTION_IDENTITY,
+        TRANSACTION_SETUP, TRANSACTIONAL_TABLES, EPOCH, REFERENCE_FULL, PROTECTED_PARITY,
+        FULL_PARITY, EXISTING_KEY_VALIDATION, DRY_RUN_ROLLBACK, ALREADY_COMMITTED_VALIDATION,
+        CREDENTIAL_MIGRATION, REKEY_VALUES, TRANSIENT_INVALIDATION, EPOCH_WRITE,
+        REPLACEMENT_KEY_VALIDATION, POST_MIGRATION_PARITY, FINAL_APPROVAL, FINAL_CHECKS,
+        COMMIT, ROLLBACK, ROLLBACK_PARITY
+    }
+
+    private static String diagnostic(Phase phase, Exception failure) {
+        String category;
+        if (failure instanceof javax.crypto.AEADBadTagException) category="CIPHERTEXT_AUTHENTICATION";
+        else if (failure instanceof SQLException sql) {
+            String state=sql.getSQLState();
+            if ("28000".equals(state)) category="SQL_AUTHENTICATION";
+            else if (state!=null && state.startsWith("08")) category="SQL_CONNECTION";
+            else category="SQL_FAILURE";
+        } else if (failure instanceof java.io.IOException) category="IO_FAILURE";
+        else if (failure instanceof IllegalArgumentException) category="INPUT_REJECTED";
+        else if (failure instanceof IllegalStateException) category="GUARD_REJECTED";
+        else category="UNCLASSIFIED";
+        return "DIAGNOSTIC: phase="+phase.name()+" category="+category;
+    }
+
     public static void main(String[] args) {
         if (Arrays.equals(args,new String[]{"--self-test"})) {
             try { selfTest(); System.out.println("PASS: original-stage target, backup integrity and isolated AES-GCM/HMAC checks"); }
@@ -43,20 +68,25 @@ public final class SecurityKeyRekeyOriginalStage {
         Console console=System.console();
         if(console==null) { System.err.println("BLOCKED: physical operator console required."); System.exit(2); return; }
         int result=0;
+        Phase phase=Phase.CONFIG;
         char[] oldText=null,newText=null;
         byte[] old=null,next=null;
         try {
             requireTarget(env("DB_URL"));
+            phase=Phase.BACKUP;
             String backupHash=verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),env("SEC03_STAGE_BACKUP_SHA256"));
+            phase=Phase.CONFIG;
             String serverUuid=env("SEC03_STAGE_SERVER_UUID");
             String serverVersion=env("SEC03_STAGE_SERVER_VERSION");
             requireServerVersion(serverVersion);
             if(!UUID.fromString(serverUuid).toString().equals(serverUuid))throw new IllegalStateException("Invalid server identifier.");
             if(!"root".equals(env("DB_USERNAME")))throw new IllegalStateException("Stage-only root required to inspect concurrent clients.");
+            phase=Phase.KEY_INPUT;
             oldText=console.readPassword("Existing key (hidden): ");
             if(oldText==null||oldText.length==0)throw new IllegalStateException("Missing old key.");
             old=derive(oldText);
             if(execute||fault) {
+                phase=Phase.REPLACEMENT_INPUT;
                 newText=console.readPassword("Replacement key, at least 32 characters (hidden): ");
                 if(newText==null||newText.length<32)throw new IllegalStateException("Weak/missing replacement key.");
                 next=derive(newText);
@@ -65,20 +95,29 @@ public final class SecurityKeyRekeyOriginalStage {
                 if(!("APPROVE ORIGINAL STAGE "+backupHash).equals(confirmation))throw new IllegalStateException("Operator confirmation missing.");
                 if(!"FRESH STAGE KEY AND CODES ONLY".equals(console.readLine("Confirm no disposable credentials reused: FRESH STAGE KEY AND CODES ONLY: ")))throw new IllegalStateException("Fresh custody confirmation missing.");
             }
+            phase=Phase.JDBC_CONNECT;
             DriverManager.setLoginTimeout(10);
             try(Connection db=DriverManager.getConnection(URL,env("DB_USERNAME"),env("DB_PASSWORD"))) {
+                phase=Phase.CONNECTION_IDENTITY;
                 verifyConnection(db,serverUuid,serverVersion);
+                phase=Phase.TRANSACTION_SETUP;
                 if(dry) db.setReadOnly(true);
                 db.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
                 db.setAutoCommit(false);
                 try {
+                    phase=Phase.TRANSACTIONAL_TABLES;
                     requireTransactionalTables(db);
+                    phase=Phase.EPOCH;
                     String savedTag=epoch(db,!dry);
+                    phase=Phase.REFERENCE_FULL;
                     Map<String,String> referenceFull=snapshot(db,REFERENCE,false);
+                    phase=Phase.PROTECTED_PARITY;
                     Map<String,String> referenceProtected=snapshot(db,REFERENCE,true);
                     if(!referenceProtected.equals(snapshot(db,STAGE,true)))throw new IllegalStateException("Protected parity mismatch.");
+                    phase=Phase.FULL_PARITY;
                     if(savedTag==null&&!referenceFull.equals(snapshot(db,STAGE,false)))throw new IllegalStateException("Independent restore mismatch.");
                     if(savedTag!=null) {
+                        phase=Phase.ALREADY_COMMITTED_VALIDATION;
                         if(next!=null && savedTag.equals(fp(TAG,next))) {
                             validate(db,next); verifyInvalidation(db); db.rollback();
                             System.out.println("PASS: migration already committed for supplied replacement key. No database mutation.");
@@ -86,19 +125,24 @@ public final class SecurityKeyRekeyOriginalStage {
                         }
                         throw new IllegalStateException("Migration epoch already present; no fallback or second rotation.");
                     }
+                    phase=Phase.EXISTING_KEY_VALIDATION;
                     validate(db,old);
                     if(dry) {
+                        phase=Phase.DRY_RUN_ROLLBACK;
                         db.rollback();
                         System.out.println("PASS: old-key inventory, encrypted values, fingerprints, and persisted WebAuthn handles. No data changed.");
                         return;
                     }
+                    phase=Phase.CREDENTIAL_MIGRATION;
                     int events=count(db,"security_events"),alerts=count(db,"security_alerts"),audits=count(db,"admin_audit");
                     int funds=count(db,"settlement_accounts"), obligations=count(db,"settlement_obligations");
                     migrateCredentials(db,console,old,next);
                     if(fault)throw new InjectedRollback();
+                    phase=Phase.REKEY_VALUES;
                     reencrypt(db,"admin_credentials","user_id","secret_cipher",old,next);
                     reencrypt(db,"phone_credentials","user_id","secret_cipher",old,next);
                     reencrypt(db,"mail_outbox","id","body_cipher",old,next);
+                    phase=Phase.TRANSIENT_INVALIDATION;
                     // Old-key keyed short-lived tokens cannot be reconstructed. Invalidate, never retain active fallback.
                     update(db,"UPDATE auth_actions SET used=TRUE,payload=NULL WHERE used=FALSE OR payload IS NOT NULL");
                     update(db,"UPDATE phone_actions SET used=TRUE,payload=NULL WHERE used=FALSE OR payload IS NOT NULL");
@@ -106,27 +150,34 @@ public final class SecurityKeyRekeyOriginalStage {
                     update(db,"DELETE FROM phone_sessions");
                     update(db,"DELETE FROM trusted_device_locks");
                     update(db,"UPDATE auth_sessions SET revoked=TRUE WHERE revoked=FALSE");
+                    phase=Phase.EPOCH_WRITE;
                     // Historical HMACs and administrative audit records deliberately remain immutable.
                     checked(db,"UPDATE security_key_epoch SET key_tag=?,completed_at=? WHERE id=1 AND key_tag IS NULL",
                             fp(TAG,next),Timestamp.from(Instant.now()));
                     if(!fp(TAG,next).equals(epoch(db,true)))throw new IllegalStateException("Epoch marker mismatch.");
+                    phase=Phase.REPLACEMENT_KEY_VALIDATION;
                     validate(db,next);
+                    phase=Phase.POST_MIGRATION_PARITY;
                     if(count(db,"security_events")!=events||count(db,"security_alerts")!=alerts||count(db,"admin_audit")!=audits
                             ||count(db,"settlement_accounts")!=funds||count(db,"settlement_obligations")!=obligations)
                         throw new IllegalStateException("Protected history or financial row count changed.");
                     if(!referenceProtected.equals(snapshot(db,STAGE,true))||!referenceFull.equals(snapshot(db,REFERENCE,false)))throw new IllegalStateException("Protected row or schema parity mismatch.");
                     verifyInvalidation(db);
                     verifyConnectionIdentity(db,serverUuid,serverVersion);
+                    phase=Phase.FINAL_APPROVAL;
                     String finalCheck=console.readLine("Confirm fresh original-stage recovery codes are secured; type COMMIT ORIGINAL STAGE ONLY: ");
                     if(!"COMMIT ORIGINAL STAGE ONLY".equals(finalCheck))throw new IllegalStateException("Operator did not approve commit.");
+                    phase=Phase.FINAL_CHECKS;
                     verifyBackup(Path.of(env("SEC03_STAGE_BACKUP_PATH")),backupHash);
                     verifyConnectionIdentity(db,serverUuid,serverVersion);
                     if(!referenceFull.equals(snapshot(db,REFERENCE,false))||!referenceProtected.equals(snapshot(db,STAGE,true)))throw new IllegalStateException("Final parity mismatch.");
+                    phase=Phase.COMMIT;
                     db.commit();
                     System.out.println("PASS: original-data staging copy rekey committed. No original DB connection. Cutover not approved by this result.");
                 } catch(Exception failure) {
-                    try { db.rollback(); } catch(SQLException rollbackFailure) { throw new IllegalStateException("Rollback could not be confirmed; inspect privately."); }
+                    try { db.rollback(); } catch(SQLException rollbackFailure) { phase=Phase.ROLLBACK; throw new IllegalStateException("Rollback could not be confirmed; inspect privately."); }
                     if(failure instanceof InjectedRollback){
+                        phase=Phase.ROLLBACK_PARITY;
                         if(!snapshot(db,REFERENCE,false).equals(snapshot(db,STAGE,false))||epoch(db,false)!=null)
                             throw new IllegalStateException("After rollback parity failed.");
                         System.out.println("PASS: exact staged injection after credential updates; rollback and full parity verified, epoch unset.");
@@ -137,6 +188,7 @@ public final class SecurityKeyRekeyOriginalStage {
             }
         } catch(Exception failure) {
             System.err.println("BLOCKED: stage migration did not report a verified commit. Inspect private state; no automatic cutover or original database connection.");
+            System.err.println(diagnostic(phase,failure));
             result=1;
         } finally {
             if(oldText!=null)Arrays.fill(oldText,'\0'); if(newText!=null)Arrays.fill(newText,'\0');
@@ -433,6 +485,28 @@ public final class SecurityKeyRekeyOriginalStage {
         }
     }
     private static void selfTest() throws Exception {
+        String sentinel="synthetic-secret-never-emit";
+        Exception[] failures={
+            new javax.crypto.AEADBadTagException(sentinel),
+            new SQLException(sentinel,"28000"),
+            new SQLException(sentinel,"08001"),
+            new SQLException(sentinel,sentinel),
+            new SQLException(sentinel),
+            new java.io.IOException(sentinel),
+            new IllegalArgumentException(sentinel),
+            new IllegalStateException(sentinel),
+            new Exception(sentinel,new IllegalStateException(sentinel))
+        };
+        String[] categories={"CIPHERTEXT_AUTHENTICATION","SQL_AUTHENTICATION","SQL_CONNECTION",
+            "SQL_FAILURE","SQL_FAILURE","IO_FAILURE","INPUT_REJECTED","GUARD_REJECTED","UNCLASSIFIED"};
+        int diagnosticChecks=0;
+        for(Phase phase:Phase.values()) for(int i=0;i<failures.length;i++){
+            String actual=diagnostic(phase,failures[i]);
+            if(!actual.equals("DIAGNOSTIC: phase="+phase.name()+" category="+categories[i])
+                    ||actual.contains(sentinel))throw new AssertionError("Unsafe diagnostic");
+            diagnosticChecks++;
+        }
+        System.out.println("PASS: "+diagnosticChecks+" sanitized diagnostic checks");
         requireTarget(URL);
         for(String supported:List.of("8.4.0","8.4.13","9.7.2")) verifyServerVersion(supported,supported);
         for(String rejected:List.of("","8.0.42","8.4.","8.4.fake","9.7","9.7.1","9.7.3","9.7.2-custom","9.8.0")) {

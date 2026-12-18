@@ -18,6 +18,9 @@ foreach($relative in $specs[0].Keys){
 }
 & (Join-Path $PSScriptRoot 'Test-Sec03RuntimeCustody.ps1') -V2
 $folder=Join-Path $env:LOCALAPPDATA 'InvestSmart-Security'
+. (Join-Path $PSScriptRoot 'Sec03RuntimeHead.ps1')
+$custodyLock=[IO.File]::Open((Join-Path $folder 'Acceptance-Evidence\runtime-head.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+$trustedHead=Read-RuntimeHead
 $runtime=Import-Clixml -LiteralPath (Join-Path $folder 'Acceptance-Evidence\runtime-account.xml')
 $keys=@(Import-Clixml -LiteralPath (Join-Path $folder 'ActualStage-20261218-102039-421cc4aabb3f405986b0406b06b61203.xml'))
 $java=$null;$proxy=$null;$pfxPassword=$null;$channel=$null;$jwt=$null;$sessionPfx=$null
@@ -64,7 +67,7 @@ function Start-Proxy{
 }
 try{
     $classes=Join-Path $root 'target\acceptance-tools'
-    java -m jdk.compiler/com.sun.tools.javac.Main -d $classes scripts\SecurityAcceptanceBaseline.java scripts\SecurityAcceptanceAccount.java scripts\SecurityAcceptanceDelta.java scripts\SecurityAcceptanceDeltaTest.java scripts\SecurityAcceptanceRuntime.java
+    java -m jdk.compiler/com.sun.tools.javac.Main -d $classes scripts\SecurityAcceptanceBaseline.java scripts\SecurityAcceptanceAccount.java scripts\SecurityAcceptanceDelta.java scripts\SecurityAcceptanceDeltaTest.java scripts\SecurityAcceptanceRuntime.java scripts\SecurityAcceptanceCheckpoint.java scripts\SecurityAcceptanceCheckpointStore.java scripts\SecurityAcceptanceMigrationReview.java scripts\SecurityAcceptanceLiveReview.java
     if($LASTEXITCODE -ne 0){throw 'Runtime supervisor compilation failed'}
     java -cp $classes SecurityAcceptanceDeltaTest
     if($LASTEXITCODE -ne 0){throw 'Delta self-tests failed'}
@@ -97,11 +100,14 @@ try{
     }finally{$store.Close()}
     $java=[Diagnostics.Process]::Start($info)
     foreach($secret in @($runtime.Secret,$keys[0].Secret,$channel,$jwt)){Send-Frame $java $secret}
+    $headSecret=New-Object Security.SecureString;foreach($c in $trustedHead.ToCharArray()){$headSecret.AppendChar($c)}
+    try{Send-Frame $java $headSecret}finally{$headSecret.Dispose()}
     if(!$Run){
         $java.StandardInput.Close()
         if(!$java.WaitForExit(60000)){throw 'Runtime preflight timeout'}
         $result=$java.StandardOutput.ReadToEnd()
         if($java.ExitCode -ne 0 -or $result.Contains('BLOCKED:') -or !$result.Contains('PASS: post-shutdown protected parity')){throw 'Runtime preflight or parity blocked'}
+        Publish-RuntimeHead $result $trustedHead
         foreach($line in $result.Split("`n")){if($line.StartsWith('PASS:')){Write-Host $line.Trim()}}
         $proxy=Start-Proxy
         Wait-Listener $proxy 18447
@@ -130,6 +136,7 @@ try{
         $status=0;try{$r=Invoke-WebRequest -UseBasicParsing -Uri ('https://localhost:18447'+$path) -TimeoutSec 10;$status=$r.StatusCode}catch{if($_.Exception.Response){$status=[int]$_.Exception.Response.StatusCode}}
         if($path -eq '/api/users/me'){if($status -ne 401){throw 'Signed-out boundary failed'}}elseif($status -ne 403){throw 'Financial boundary failed'}
     }
+    $java.StandardInput.BaseStream.WriteByte(1);$java.StandardInput.BaseStream.Flush()
     Write-Host 'PASS: owned loopback listeners, direct-backend rejection, trusted HTTPS health, signed-out and financial boundaries.'
     [IO.File]::WriteAllText($statusFile,('READY supervisor='+$PID+' backend='+$java.Id+' proxy='+$proxy.Id+'; TLS/health/direct-backend/signed-out/financial/CSRF checks PASS'))
     Write-Host 'Acceptance application is ready at https://localhost:18447. Keep this supervisor open.'
@@ -145,8 +152,11 @@ try{
         try{$java.StandardInput.BaseStream.WriteByte(0);$java.StandardInput.Close()}catch{}
         if(!$java.WaitForExit(45000)){$java.Kill();Write-Host 'BLOCKED: forced shutdown; final parity evidence incomplete.'}
     }
-    if($java -and $Run){$output=$java.StandardOutput.ReadToEnd();foreach($line in $output.Split("`n")){if($line.StartsWith('PASS:') -or $line.StartsWith('BLOCKED:')){Write-Host $line.Trim()}}}
+    $publicationFailure=$null
+    if($java -and $Run){$output=$java.StandardOutput.ReadToEnd();if($java.ExitCode -eq 0){try{Publish-RuntimeHead $output $trustedHead}catch{$publicationFailure=$_}}else{$publicationFailure='BLOCKED: owned backend exited unsuccessfully; no head published'};foreach($line in $output.Split("`n")){if($line.StartsWith('PASS:') -or $line.StartsWith('BLOCKED:')){Write-Host $line.Trim()}}}
     if($runtime.Secret){$runtime.Secret.Dispose()};foreach($record in $keys){if($record.Secret -is [Security.SecureString]){$record.Secret.Dispose()}}
     foreach($secret in @($channel,$jwt,$pfxPassword)){if($secret){$secret.Dispose()}}
+    if($custodyLock){$custodyLock.Dispose()}
     if($sessionPfx -and (Test-Path -LiteralPath $sessionPfx)){[IO.File]::Delete($sessionPfx)}
+    if($publicationFailure){throw $publicationFailure}
 }

@@ -33,6 +33,23 @@ public final class SecurityAcceptanceCheckpointStore {
         Path p=path(dir,head);if(!Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS))throw new SecurityException("Missing checkpoint");
         try(var in=Files.newInputStream(p,LinkOption.NOFOLLOW_LINKS)){verifyBytes(in.readNBytes(MAX+37),head,key);}
     }
+    static String field(DataInputStream in)throws Exception {
+        int n=in.readInt();if(n<0||n>MAX)throw new SecurityException("Invalid field");
+        byte[] b=in.readNBytes(n);if(b.length!=n)throw new EOFException();return new String(b,java.nio.charset.StandardCharsets.UTF_8);
+    }
+    static SecurityAcceptanceCheckpoint.Checkpoint load(Path dir,Head head,byte[] key)throws Exception {
+        read(dir,head,key);byte[] bytes;try(var stream=Files.newInputStream(path(dir,head),LinkOption.NOFOLLOW_LINKS)){bytes=stream.readNBytes(MAX+37);}
+        verifyBytes(bytes,head,key);
+        var in=new DataInputStream(new ByteArrayInputStream(bytes));int length=in.readInt();
+        byte[] body=in.readNBytes(length);var data=new DataInputStream(new ByteArrayInputStream(body));
+        if(!field(data).equals("SEC03-checkpoint-v1"))throw new SecurityException();
+        long sequence=data.readLong();String predecessor=field(data),session=field(data);long started=data.readLong(),ended=data.readLong();
+        int count=data.readInt();if(count<1||count>1000000)throw new SecurityException();Map<String,String> values=new TreeMap<>();
+        for(int i=0;i<count;i++)if(values.put(field(data),field(data))!=null)throw new SecurityException();
+        if(data.available()!=0)throw new SecurityException();
+        var c=new SecurityAcceptanceCheckpoint.Checkpoint(sequence,predecessor,session,started,ended,values);
+        if(!Arrays.equals(body,SecurityAcceptanceCheckpoint.encode(c)))throw new SecurityException();return c;
+    }
     static Head prepare(Path dir,Head previous,SecurityAcceptanceCheckpoint.Checkpoint c,byte[] key)throws Exception {
         if(previous!=null){read(dir,previous,key);if(c.sequence()!=Math.addExact(previous.sequence(),1)||!c.predecessor().equals(previous.digest()))throw new SecurityException("Invalid successor");}
         else if(c.sequence()!=1||!c.predecessor().equals("0".repeat(64)))throw new SecurityException("Invalid genesis");
@@ -48,14 +65,14 @@ public final class SecurityAcceptanceCheckpointStore {
     public static void main(String[] args)throws Exception{
         if(!Arrays.equals(args,new String[]{"--self-test"}))throw new IllegalArgumentException("Self-test only");
         Path d=Files.createTempDirectory("sec03-store-test-");byte[] k=new byte[32];new SecureRandom().nextBytes(k);
-        try{String zero="0".repeat(64),s=UUID.randomUUID().toString();var c=new SecurityAcceptanceCheckpoint.Checkpoint(1,zero,s,1,2,Map.of("test","one"));Head h=prepare(d,null,c,k);read(d,h,k);
+        try{String zero="0".repeat(64),s=UUID.randomUUID().toString();var c=new SecurityAcceptanceCheckpoint.Checkpoint(1,zero,s,1,2,Map.of("test","one"));Head h=prepare(d,null,c,k);read(d,h,k);if(!load(d,h,k).equals(c))throw new AssertionError("Roundtrip mismatch");
         var next=new SecurityAcceptanceCheckpoint.Checkpoint(2,h.digest(),s,3,4,Map.of("test","two"));Head h2=prepare(d,h,next,k);read(d,h2,k);
         reject(()->prepare(d,h2,next,k));reject(()->prepare(d,h,new SecurityAcceptanceCheckpoint.Checkpoint(2,zero,s,3,4,Map.of("test","two")),k));
         reject(()->prepare(d,null,c,k));reject(()->read(d,new Head(2,h.digest()),k));
         byte[] original=Files.readAllBytes(path(d,h2));byte[] bad=original.clone();bad[10]^=1;Files.write(path(d,h2),bad);reject(()->read(d,h2,k));Files.write(path(d,h2),original);
         byte[] wrong=k.clone();wrong[0]^=1;reject(()->read(d,h2,wrong));Files.delete(path(d,h2));reject(()->read(d,h2,k));
         Files.writeString(d.resolve("pending-orphan.tmp"),"incomplete");read(d,h,k);
-        System.out.println("PASS: 10 checkpoint storage checks; external trusted head required; no startup authorization");
+        System.out.println("PASS: 11 checkpoint storage checks; external trusted head required; no startup authorization");
         }finally{Arrays.fill(k,(byte)0);try(var paths=Files.list(d)){for(Path p:paths.toList())Files.delete(p);}Files.delete(d);}
     }
 }

@@ -51,3 +51,6 @@ build/
 *.[pP]12
 *.[pP][fF][xX]
 *.[pP][eE][mM]
+
+# Local JavaScript dependencies at any workspace level.
+node_modules/

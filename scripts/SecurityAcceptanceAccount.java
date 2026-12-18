@@ -30,6 +30,32 @@ public final class SecurityAcceptanceAccount {
                 if(!"synthetic-root".equals(frame(input))||!"a".repeat(43).equals(frame(input))||input.read()!=-1)throw new IllegalStateException();
                 System.out.println("PASS: synthetic private pipe transport verified; no database connection");return;
             }
+            if(Arrays.equals(args,new String[]{"--verify"})){
+                var input=new DataInputStream(System.in);String password=frame(input),key=frame(input);
+                if(input.read()!=-1||!password.matches("[A-Za-z0-9_-]{43}")||!key.matches("[A-Za-z0-9_-]{43}"))throw new IllegalArgumentException();
+                try(Connection db=DriverManager.getConnection(SecurityAcceptanceBaseline.URL,USER,password)){
+                    identity(db);
+                    byte[] derived=java.security.MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+                    var mac=javax.crypto.Mac.getInstance("HmacSHA256");mac.init(new javax.crypto.spec.SecretKeySpec(derived,"HmacSHA256"));
+                    String expected=HexFormat.of().formatHex(mac.doFinal("investsmart:security-epoch:v1".getBytes(StandardCharsets.UTF_8)));Arrays.fill(derived,(byte)0);
+                    try(var s=db.createStatement();var rs=s.executeQuery("SELECT id,key_tag,completed_at FROM security_key_epoch")){
+                        if(!rs.next()||rs.getInt(1)!=1||!expected.equals(rs.getString(2))||rs.getTimestamp(3)==null||rs.next())throw new IllegalStateException();
+                    }
+                    try(var s=db.createStatement();var rs=s.executeQuery("SHOW GRANTS")){
+                        while(rs.next()){
+                            String grant=rs.getString(1);
+                            if(grant.contains("WITH GRANT OPTION")||grant.contains("ALL PRIVILEGES")||(!grant.startsWith("GRANT USAGE ON *.*")&&!grant.contains(" ON `investsmart_original_rekey_stage`.")))throw new IllegalStateException();
+                        }
+                    }
+                    var tables=new ArrayList<String>();
+                    try(var s=db.createStatement();var rs=s.executeQuery("SHOW TABLES")){while(rs.next())tables.add(rs.getString(1));}
+                    if(tables.size()!=78)throw new IllegalStateException();
+                    for(String table:tables)if(!AUTH.contains(table))denied(db,"DELETE FROM "+SecurityAcceptanceBaseline.id(table)+" WHERE 1=0");
+                    denied(db,"UPDATE users SET virtual_balance=virtual_balance WHERE 1=0");
+                    denied(db,"SELECT * FROM investsmart_original_rekey_reference.users WHERE 1=0");
+                }
+                System.out.println("PASS: restricted account identity, committed DPAPI key/epoch, no protected DELETE/balance UPDATE/reference access verified");return;
+            }
             if(args.length!=0)throw new IllegalArgumentException();
             var input=new DataInputStream(System.in);String root=frame(input),password=frame(input);
             if(input.read()!=-1||!password.matches("[A-Za-z0-9_-]{43}"))throw new IllegalArgumentException();
@@ -55,6 +81,11 @@ public final class SecurityAcceptanceAccount {
             }
             System.out.println("PASS: stage account provisioned; protected DELETE, balance UPDATE and reference access denied; mutex lock verified");
         }catch(Exception failure){System.err.println("BLOCKED: stage-account provisioning or privilege verification failed; inspect sanitized status only. Partial account may remain; never retry by replacing it.");System.exit(1);}
+    }
+    static void identity(Connection db)throws Exception{
+        try(var s=db.createStatement();var rs=s.executeQuery("SELECT @@server_uuid,VERSION(),DATABASE(),@@event_scheduler,CURRENT_USER()")){
+            if(!rs.next()||!SecurityAcceptanceBaseline.UUID.equals(rs.getString(1))||!"9.7.2".equals(rs.getString(2))||!SecurityAcceptanceBaseline.STAGE.equals(rs.getString(3))||!"OFF".equals(rs.getString(4))||!"sec03_acceptance@%".equals(rs.getString(5)))throw new IllegalStateException();
+        }
     }
     static void denied(Connection db,String sql)throws Exception{
         try(var s=db.createStatement()){s.execute(sql);}catch(SQLException e){if(Set.of(1142,1143,1044).contains(e.getErrorCode()))return;throw e;}

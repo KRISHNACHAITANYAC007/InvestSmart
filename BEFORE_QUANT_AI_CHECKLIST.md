@@ -1,3 +1,5 @@
+**18 December 2026 — final bounded pre-Quant execution.** Runtime restart integration and actual lifecycle verification, 290 targeted Java / 200 frontend / 27 tooling checks and lint are recorded in [final execution handoff](docs/preparation/FINAL_PREQUANT_EXECUTION_2026-12-18.md). Owner reconfirmed rotated-stage Admin MFA replacement/sign-in, regular login/passkey, revocation, role/account isolation and prior shutdown parity PASS; phone verification remains unconfirmed. Original database/key untouched; no cutover, real trading, recovery-code consumption or Quant/AI implementation. Canonical future IDE directory is the original InvestSmart project, with acceptance worktree retained. SEC-03 OPEN; production NO-GO; integrated virtual-trading acceptance and separate learner/P10 readiness remain pending. Frozen 77 COMPLETE / 23 PARTIAL / 10 OPEN unchanged. The linked record distinguishes actual runs, retained evidence and unexecuted work.
+
 **18 December 2026 — milestone 3 COMPLETE (owner terminal evidence).** Actual-stage Prepare, DPAPI custody, owner-approved rotation and separate read-only epoch/replacement-key/protected-parity verification passed, exit 0. Original port 3306 remains protected; no cutover approved. Synthetic CI 50224497365 SUCCESS. Step 4.95 starts milestone 4, physical authentication acceptance on isolated rotated stage. 3/10 milestones complete; 7 remaining; frozen 77 COMPLETE / 23 PARTIAL / 10 OPEN (70%), SEC-03 OPEN, production NO-GO, Quant/AI HOLD, INR0.
 
 | No. | Major milestone | Status |
@@ -6,7 +8,7 @@
 | 2 | Independent original-data restoration | COMPLETE |
 | 3 | Staged key rotation and parity | COMPLETE |
 | 4 | Physical authentication acceptance | IN PROGRESS |
-| 5 | Original database cutover | PENDING |
+| 5 | Original database cutover | DEFERRED; not required for isolated research |
 | 6 | SEC-03 closure | PENDING |
 | 7 | Financial authority verification | PENDING |
 | 8 | Desktop and deployment readiness | PENDING |

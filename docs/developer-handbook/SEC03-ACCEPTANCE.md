@@ -1,0 +1,19 @@
+# Isolated authentication acceptance
+
+Based on documentation checkpoint f2715d1 and subsequent isolated acceptance commits. This is milestone 4 preparation, not SEC-03 closure or production approval.
+
+`scripts/Start-Sec03Acceptance.ps1` checks the isolated branch, stage container/volume/13313 binding, pinned sources/JAR and every built frontend file. Without `-Run` it executes full no-start database and HTTPS preflight. `-Run` invokes the same private supervisor with Spring startup enabled. Only the extracted, pinned JAR supplies application classes/dependencies.
+
+The existing runtime password and committed encryption key are loaded from current-user DPAPI custody and sent through anonymous framed stdin. The root password is never stored. The supervisor verifies the exact stage UUID, MySQL 9.7.2, event scheduler OFF, account identity and committed key/epoch. Per-session JWT and proxy secrets are separate from the committed encryption key.
+
+The approved policy covers 61 protected, 5 unchanged, 9 controlled authentication, 2 append-only history and 1 controlled alert table: 78 total. Users/balances, security mutex contents, mail and all financial tables remain protected. The runtime account has no reference-database access. Phone credential identity/secret/recovery hashes cannot change; enrollment/replacement routes remain blocked. Existing enrolled-user login/display can update only approved counters and transient state.
+
+`SecurityAcceptanceDelta` retains schema/full-row fingerprints and per-column authentication fingerprints. It rejects schema changes (apart from authentication AUTO_INCREMENT counters), history alteration/removal, irreversible-state rollback, identity/public-key changes, unknown owners/purposes and unauthorized enrollment. Recovery consumption requires a corresponding event; owner credential replacement requires a matching new MFA_REPLACED audit. The original immutable v1 stage/reference evidence is retained. New session evidence stays in the owner-only local evidence directory, outside Git, without plaintext account or credential data.
+
+HTTPS uses the existing trusted localhost certificate/private key. A random-password encrypted session PFX is exported into the protected directory and removed when the supervisor exits. The existing certificate, original PFX and encryption-key custody remain unchanged. The proxy binds 127.0.0.1:18447; Spring binds 127.0.0.1:18448 and requires a private per-launch header. Client proxy headers are overwritten. Normal Spring authentication and CSRF remain enabled.
+
+The parent validates listener ownership, TLS trust, health, direct-backend rejection, signed-out and financial boundaries, secure CSRF cookies and missing-CSRF rejection. It owns only its two child processes. Pressing Enter in its console stops the proxy and requests graceful Java shutdown; the Java supervisor closes Spring before comparing final evidence. A periodic read-only monitor also checks transitions during the session. Forced termination or a missing/failing session result never counts as acceptance.
+
+Validation before first startup: 6/6 targeted Java boundary tests; 15 standalone delta checks; 8/8 Node policy/channel/runtime tests; backend package; actual Windows 5.1/DPAPI/DB/key/epoch/privilege/original-stage parity/real trusted HTTPS no-start preflight. Runtime tests use a mock upstream where stated. These results do not certify physical MFA, passkeys, recovery, or the full application regression suite.
+
+The runtime account cannot independently requery reference-database parity after shutdown; its lack of reference privileges is verified. A final-state comparison cannot prove absence of temporary writes by other privileged clients. Database write restrictions prevent this acceptance account from financial writes. External clients must remain stopped. Physical acceptance and final review remain required.

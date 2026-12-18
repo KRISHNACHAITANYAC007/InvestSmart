@@ -129,6 +129,14 @@ public final class SecurityAcceptanceAccount {
         }
     }
     static void verifyV2Denials(Connection db)throws Exception{
+        Set<String> mutable=new HashSet<>(AUTH);mutable.addAll(Set.of("phone_actions","phone_credentials","phone_sessions","security_alerts","security_events","admin_audit"));
+        Map<String,String> firstColumns=new TreeMap<>();
+        try(var s=db.createStatement();var r=s.executeQuery("SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='investsmart_original_rekey_stage' AND ORDINAL_POSITION=1")){while(r.next())firstColumns.put(r.getString(1),r.getString(2));}
+        if(firstColumns.size()!=78)throw new IllegalStateException();
+        for(var e:firstColumns.entrySet())if(!mutable.contains(e.getKey())){
+            String table=SecurityAcceptanceBaseline.id(e.getKey()),column=SecurityAcceptanceBaseline.id(e.getValue());
+            denied(db,"DELETE FROM "+table+" WHERE 1=0");denied(db,"UPDATE "+table+" SET "+column+"="+column+" WHERE 1=0");
+        }
         for(String table:List.of("users","phone_credentials","passkey_credentials","admin_credentials","security_events","admin_audit","mail_outbox"))denied(db,"DELETE FROM "+table+" WHERE 1=0");
         denied(db,"UPDATE users SET virtual_balance=virtual_balance WHERE 1=0");
         denied(db,"UPDATE phone_credentials SET secret_cipher=secret_cipher WHERE 1=0");

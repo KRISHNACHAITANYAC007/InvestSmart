@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "status": "REVIEW_ONLY_NOT_ACTIVE",
+  "status": "OWNER_APPROVED_ACTIVE_GRANTS",
   "database": "investsmart_original_rekey_stage",
   "serverUuid": "6be63911-fa2c-11f1-a212-62cd83934af5",
   "baselinePolicySha256": "8C562899062B6171FDD3B8D2CF2D28FEEEAB3CF4C0C8DE734167CD52B9B5A6D1",
@@ -13,7 +13,7 @@
     "passkey_challenges": {"insert": true, "update": ["used", "request_cipher"], "delete": false, "rules": ["known user and owned session", "immutable purpose/expiry", "consumption irreversible", "consumed request empty"]},
     "passkey_credentials": {"insert": true, "update": ["signature_count", "last_used_at"], "delete": false, "rules": ["known eligible non-admin owner", "existing credential identity/public key/user handle immutable", "counter/last-use monotonic"]},
     "trusted_device_locks": {"insert": true, "update": [], "delete": true, "rules": ["known owned session", "lock/unlock/revocation lifecycle only", "retained rows immutable"]},
-    "phone_actions": {"insert": true, "update": ["used", "payload"], "delete": false, "rules": ["known user with existing enrolled phone credential", "login/assertion/display lifecycle only", "immutable owner/purpose/parent/binding/expiry", "consumption/revocation irreversible", "no enrollment/replacement/recovery-to-replacement"]},
+    "phone_actions": {"insert": true, "update": ["used", "payload"], "delete": false, "rules": ["known user with existing enrolled phone credential; anonymous DISPLAY discovery may use sentinel user 0", "login/assertion/display lifecycle only", "immutable owner/purpose/parent/binding/expiry", "consumption/revocation irreversible", "no enrollment/replacement/recovery-to-replacement"]},
     "phone_credentials": {"insert": false, "update": ["signature_count", "last_used_at", "last_step"], "delete": false, "rules": ["existing enrolled credential only", "identity/public key/user handle/secret/recovery hashes/ready/creation immutable", "counter/last-step/last-use monotonic"]},
     "phone_sessions": {"insert": true, "update": [], "delete": true, "rules": ["existing enrolled credential and known user", "short-lived display session only", "retained row immutable", "close/revocation may delete"]}
   },

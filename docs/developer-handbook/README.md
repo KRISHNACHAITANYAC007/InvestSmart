@@ -63,3 +63,4 @@ Start at 00, 02, 03, then trace a buy (04), security (07), database (06), concur
 On each meaningful source change, update affected chapter explanations, diagrams, API/schema/financial examples, evidence and limitations, interview questions, coverage and changelog. Record the implementation commit being documented. Documentation-only updates are not release certification. Preserve historical evidence, never invent contributions, do not commit secrets. For an incomplete batch, checkpoint exact gaps rather than claiming completeness. No automatic AI refresh workflow has been verified.
 
 GitHub is the canonical copy. Bookmark this branch URL or use a desktop shortcut; local copies only update when refreshed. If active development changes branches, update the bookmark/shortcut deliberately.
+`SEC03-ACCEPTANCE.md` documents the isolated acceptance supervisor, evidence and current limitations.

@@ -49,12 +49,18 @@ if (verifiedAssets.size !== 20 ||
     !verifiedAssets.has("index.html")) {
     throw new Error("Unexpected frontend manifest");
 }
-const pfx = path.join(
+const pfx = process.env.SEC03_PFX_PATH || path.join(
     process.env.LOCALAPPDATA,
     "InvestSmart-Security",
     "SEC03-HTTPS",
     "localhost.pfx"
 );
+if (process.env.SEC03_PFX_PATH) {
+    const allowed = fs.realpathSync(path.join(process.env.LOCALAPPDATA, "InvestSmart-Security", "Acceptance-Evidence"));
+    const actual = fs.realpathSync(pfx);
+    if (path.dirname(actual) !== allowed || !/^https-[a-f0-9]{32}\.pfx$/.test(path.basename(actual))) throw new Error("Invalid private TLS custody path");
+    delete process.env.SEC03_PFX_PATH;
+}
 
 const mime = {
     ".html": "text/html; charset=utf-8",
@@ -75,6 +81,12 @@ function reject(res, status) {
 }
 
 function handle(req, res) {
+    const names = new Set();
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+        const name = req.rawHeaders[i].toLowerCase();
+        if (names.has(name)) return reject(res, 400);
+        names.add(name);
+    }
     if (req.socket.remoteAddress !== "127.0.0.1" ||
         req.headers.host !== "localhost:18447") {
         return reject(res, 403);

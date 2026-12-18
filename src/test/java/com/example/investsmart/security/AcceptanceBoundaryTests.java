@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AcceptanceBoundaryTests {
+    @Test void existingPhoneLoginAllowedButEnrollmentReplacementAndRecoveryBlocked(){
+        for(String path:new String[]{"/auth/phone/display/options","/auth/phone/display","/auth/phone/close","/auth/phone/verify","/auth/phone/login/options","/auth/phone/login"})assertTrue(AcceptanceBoundary.allowed("POST",path));
+        for(String path:new String[]{"/auth/phone/pair","/auth/phone/registration/options","/auth/phone/registration","/auth/phone/acknowledge","/auth/phone/replacement","/auth/phone/recover","/users/me/phone/replace"})assertFalse(AcceptanceBoundary.allowed("POST",path));
+    }
     @Test void privateChannelRejectsDirectWrongAndDuplicateHeaders(){
         String token="a".repeat(43);
         var req=new org.springframework.mock.web.MockHttpServletRequest();

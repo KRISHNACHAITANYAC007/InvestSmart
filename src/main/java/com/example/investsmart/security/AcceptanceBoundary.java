@@ -42,6 +42,7 @@ public class AcceptanceBoundary extends OncePerRequestFilter {
                 "/auth/csrf",
                 "/auth/lock-status",
                 "/auth/passkeys"
+                ,"/auth/phone/code"
             ).contains(path);
 
             case "POST" -> Set.of(
@@ -58,6 +59,8 @@ public class AcceptanceBoundary extends OncePerRequestFilter {
                 "/auth/passkeys/registration",
                 "/users/me/reauthenticate",
                 "/users/me/sessions/revoke-others"
+                ,"/auth/phone/display/options","/auth/phone/display","/auth/phone/close",
+                "/auth/phone/verify","/auth/phone/login/options","/auth/phone/login"
             ).contains(path);
 
             case "DELETE" ->

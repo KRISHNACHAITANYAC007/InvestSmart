@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$Run)
 
 $ErrorActionPreference = 'Stop'
 
@@ -62,12 +62,20 @@ try {
         'Frontend artifact available'
 
     $expectedHashes = @{
+        'scripts\sec03-auth-table-policy.candidate.json' = '4A44468DC5B7EF51C7E21E79AE57B46412279E6FA1C0EAD9CD539E604E71A036'
+        'scripts\Test-Sec03RuntimeCustody.ps1' = 'D88014255EAA442AA2E28AA9034302ECADB62BB39A8097FACB592EDCB5CDF24B'
+        'scripts\SecurityAcceptanceBaseline.java' = '21DADF0647C90EBDD05704224287D79AC6AF2C685D02BE33FCCC2B5F468FE726'
+        'scripts\SecurityAcceptanceAccount.java' = 'B5CCAE3AEDC1A67F5C65FCA9FA1F0221805F5C1CD36F7F2B8FB3652EF61CCD48'
+        'scripts\SecurityAcceptanceDeltaTest.java' = '699CDB66AA45D2B161396A14195522999BD5B943DAFE20659B2795BE5DCC49FB'
+        'scripts\SecurityAcceptanceDelta.java' = 'BE9914CCD1F1888E82A456BC5F81D2297064E5B736E05E9D743E0F5E0A8384C5'
+        'scripts\SecurityAcceptanceRuntime.java' = 'FD859638B1B093E0E677154FFDA8BDC870DF937C804102E8965E9A8156B7D656'
+        'scripts\Invoke-Sec03GuardedRuntime.ps1' = '8FC060176F316B774DF4D9EBE9566C27E9A5BE55A38D972133DE6F6446843442'
         'scripts\sec03-proxy-channel.cjs' = '429AB59F08CBDF8D68FCFBC76B982A3C0BCABE386F11437C5FEE0022791C124B'
-        'scripts\sec03-https-proxy.cjs' = 'E230A88CEFBB2CCFD7A12230C0E8D001501F8291AB3158E8C1CB6C62BEA880FD'
-        'target\InvestSmart-0.0.1-SNAPSHOT.jar' = '4668F0DB67C7A49E0094B339978966DA9FE2B7175115F9BC43C49833948E2391'
+        'scripts\sec03-https-proxy.cjs' = 'DB7B68C8E0212A208D2AA8433B2EE631CA4B3978E43DF10530A7CEC5B8E27FF4'
+        'target\InvestSmart-0.0.1-SNAPSHOT.jar' = '03767EC4FD4FEA00ADDF385EEC1EF3C8F26AD296CA8D97A788472978D6DF9966'
         'frontend\dist\index.html' = '755610D4333706439244DB423E03DD6E28A7BE4843FCDA6597677AE4144BAE51'
         'src\main\resources\application-sec03-acceptance.properties' = '2DBE5F637892835C1B4206998B46925E4B98523809E0AF5D921AB1BD93B1E39A'
-        'src\main\java\com\example\investsmart\security\AcceptanceBoundary.java' = 'BCFA5E43C81FB303D66213EDB2F0CB93F8DAAF03CEE1B3D0249C354F7289A1EC'
+        'src\main\java\com\example\investsmart\security\AcceptanceBoundary.java' = '6E24FE42E2DF6A020205982329F11FE339D3D8916737914BDFF490C294261E31'
     }
 
     foreach ($file in $expectedHashes.Keys) {
@@ -129,8 +137,7 @@ try {
             "Acceptance port $port available"
     }
 
-    Write-Host 'PASS: Preliminary launcher guards completed.'
-    Write-Host 'STOP: Application startup is not implemented.'
+    & (Join-Path $PSScriptRoot 'Invoke-Sec03GuardedRuntime.ps1') -Run:$Run
 }
 finally {
     Pop-Location

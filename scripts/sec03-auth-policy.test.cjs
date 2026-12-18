@@ -8,7 +8,7 @@ test("candidate preserves exact baseline policy and all 78 table identities",()=
  const all=[...protectedTables,...policy.unchanged,...policy.historyInsertOnly,...Object.keys(policy.controlled),policy.alerts.table];
  assert.equal(all.length,78);assert.equal(new Set(all).size,78);
  assert.deepEqual([...all].sort(),[...protectedTables,...Object.keys(old)].sort());
- assert.equal(policy.status,"REVIEW_ONLY_NOT_ACTIVE");
+ assert.equal(policy.status,"OWNER_APPROVED_ACTIVE_GRANTS");
 });
 test("users/mutex/financial data and local mail remain protected",()=>{
  assert.ok(protectedTables.includes("users"));assert.ok(protectedTables.includes("owner_admin"));

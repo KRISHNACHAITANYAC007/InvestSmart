@@ -211,7 +211,7 @@ try {
         $cmd = '$ErrorActionPreference = "Stop"; $env:VITE_API_URL = "http://localhost:8080"; $env:VITE_EQUITY_DEPTH_ENABLED = "false"; $env:VITE_PRIVATE_FUTURES_CATALOG_ENABLED = "false"; npm.cmd ci --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }; npm.cmd run dev -- --mode private-market --host 127.0.0.1 --port 5173 --strictPort'
         if ($EnableFuturesCatalog) { $cmd = $cmd.Replace('VITE_PRIVATE_FUTURES_CATALOG_ENABLED = "false"', 'VITE_PRIVATE_FUTURES_CATALOG_ENABLED = "true"') }
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
-        Start-Process powershell.exe -WorkingDirectory (Join-Path (Get-Location) 'frontend') -ArgumentList '-NoProfile','-NoExit','-EncodedCommand',$encoded
+        Start-Process powershell.exe -WindowStyle Hidden -WorkingDirectory (Join-Path (Get-Location) 'frontend') -ArgumentList '-NoProfile','-NoExit','-EncodedCommand',$encoded
     } finally {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name,$saved[$name],'Process') }
         $saved.Clear()

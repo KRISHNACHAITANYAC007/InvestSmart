@@ -1,0 +1,15 @@
+# Private desktop checkpoint — 21 December 2026
+
+[x] Fetched origin; clean initial canonical checkout at 8362642, existing development branch one commit ahead. Dedicated private DB/mail containers healthy. Initial launcher attempt refused occupied 8080 safely. Subsequently identified private-profile Java PID 4956, health 200 and exactly 10 established MySQL connections, all remote 13309, none 3306. No original DB queries, migrations or cutover performed by this session. Whether the owner's earlier ordinary IDE startup modified original contents today is UNVERIFIED.
+
+[x] Reproduced /auth/csrf: Origin http://127.0.0.1:5173 returns 403 Invalid CORS request; approved http://localhost:5173 returns 200. Added private-mode Vite middleware redirect to approved localhost before React/authentication. No CORS/CSRF/auth changes. Live HTTP 307 preserves /login?next=%2Fportfolio; Chrome independently rendered canonical login with blank fields. Four focused middleware cases (canonical redirect, query preservation, external-target rejection, canonical pass-through) and focused ESLint PASS; git diff --check PASS. Prior 560 and separate 8/8 remain retained, not rerun. Frontend launched in private mode with ordinary env files excluded.
+
+[~] Added IntelliJ Shell Script run configuration .run/Private Market.run.xml invoking powershell -NoProfile -File scripts/Start-PrivateMarket.ps1 -SameCheckout. It uses the existing credential-clearing, DPAPI, dedicated DB and private-profile guard path. Requires bundled Shell Script support; actual IDE invocation NOT VERIFIED. Alternative: run that same command in IntelliJ Terminal from the canonical directory. Do not use ordinary Spring main/old local run configuration for private development. Stop only identified private processes before launching; launcher refuses occupied ports. Launcher starts its frontend helper hidden.
+
+[~] Authenticated dashboard failure remains undiagnosed: visible message originates in accountData.js when GET /portfolio/me rejects. No authenticated failing response observed in this session, so no speculative backend change. Next inspect actual failure status and sanitized server cause following owner authentication. Login rendering does not certify wallet/holdings/portfolio/Upstox/session status. Browser hostname change intentionally requires normal authentication on canonical origin.
+
+[ ] No trade submitted, wallet initialized, deposit made or close performed. Current exchange status, eligibility, executable quote freshness, funds/fees/margin and exact trade confirmation remain unverified. No order may proceed without the existing safeguards and explicit current owner confirmation.
+
+[ ] Offline execution boundary NOT runtime verified; no S0 or Quant/AI implementation executed. December 18 proposed generated-fixture, credential-free, network-denied boundary remains a proposal until actual isolation evidence and explicit owner approval. No readiness promotion.
+
+SEC-03 OPEN; production NO-GO; Quant/AI HOLD; frozen 77 COMPLETE / 23 PARTIAL / 10 OPEN; INR0. Owner dependencies are maintained only in DEPLOYMENT_CHECKLIST.md.

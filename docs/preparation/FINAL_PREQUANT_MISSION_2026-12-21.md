@@ -22,3 +22,18 @@ Current independent results: tooling corrective93 discovered92 passed1 POSIX-onl
 Audit reconciliation: 17-Dec source-backed Upstox developer clarification already resolves NSE_EQ/BSE_EQ tick_size paise units (raw5=>INR0.05), preserved in PHASE3_WEBAUTHN_TICK_CONTINUITY_2026-12-17.md and ProvisionalEquityTickPolicy. That preview deliberately remains untrusted for execution; CORE-FROZEN-014 stays PARTIAL for trusted per-listing execution-term integration, not a repeated request for the answered unit clarification. Connected browser host was available and independent synthetic Chromium acceptance rerun; stale request to restore browser access is satisfied. Full device/trusted-data acceptance remains separate.
 
 Verified implementation checkpoint: isolated final candidate full backend1315 discovered1179 passed136 conditional skips0 failures/errors, BUILD SUCCESS. New calendar suite24/24, settlement funds43/43 and synthetic target guards3/3 PASS. Exact9 changed implementation/test source files match isolated checkout; two newline-only differences reconciled before recording Windows source-byte hashes in FINAL_PREQUANT_TESTED_SOURCE_2026-12-21.json. Separately created tmpfs MySQL8.4 on ephemeral port63981: release lifecycle6/6, MFA rollback/concurrency1/1, guard3/3 PASS; no skips/errors/failures. That generated container removed after label/name verification; no retained volume involved. General120-test MySQL financial/schema suite still running. Package inspection pending. No source implementation failure remains in executed scopes.
+
+Source implementation checkpoint committed locally as b573d0a. Final candidate full backend1315/1179pass/136conditional skips; release/MySQL+MFA7/7, guard3/3; general disposable financial suites continue. Frozen row014 evidence/blocker updated to distinguish answered units from unaccepted trusted execution integration; no status promotion. Packaging in isolated candidate pending result. Canonical application remains stopped; retained data preserved.
+
+
+## Final local verification - 21 December 2026
+
+- Consolidated MySQL verification: 188 discovered, 187 passed,
+  1 skipped, zero failures and errors.
+- Maven verification: BUILD SUCCESS.
+- Backend packaging: BUILD SUCCESS.
+- Executable JAR: InvestSmart-0.0.1-SNAPSHOT.jar.
+- JAR size: 70685507 bytes.
+- Production cutover remains unauthorized.
+- Frozen acceptance counts remain 77 complete, 23 partial, 10 open.
+- No retained financial data or settlement credit modified.

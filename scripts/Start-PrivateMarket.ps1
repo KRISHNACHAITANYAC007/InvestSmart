@@ -1,7 +1,8 @@
 # Owner-local runtime only. Run in a new Windows PowerShell process.
 [CmdletBinding()]
-param([switch]$UpdateTokenOnly, [switch]$DiagnoseAccess, [switch]$SameCheckout, [switch]$EnableFuturesCatalog)
+param([switch]$UpdateTokenOnly, [switch]$DiagnoseAccess, [switch]$SameCheckout, [switch]$EnableFuturesCatalog, [switch]$FreshLab)
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion.Major -eq 5) { $env:PSModulePath = $PSHOME + '\Modules' }
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if (git status --porcelain) { throw 'Unexpected worktree changes.' }
 # Same-checkout is explicit: preserve ordinary local settings, never activate them.
@@ -92,6 +93,15 @@ $mailName = 'investsmart-private-market-mail'
 $volume = 'investsmart-private-market-data'
 $label = 'investsmart.private-market=owner-local-20261215'
 $network = 'investsmart-private-market-net'
+if ($FreshLab) {
+    # Fixed, separate resources: never reset, replace or mount the locked account's volume.
+    $stateFile = Join-Path $stateDir 'fresh-lab-20261221.dpapi.json'
+    $dbName = 'investsmart-private-market-fresh-20261221-db'
+    $mailName = 'investsmart-private-market-fresh-20261221-mail'
+    $volume = 'investsmart-private-market-fresh-20261221-data'
+    $network = 'investsmart-private-market-fresh-20261221-net'
+    Write-Host 'Fresh lab selected: separate persistent database, mail, keys and state; existing account data preserved.'
+}
 $existing = @(docker ps -a --format '{{.Names}}')
 if ($LASTEXITCODE -ne 0) { throw 'Cannot list containers.' }
 function New-Key { return ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')) }

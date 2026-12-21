@@ -30,9 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MfaReplacementMySqlTests {
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry){
         String url=System.getenv("V2_TEST_DB_URL");
-        if(!url.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/investsmart_release_synthetic\\?allowPublicKeyRetrieval=true&useSSL=false")
-                ||url.startsWith("jdbc:mysql://127.0.0.1:3306/")||url.startsWith("jdbc:mysql://127.0.0.1:13309/")||url.startsWith("jdbc:mysql://127.0.0.1:13311/"))
-            throw new IllegalStateException("MFA MySQL tests require the generated isolated release database.");
+        SyntheticDatabaseTarget.require(url);
         registry.add("spring.datasource.url",()->url);
         registry.add("spring.datasource.username",()->System.getenv("V2_TEST_DB_USERNAME"));
         registry.add("spring.datasource.password",()->System.getenv("V2_TEST_DB_PASSWORD"));

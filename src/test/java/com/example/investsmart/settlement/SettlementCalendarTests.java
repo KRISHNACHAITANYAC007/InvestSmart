@@ -25,6 +25,19 @@ class SettlementCalendarTests {
     @BeforeEach void setup(){source=new DriverManagerDataSource("jdbc:h2:mem:calendar-"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");db=new JdbcTemplate(source);new ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource("db/migrations/20261111_settlement_calendar.sql")).execute(source);tx=new TransactionTemplate(new DataSourceTransactionManager(source));calendar=new SettlementCalendar(db,Clock.fixed(Instant.parse("2026-11-11T05:00:00Z"),ZoneOffset.UTC));}
     ReviewedCalendar file(String csv)throws Exception{Path path=directory.resolve(UUID.randomUUID()+".csv");Files.writeString(path,csv);return ReviewedCalendar.read(path,"NSE","EQUITY","https://www.nseclearing.in/synthetic-test-only.csv");}
     String activate(ReviewedCalendar data){return tx.execute(status->calendar.activate(data,"SYNTHETIC_TEST","Reviewed synthetic dates for testing"));}
+    @Test void incompletePersistedCoverageCannotTreatMissingDatesAsHolidays()throws Exception{
+        String id=activate(file(CSV));
+        db.update("DELETE FROM settlement_calendar_days WHERE version_id=? AND calendar_date=?",id,LocalDate.of(2026,11,14));
+        var result=calendar.next("NSE","EQUITY",LocalDate.of(2026,11,13));
+        assertEquals("COVERAGE_MISSING",result.status());assertNull(result.expectedDate());assertNull(result.simulationCutoff());assertEquals(id,result.versionId());
+    }
+    @Test void missingTradeDayAndOutOfRangeRowsFailClosed()throws Exception{
+        String id=activate(file(CSV));
+        db.update("DELETE FROM settlement_calendar_days WHERE version_id=? AND calendar_date=?",id,LocalDate.of(2026,11,13));
+        assertEquals("COVERAGE_MISSING",calendar.next("NSE","EQUITY",LocalDate.of(2026,11,13)).status());
+        db.update("INSERT INTO settlement_calendar_days(version_id,calendar_date,trading_open,settlement_open,note) VALUES(?,?,?,?,?)",id,LocalDate.of(2026,11,18),true,true,"synthetic extra row");
+        assertEquals("COVERAGE_MISSING",calendar.next("NSE","EQUITY",LocalDate.of(2026,11,16)).status());
+    }
     @Test void nextSettlementUsesReviewedWorkingDatesRatherThanAddingTwentyFourHours()throws Exception{String id=activate(file(CSV));var result=calendar.next("NSE","EQUITY",LocalDate.of(2026,11,13));assertEquals("READY",result.status());assertEquals(LocalDate.of(2026,11,17),result.expectedDate());assertEquals(Instant.parse("2026-11-17T12:30:00Z"),result.simulationCutoff());assertEquals(id,result.versionId());}
     @Test void aTradingDayCanBeASettlementHolidayWithoutBlockingItsTradeDate()throws Exception{activate(file(CSV));assertEquals("READY",calendar.next("NSE","EQUITY",LocalDate.of(2026,11,16)).status());}
     @Test void missingActiveCalendarAndOutOfCoverageDatesStayPending()throws Exception{assertEquals("COVERAGE_MISSING",calendar.next("NSE","EQUITY",LocalDate.of(2026,11,13)).status());activate(file(CSV));for(LocalDate day:List.of(LocalDate.of(2026,11,12),LocalDate.of(2026,11,18))){var result=calendar.next("NSE","EQUITY",day);assertEquals("COVERAGE_MISSING",result.status());assertNull(result.expectedDate());assertNull(result.simulationCutoff());}}

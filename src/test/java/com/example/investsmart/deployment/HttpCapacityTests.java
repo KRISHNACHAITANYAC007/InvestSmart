@@ -36,7 +36,7 @@ import static org.mockito.Mockito.*;
 class HttpCapacityTests {
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry){
         String url=System.getenv("V2_TEST_DB_URL");
-        if(url==null||!url.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/investsmart_release_synthetic\\?allowPublicKeyRetrieval=true&useSSL=false"))throw new IllegalStateException("Only the isolated synthetic smoke database is allowed.");
+        SyntheticDatabaseTarget.require(url);
         registry.add("spring.datasource.url",()->url);registry.add("spring.datasource.username",()->System.getenv("V2_TEST_DB_USERNAME"));registry.add("spring.datasource.password",()->System.getenv("V2_TEST_DB_PASSWORD"));
     }
     @MockitoBean MarketDataService market;

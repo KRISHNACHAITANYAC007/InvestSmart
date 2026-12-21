@@ -35,6 +35,14 @@ public class SettlementCalendar {
         Objects.requireNonNull(tradeDate,"Trade date required");var coverage=coverage(exchange,segment);
         if(coverage.isEmpty()||tradeDate.isBefore(coverage.get().firstDate())||tradeDate.isAfter(coverage.get().lastDate()))return new Result("COVERAGE_MISSING",null,null,null,"Reviewed settlement-calendar coverage is unavailable; keep the obligation pending.");
         String id=coverage.get().versionId();
+        // An incomplete restore must not turn missing days into assumed holidays.
+        // Imports validate continuity, but persisted rows must still match that inventory.
+        var window=coverage.get();
+        long expected=java.time.temporal.ChronoUnit.DAYS.between(window.firstDate(),window.lastDate())+1;
+        boolean complete=expected>=1&&expected<=1830&&Boolean.TRUE.equals(db.queryForObject(
+                "SELECT COUNT(*)=? AND MIN(calendar_date)=? AND MAX(calendar_date)=? FROM settlement_calendar_days WHERE version_id=?",
+                Boolean.class,expected,window.firstDate(),window.lastDate(),id));
+        if(!complete)return new Result("COVERAGE_MISSING",null,null,id,"Reviewed calendar rows are incomplete or inconsistent; keep the obligation pending.");
         Boolean open=db.queryForObject("SELECT trading_open FROM settlement_calendar_days WHERE version_id=? AND calendar_date=?",Boolean.class,id,tradeDate);
         if(!Boolean.TRUE.equals(open))return new Result("TRADING_CLOSED",null,null,id,"The reviewed calendar marks this trade date closed.");
         var dates=db.query("SELECT calendar_date FROM settlement_calendar_days WHERE version_id=? AND calendar_date>? AND settlement_open=TRUE ORDER BY calendar_date",(rs,n)->rs.getDate(1).toLocalDate(),id,tradeDate);

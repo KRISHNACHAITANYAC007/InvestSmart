@@ -37,6 +37,17 @@ class SettlementFundsTests {
         tx.executeWithoutResult(status -> calendar.activate(new ReviewedCalendar("NSE","EQUITY","https://example.org/synthetic.csv",checksum.repeat(64),days),"TEST_OPERATOR","Synthetic reviewed dates only"));
     }
     void time(Instant now) { funds = new SettlementFunds(db, fixture.opening, calendar, Clock.fixed(now, ZoneOffset.UTC)); }
+    @Test void incompleteCalendarCannotReleaseCreditAtOrAfterCutoffAndRepairIsIdempotent() {
+        String id=pending("incomplete-calendar-sale","873.50",RESTRICTED);
+        String version=calendar.coverage("NSE","EQUITY").orElseThrow().versionId();
+        db.update("DELETE FROM settlement_calendar_days WHERE version_id=? AND calendar_date=?",version,TRADE.plusDays(2));
+        time(CUTOFF.plusSeconds(3600));
+        assertFalse(get(()->funds.settle(1,id)));assertEquals(n("0"),balances().settled());assertEquals(n("873.50"),balances().restricted());
+        db.update("INSERT INTO settlement_calendar_days(version_id,calendar_date,trading_open,settlement_open,note) VALUES(?,?,?,?,?)",version,TRADE.plusDays(2),true,true,"synthetic restored row");
+        time(CUTOFF.minusSeconds(1));assertFalse(get(()->funds.settle(1,id)));
+        time(CUTOFF);assertTrue(get(()->funds.settle(1,id)));assertFalse(get(()->funds.settle(1,id)));
+        assertEquals(n("873.50"),balances().settled());assertEquals(n("0"),balances().restricted());
+    }
     void run(Runnable op) { tx.executeWithoutResult(status -> op.run()); }
     <T> T get(Supplier<T> op) { return tx.execute(status -> op.get()); }
     BigDecimal n(String value) { return new BigDecimal(value).setScale(2); }

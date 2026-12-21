@@ -35,8 +35,7 @@ class MySqlReleaseTests {
     @Autowired com.example.investsmart.trading.PaperTrading paper;@Autowired com.example.investsmart.repository.StockRepository stocks;@Autowired java.time.Clock clock;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry){
         String url=System.getenv("V2_TEST_DB_URL");
-        if(!url.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/investsmart_release_synthetic\\?allowPublicKeyRetrieval=true&useSSL=false"))
-            throw new IllegalStateException("MySQL release tests require the isolated loopback smoke database.");
+        SyntheticDatabaseTarget.require(url);
         registry.add("spring.datasource.url",()->url);
         registry.add("spring.datasource.username",()->System.getenv("V2_TEST_DB_USERNAME"));
         registry.add("spring.datasource.password",()->System.getenv("V2_TEST_DB_PASSWORD"));

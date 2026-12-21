@@ -1,0 +1,256 @@
+{
+  "tests": 1309,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 136,
+  "skipClasses": [
+    {
+      "name": "com.example.investsmart.deployment.HttpCapacityTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V2_LOAD_TEST] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.deployment.MfaReplacementMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V2_TEST_DB_URL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.deployment.MySqlReleaseTests",
+      "count": 6,
+      "reasons": [
+        "Environment variable [V2_TEST_DB_URL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.market.LiveMarketDataTests",
+      "count": 8,
+      "reasons": [
+        "System property [investsmart.live-check] with value [false] does not match regular expression [true]"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.market.LocalFuturesSimulationMySqlTests",
+      "count": 10,
+      "reasons": [
+        "Environment variable [V3_FUTURES_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.AfterMarketExpiryQueryMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_AMO_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.AfterMarketQueueMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_AMO_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.AfterMarketServiceMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_AMO_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.BasketSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_BASKET_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.BasketServiceMySqlTests",
+      "count": 2,
+      "reasons": [
+        "Environment variable [V3_BASKET_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.BrokerListingObservationMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_AMO_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.CoveredCallSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_COVERED_CALL_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.CoveredCallServiceMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_COVERED_CALL_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.FundSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_FUND_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.FundServiceMySqlTests",
+      "count": 9,
+      "reasons": [
+        "Environment variable [V3_FUND_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.FuturesSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_FUTURES_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.FuturesServiceMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_FUTURES_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.ListedSchemaMySqlTests",
+      "count": 4,
+      "reasons": [
+        "Environment variable [V3_LISTED_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.ListedServiceMySqlTests",
+      "count": 24,
+      "reasons": [
+        "Environment variable [V3_LISTED_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.PriceAlertSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_ALERT_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.PriceAlertServiceMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_ALERT_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.ReportingIndexMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_JOURNAL_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.ReportingQueryCostMySqlTests",
+      "count": 2,
+      "reasons": [
+        "Environment variable [V3_REPORT_COST] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredOptionAssignmentSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_SECURED_ASSIGN_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredOptionAssignmentServiceMySqlTests",
+      "count": 15,
+      "reasons": [
+        "Environment variable [V3_SECURED_ASSIGN_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredOptionClosureSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_SECURED_CLOSE_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredOptionClosureServiceMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_SECURED_CLOSE_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredOptionExpirySchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_SECURED_EXPIRY_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredOptionExpiryServiceMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_SECURED_EXPIRY_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredPutSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_SECURED_PUT_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SecuredPutServiceMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_SECURED_PUT_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SettlementJournalMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_JOURNAL_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.ShareCollateralSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_SHARE_COLLATERAL_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.ShareCollateralServiceMySqlTests",
+      "count": 1,
+      "reasons": [
+        "Environment variable [V3_SHARE_COLLATERAL_MYSQL] does not exist"
+      ]
+    },
+    {
+      "name": "com.example.investsmart.settlement.SipSchemaMySqlTests",
+      "count": 3,
+      "reasons": [
+        "Environment variable [V3_FUND_MYSQL] does not exist"
+      ]
+    }
+  ],
+  "excludedStaleReports": [
+    "com.example.investsmart.trading.AfterMarketBrowserFixtureTests"
+  ]
+}

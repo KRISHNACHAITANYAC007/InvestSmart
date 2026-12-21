@@ -1,0 +1,47 @@
+[
+  {
+    "Path": "src/main/java/com/example/investsmart/settlement/SettlementCalendar.java",
+    "SHA256": "38B28CA2AE3FB7D4B0582A33E87572765910AC23FB3E6D942C9D9A42EDBC8252",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "src/test/java/com/example/investsmart/settlement/SettlementCalendarTests.java",
+    "SHA256": "D924D64B17767FA1A8A9D051BC7BC1084388C6366E4E5AA5AE8F77BB0C28D93F",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "src/test/java/com/example/investsmart/settlement/SettlementFundsTests.java",
+    "SHA256": "3414FB1A79251D95382315B1D6843E12901B4958B1B9FC5BDA71A469B45EE3CE",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "src/test/java/com/example/investsmart/deployment/SyntheticDatabaseTarget.java",
+    "SHA256": "BCCC0197B9687F621937E9DFA0BE72D3BF860FCC84978FAEBBDF5C645C4D52C7",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "src/test/java/com/example/investsmart/deployment/SyntheticDatabaseTargetTests.java",
+    "SHA256": "529E09349DF0C882732277183FAD1B6F590FCF9D99DB75AB418C48FCC50A6C39",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "src/test/java/com/example/investsmart/deployment/MySqlReleaseTests.java",
+    "SHA256": "3195DA9A3B69BA26C79F254284D9752BE1F5833E103F9A4368562B878E8F3D45",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "src/test/java/com/example/investsmart/deployment/MfaReplacementMySqlTests.java",
+    "SHA256": "B024C8FC31003E334E644901606A7995E7E5A36870F068E38851E7491673826E",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "src/test/java/com/example/investsmart/deployment/HttpCapacityTests.java",
+    "SHA256": "7622493281400B89F337DAA4987D3C8C7D59412275964A7A129589674885E212",
+    "CandidateMatchesCanonical": true
+  },
+  {
+    "Path": "scripts/sec03-proxy-runtime.test.cjs",
+    "SHA256": "2F95EAD483BE6A16316166398262DC31F069E17D3CDDB12CD609A03637C4EBE5",
+    "CandidateMatchesCanonical": true
+  }
+]

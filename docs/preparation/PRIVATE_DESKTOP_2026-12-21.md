@@ -13,3 +13,7 @@
 [ ] Offline execution boundary NOT runtime verified; no S0 or Quant/AI implementation executed. December 18 proposed generated-fixture, credential-free, network-denied boundary remains a proposal until actual isolation evidence and explicit owner approval. No readiness promotion.
 
 SEC-03 OPEN; production NO-GO; Quant/AI HOLD; frozen 77 COMPLETE / 23 PARTIAL / 10 OPEN; INR0. Owner dependencies are maintained only in DEPLOYMENT_CHECKLIST.md.
+
+## Follow-up: private access denial
+
+[x] Diagnostic private restart: mandatory PrivateMarketAccessTests 8/8 PASS; health startup observed. All 10 observed backend MySQL connections use 13309. Category-only log confirmed NON_OWNER_PRINCIPAL for browser requests after reload: an authenticated session differs from the launcher's fixed private-owner identity. No remote/header denial inferred. Removed only localhost INVESTSMART_SESSION browser cookie through development CDP, then independently observed blank canonical login. No cookie values inspected, no DB account changes or access-control relaxation. Authentication success and authenticated dashboard remain pending the correct private-owner sign-in. Initial diagnostic restart failed reading stored token with inherited PowerShell module environment; retry with built-in Windows module path succeeded using existing DPAPI token, without replacement. Root cause of that first read failure was not separately established.

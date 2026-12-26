@@ -56,7 +56,7 @@ function run(command, args, cwd, env, log) {
 export function prepareFrontend(root) {
     mkdirSync(resolve(root, "target"), { recursive: true });
     const workspace = mkdtempSync(resolve(root, "target/release-frontend-"));
-    for (const name of ["src", "public", "index.html", "package.json", "package-lock.json", "vite.config.js", "eslint.config.js"]) {
+    for (const name of ["src", "public", "index.html", "package.json", "package-lock.json", "vite.config.js", "privateMarketOrigin.js", "eslint.config.js"]) {
         const source = resolve(root, "frontend", name);
         if (name === "public" && !existsSync(source)) continue;
         assertPublicReleasePaths(scanReleaseInput(root, source).paths);

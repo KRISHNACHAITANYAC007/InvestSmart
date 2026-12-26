@@ -1,3 +1,5 @@
+**Later same-day continuation supersedes the JJWT/package blocker below:** see [JWT security and private release verification](JWT_SECURITY_AND_RELEASE_2026-12-26.md). The earlier failed scans/runs below remain historical evidence. Frozen77/23/10, SEC-03 OPEN, production NO-GO, Quant/AI HOLD unchanged.
+
 # Pre-Quant continuation — 26 December 2026
 
 Starting HEAD: b9dd2a58871909a46c84343b23c94a36a8a10245. Branch: work/v3-progress-20261127. Fetch and connected GitHub comparison confirmed a clean, identical local/remote baseline. Existing uncommitted owner work was absent; no reset or branch switch was performed. Verification uses a detached worktree without local application settings and an allowlisted process environment.

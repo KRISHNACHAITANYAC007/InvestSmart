@@ -1,7 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateStaging } from './check-v2-staging.mjs';
+import { checkStagingRestriction } from './check-v2-staging-container.mjs';
 const errors = allowlist => validateStaging({ STAGING_ALLOWED_CIDRS: allowlist }).filter(message => message.startsWith('STAGING_ALLOWED_CIDRS'));
+
+test('staging probes check direct-peer allow and deny and preserve Docker volumes', () => {
+    const calls = [];
+    const command = (program, args) => {
+        calls.push(args);
+        const status = args.includes('investsmart-v2-smoke-fixture-restriction-allow') ? 200 : 403;
+        return { status: 0, stderr: `HTTP/1.1 ${status}` };
+    };
+    checkStagingRestriction(command, 'synthetic-image', '.', 'investsmart-v2-smoke-fixture');
+    assert.equal(calls.filter(args => args[0] === 'exec').length, 2);
+    assert.equal(calls.filter(args => args[0] === 'rm').length, 2);
+    assert.ok(calls.every(args => !args.includes('--rm') && !args.includes('--volumes') && !args.includes('-v')));
+});
 test('staging accepts bounded IPv4 and IPv6 tester allowlists', () => {
     assert.deepEqual(errors('192.0.2.5 198.51.100.0/24 2001:db8::5/128'), []);
 });

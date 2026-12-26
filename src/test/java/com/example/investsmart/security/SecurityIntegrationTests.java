@@ -504,4 +504,10 @@ class SecurityIntegrationTests {
         assertEquals(1L,afterRestart.get("failureCount"));assertEquals(completed,afterRestart.get("lastCompletedAt"));assertEquals("Provider unavailable",afterRestart.get("lastFailure"));
     }
     @Test void totpMatchesRfc6238SixDigitVectorsAndEncryptionAuthenticates(){assertEquals("287082",SecurityCrypto.totp(SECRET,59/30));assertEquals("081804",SecurityCrypto.totp(SECRET,1111111109L/30));assertEquals("050471",SecurityCrypto.totp(SECRET,1111111111L/30));assertEquals("005924",SecurityCrypto.totp(SECRET,1234567890L/30));assertEquals("279037",SecurityCrypto.totp(SECRET,2000000000L/30));assertEquals("353130",SecurityCrypto.totp(SECRET,20000000000L/30));String encrypted=crypto.encrypt("private value");assertEquals("private value",crypto.decrypt(encrypted));assertNotEquals(encrypted,crypto.encrypt("private value"));assertThrows(IllegalStateException.class,()->crypto.decrypt(encrypted.substring(0,encrypted.length()-4)+"AAAA"));}
+    @Test void invalidJwtCookiesFailClosedWithoutBreakingNormalSession() throws Exception {
+        var u=user(true,"USER");var valid=cookie(u);
+        for(String invalid:List.of("not-a-token","a.b.c.d.e","a".repeat(8193)))
+            mvc.perform(get("/users/me").cookie(new Cookie(SecurityAccounts.COOKIE,invalid))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/users/me").cookie(valid)).andExpect(status().isOk());
+    }
 }

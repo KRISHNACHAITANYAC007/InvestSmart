@@ -1,0 +1,234 @@
+{
+  "baseline": "c38e4aeea84acb21f1b3c3dbacdabdc0adef52e0",
+  "commands": {
+    "audit-corrective": {
+      "command": [
+        "node",
+        "scripts/check-maven-advisories.mjs",
+        "target/jwt-resolved.json",
+        "target/jwt-audit.json"
+      ],
+      "exit": 0,
+      "seconds": 1.02
+    },
+    "frontend-complete": {
+      "command": [
+        "node",
+        "--test",
+        "src/**/*.test.mjs"
+      ],
+      "exit": 0,
+      "seconds": 6.19
+    },
+    "independent-package": {
+      "status": "PASS",
+      "archive": "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\target\\releases\\InvestSmart-v2-fCuk6q.tar.gz",
+      "sha256": "440fd487090cbaba7d3898fe7ac1008ffcf2785bdb63f4f8e8feab662320945e",
+      "payloads": 101,
+      "jjwtRuntimeJars": 0,
+      "javaJwtVersion": "4.6.2",
+      "releasePackageValidated": true,
+      "productionLaunchApproved": false
+    },
+    "inventory-corrective": {
+      "command": [
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\mvnw.cmd",
+        "-B",
+        "-ntp",
+        "dependency:tree",
+        "-DoutputType=json",
+        "-DoutputFile=target/jwt-resolved.json"
+      ],
+      "exit": 0,
+      "seconds": 18.51
+    },
+    "jwt-security": {
+      "command": [
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\mvnw.cmd",
+        "-B",
+        "-ntp",
+        "-Dspring.profiles.active=test",
+        "-Dtest=JwtServiceTests,SecurityIntegrationTests,PrivateMarketAccessTests",
+        "test"
+      ],
+      "exit": 0,
+      "seconds": 128.9
+    },
+    "release-corrective": {
+      "command": [
+        "node",
+        "scripts/build-v2-release.mjs",
+        "--require-containers"
+      ],
+      "exit": 1,
+      "seconds": 406.88
+    },
+    "release-final": {
+      "command": [
+        "node",
+        "scripts/build-v2-release.mjs",
+        "--require-containers"
+      ],
+      "exit": 0,
+      "seconds": 757.25
+    },
+    "release": {
+      "command": [
+        "node",
+        "scripts/build-v2-release.mjs",
+        "--require-containers"
+      ],
+      "exit": 1,
+      "seconds": 367.19
+    },
+    "tooling-final": {
+      "command": [
+        "node",
+        "--test",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\analyze-capacity.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\build-v2-release.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-lint-compatibility.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-maven-advisories.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-protected-tracked-paths.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-report-cost-evidence.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-report-index-evidence.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-secret-exposure.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-v2-release.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-v2-staging.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\deployment-templates.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\docker-readiness.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\prepare-prequant-release.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\private-release-paths.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\release-input-safety.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\sec03-auth-policy.test.cjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\sec03-proxy-channel.test.cjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\sec03-proxy-runtime.test.cjs"
+      ],
+      "exit": 0,
+      "seconds": 14.29
+    },
+    "tooling": {
+      "command": [
+        "node",
+        "--test",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\analyze-capacity.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\build-v2-release.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-lint-compatibility.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-maven-advisories.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-protected-tracked-paths.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-report-cost-evidence.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-report-index-evidence.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-secret-exposure.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-v2-release.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\check-v2-staging.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\deployment-templates.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\docker-readiness.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\prepare-prequant-release.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\private-release-paths.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\release-input-safety.test.mjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\sec03-auth-policy.test.cjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\sec03-proxy-channel.test.cjs",
+        "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-jwt-verify\\scripts\\sec03-proxy-runtime.test.cjs"
+      ],
+      "exit": 0,
+      "seconds": 17.01
+    }
+  },
+  "targetedSecurity": {
+    "discovered": 62,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 62
+  },
+  "fullBackendCorrective": {
+    "discovered": 1324,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 136,
+    "passed": 1188
+  },
+  "tooling": {
+    "tests": 95,
+    "pass": 94,
+    "fail": 0,
+    "skipped": 1
+  },
+  "completeFrontendTests": {
+    "tests": 200,
+    "pass": 200,
+    "fail": 0,
+    "skipped": 0
+  },
+  "frontendPackageTests": {
+    "tests": 190,
+    "pass": 190,
+    "fail": 0,
+    "skipped": 0
+  },
+  "backendAudit": {
+    "scanned": 141,
+    "findings": [],
+    "complete": true,
+    "source": "https://api.osv.dev/v1/querybatch",
+    "checkedAt": "2026-12-26T12:39:35.376Z"
+  },
+  "acceptance": {
+    "unique": 110,
+    "complete": 77,
+    "partial": 23,
+    "open": 10,
+    "promotions": 0
+  },
+  "preservation": "No owner database, order, settlement-credit, encryption-key or credential operation; Docker volumes preserved.",
+  "retainedEvidence": "Prior72 synthetic browser/full financial and full-schema results remain scoped prior evidence, not new executions.",
+  "firstCandidateAuditFailure": {
+    "scanned": 143,
+    "findings": [
+      {
+        "name": "io.jsonwebtoken:jjwt-impl",
+        "version": "0.12.6",
+        "id": "GHSA-j78m-9g88-c867"
+      }
+    ],
+    "complete": true,
+    "source": "https://api.osv.dev/v1/querybatch",
+    "checkedAt": "2026-12-26T12:24:00.724Z"
+  },
+  "secondCandidateFrontendFailure": {
+    "tests": 190,
+    "pass": 188,
+    "fail": 2,
+    "skipped": 0
+  },
+  "advisoryGateUnchanged": true,
+  "packagedMySqlRelease": {
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "containerEvidence": [
+    {
+      "completedAt": "2026-12-26T12:46:24.635Z",
+      "mysql84": "passed",
+      "settlementMigrationParity": "passed",
+      "restore": "passed",
+      "restart": "passed",
+      "https": "passed",
+      "stagingRestriction": "passed",
+      "project": "investsmart-v2-smoke-30132-2109141d"
+    }
+  ],
+  "sourceSha256": {
+    "pom.xml": "4f2cd815ce05630a3ef7310ae2f772ccae244b605f22f91e35f2504bf9a3dfc8",
+    "src/main/java/com/example/investsmart/security/JwtService.java": "fe9a7bcb6976bba9e6dc033e798b872824a5957586b7900a6715f9927e17106a",
+    "src/main/java/com/example/investsmart/security/JwtAuthenticationFilter.java": "1a821afdf0f57e48fbf7b0d6e346280cf9dd5ec85df50cf46dc029de7e51e160",
+    "src/test/java/com/example/investsmart/security/JwtServiceTests.java": "c8da424f942e7ca5b59311f8e4de09f3758316ef0c88c56ab62f71fd9c2077b8",
+    "src/test/java/com/example/investsmart/security/SecurityIntegrationTests.java": "9e3f51bf32b50cfc42443d66f0c5c245bd5742373acae80287564fc38128f505",
+    "scripts/build-v2-release.mjs": "582faa8eba264d160ad3e93d277d0aa75512d8ab9f83958962539085968caa56",
+    "scripts/build-v2-release.test.mjs": "ca973720aa62dd3dc8311c4ee033f8595b8174c23ca06de5c7515b7b8fec9643",
+    "scripts/check-v2-staging-container.mjs": "394ed1b29508059f4e6448be7aaab82f8c03e439372b9a33896ff2c090104d5b",
+    "scripts/check-v2-staging.test.mjs": "a74e34c8b6116bb0bf76571f20fddd901f9979fbaab9dcccf263c4988fc36212"
+  }
+}

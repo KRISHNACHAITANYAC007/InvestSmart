@@ -30,12 +30,17 @@ test('allowlisted staging excludes operator secrets, dumps and logs and selects 
     assert.match(readFileSync(resolve(stage, 'deploy/compose.yaml'), 'utf8'), /Dockerfile.web.release/);
 }));
 test('frontend release installation is isolated from live dev dependencies and private env', () => fixture(({ root, put }) => {
-    for (const name of ['index.html','package.json','package-lock.json','vite.config.js','eslint.config.js','src/App.jsx']) put(`frontend/${name}`, 'source');
+    for (const name of ['index.html','package.json','package-lock.json','vite.config.js','privateMarketOrigin.js','eslint.config.js','src/App.jsx']) put(`frontend/${name}`, 'source');
+    put('frontend/package.json', '{"type":"module"}');
+    put('frontend/privateMarketOrigin.js', 'export const privateMarketOrigin = () => ({name:"synthetic-origin"});');
+    put('frontend/vite.config.js', 'import {privateMarketOrigin} from "./privateMarketOrigin.js"; export default privateMarketOrigin();');
     put('frontend/node_modules/locked-native.node', 'live-dev');put('frontend/.env.local','private-value');
     const isolated=prepareFrontend(root);
     assert.equal(readFileSync(resolve(root,'frontend/node_modules/locked-native.node'),'utf8'),'live-dev');
     assert.equal(existsSync(resolve(isolated,'node_modules')),false);assert.equal(existsSync(resolve(isolated,'.env.local')),false);
     assert.equal(readFileSync(resolve(isolated,'src/App.jsx'),'utf8'),'source');
+    const loaded=spawnSync(process.execPath,['--input-type=module','--eval','import("./vite.config.js").then(m=>{if(m.default.name!=="synthetic-origin")process.exit(1)})'],{cwd:isolated,encoding:'utf8',windowsHide:true});
+    assert.equal(loaded.status,0,loaded.stderr);
 }));
 test('a private configuration file hidden inside an allowlisted directory fails closed', () => fixture(({ root, stage, put }) => {
     put('frontend/dist/assets/.env.production', 'private-value');
@@ -100,7 +105,7 @@ test('new capacity workspace cannot inherit previous run aggregate files', () =>
 });
 
 test('private lab data inside frontend and release inputs fails closed', () => fixture(({ root, stage, put }) => {
-    for (const name of ['index.html','package.json','package-lock.json','vite.config.js','eslint.config.js','src/App.jsx']) put(`frontend/${name}`, 'source');
+    for (const name of ['index.html','package.json','package-lock.json','vite.config.js','privateMarketOrigin.js','eslint.config.js','src/App.jsx']) put(`frontend/${name}`, 'source');
     put('frontend/public/.c03-private/state.json', 'synthetic-private');
     assert.throws(() => prepareFrontend(root), /Private configuration/);
     put('frontend/dist/assets/fixture.p12', 'synthetic-private');

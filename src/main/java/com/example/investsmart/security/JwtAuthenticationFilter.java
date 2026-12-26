@@ -16,7 +16,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException{
         if(request.getCookies()!=null)for(Cookie cookie:request.getCookies())if(SecurityAccounts.COOKIE.equals(cookie.getName())){
             try{var user=accounts.authenticate(cookie.getValue(),request);if(user!=null)SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user.getEmail(),null,List.of(new SimpleGrantedAuthority("ROLE_"+user.getRole()))));}
-            catch(io.jsonwebtoken.JwtException|IllegalArgumentException invalid){SecurityContextHolder.clearContext();}
+            catch(com.auth0.jwt.exceptions.JWTVerificationException|IllegalArgumentException invalid){SecurityContextHolder.clearContext();}
             break;
         }
         chain.doFilter(request,response);

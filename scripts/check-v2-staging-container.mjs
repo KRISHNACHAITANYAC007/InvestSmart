@@ -7,7 +7,7 @@ export function checkStagingRestriction(command, image, context, project) {
     for (const [suffix, allowed, expected] of [['allow', '127.0.0.1/32', 200], ['deny', '192.0.2.1/32', 403]]) {
         const name = `${project}-restriction-${suffix}`;
         try {
-            command('docker', ['run', '--detach', '--rm', '--network', 'none', '--name', name,
+            command('docker', ['run', '--detach', '--network', 'none', '--name', name,
                 '-e', 'PUBLIC_URL=:8080', '-e', `STAGING_ALLOWED_CIDRS=${allowed}`,
                 '--mount', `type=bind,source=${config},target=/etc/caddy/Caddyfile,readonly`, image]);
             let status;

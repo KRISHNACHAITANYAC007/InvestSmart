@@ -1,0 +1,55 @@
+{
+  "status": "PASS",
+  "scope": "Generated-only foundation validation/probe; no strategies, backtest, provider or model execution",
+  "javaChecks": {
+    "status": "PASS",
+    "checks": 24
+  },
+  "sandboxRuns": 2,
+  "reproducible": true,
+  "image": "sha256:18bb4a91a3dea3f03ee31d3755af34dfb40f904fc77ab56cdc2f092e32fff9c2",
+  "artifactSha256": "ece2e9ead92b89cd2ce8bdf2025591c1f2fc29fda2a41f085a9fb169a6e7f7cb",
+  "receipt": {
+    "schema": "boundary-receipt-v1",
+    "source": "SYNTHETIC",
+    "datasetSha256": "09d9d0d3ad6b9410ca5fdd28b2a21735fc7dcbe7427aa18a47149fa56149a16a",
+    "rows": 3,
+    "initialVirtualCapital": "100000.00",
+    "seed": 7,
+    "executionAuthority": "NONE",
+    "financialWrites": false,
+    "modelAccess": false
+  },
+  "sourceSha256": {
+    "research-boundary\\src\\com\\example\\investsmart\\researchboundary\\BoundaryContract.java": "2f697ae8512a50ffee59f52c0910f9eb7899c8a6b58d61521b2b2a824f311da0",
+    "research-boundary\\src\\com\\example\\investsmart\\researchboundary\\BoundaryMain.java": "c68176bb865bad63c4455602d3d2ca1ed63ac9a55b98858cf70d33bbe589278d",
+    "research-boundary\\test\\com\\example\\investsmart\\researchboundary\\BoundaryContractChecks.java": "f4cd8eccf1a86be0449b73e30927e98c95f933053be33c4fde2cb075e87f6bb7",
+    "scripts\\verify-research-boundary.py": "be94f99232cf9cb5b515ee9c1c310866b4510a166df184a49f1e40e9e5cd7ef2",
+    "scripts\\test_research_boundary.py": "f63e9d54d133d7481735bd36c35759b4c03e544a6a8e3331fc1de0eb270ee390"
+  },
+  "controls": {
+    "network": "none",
+    "readOnly": true,
+    "user": "65534:65534",
+    "mounts": "generated jar and synthetic input only",
+    "modules": [
+      "java.base"
+    ],
+    "credentialsPassed": false,
+    "dockerVolumesDeleted": false
+  },
+  "baseline": "3e2645164d623ca8a897b55bc52db025e54289ff",
+  "hostPythonTests": {
+    "tests": 10,
+    "passed": 10,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "frozen110RowsByteTextUnchanged": true,
+  "deferred33OriginalFieldsUnchanged": true,
+  "applicationRuntimeSourceUnchanged": true,
+  "learnerStatusesUnchanged": true,
+  "q13": "PARTIAL: separate actual-feature authorization/readiness pending",
+  "ownerEvidence": "Owner-reported26-Dec manual observations, not Codex execution"
+}

@@ -54,3 +54,6 @@ build/
 
 # Local JavaScript dependencies at any workspace level.
 node_modules/
+
+# Local Python bytecode from standalone research-boundary checks.
+__pycache__/

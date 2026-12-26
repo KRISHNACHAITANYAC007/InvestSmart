@@ -1,0 +1,557 @@
+{
+  "ownerDecisionDate": "2026-12-26",
+  "baseline": "3e2645164d623ca8a897b55bc52db025e54289ff",
+  "originalCounts": {
+    "COMPLETE": 77,
+    "PARTIAL": 23,
+    "OPEN": 10
+  },
+  "statusPromotions": 0,
+  "definitions": {
+    "A": "Immediate essential safeguard/subcondition, not a demand to complete the full original row before synthetic-only research. Mapped to Q01\u2013Q13.",
+    "B": "Original whole acceptance deferred to final integrated project acceptance.",
+    "C": "External provider/official evidence still required for the relevant future use.",
+    "D": "Requirement applies to a particular future product/integration/device/deployment capability."
+  },
+  "items": [
+    {
+      "id": "CORE-FROZEN-014",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Enforce exact price ticks; synthetic unit policies pass, but real broker tick-unit confirmation remains unfinished.",
+      "originalMissingAcceptance": "Unit ambiguity resolved; trusted per-listing execution terms/source integration remains",
+      "originalCompletionProof": "Confirmed unit evidence plus exact trusted execution adapter/acceptance",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "AMO/basket execution terms, sessions, settlement and protected trade screens are not used: no order gateway, app/DB access or provider data exists in research; virtual capital is independent. Original product proof remains required before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-015",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned API, source-preparation gateway and opt-in runtime wiring pass local checks; real-data/full acceptance remains unfinished.",
+      "originalMissingAcceptance": "Trusted new-submit/list/inspect/cancel end-to-end",
+      "originalCompletionProof": "Source provenance, API/ledger tests and protected results",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "AMO/basket execution terms, sessions, settlement and protected trade screens are not used: no order gateway, app/DB access or provider data exists in research; virtual capital is independent. Original product proof remains required before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-016",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Recheck current prices, eligibility and session before opening-session execution. Internal accounting, actual MySQL rollback/restart/queued-and-filled restore and supplemental indexed queue/expiry/broker-observation evidence (CI48105330093) passed; actual authorized trade-time source and final trusted-data acceptance remain.",
+      "originalMissingAcceptance": "Actual executable opening-session quote/eligibility/session and reviewed date",
+      "originalCompletionProof": "Reviewed facts, opening execution result, ledger and restart checks",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "AMO/basket execution terms, sessions, settlement and protected trade screens are not used: no order gateway, app/DB access or provider data exists in research; virtual capital is independent. Original product proof remains required before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-017",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Internal race/worker and actual MySQL opening-fill restart/restore passed; supplemental queue/replay/expiry checks and isolated Chromium terminal/lost-response cancellation passed; final integrated and authorized execution acceptance remains.",
+      "originalMissingAcceptance": "Integrated authorized execution/cancel race and recovery",
+      "originalCompletionProof": "Exact integrated CI and one saved fill/refund evidence",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "AMO/basket execution terms, sessions, settlement and protected trade screens are not used: no order gateway, app/DB access or provider data exists in research; virtual capital is independent. Original product proof remains required before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-018",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Order screens, owned saved-fill/fee/waiting display and isolated Chromium responsive layout, keyboard focus, failed refresh and terminal/lost-response cancellation passed (CI48107624710; 320px form contrast >=4.5:1). Actual protected AMO route and same-session route-exit cancellation passed CI48258872541; physical-device/trusted acceptance remains.",
+      "originalMissingAcceptance": "Physical protected screens and trusted final display",
+      "originalCompletionProof": "Dated protected desktop/device outcomes plus trusted record",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "AMO/basket execution terms, sessions, settlement and protected trade screens are not used: no order gateway, app/DB access or provider data exists in research; virtual capital is independent. Original product proof remains required before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-020",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Verify the complete feature against trusted data before enabling it.",
+      "originalMissingAcceptance": "Whole AMO trusted acceptance",
+      "originalCompletionProof": "All AMO row evidence and explicit final feature acceptance",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "AMO/basket execution terms, sessions, settlement and protected trade screens are not used: no order gateway, app/DB access or provider data exists in research; virtual capital is independent. Original product proof remains required before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-030",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Isolated Chromium desktop/narrow report layout, keyboard focus and actual JSON file-save/read-back passed CI48107624710; actual application report/portfolio routes, focus and late-response refusal passed CI48258872541. Physical-device and final all-product acceptance remain. C02 owner-assisted recovery is related desktop evidence only; no new report/JSON or physical-device coverage.",
+      "originalMissingAcceptance": "Physical devices and final trusted all-product reporting",
+      "originalCompletionProof": "Dated device evidence, JSON comparison and exact ledger reconciliation",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "The paper-money report UI and physical-device output are not research inputs; owner data/reports are not mounted. Research emits only its separately validated synthetic receipt. Generated owner report contents remain unverified.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-042",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Finish final financial/security and trusted-data acceptance before enabling anything; guarded APIs, actual isolated MySQL, responsive/focus, contrast and terminal/lost-response cancellation evidence already pass CI48107624710 in isolated scope.",
+      "originalMissingAcceptance": "Trusted basket lifecycle final financial/security",
+      "originalCompletionProof": "Exact-source integrated test and reviewed executed facts",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "AMO/basket execution terms, sessions, settlement and protected trade screens are not used: no order gateway, app/DB access or provider data exists in research; virtual capital is independent. Original product proof remains required before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-052",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.",
+      "originalMissingAcceptance": "Trusted fresh-price adapter and permitted derived alerts",
+      "originalCompletionProof": "Provider scope + versioned adapter/guard tests",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No alert worker, quote polling, notification or provider/model access is admitted. Rights and permitted source rates remain mandatory before any future real-data admission; synthetic-only Q12 rejects them now.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-054",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual isolated MySQL migration/concurrent trigger/restart/restore passed CI47825097093 (4 alert tests).",
+      "originalMissingAcceptance": "Durable verified-source worker/cursor acceptance against authorized fresh data; historical row lacks independent completion decision",
+      "originalCompletionProof": "Trusted source evidence + same-account history/recovery assertions",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No alert worker, quote polling, notification or provider/model access is admitted. Rights and permitted source rates remain mandatory before any future real-data admission; synthetic-only Q12 rejects them now.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-055",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Default-off owned API, saved notification history and locked-session checks passed. Isolated Chromium alert lifecycle, failed refresh, terminal/lost-response recovery, responsive/focus and >=4.5:1 enabled form contrast passed CI48107624710; actual protected alert route and signed-out refusal passed CI48258872541. Authorized fresh data, device and final trusted acceptance remain.",
+      "originalMissingAcceptance": "Trusted fresh data and protected device lifecycle",
+      "originalCompletionProof": "Exact protected route and device outcomes, authorized alert history",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No alert worker, quote polling, notification or provider/model access is admitted. Rights and permitted source rates remain mandatory before any future real-data admission; synthetic-only Q12 rejects them now.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-057",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Final trusted-data and integrated acceptance before activation.",
+      "originalMissingAcceptance": "Final trusted and integrated alert acceptance",
+      "originalCompletionProof": "All alert row evidence and final regression",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No alert worker, quote polling, notification or provider/model access is admitted. Rights and permitted source rates remain mandatory before any future real-data admission; synthetic-only Q12 rejects them now.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-061",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Current membership/session-scoped depth display and exclusive 60-second freshness boundary verified in CI48071791568; CI48107624710 isolated Chromium exact quantity, viewport/focus, listing change, delayed response, mismatched identity and expiry checks passed. CI48258872541 actual protected Watchlist route default-off, synthetic opt-in, listing picker replacement, stale/wrong/delayed response refusal, departure/return, signed-out refusal and four viewport widths/focus passed. No authorized adapter.",
+      "originalMissingAcceptance": "Authorized normal-session depth display",
+      "originalCompletionProof": "Versioned observations and route assertions",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No live/depth adapter, instrument membership or book display is used. Generated numeric fixture is explicitly not a market book; real depth/freshness/rights and device proof remain blocked for later source/product use.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-063",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Official V3 full quote contract reviewed (five levels per side, exact identity, response-generation timestamp distinct from trade time). No authorized source integration; see deployment checklist. Verify session/freshness evidence before displaying any level.",
+      "originalMissingAcceptance": "Authorized adapter, source-generation/session evidence",
+      "originalCompletionProof": "Redacted authorized payload schema and adapter tests",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No live/depth adapter, instrument membership or book display is used. Generated numeric fixture is explicitly not a market book; real depth/freshness/rights and device proof remain blocked for later source/product use.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-064",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Guarded owned bounded depth read/display with stale/missing/unsupported states passed scoped internal and isolated rendered checks, including actual Watchlist route in CI48258872541. Authorized provider evidence and full acceptance remain open. Never invent levels.",
+      "originalMissingAcceptance": "Actual authorized source owned bounded read/display",
+      "originalCompletionProof": "Source evidence and protected end-to-end results",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No live/depth adapter, instrument membership or book display is used. Generated numeric fixture is explicitly not a market book; real depth/freshness/rights and device proof remain blocked for later source/product use.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-065",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.",
+      "originalMissingAcceptance": "All depth rights, error/security and desktop/mobile acceptance",
+      "originalCompletionProof": "Provider scope, exact-source CI, dated device observations",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No live/depth adapter, instrument membership or book display is used. Generated numeric fixture is explicitly not a market book; real depth/freshness/rights and device proof remain blocked for later source/product use.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-069",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Authoritative mark/closure arbitration, reviewed liquidation policy (if supported), trusted-data and guarded runtime/UI acceptance remain open; do not guess rules.",
+      "originalMissingAcceptance": "Authoritative mark/close precedence and liquidation if supported",
+      "originalCompletionProof": "Reviewed rule/version and deterministic race/ledger assertions",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No futures contract, margin/mark/close/expiry/liquidation or financial ledger is used or reachable. No settlement-calendar assumption is made; existing restricted owner credit stays outside the sandbox.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-075",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay passed synthetic and isolated MySQL. Actual authorized source and complete lifecycle remain unavailable.",
+      "originalMissingAcceptance": "Authorized opening execution contract/margin/fees/session",
+      "originalCompletionProof": "Versioned facts and exact reservation/receipt tests",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No futures contract, margin/mark/close/expiry/liquidation or financial ledger is used or reachable. No settlement-calendar assumption is made; existing restricted owner credit stays outside the sandbox.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-076",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Durable daily marks, reviewed next trading date, posted gains/losses, margin top-up/deficit and full-position early closure passed synthetic and isolated MySQL; CI48107624710 passed isolated saved futures/marks, unsupported liquidation and cross-kind delayed response checks. Reviewed liquidation authority, authorized data and final combined/device acceptance remain.",
+      "originalMissingAcceptance": "Authoritative next-day mark/early close/deficit policy, device",
+      "originalCompletionProof": "Reviewed event chain and balances, protected/device results",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No futures contract, margin/mark/close/expiry/liquidation or financial ledger is used or reachable. No settlement-calendar assumption is made; existing restricted owner credit stays outside the sandbox.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-077",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.",
+      "originalMissingAcceptance": "Final cross-product reservations, trusted UI and financial lifecycle",
+      "originalCompletionProof": "Integrated CI, reviewed record and device evidence",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No futures contract, margin/mark/close/expiry/liquidation or financial ledger is used or reachable. No settlement-calendar assumption is made; existing restricted owner credit stays outside the sandbox.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-085",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.",
+      "originalMissingAcceptance": "Actual supported covered-call/cash-secured-put terms, premium, expiry",
+      "originalCompletionProof": "Reviewed terms/version, owned receipt and collateral reconciliation",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No option execution/premium/collateral/assignment or settlement path is admitted. Research cannot reach any financial account. Original authoritative terms and devices are required only before that future feature/integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-087",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Internal expiry, closure, physical assignment, collateral release, fees, concurrency and restore passed synthetic and isolated MySQL. CI48107624710 passed isolated saved option identity and separate opt-in uncertain closure recovery (one write); CI48258872541 passed actual protected saved options and closure across route exit with one write/invalidation. Authorized terms, device and final trusted acceptance remain.",
+      "originalMissingAcceptance": "Authorized expiry/closure/physical assignment and final device",
+      "originalCompletionProof": "Versioned event receipts, restored ledger and device outcome",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No option execution/premium/collateral/assignment or settlement path is admitted. Research cannot reach any financial account. Original authoritative terms and devices are required only before that future feature/integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-092",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Reviewed posted purchase/redemption, durable owner-scoped fractional units and shared cash, idempotency, rollback and isolated MySQL lifecycle/recovery passed. CI48107624710 passed isolated fund history and uncertain mutation recovery of exact settled units without retry; CI48258872541 passed actual protected fund history and execution across route exit with one write/invalidation. Trusted data, device and final trusted acceptance remain.",
+      "originalMissingAcceptance": "Actual eligible scheme NAV/cutoff/fees/posted settlement",
+      "originalCompletionProof": "Reviewed scheme/event receipt, exact ledger and device results",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No scheme NAV, SIP scheduler, purchase/redemption or posting data is used. Synthetic fixtures carry no scheme/calendar assertions; real datasets need Q12 review and original fund/SIP acceptance before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-093",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Durable SIP schedules, reviewed occurrences, revision/cancellation, atomic purchase, owner linkage, bounded recovery, isolated MySQL lifecycle/restore and locked-session management passed. CI48107624710 passed rendered lost-cancellation refusal and exact saved schedule/occurrence recovery; actual protected SIP occurrence tab and signed-out refusal passed CI48258872541. Trusted/runtime/device and final acceptance remain.",
+      "originalMissingAcceptance": "Reviewed due occurrence calendar/NAV/execution runtime and devices",
+      "originalCompletionProof": "Reviewed schedule and occurrence receipts, exact CI/device evidence",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No scheme NAV, SIP scheduler, purchase/redemption or posting data is used. Synthetic fixtures carry no scheme/calendar assertions; real datasets need Q12 review and original fund/SIP acceptance before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-094",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.",
+      "originalMissingAcceptance": "Final integrated trusted fund/SIP lifecycle and UI",
+      "originalCompletionProof": "Trusted lifecycle ledger, final exact CI/device evidence",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No scheme NAV, SIP scheduler, purchase/redemption or posting data is used. Synthetic fixtures carry no scheme/calendar assertions; real datasets need Q12 review and original fund/SIP acceptance before integration.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-100",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "Durable reviewed ETF/bond execution, shared accounting, catalog identity, pending lifecycle, owner-bound terminal recovery and saved coupon/maturity receipts passed scoped synthetic/MySQL. CI48107624710 passed isolated exact cancellation and responsive receipt, coupon/maturity identity, missing evidence and account isolation; CI48258872541 passed actual protected listed history and cancellation across route exit with one write/invalidation. Authorized pricing/settlement and final trusted/device acceptance remain.",
+      "originalMissingAcceptance": "Actual eligible listing/price basis/fees/settlement, coupon and maturity authority",
+      "originalCompletionProof": "Reviewed listing/event receipts, ledger and device results",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No ETF/bond ISIN, quote, coupon/redemption or issuer event is used. No app balance/history access exists; real instrument provenance/rights and product-specific accounting remain future blockers.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-101",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.",
+      "originalMissingAcceptance": "Final product-specific trusted accounting/risk/UI",
+      "originalCompletionProof": "Exact CI, reviewed source and physical protected results",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "No ETF/bond ISIN, quote, coupon/redemption or issuer event is used. No app balance/history access exists; real instrument provenance/rights and product-specific accounting remain future blockers.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-102",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "17 Dec CI50056446105/50056446431: 1302 discovered, 1167 passed, 135 conditional skips, 97 and 13 actual MySQL tests (separate suites), 200 frontend, 43 core +16 derivative named synthetic browser checks and package verification; exact 50057366327 later verified schema and MFA; final trusted integrated candidate not yet accepted. Latest fully successful independent source candidate b933b371a7033b2769a73ce73e14a0ddbeb104a0: CI48258872541 passed 1023 synthetic backend (125 skipped), 97 actual isolated MySQL, 187 frontend, 210 standalone checks, 43 default-off and 16 opt-in Chromium checks, lint/build. Same-commit supplemental CI48258872668 (13 MySQL) and full-schema CI48258872580 (six MySQL, populated restore/restart) passed. Navigation-write repair and actual Watchlist route verified; final release certification remains separate.",
+      "originalMissingAcceptance": "Final accepted candidate and complete applicable integrated acceptance, not merely old regression",
+      "originalCompletionProof": "Exact candidate results and accepted gate inventory",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "Retain exact source, security, financial and release evidence for Q01/Q05/Q08/Q09; target only the new independent module. Whole final trusted/all-product acceptance is deferred; it is not claimed by the entry gate.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-104",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "17 Dec CI50056446105/50056446431: isolated actual MySQL financial/recovery regression PASS; owner supplied disposable 73/77 unchanged table-data comparison and no unauthorized table changes; no actual integrated trusted-product approval. Expanded same-account cash, reservations, foreign-owner refusal, cancellation, exact saved replay, deletion rollback/restore and saved report/portfolio reconciliation passed CI48127431672 and CI48131810994 on actual MySQL. Existing CSRF, session/ownership and query-cost checks passed same-commit cumulative/supplemental runs. Exact final candidate CI48258872541/48258872668/48258872580 passed including navigation-write recovery; physical-device/trusted acceptance remains. C02 14 Dec: same synthetic order CANCELLED; exact matched RESERVE/RELEASE 100 each, closed allocation, A/B 100,000, no trades/holdings corroborated by owner-run read-only MySQL screenshots. Precise interception protocol, integrated trusted all-product and physical-device acceptance remain.",
+      "originalMissingAcceptance": "Combined final trusted financial and protected/device evidence",
+      "originalCompletionProof": "Exact integrated ledger/recovery/ownership results and devices",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "Preservation/ownership/data isolation are immediate safeguards in Q06/Q11; no financial writer or owner data enters research. Full integrated trusted financial/device acceptance remains deferred.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-105",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Complete all active core sections with evidence; no implicit deferrals.",
+      "originalMissingAcceptance": "All other active feature criteria complete",
+      "originalCompletionProof": "Evidence-backed feature register with zero partial/open",
+      "categories": [
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "Whole original feature completion is explicitly rescheduled by the owner for final integrated acceptance; none of the unfinished product implementations is available to the sealed research runtime.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-108",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "17 Dec CI50056446105: 43 core +16 derivative named synthetic browser checks PASS. New owner MFA replacement UI synthetic policy tests PASS; actual physical MFA and trusted owner acceptance pending. Actual-component Chromium desktop/narrow, keyboard/focus, JSON download, account isolation and contrast verified. CI48258872541 passed real application Orders/Reports/combined Portfolio, opt-in AMO/basket/alerts/funds/SIPs/listed/futures/options/Watchlist routes, signed-out refusal and navigation-write recovery. Physical-device and trusted acceptance remain. C02 14 Dec: live ordinary-account saved cancellation and owner isolation corroborated by UI/ledger screenshots; HTTP 200 and navigation recovery Codex-reported. Precise interception protocol and live Admin heading/Refresh focus remain, as do device/trusted checks. 14 Dec 10:47\u201310:49: residual live Admin heading and Refresh focus screenshot checks both passed within owner-executed scope; overview 401 console entry timing/cause unverified. Exact cancellation protocol evidence, physical-device and trusted acceptance remain. 14 Dec 10:58: existing Codex activity screenshots record preflight check, single cancellation, DELETE-only hold/navigation and saved recovery; raw cancellation OPTIONS status/timing and exact DELETE count not independently available. Scoped workflow accepted, no original row promotion.",
+      "originalMissingAcceptance": "Physical device, remaining protected desktop and trusted UI acceptance",
+      "originalCompletionProof": "Device/OS/build-specific sanitized outcomes and exact regression",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "Credential exclusion, network/mount limits and unchanged app authorization are immediate Q11 safeguards. Physical-device and trusted-product UI acceptance do not apply to the generated-only CLI receipt.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-109",
+      "originalStatus": "PARTIAL",
+      "originalRequirement": "17 Dec recomputed all 110 unique frozen IDs; statuses 77/23/10 preserved, new proof consolidated in handoff and closure report. Final acceptance remains contingent on dependent gates. Ten focused sections reconciled against final independent source candidate CI48258872541/48258872668/48258872580; synchronized V3 checklist, overview, handoff and queue. Independent development is COMPLETE; final reconciliation after all remaining owner-dependent gates is still required.",
+      "originalMissingAcceptance": "Final 110-row reconciliation after dependent gates",
+      "originalCompletionProof": "Verified 110/110, 0 partial/open",
+      "categories": [
+        "A",
+        "B",
+        "C"
+      ],
+      "deferReason": "Truthful IDs/statuses, current evidence and scoped authority are immediate Q01/Q13 requirements. Final110-row closure still waits for all original conditions after isolated development; no promotion from this reclassification.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    },
+    {
+      "id": "CORE-FROZEN-110",
+      "originalStatus": "OPEN",
+      "originalRequirement": "Confirm all required trusted-data and feature acceptance gates are satisfied. No feature activation, merge or deployment without separate authorization. Final post-Quant/AI release-candidate regression and production gates still apply.",
+      "originalMissingAcceptance": "All required trusted-data and feature acceptance gates",
+      "originalCompletionProof": "110/110 acceptance with no outstanding core blocker",
+      "categories": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "deferReason": "Legal data use and explicit scope are immediate Q12/Q13 blockers; this foundation rejects provider data and leaves feature authorization HOLD. Full integrated trusted-feature activation and production approval remain separate later gates.",
+      "entrySafeguard": "Q11/Q12 deny app/provider/owner-data capabilities; Q13 requires separate feature authority. No permission is inferred from a digest or API access.",
+      "reactivationBlocker": "Before relevant real data, product capability, app/model/provider integration or deployment, satisfy the exact original input/proof and applicable SEC-03/data/auth conditions.",
+      "originalStatusChanged": false
+    }
+  ]
+}

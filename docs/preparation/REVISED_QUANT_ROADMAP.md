@@ -1,0 +1,9 @@
+# Revised project roadmap —owner decision26 December 2026
+
+1. **Now, foundation-only:** preserve accepted app/security/financial/package evidence; record owner desktop testimony; verify a standalone credential-free/generated-only boundary and Q01–Q13. This mission does not implement strategies/backtesting/ML/LLM/RAG.
+2. **Next, only on a new explicit scoped owner decision:** begin one bounded isolated Quant unit, proposed independent virtual-capital ledger on synthetic events. Preserve personal learning-topic IDs/statuses; no certificate/hour quota or production purchase is added.
+3. **Later, individually authorized research units:** numerical research/strategy/backtest/model features only with their own tests, independent virtual capital, provenance and boundary review. Real provider/owner data stays rejected until the matching governance/ingress decision. No autonomous financial actions.
+4. **After isolated Quant/AI development:** finish the 33 deferred original criteria and all applicable trusted-product, physical-device/accessibility/security integration acceptance. Keep original 110 IDs, criteria and statuses. Reassess SEC-03 and source rights for every capability expansion.
+5. **Separate final integrated/production phase:** original 110 completion plus applicable deployment/host/credential/rights/actual-device gates and explicit release approval. Production NO-GO until then; no automatic merge or public deployment.
+
+The essential entry gate is not a smaller definition of full project completion. Deferral changes sequence only, never accepted status or safety requirements. A deferred feature may not share data, code, credentials or execution capability with the current sandbox. If it can affect research isolation/security/data rights, its relevant condition remains an immediate essential blocker until the boundary excludes it or it is proven.

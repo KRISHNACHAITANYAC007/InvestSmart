@@ -1,8 +1,12 @@
+**CURRENT OWNER POLICY —26 December2026 (supersedes old entry ordering):** [Essential Q01–Q13 gate](ESSENTIAL_QUANT_ENTRY_GATE.md) controls isolated generated-only Quant/AI entry;110/110 is retained for final integrated acceptance, not the current entry prerequisite. [All33 deferrals and safeguards](DEFERRED_33_ACCEPTANCE_REGISTER.md) preserve77 COMPLETE/23 PARTIAL/10 OPEN without promotions. The current mission authorizes isolation foundation only; actual strategies/backtesting/ML/LLM/RAG or integration require a separate new explicit owner authorization (Q13 HOLD).₹0, no owner financial writes or credit release, no credentials/provider/model/network in research, no public deployment. SEC-03 OPEN; production NO-GO. Personal learning statuses unchanged.
+
+**Historical checkpoints and original acceptance wording below:** old core-first/110-before-Quant scheduling statements are superseded for isolated entry only; accepted evidence, original requirement conditions, financial preservation, security and later activation/deployment restrictions remain intact.
+
 # Owner guide: what remains before InvestSmart Quant/AI
 
 Start here after reading JWT_SECURITY_AND_RELEASE_2026-12-26.md. This is a procedure guide; DEPLOYMENT_CHECKLIST.md remains the canonical owner-dependency register. Do not repeat previously accepted backup, credential, token-unit, desktop or learning-foundation checks without new evidence. This guide does not authorize financial writes, calendar activation, credential rotation, public deployment or Quant/AI.
 
-Personal steps alone cannot close the 33 unfinished requirements. External authority and technical integration must also be completed. Current core-first gate remains110/110 accepted, then your learning-readiness confirmation and separate explicit Quant/AI authorization. Current 77/23/10 does not meet that gate. Production hosting, public domains, production SMTP and production cutover are separate later requirements; buying them is not a new prerequisite for private generated-only learning preparation.
+Personal steps alone cannot close the 33 unfinished requirements. External authority and technical integration must also be completed. The former110-before-entry ordering is superseded:110/110 remains final integrated acceptance; current isolated entry follows ESSENTIAL_QUANT_ENTRY_GATE.md with separate scoped owner readiness/feature authorization. Current77/23/10 is not full project acceptance. Production hosting, public domains, production SMTP and production cutover are separate later requirements; buying them is not a new prerequisite for private generated-only learning preparation.
 
 ## 1. Confirm the source safely (PowerShell)
 

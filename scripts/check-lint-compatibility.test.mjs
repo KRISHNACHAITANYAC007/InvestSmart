@@ -12,3 +12,19 @@ test('diagnostic normalization preserves severity, messages, locations and fixes
 test('fixture runner refuses source workspace rather than writing fixture files into live frontend', () => {
     assert.throws(()=>requireIsolatedWorkspace(resolve('frontend')),/isolated/);
 });
+
+test('pristine checkout without target rejects fixture writes with the isolation diagnostic', async () => {
+    const {mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync} = await import('node:fs');
+    const {tmpdir} = await import('node:os');
+    const {pathToFileURL} = await import('node:url');
+    const root = mkdtempSync(resolve(tmpdir(), 'investsmart-lint-pristine-'));
+    try {
+        mkdirSync(resolve(root, 'scripts')); mkdirSync(resolve(root, 'frontend'));
+        const module = resolve(root, 'scripts/check-lint-compatibility.mjs');
+        writeFileSync(module, readFileSync(new URL('./check-lint-compatibility.mjs', import.meta.url)));
+        const guard = (await import(pathToFileURL(module).href)).requireIsolatedWorkspace;
+        assert.throws(() => guard(resolve(root, 'frontend')), /isolated/);
+        assert.equal(existsSync(resolve(root, 'target')), false);
+        assert.deepEqual((await import('node:fs')).readdirSync(resolve(root, 'frontend')), []);
+    } finally { rmSync(root, {recursive:true, force:true}); }
+});

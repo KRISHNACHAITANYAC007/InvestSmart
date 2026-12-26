@@ -1,0 +1,274 @@
+{
+  "backendBaseline": {
+    "tests": 1315,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 136,
+    "passed": 1179
+  },
+  "backendPatched": {
+    "tests": 1315,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 136,
+    "passed": 1179
+  },
+  "mysqlRetry": {
+    "tests": 120,
+    "failures": 0,
+    "errors": 1,
+    "skipped": 0,
+    "passed": 119
+  },
+  "mysqlUnavailableAttempt": {
+    "tests": 133,
+    "failures": 0,
+    "errors": 133,
+    "skipped": 0,
+    "passed": 0
+  },
+  "frontend": {
+    "passed": 200,
+    "failures": 0,
+    "skips": 0
+  },
+  "tooling": {
+    "passed": 93,
+    "failures": 0,
+    "skips": 1
+  },
+  "pythonSafety": {
+    "passed": 4,
+    "failures": 0
+  },
+  "browser": {
+    ".": {
+      "status": "PASS",
+      "checks": 43
+    },
+    "admin-focus": {
+      "status": "PASS",
+      "checks": 3
+    },
+    "admin-residual": {
+      "status": "PASS",
+      "checks": 4
+    },
+    "derivative-closure": {
+      "status": "PASS",
+      "checks": 16
+    },
+    "market-layout": {
+      "status": "PASS",
+      "checks": 4
+    },
+    "session-cleanup": {
+      "status": "PASS",
+      "checks": 2
+    }
+  },
+  "full-schema-retry": {
+    "command": [
+      "python",
+      "scripts/verify-core-full-schema.py"
+    ],
+    "exit": 0,
+    "seconds": 276.53
+  },
+  "mysql-retry": {
+    "command": [
+      "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-verify\\mvnw.cmd",
+      "-B",
+      "-ntp",
+      "-Dspring.profiles.active=test",
+      "-Dtest=LocalFuturesSimulationMySqlTests,AfterMarketExpiryQueryMySqlTests,AfterMarketQueueMySqlTests,AfterMarketServiceMySqlTests,BasketSchemaMySqlTests,BasketServiceMySqlTests,BrokerListingObservationMySqlTests,CoveredCallSchemaMySqlTests,CoveredCallServiceMySqlTests,FundSchemaMySqlTests,FundServiceMySqlTests,FuturesSchemaMySqlTests,FuturesServiceMySqlTests,ListedSchemaMySqlTests,ListedServiceMySqlTests,PriceAlertSchemaMySqlTests,PriceAlertServiceMySqlTests,ReportingIndexMySqlTests,ReportingQueryCostMySqlTests,SecuredOptionAssignmentSchemaMySqlTests,SecuredOptionAssignmentServiceMySqlTests,SecuredOptionClosureSchemaMySqlTests,SecuredOptionClosureServiceMySqlTests,SecuredOptionExpirySchemaMySqlTests,SecuredOptionExpiryServiceMySqlTests,SecuredPutSchemaMySqlTests,SecuredPutServiceMySqlTests,SettlementJournalMySqlTests,ShareCollateralSchemaMySqlTests,ShareCollateralServiceMySqlTests,SipSchemaMySqlTests",
+      "test"
+    ],
+    "exit": 1,
+    "seconds": 1882.62
+  },
+  "release-patched": {
+    "command": [
+      "node",
+      "scripts/build-v2-release.mjs",
+      "--require-containers"
+    ],
+    "exit": 1,
+    "seconds": 253.1
+  },
+  "backendAudit": {
+    "scanned": 143,
+    "findings": [
+      {
+        "name": "io.jsonwebtoken:jjwt-impl",
+        "version": "0.12.6",
+        "id": "GHSA-j78m-9g88-c867"
+      }
+    ],
+    "complete": true,
+    "source": "https://api.osv.dev/v1/querybatch",
+    "checkedAt": "2026-12-26T01:44:53.556Z"
+  },
+  "fullSchema": {
+    "scope": "synthetic complete fresh/runtime baseline, legacy authenticated operations and populated SQL retention fixture; not retained operator data or production certification",
+    "mysqlVersion": "8.4.13",
+    "legacyTests": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "ownerMfaTests": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "schemaTables": 77,
+    "schemaSha256": "a01c40031679872b4e454b683c754ceeca80022e31120f52eb9e0f38167b42ba",
+    "rowCounts": {
+      "admin_audit": 0,
+      "admin_balance_adjustments": 0,
+      "admin_credentials": 0,
+      "admin_listing_overrides": 0,
+      "admin_runtime_health": 0,
+      "auth_actions": 0,
+      "auth_sessions": 1,
+      "equity_pending_orders": 1,
+      "holdings": 2,
+      "ipo_applications": 1,
+      "mail_action_links": 0,
+      "mail_delivery_failures": 0,
+      "mail_outbox": 0,
+      "market_price_history": 0,
+      "option_orders": 1,
+      "option_positions": 1,
+      "orders": 1,
+      "owner_admin": 0,
+      "paper_amo_listing_observations": 0,
+      "paper_amo_queue": 0,
+      "paper_basket_legs": 0,
+      "paper_baskets": 0,
+      "paper_bond_coupons": 0,
+      "paper_bond_redemptions": 0,
+      "paper_covered_call_openings": 0,
+      "paper_fills": 0,
+      "paper_finance_events": 1,
+      "paper_financing": 1,
+      "paper_fund_executions": 1,
+      "paper_futures_closures": 0,
+      "paper_futures_decisions": 0,
+      "paper_futures_marks": 0,
+      "paper_futures_positions": 0,
+      "paper_intraday_events": 2,
+      "paper_intraday_positions": 1,
+      "paper_listed_executions": 0,
+      "paper_listed_identity_mutex": 1,
+      "paper_listed_pending": 1,
+      "paper_listed_sale_reservations": 0,
+      "paper_local_futures_limits": 0,
+      "paper_price_alert_history": 0,
+      "paper_price_alerts": 0,
+      "paper_secured_option_assignments": 0,
+      "paper_secured_option_closures": 0,
+      "paper_secured_option_expiries": 0,
+      "paper_secured_put_openings": 0,
+      "paper_share_collateral": 0,
+      "paper_sip_occurrences": 1,
+      "paper_sip_schedules": 1,
+      "paper_tickets": 1,
+      "passkey_challenges": 0,
+      "passkey_credentials": 0,
+      "phone_actions": 0,
+      "phone_credentials": 0,
+      "phone_sessions": 0,
+      "saved_interests": 0,
+      "security_alerts": 0,
+      "security_events": 0,
+      "security_mutex": 1,
+      "settlement_accounts": 1,
+      "settlement_allocation_events": 1,
+      "settlement_allocations": 1,
+      "settlement_calendar_active": 0,
+      "settlement_calendar_audit": 0,
+      "settlement_calendar_days": 0,
+      "settlement_calendar_mutex": 1,
+      "settlement_calendar_versions": 0,
+      "settlement_checks": 3,
+      "settlement_dependencies": 1,
+      "settlement_journal": 1,
+      "settlement_lot_events": 1,
+      "settlement_lots": 1,
+      "settlement_obligations": 3,
+      "stocks": 1,
+      "trusted_device_locks": 0,
+      "users": 2,
+      "watchlists": 0
+    },
+    "rowSha256": "21066f01df870efb18d3f13f1e712e7b14bd296f74fe96e8ce8377d834f8a8bd",
+    "freshRuntimeParity": "PASS",
+    "dumpRestore": "PASS",
+    "restartOriginalAndRestore": "PASS",
+    "managedUpgrade": {
+      "status": "PASS",
+      "historicalBaseline": "d667858d7830ac6d023ff05677bd55dc099146b8",
+      "applied": 32,
+      "replaySkipped": 32,
+      "legacyTables": 51,
+      "legacyRowSha256": "9ce39a4b9aa341e36b7afbacc7cd9d5c0e293e9fe208838496fe224cf91c2373",
+      "ledgerSha256": "5305f19003154f304b95c89ab8ead62cb7758432ba88f57c6799156cae305e19",
+      "metadataParity": "PASS",
+      "retainedLegacyRows": "PASS",
+      "legacyNullableColumns": {
+        "paper_tickets": [
+          "original_validity"
+        ],
+        "option_orders": [
+          "expiry_close_basis",
+          "expiry_cost_basis"
+        ]
+      },
+      "replay": "PASS"
+    }
+  },
+  "verifiedSourceSha256": {
+    "pom.xml": "419159157dff19f737d3d595c3c4024c6d16d1049e57f4050adde2b854e0a31d",
+    "frontend/package.json": "d95e5cbe80be596df1b06de3bb215460280e0549b1ded373e49fc9d02857bfb8",
+    "frontend/package-lock.json": "1a99d5e21f784420767145cd71bcefe20a533c5d0db1e6c50e03c8609130bcec",
+    "scripts/check-lint-compatibility.mjs": "0b06f3dd9b1653ddd5be5fa1d2ee44d1ed23c5b507d1016b07dee9f44b63adae",
+    "scripts/check-lint-compatibility.test.mjs": "496386a0e0f4b9637945ac0046832aeb93ba1f87987293b421bacd49ec58b47e",
+    "scripts/check-v2-containers.mjs": "f7d1480914b5cd00e529db0328af144467caf63d27fd43806d98292120f68b37",
+    "scripts/sec03-auth-policy.test.cjs": "2fdc29407da2b6347e32cbc9e908939735db5817b0f1287e09eeae2be431a929",
+    "scripts/verify-core-full-schema.py": "30cf88673590997e97ac31c1b818a05de28b50665d794ec4d5fb75aecfa364b9",
+    "scripts/test_verify_core_full_schema.py": "89f5d5dde8e7675f28fc328ae1d53af26c0a2c22c4c9b2381cedd91877fdd694",
+    "src/test/java/com/example/investsmart/settlement/SettlementJournalMySqlTests.java": "f6ea959db5edf6338b459f4586e34cf2ff096a2fcb7afac8a6a810c256fcf089"
+  },
+  "privateLauncherParseErrors": 0,
+  "collateralCorrective": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 3
+  },
+  "collateralCorrectiveCommand": {
+    "command": [
+      "C:\\Users\\ckris\\Documents\\Codex\\2026-12-26\\github-plugin-github-openai-curated-remote\\work\\investsmart-verify\\mvnw.cmd",
+      "-B",
+      "-ntp",
+      "-o",
+      "-Dspring.profiles.active=test",
+      "-Dtest=ShareCollateralSchemaMySqlTests",
+      "test"
+    ],
+    "exit": 0,
+    "seconds": 101.01
+  },
+  "acceptance": {
+    "unique": 110,
+    "complete": 77,
+    "partial": 23,
+    "open": 10,
+    "promotions": 0
+  }
+}

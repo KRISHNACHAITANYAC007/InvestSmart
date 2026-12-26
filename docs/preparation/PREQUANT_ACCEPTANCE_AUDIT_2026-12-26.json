@@ -1,0 +1,671 @@
+{
+  "baseline": "b9dd2a58871909a46c84343b23c94a36a8a10245",
+  "statusChanges": 0,
+  "counts": {
+    "PARTIAL": 23,
+    "OPEN": 10,
+    "COMPLETE": 77
+  },
+  "requirements": [
+    {
+      "id": "CORE-FROZEN-001",
+      "status": "COMPLETE",
+      "originalRequirement": "Supplemental CI48105330093: 7/7 isolated MySQL AMO queue, broker observation and indexed expiry tests; downloaded evidence covers 11,000 synthetic rows. Shared form readability correction pending rendered CI.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-002",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: AMO rendered cancellation recovery, failed-refresh clearing, responsive widths and labelled scroll focus passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-003",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48028244427: three actual MySQL AMO service tests and simultaneous AMO/basket reservation, partial fill, independent cancellation and exact selected report passed. Later worker source-budget improvements included in successful cumulative CI48071791568.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-004",
+      "status": "COMPLETE",
+      "originalRequirement": "Save internal queued orders and keep their virtual money aside safely.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-005",
+      "status": "COMPLETE",
+      "originalRequirement": "Handle repeated requests, cancellation and expiry without duplicating money movements.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-006",
+      "status": "COMPLETE",
+      "originalRequirement": "Check concurrent money changes, database restart and restoring a backup in the tested scenarios.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-007",
+      "status": "COMPLETE",
+      "originalRequirement": "Read explicit reviewed session dates; missing dates never become guessed trading days.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-008",
+      "status": "COMPLETE",
+      "originalRequirement": "Validate bounded broker classification and suspension responses without exposing credentials.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-009",
+      "status": "COMPLETE",
+      "originalRequirement": "Combine both observations in a bounded, five-minute cache; fetch outside money transactions.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-010",
+      "status": "COMPLETE",
+      "originalRequirement": "Check that expired evidence blocks a new reservation while existing retries and refunds stay safe.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-011",
+      "status": "COMPLETE",
+      "originalRequirement": "Define immutable source facts and a reproducible version for future evidence storage.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-012",
+      "status": "COMPLETE",
+      "originalRequirement": "Save and verify durable evidence for the internal prepared-source path; cache loss never erases its stored facts.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-013",
+      "status": "COMPLETE",
+      "originalRequirement": "Enforce quantity steps/caps and freeze supported rule snapshots for internal orders.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-014",
+      "status": "PARTIAL",
+      "originalRequirement": "Enforce exact price ticks; synthetic unit policies pass, but real broker tick-unit confirmation remains unfinished.",
+      "remainingAcceptance": "Unit ambiguity resolved; trusted per-listing execution terms/source integration remains"
+    },
+    {
+      "id": "CORE-FROZEN-015",
+      "status": "PARTIAL",
+      "originalRequirement": "Add guarded APIs to submit, list, inspect and cancel only the signed-in user's orders. Owned API, source-preparation gateway and opt-in runtime wiring pass local checks; real-data/full acceptance remains unfinished.",
+      "remainingAcceptance": "Trusted new-submit/list/inspect/cancel end-to-end"
+    },
+    {
+      "id": "CORE-FROZEN-016",
+      "status": "PARTIAL",
+      "originalRequirement": "Recheck current prices, eligibility and session before opening-session execution. Internal accounting, actual MySQL rollback/restart/queued-and-filled restore and supplemental indexed queue/expiry/broker-observation evidence (CI48105330093) passed; actual authorized trade-time source and final trusted-data acceptance remain.",
+      "remainingAcceptance": "Actual executable opening-session quote/eligibility/session and reviewed date"
+    },
+    {
+      "id": "CORE-FROZEN-017",
+      "status": "PARTIAL",
+      "originalRequirement": "Finish execution/cancellation races, worker recovery and duplicate-fill prevention. Internal race/worker and actual MySQL opening-fill restart/restore passed; supplemental queue/replay/expiry checks and isolated Chromium terminal/lost-response cancellation passed; final integrated and authorized execution acceptance remains.",
+      "remainingAcceptance": "Integrated authorized execution/cancel race and recovery"
+    },
+    {
+      "id": "CORE-FROZEN-018",
+      "status": "PARTIAL",
+      "originalRequirement": "Order screens, owned saved-fill/fee/waiting display and isolated Chromium responsive layout, keyboard focus, failed refresh and terminal/lost-response cancellation passed (CI48107624710; 320px form contrast >=4.5:1). Actual protected AMO route and same-session route-exit cancellation passed CI48258872541; physical-device/trusted acceptance remains.",
+      "remainingAcceptance": "Physical protected screens and trusted final display"
+    },
+    {
+      "id": "CORE-FROZEN-019",
+      "status": "COMPLETE",
+      "originalRequirement": "Owned AMO queue deletion cleanup repair passed synthetic security regression in CI; wrong confirmation and unrelated-row isolation tested. Full AMO acceptance remains open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-020",
+      "status": "OPEN",
+      "originalRequirement": "Verify the complete feature against trusted data before enabling it.",
+      "remainingAcceptance": "Whole AMO trusted acceptance"
+    },
+    {
+      "id": "CORE-FROZEN-021",
+      "status": "COMPLETE",
+      "originalRequirement": "Supplemental CI48105330093: 6/6 legacy journal snapshot/restart/restore, reporting index migration/parity and query-cost tests; downloaded both query matrices. Browser artifact 16188245099 contains the saved exact JSON export. Broader scale and complete acceptance remain open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-022",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Combined report exact JSON browser download/read-back, allowlist, narrow layouts and delayed account-switch isolation passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-023",
+      "status": "COMPLETE",
+      "originalRequirement": "Existing owned, bounded journal API, report UI and JSON export have earlier scoped verification; unsupported full-account totals remain unavailable.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-024",
+      "status": "COMPLETE",
+      "originalRequirement": "Reject contradictory coverage flags at exact initialization instant, including nanosecond boundaries. Two new tests reproduced the defect; all 11 focused presentation tests pass after repair.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-025",
+      "status": "COMPLETE",
+      "originalRequirement": "Verified two additional export compatibility tests for inconsistent coverage, unavailable summaries, exact money and separate alternatives.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-026",
+      "status": "COMPLETE",
+      "originalRequirement": "Enforce matching journal action/interpretation and null invalid-row magnitude; 15 focused tests pass after one reproduced failure.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-027",
+      "status": "COMPLETE",
+      "originalRequirement": "Supported saved period and lifecycle report scopes are implemented and verified internally through CI48068893780: journal alternatives, option assignments/buybacks/expiry, futures, coupons/maturity, funds/SIPs, ETF/bond purchases and sales, exact public decimals and loaded JSON export. Missing evidence and unsupported complete-account totals remain unavailable.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-028",
+      "status": "COMPLETE",
+      "originalRequirement": "Listed report restart/restore/deletion and combined report UI \u2014 verified. Existing CI48071791568, CI48127431672 all-product isolated recovery, and exact 807661598eb9a313c9b5e8bb02c7ed700da0c109 cumulative/supplemental acceptance cover the saved reports, retained synthetic account reconciliation and actual protected report route. Owner retained-data deployment acceptance is separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-029",
+      "status": "COMPLETE",
+      "originalRequirement": "Full current frontend regression/lint/build passed on8e6d45b9.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-030",
+      "status": "PARTIAL",
+      "originalRequirement": "Isolated Chromium desktop/narrow report layout, keyboard focus and actual JSON file-save/read-back passed CI48107624710; actual application report/portfolio routes, focus and late-response refusal passed CI48258872541. Physical-device and final all-product acceptance remain. C02 owner-assisted recovery is related desktop evidence only; no new report/JSON or physical-device coverage.",
+      "remainingAcceptance": "Physical devices and final trusted all-product reporting"
+    },
+    {
+      "id": "CORE-FROZEN-031",
+      "status": "COMPLETE",
+      "originalRequirement": "Verified basket selected report -180.05 settled and 0.00 reserved without double-counting acquisition metadata; combined derivative, fund and listed scopes subsequently verified in isolated CI through CI48068893780. Final integrated acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-032",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48100951896: isolated rendered cancellation and stale-row clearing passed; screenshot review identified shared form contrast defect, corrected in current candidate, pending exact rendered CI.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-033",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Basket rendered cancellation recovery, failed refresh and responsive focus checks passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-034",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48028244427: both affordable reservations coexist, partial basket execution, separate refunds and exact 180.05 cash spend passed actual MySQL; trusted and rendered acceptance remain.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-035",
+      "status": "COMPLETE",
+      "originalRequirement": "Offline bounded CASH equity limit-buy basket definition and supplied-preview aggregation; 22 synthetic checks passed. No runtime or reservation.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-036",
+      "status": "COMPLETE",
+      "originalRequirement": "Unregistered owned snapshot adapter boundary; 12 synthetic assertions pass. No concrete source integration.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-037",
+      "status": "COMPLETE",
+      "originalRequirement": "Concrete default-off internal server source using actual ticket checks and one initialized settlement snapshot; two Spring/H2 integration tests and full CI passed. Preview reserves nothing and never guarantees fills; actual source and MySQL acceptance remain pending.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-038",
+      "status": "COMPLETE",
+      "originalRequirement": "Immutable normalized basket request key and versioned ordered economic payload fingerprint; 16 standalone Java assertions passed. No persistent replay yet.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-039",
+      "status": "COMPLETE",
+      "originalRequirement": "Durable parent/leg schema, managed migration and matching fresh/runtime baselines; two isolated schema regression tests passed in CI. Actual MySQL migration verification remains open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-040",
+      "status": "COMPLETE",
+      "originalRequirement": "Internal transactional submission, shared per-leg reservations, replay and cancellation; three isolated Spring/H2 tests passed in CI. Actual MySQL and concurrent/restart acceptance remains open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-041",
+      "status": "COMPLETE",
+      "originalRequirement": "Bounded expiry recovery and second-leg transactional rollback passed isolated Spring/H2 regression. Actual fill, partial execution, concurrency and restart recovery remain open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-042",
+      "status": "OPEN",
+      "originalRequirement": "Finish final financial/security and trusted-data acceptance before enabling anything; guarded APIs, actual isolated MySQL, responsive/focus, contrast and terminal/lost-response cancellation evidence already pass CI48107624710 in isolated scope.",
+      "remainingAcceptance": "Trusted basket lifecycle final financial/security"
+    },
+    {
+      "id": "CORE-FROZEN-043",
+      "status": "COMPLETE",
+      "originalRequirement": "Three concurrent submission/refund regressions passed isolated H2 CI (8/8 basket order tests).",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-044",
+      "status": "COMPLETE",
+      "originalRequirement": "Internal guarded full-leg execution and aggregate partial success passed isolated H2 CI (12/12 basket order tests), including fee/refund, receipt rollback and fill/cancel race.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-045",
+      "status": "COMPLETE",
+      "originalRequirement": "Internal source gateway and durable bounded worker passed isolated H2 CI (16/16 basket order tests). Cross-product/duplicate fill, MySQL/restart/restore, API/UI and final acceptance remain open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-046",
+      "status": "COMPLETE",
+      "originalRequirement": "Simultaneous duplicate-fill and AMO-versus-basket shared cash regression tests passed CI47822755623; 18 basket H2 tests.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-047",
+      "status": "COMPLETE",
+      "originalRequirement": "Isolated actual MySQL 4/4 passed CI47822755623: managed migration replay, fresh/runtime parity, cross-product competition, duplicate fill, restart/queued and filled restore, exact selected report and fee reconciliation. No live data or retained DB acceptance.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-048",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48100951896: isolated rendered alert cancellation/recovery and stale-row clearing passed. Actual narrow screenshot exposed shared form contrast defect; correction and computed-style assertion pending.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-049",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Alert rendered cancellation recovery, stale row clearing and responsive focus checks passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-050",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48028244427: reconciled alert history and locked acknowledgement candidate, source-free recovery and corrected frontend lint verified in synthetic/actual MySQL and frontend suites. No external notification or polling activated.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-051",
+      "status": "COMPLETE",
+      "originalRequirement": "Offline one-shot price-alert definition and pure evaluation; 28 synthetic checks passed, including stale/future/replayed quote and expiry cases.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-052",
+      "status": "PARTIAL",
+      "originalRequirement": "Wire owned alert management and trusted fresh-price adapter; candidate decisions do not trigger notifications or change accounts.",
+      "remainingAcceptance": "Trusted fresh-price adapter and permitted derived alerts"
+    },
+    {
+      "id": "CORE-FROZEN-053",
+      "status": "COMPLETE",
+      "originalRequirement": "Pure revision-bound alert transition plan; 16 synthetic assertions pass, including replay, foreign owner, cancellation and expiry.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-054",
+      "status": "PARTIAL",
+      "originalRequirement": "Durable management and atomic idempotent trigger/history passed synthetic CI; bounded verified-source worker and cursor recovery passed CI47823215602, actual isolated MySQL migration/concurrent trigger/restart/restore passed CI47825097093 (4 alert tests).",
+      "remainingAcceptance": "Durable verified-source worker/cursor acceptance against authorized fresh data; historical row lacks independent completion decision"
+    },
+    {
+      "id": "CORE-FROZEN-055",
+      "status": "PARTIAL",
+      "originalRequirement": "Default-off owned API, saved notification history and locked-session checks passed. Isolated Chromium alert lifecycle, failed refresh, terminal/lost-response recovery, responsive/focus and >=4.5:1 enabled form contrast passed CI48107624710; actual protected alert route and signed-out refusal passed CI48258872541. Authorized fresh data, device and final trusted acceptance remain.",
+      "remainingAcceptance": "Trusted fresh data and protected device lifecycle"
+    },
+    {
+      "id": "CORE-FROZEN-056",
+      "status": "COMPLETE",
+      "originalRequirement": "Separate default-off quote-free expiry job passed CI47826331912; bounded expiry without provider calls verified in synthetic scope. Scheduled quote polling remains unavailable pending shared rate-budget and provider permission evidence.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-057",
+      "status": "OPEN",
+      "originalRequirement": "Final trusted-data and integrated acceptance before activation.",
+      "remainingAcceptance": "Final trusted and integrated alert acceptance"
+    },
+    {
+      "id": "CORE-FROZEN-058",
+      "status": "COMPLETE",
+      "originalRequirement": "Durable owner-bound alert management, matching migration/schema, atomic revision and unique history, account deletion and eight new regressions passed synthetic CI on926465fb. No source worker, external notification or enabled runtime.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-059",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48100951896: isolated rendered bid/ask identity, exact quantities, expiry and focus checks passed; trusted provider evidence and full-device acceptance remain separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-060",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Reviewed synthetic bid/ask levels, exact quantity, listing switch, delayed/mismatched evidence, expiry and focus passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-061",
+      "status": "PARTIAL",
+      "originalRequirement": "Current membership/session-scoped depth display and exclusive 60-second freshness boundary verified in CI48071791568; CI48107624710 isolated Chromium exact quantity, viewport/focus, listing change, delayed response, mismatched identity and expiry checks passed. CI48258872541 actual protected Watchlist route default-off, synthetic opt-in, listing picker replacement, stale/wrong/delayed response refusal, departure/return, signed-out refusal and four viewport widths/focus passed. No authorized adapter.",
+      "remainingAcceptance": "Authorized normal-session depth display"
+    },
+    {
+      "id": "CORE-FROZEN-062",
+      "status": "COMPLETE",
+      "originalRequirement": "Offline display-only equity depth snapshot validator; 25 synthetic assertions pass. No provider integration or permission established.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-063",
+      "status": "PARTIAL",
+      "originalRequirement": "Official V3 full quote contract reviewed (five levels per side, exact identity, response-generation timestamp distinct from trade time). No authorized source integration; see deployment checklist. Verify session/freshness evidence before displaying any level.",
+      "remainingAcceptance": "Authorized adapter, source-generation/session evidence"
+    },
+    {
+      "id": "CORE-FROZEN-064",
+      "status": "PARTIAL",
+      "originalRequirement": "Guarded owned bounded depth read/display with stale/missing/unsupported states passed scoped internal and isolated rendered checks, including actual Watchlist route in CI48258872541. Authorized provider evidence and full acceptance remain open. Never invent levels.",
+      "remainingAcceptance": "Actual authorized source owned bounded read/display"
+    },
+    {
+      "id": "CORE-FROZEN-065",
+      "status": "OPEN",
+      "originalRequirement": "Verify provider contract, permissions, error handling, security, rendered desktop/mobile and accessibility.",
+      "remainingAcceptance": "All depth rights, error/security and desktop/mobile acceptance"
+    },
+    {
+      "id": "CORE-FROZEN-066",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48100951896: saved futures marks, unsupported liquidation and cross-kind stale response refusal passed isolated rendered checks; trusted arbitration and full acceptance remain open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-067",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Saved futures and daily marks rendered responsive/focus checks and unsupported liquidation disclosure passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-068",
+      "status": "COMPLETE",
+      "originalRequirement": "Unregistered bounded reviewed-date recovery, short closure/debt/rollback, next-mark deficit recovery, actual MySQL mark-versus-close race and account deletion closure checks passed exact CI47833752700.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-069",
+      "status": "PARTIAL",
+      "originalRequirement": "Authoritative mark/closure arbitration, reviewed liquidation policy (if supported), trusted-data and guarded runtime/UI acceptance remain open; do not guess rules.",
+      "remainingAcceptance": "Authoritative mark/close precedence and liquidation if supported"
+    },
+    {
+      "id": "CORE-FROZEN-070",
+      "status": "COMPLETE",
+      "originalRequirement": "Exact daily mark candidate CI47828543214 verified six futures service and two schema synthetic tests; no actual futures MySQL acceptance yet.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-071",
+      "status": "COMPLETE",
+      "originalRequirement": "Actual isolated futures MySQL schema3/service1 passed CI47830096297; migration/replay, cross-product basket competition, duplicate marks, debt and open/settled restart/restore verified in disposable database.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-072",
+      "status": "COMPLETE",
+      "originalRequirement": "Owned selected futures variation/fee and margin report reconciliation, H2 corruption/ownership and actual MySQL restore assertions passed CI47831472442.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-073",
+      "status": "COMPLETE",
+      "originalRequirement": "Full-position early closure, guarded marks/replay, selected report, isolated MySQL migration and concurrent/restore regressions passed CI47832779225.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-074",
+      "status": "COMPLETE",
+      "originalRequirement": "Offline exact daily variation calculation for supplied reviewed owned long/short positions; 32 assertions pass. No durable marking or margin lifecycle.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-075",
+      "status": "PARTIAL",
+      "originalRequirement": "Unregistered durable position opening, exact reviewed contract/session/margin/fee evidence, shared settled-cash reservations and owner replay passed synthetic and isolated MySQL. Actual authorized source and complete lifecycle remain unavailable.",
+      "remainingAcceptance": "Authorized opening execution contract/margin/fees/session"
+    },
+    {
+      "id": "CORE-FROZEN-076",
+      "status": "PARTIAL",
+      "originalRequirement": "Durable daily marks, reviewed next trading date, posted gains/losses, margin top-up/deficit and full-position early closure passed synthetic and isolated MySQL; CI48107624710 passed isolated saved futures/marks, unsupported liquidation and cross-kind delayed response checks. Reviewed liquidation authority, authorized data and final combined/device acceptance remain.",
+      "remainingAcceptance": "Authoritative next-day mark/early close/deficit policy, device"
+    },
+    {
+      "id": "CORE-FROZEN-077",
+      "status": "OPEN",
+      "originalRequirement": "Verify shared reservations, concurrent changes, exact accounting, retries, restart/restore and trusted-data/UI acceptance.",
+      "remainingAcceptance": "Final cross-product reservations, trusted UI and financial lifecycle"
+    },
+    {
+      "id": "CORE-FROZEN-078",
+      "status": "COMPLETE",
+      "originalRequirement": "Exact opening candidate CI47827816121 passed synthetic opening, schema and owned deletion regressions; actual MySQL futures and combined acceptance remain open.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-079",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48100951896: separate opt-in isolated Chromium exact closure recovery, two account invalidations and one write verified in downloaded results; default-off rendered saved option identity also passed.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-080",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48097857427 (exact ca6d86f46735ef7be6074e2a1cf2ceef3ad16413): opt-in isolated mounted Chromium uncertain closure and exact saved terminal recovery, two account invalidations, exactly one write. Locked-option synthetic HTTP acceptance included in successful cumulative backend. Trusted-data, physical devices and real authenticated full-shell acceptance remain separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-081",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Saved option rendered immutable identity, cross-kind delayed response refusal and default-off closure passed; opt-in closure acceptance remains pending. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-082",
+      "status": "COMPLETE",
+      "originalRequirement": "Disposable secured-put MySQL migration/fresh/runtime, actual futures cash competition, rollback, duplicate identity, restricted premium and restart/backup restore passed exact CI47836857354 (4 secured-put actual tests).",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-083",
+      "status": "COMPLETE",
+      "originalRequirement": "Offline covered-call/cash-secured-put coverage preview; 22 assertions pass. Not full margin or collateral reservation.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-084",
+      "status": "COMPLETE",
+      "originalRequirement": "Unregistered cash-secured put opening: reviewed owner/request-bound execution, shared settled-only cash collateral at least full strike notional, fee payment, restricted premium, durable replay and matching schema passed synthetic CI47835574589 attempt2 (4 service + 2 schema tests). No release/assignment, live source, covered-call or actual MySQL acceptance yet.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-085",
+      "status": "OPEN",
+      "originalRequirement": "Complete only supported covered/cash-secured paper positions using verified option terms and authorized price/expiry data.",
+      "remainingAcceptance": "Actual supported covered-call/cash-secured-put terms, premium, expiry"
+    },
+    {
+      "id": "CORE-FROZEN-086",
+      "status": "COMPLETE",
+      "originalRequirement": "Shared cash and delivered-share reservation, protected lot disposal, direct/conditional/paper and OCO guards passed CI47839132050; actual MySQL sale race, partial-fill, replace/cancel, rollback and restart/restore passed CI47840117936. Terminal collateral release remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-087",
+      "status": "PARTIAL",
+      "originalRequirement": "Internal expiry, closure, physical assignment, collateral release, fees, concurrency and restore passed synthetic and isolated MySQL. CI48107624710 passed isolated saved option identity and separate opt-in uncertain closure recovery (one write); CI48258872541 passed actual protected saved options and closure across route exit with one write/invalidation. Authorized terms, device and final trusted acceptance remain.",
+      "remainingAcceptance": "Authorized expiry/closure/physical assignment and final device"
+    },
+    {
+      "id": "CORE-FROZEN-088",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48100951896: isolated rendered uncertain fund execution and SIP cancellation remove stale evidence and recover exact saved state; independent trusted-data and full acceptance remain.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-089",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Rendered fund history, SIP occurrence width/focus, uncertain mutation and exact read recovery passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-090",
+      "status": "COMPLETE",
+      "originalRequirement": "Fund/SIP period reporting and mixed fund/listed report independence verified in cumulative CI48064906217 and CI48068893780; populated fund period six SELECTs at 0/100/1000 unrelated journal rows.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-091",
+      "status": "COMPLETE",
+      "originalRequirement": "Offline NAV subscription preview and SIP occurrence identity; 9 + 9 assertions pass. No actual NAV/source, schedule or purchase integration.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-092",
+      "status": "PARTIAL",
+      "originalRequirement": "Reviewed posted purchase/redemption, durable owner-scoped fractional units and shared cash, idempotency, rollback and isolated MySQL lifecycle/recovery passed. CI48107624710 passed isolated fund history and uncertain mutation recovery of exact settled units without retry; CI48258872541 passed actual protected fund history and execution across route exit with one write/invalidation. Trusted data, device and final trusted acceptance remain.",
+      "remainingAcceptance": "Actual eligible scheme NAV/cutoff/fees/posted settlement"
+    },
+    {
+      "id": "CORE-FROZEN-093",
+      "status": "PARTIAL",
+      "originalRequirement": "Durable SIP schedules, reviewed occurrences, revision/cancellation, atomic purchase, owner linkage, bounded recovery, isolated MySQL lifecycle/restore and locked-session management passed. CI48107624710 passed rendered lost-cancellation refusal and exact saved schedule/occurrence recovery; actual protected SIP occurrence tab and signed-out refusal passed CI48258872541. Trusted/runtime/device and final acceptance remain.",
+      "remainingAcceptance": "Reviewed due occurrence calendar/NAV/execution runtime and devices"
+    },
+    {
+      "id": "CORE-FROZEN-094",
+      "status": "OPEN",
+      "originalRequirement": "Verify money/units/fees, concurrent funds, restart/recovery, owned history and trusted-data/UI acceptance.",
+      "remainingAcceptance": "Final integrated trusted fund/SIP lifecycle and UI"
+    },
+    {
+      "id": "CORE-FROZEN-095",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48100951896: isolated rendered listed cancellation and bond coupon/maturity receipt, identity and account isolation checks passed; downloaded narrow screenshots reviewed in contact sheet.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-096",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Rendered listed cancellation recovery and responsive receipt passed; other distinct coupon/maturity UI acceptance is separate. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-097",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48068893780: completed purchase/sale financial reporting with exact allocations, separate cash and embedded fees, source removal, pending exclusion, mixed fund isolation and populated 13-SELECT actual MySQL acceptance; standalone/frontend also passed. Report-specific restart/deletion acceptance passed CI48071791568.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-098",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48028244427: protected saved bond coupon history and maturity receipt API, authenticated isolation/corruption checks, actual MySQL recovery assertions, browser protocol regression, lint and build passed. Later exact individual coupon recovery and listed worker changes require cumulative CI; rendered and trusted acceptance remain.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-099",
+      "status": "COMPLETE",
+      "originalRequirement": "Offline explicitly reviewed product/quote-basis and cash estimate; 18 assertions pass. No eligible instrument expansion or actual execution.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-100",
+      "status": "PARTIAL",
+      "originalRequirement": "Durable reviewed ETF/bond execution, shared accounting, catalog identity, pending lifecycle, owner-bound terminal recovery and saved coupon/maturity receipts passed scoped synthetic/MySQL. CI48107624710 passed isolated exact cancellation and responsive receipt, coupon/maturity identity, missing evidence and account isolation; CI48258872541 passed actual protected listed history and cancellation across route exit with one write/invalidation. Authorized pricing/settlement and final trusted/device acceptance remain.",
+      "remainingAcceptance": "Actual eligible listing/price basis/fees/settlement, coupon and maturity authority"
+    },
+    {
+      "id": "CORE-FROZEN-101",
+      "status": "OPEN",
+      "originalRequirement": "Verify product-specific accounting, rounding, ownership, risk, concurrency, missing-data states, recovery and trusted-data/UI acceptance.",
+      "remainingAcceptance": "Final product-specific trusted accounting/risk/UI"
+    },
+    {
+      "id": "CORE-FROZEN-102",
+      "status": "PARTIAL",
+      "originalRequirement": "17 Dec CI50056446105/50056446431: 1302 discovered, 1167 passed, 135 conditional skips, 97 and 13 actual MySQL tests (separate suites), 200 frontend, 43 core +16 derivative named synthetic browser checks and package verification; exact 50057366327 later verified schema and MFA; final trusted integrated candidate not yet accepted. Latest fully successful independent source candidate b933b371a7033b2769a73ce73e14a0ddbeb104a0: CI48258872541 passed 1023 synthetic backend (125 skipped), 97 actual isolated MySQL, 187 frontend, 210 standalone checks, 43 default-off and 16 opt-in Chromium checks, lint/build. Same-commit supplemental CI48258872668 (13 MySQL) and full-schema CI48258872580 (six MySQL, populated restore/restart) passed. Navigation-write repair and actual Watchlist route verified; final release certification remains separate.",
+      "remainingAcceptance": "Final accepted candidate and complete applicable integrated acceptance, not merely old regression"
+    },
+    {
+      "id": "CORE-FROZEN-103",
+      "status": "COMPLETE",
+      "originalRequirement": "CI48095659148 (exact 20f54d569c334308e3e6fc80c73360721729db6b), isolated mounted Chromium only: Combined saved portfolio rendered six-scope separation, exact units, pagination, invalid/partial evidence, account isolation and responsive controls passed. Full-app/device/trusted acceptance remains separate.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-104",
+      "status": "PARTIAL",
+      "originalRequirement": "17 Dec CI50056446105/50056446431: isolated actual MySQL financial/recovery regression PASS; owner supplied disposable 73/77 unchanged table-data comparison and no unauthorized table changes; no actual integrated trusted-product approval. Expanded same-account cash, reservations, foreign-owner refusal, cancellation, exact saved replay, deletion rollback/restore and saved report/portfolio reconciliation passed CI48127431672 and CI48131810994 on actual MySQL. Existing CSRF, session/ownership and query-cost checks passed same-commit cumulative/supplemental runs. Exact final candidate CI48258872541/48258872668/48258872580 passed including navigation-write recovery; physical-device/trusted acceptance remains. C02 14 Dec: same synthetic order CANCELLED; exact matched RESERVE/RELEASE 100 each, closed allocation, A/B 100,000, no trades/holdings corroborated by owner-run read-only MySQL screenshots. Precise interception protocol, integrated trusted all-product and physical-device acceptance remain.",
+      "remainingAcceptance": "Combined final trusted financial and protected/device evidence"
+    },
+    {
+      "id": "CORE-FROZEN-105",
+      "status": "OPEN",
+      "originalRequirement": "Complete all active core sections with evidence; no implicit deferrals.",
+      "remainingAcceptance": "All other active feature criteria complete"
+    },
+    {
+      "id": "CORE-FROZEN-106",
+      "status": "COMPLETE",
+      "originalRequirement": "Run combined financial, ownership, security, data-quality and performance checks on exact 807661598eb9a313c9b5e8bb02c7ed700da0c109 \u2014 completed via CI48131810994/48131810998/48131811123. All existing exact scoped checks passed. Subsequent AMO/basket navigation write correction requires integrated regression before final candidate acceptance; no trusted-data or release gates waived.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-107",
+      "status": "COMPLETE",
+      "originalRequirement": "Verify retained-account preservation on isolated copies, managed/fresh/runtime schema parity, migration, restart, backup restoration and retries \u2014 COMPLETE. CI48127431672 (97 actual MySQL, expanded same-account recovery 9/9 suite), CI48127431634 (6 legacy MySQL, 76-table parity, populated synthetic restoration), and previously verified CI48123380718 (29 exact forward migrations and skips, 51 preserved legacy-table fingerprints) satisfy the original isolated-copy requirement. No actual operator database accessed or deployment gate waived.",
+      "remainingAcceptance": "Accepted baseline retained; no blanket recertification"
+    },
+    {
+      "id": "CORE-FROZEN-108",
+      "status": "PARTIAL",
+      "originalRequirement": "17 Dec CI50056446105: 43 core +16 derivative named synthetic browser checks PASS. New owner MFA replacement UI synthetic policy tests PASS; actual physical MFA and trusted owner acceptance pending. Actual-component Chromium desktop/narrow, keyboard/focus, JSON download, account isolation and contrast verified. CI48258872541 passed real application Orders/Reports/combined Portfolio, opt-in AMO/basket/alerts/funds/SIPs/listed/futures/options/Watchlist routes, signed-out refusal and navigation-write recovery. Physical-device and trusted acceptance remain. C02 14 Dec: live ordinary-account saved cancellation and owner isolation corroborated by UI/ledger screenshots; HTTP 200 and navigation recovery Codex-reported. Precise interception protocol and live Admin heading/Refresh focus remain, as do device/trusted checks. 14 Dec 10:47\u201310:49: residual live Admin heading and Refresh focus screenshot checks both passed within owner-executed scope; overview 401 console entry timing/cause unverified. Exact cancellation protocol evidence, physical-device and trusted acceptance remain. 14 Dec 10:58: existing Codex activity screenshots record preflight check, single cancellation, DELETE-only hold/navigation and saved recovery; raw cancellation OPTIONS status/timing and exact DELETE count not independently available. Scoped workflow accepted, no original row promotion.",
+      "remainingAcceptance": "Physical device, remaining protected desktop and trusted UI acceptance"
+    },
+    {
+      "id": "CORE-FROZEN-109",
+      "status": "PARTIAL",
+      "originalRequirement": "17 Dec recomputed all 110 unique frozen IDs; statuses 77/23/10 preserved, new proof consolidated in handoff and closure report. Final acceptance remains contingent on dependent gates. Ten focused sections reconciled against final independent source candidate CI48258872541/48258872668/48258872580; synchronized V3 checklist, overview, handoff and queue. Independent development is COMPLETE; final reconciliation after all remaining owner-dependent gates is still required.",
+      "remainingAcceptance": "Final 110-row reconciliation after dependent gates"
+    },
+    {
+      "id": "CORE-FROZEN-110",
+      "status": "OPEN",
+      "originalRequirement": "Confirm all required trusted-data and feature acceptance gates are satisfied. No feature activation, merge or deployment without separate authorization. Final post-Quant/AI release-candidate regression and production gates still apply.",
+      "remainingAcceptance": "All required trusted-data and feature acceptance gates"
+    }
+  ]
+}

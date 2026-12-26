@@ -145,7 +145,7 @@ SELECT obligation_id,user_id FROM settlement_checks WHERE user_id=91002 ORDER BY
         succeeded = true;
     } finally {
         if (started) {
-            const cleanup = compose(['down', '--volumes', '--remove-orphans', '--timeout', '20'], { allowFailure: true });
+            const cleanup = compose(['down', '--remove-orphans', '--timeout', '20'], { allowFailure: true });
             if (cleanup.error || cleanup.status !== 0) throw new Error(`Smoke cleanup failed; remove only Compose project ${project}.`);
         }
     }

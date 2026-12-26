@@ -48,10 +48,10 @@ class SettlementJournalMySqlTests {
 
     @AfterAll static void cleanup() throws Exception {
         if(created) {
-            // Only the unique container created by this class and its anonymous test volume.
+            // Only the unique labelled container created by this class. Never delete Docker volumes.
             String labels=docker(Map.of(),null,"inspect","--format","{{json .Config.Labels}}",NAME).trim();
             assertEquals("journal-synthetic",new tools.jackson.databind.ObjectMapper().readTree(labels).path("investsmart.scope").asText());
-            docker(Map.of(),null,"rm","--force","--volumes",NAME);
+            docker(Map.of(),null,"rm","--force",NAME);
         }
     }
 

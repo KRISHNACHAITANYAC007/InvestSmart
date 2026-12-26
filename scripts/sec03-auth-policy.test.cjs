@@ -29,8 +29,16 @@ test("historical deletion and permanent-credential deletion prohibited",()=>{
  assert.deepEqual(policy.alerts.update,["occurrences","last_at","seen","status"]);
 });
 test("actual Java grant generator exactly matches reviewed column-level policy",()=>{
- const run=require("node:child_process").spawnSync("java",["-cp","target/acceptance-tools","SecurityAcceptanceAccount","--print-grants-v2"],{encoding:"utf8",cwd:path.join(__dirname,"..")});
- assert.equal(run.status,0);
+ const {spawnSync}=require("node:child_process");
+ const classes=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"investsmart-grants-"));
+ let run;
+ try {
+  const sources=["SecurityAcceptanceBaseline.java","SecurityAcceptanceAccount.java"].map(name=>path.join(__dirname,name));
+  const compile=spawnSync("javac",["--release","21","-d",classes,...sources],{encoding:"utf8",windowsHide:true});
+  assert.equal(compile.status,0,compile.stderr);
+  run=spawnSync("java",["-cp",classes,"SecurityAcceptanceAccount","--print-grants-v2"],{encoding:"utf8",windowsHide:true});
+  assert.equal(run.status,0,run.stderr);
+ } finally { fs.rmSync(classes,{recursive:true,force:true}); }
  const target=" TO 'sec03_acceptance'@'%'",schema=" ON investsmart_original_rekey_stage.";
  const expected=["GRANT SELECT, LOCK TABLES ON investsmart_original_rekey_stage.*"+target];
  for(const [table,rule] of Object.entries({...policy.controlled,security_alerts:policy.alerts})){

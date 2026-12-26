@@ -11,7 +11,8 @@ export function normalizeResults(results, workspace) {
 }
 export function requireIsolatedWorkspace(workspace) {
     const actual = realpathSync(workspace);
-    if (dirname(actual) !== realpathSync(resolve(repo, 'target')) || !basename(actual).startsWith('release-frontend-'))
+    const target = resolve(repo, 'target');
+    if (!existsSync(target) || dirname(actual) !== realpathSync(target) || !basename(actual).startsWith('release-frontend-'))
         throw new Error('Lint compatibility fixtures require an isolated target/release-frontend workspace');
     return actual;
 }

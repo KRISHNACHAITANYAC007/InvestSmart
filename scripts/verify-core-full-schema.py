@@ -20,10 +20,21 @@ NAME = "investsmart-core-schema-" + secrets.token_hex(8)
 ROOT_PASSWORD = secrets.token_hex(32)
 APP_PASSWORD = secrets.token_hex(32)
 APP_USER = "release_fixture"
+LABEL = "investsmart.scope=full-schema-synthetic"
+MAVEN = [str(ROOT / "mvnw.cmd")] if os.name == "nt" else ["sh", str(ROOT / "mvnw")]
+
+def isolated_environment(source):
+    allowed = set("PATH PATHEXT SYSTEMROOT WINDIR COMSPEC TEMP TMP USERPROFILE HOME HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) JAVA_HOME MAVEN_HOME M2_HOME LANG LC_ALL".split())
+    env = {key: value for key, value in source.items() if key.upper() in allowed}
+    if os.name == "nt":
+        env["DOCKER_CONTEXT"] = "desktop-linux"
+    return env
+
 
 def run(args, *, data=None, env=None, timeout=180, visible=False):
     result = subprocess.run(args, input=data, stdout=None if visible else subprocess.PIPE,
-                            stderr=None if visible else subprocess.PIPE, env=env,
+                            stderr=None if visible else subprocess.PIPE,
+                            env=isolated_environment(os.environ) if env is None else env,
                             cwd=ROOT, timeout=timeout, check=False)
     if result.returncode:
         raise RuntimeError(f"Isolated step failed: {args[0]} {args[1]} ({result.returncode})")
@@ -148,7 +159,7 @@ def forward_migrations(port, env):
     # Exercise the actual managed ledger, not a substitute SQL runner.
     sql(f"GRANT ALL PRIVILEGES ON {MIGRATED}.* TO '{APP_USER}'@'%';")
     cp_file = ROOT / "target/core-migration-classpath.txt"
-    run(["mvn","-B","-ntp","dependency:build-classpath","-DincludeScope=runtime",
+    run([*MAVEN,"-B","-ntp","dependency:build-classpath","-DincludeScope=runtime",
          "-Dmdep.outputFile="+str(cp_file)], env=env, timeout=300, visible=True)
     cp = str(ROOT / "target/classes")+os.pathsep+cp_file.read_text().strip()
     migration_env = dict(env, DB_URL=f"jdbc:mysql://127.0.0.1:{port}/{MIGRATED}?allowPublicKeyRetrieval=true&useSSL=false",
@@ -190,13 +201,22 @@ def forward_migrations(port, env):
             "legacyRowSha256":before["sha256"],"ledgerSha256":hashlib.sha256(expected_ledger).hexdigest(),
             "metadataParity":"PASS","retainedLegacyRows":"PASS","legacyNullableColumns":nullable_additions,"replay":"PASS"}
 
+def cleanup():
+    if docker("ps", "-a", "--filter", "name=^/"+NAME+"$", "--format", "{{.Names}}").decode().strip() == NAME:
+        labels = json.loads(docker("inspect", "--format", "{{json .Config.Labels}}", NAME))
+        if labels.get("investsmart.scope") != "full-schema-synthetic":
+            raise RuntimeError("Refusing cleanup of an unrecognized container")
+        # Preserve anonymous volumes: this runner never deletes Docker volumes.
+        docker("rm", "-f", NAME)
+
+
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.unlink(missing_ok=True)
     try:
-        env = {**os.environ, "MYSQL_ROOT_PASSWORD": ROOT_PASSWORD, "MYSQL_PASSWORD": APP_PASSWORD,
+        env = {**isolated_environment(os.environ), "MYSQL_ROOT_PASSWORD": ROOT_PASSWORD, "MYSQL_PASSWORD": APP_PASSWORD,
                "MYSQL_USER": APP_USER, "MYSQL_DATABASE": DB}
-        docker("run", "--detach", "--name", NAME, "--publish", "127.0.0.1::3306",
+        docker("run", "--detach", "--name", NAME, "--label", LABEL, "--publish", "127.0.0.1::3306",
                "-e", "MYSQL_ROOT_PASSWORD", "-e", "MYSQL_PASSWORD", "-e", "MYSQL_USER",
                "-e", "MYSQL_DATABASE", "mysql:8.4", env=env, timeout=300)
         ready()
@@ -218,18 +238,18 @@ def main():
         match = re.fullmatch(r"127\.0\.0\.1:([0-9]+)", binding)
         if not match or not 0 < int(match[1]) <= 65535:
             raise RuntimeError("Expected exactly one loopback database binding")
-        test_env = dict(os.environ)
+        test_env = isolated_environment(os.environ)
         for key in ["V2_TEST_DB_URL", "V2_TEST_DB_USERNAME", "V2_TEST_DB_PASSWORD", "V2_LOAD_TEST"]:
             test_env.pop(key, None)
         test_env.update(V2_TEST_DB_URL=f"jdbc:mysql://127.0.0.1:{match[1]}/{DB}?allowPublicKeyRetrieval=true&useSSL=false",
                         V2_TEST_DB_USERNAME=APP_USER, V2_TEST_DB_PASSWORD=APP_PASSWORD)
-        run(["mvn", "-B", "-ntp", "-Dspring.profiles.active=test", "-Dtest=MySqlReleaseTests", "test"],
+        run([*MAVEN, "-B", "-ntp", "-Dspring.profiles.active=test", "-Dtest=MySqlReleaseTests", "test"],
             env=test_env, timeout=600, visible=True)
         report = ROOT / "target/surefire-reports/TEST-com.example.investsmart.deployment.MySqlReleaseTests.xml"
         totals = {k:int(ET.parse(report).getroot().attrib[k]) for k in ("tests","failures","errors","skipped")}
         if totals != dict(tests=6, failures=0, errors=0, skipped=0):
             raise RuntimeError("Expected six actual legacy MySQL tests without skips")
-        run(["mvn", "-B", "-ntp", "-Dspring.profiles.active=test", "-Dtest=MfaReplacementMySqlTests", "test"],
+        run([*MAVEN, "-B", "-ntp", "-Dspring.profiles.active=test", "-Dtest=MfaReplacementMySqlTests", "test"],
             env=test_env, timeout=600, visible=True)
         mfa_report = ROOT / "target/surefire-reports/TEST-com.example.investsmart.deployment.MfaReplacementMySqlTests.xml"
         mfa_totals = {k:int(ET.parse(mfa_report).getroot().attrib[k]) for k in ("tests","failures","errors","skipped")}
@@ -261,8 +281,7 @@ def main():
             "freshRuntimeParity":"PASS","dumpRestore":"PASS","restartOriginalAndRestore":"PASS","managedUpgrade":migration_evidence}, indent=2)+"\n")
         print("PASS: complete schema, six MySQL tests, populated synthetic dump/restore and restart")
     finally:
-        if docker("ps", "-a", "--filter", "name=^/"+NAME+"$", "--format", "{{.Names}}").decode().strip() == NAME:
-            docker("rm", "-f", "-v", NAME)
+        cleanup()
 
 if __name__ == "__main__":
     main()
